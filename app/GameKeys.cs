@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The keys a game is really set to, from the files it writes itself. She only ever reads them.
     internal static class GameKeys

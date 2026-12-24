@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her memory, Her GIFs and Her log are one window of three parts: a key per part in each one's title bar, the part
     // showing lit, another key opening that part in the same place, and Clear memory a key of its own after them.
@@ -117,7 +117,7 @@ namespace CapriDesktop
                 string landed = (personalitySheet.Rolled ?? "").Split('|')[0].Trim();
                 if (landed.Length == 0 || Array.IndexOf(Personalities.Names, landed) < 0 || Personalities.Chosen != landed)
                     wrong.Add("Random in Reroll Capri landed on " + personalitySheet.Rolled + " with her as " + Personalities.Chosen);
-                capri.PickPersonality(chosenWas == Personalities.Stock ? "" : chosenWas);
+                neonApp.PickPersonality(chosenWas == Personalities.Stock ? "" : chosenWas);
                 Personalities.Attitude = moodWas;
                 Dynamics.Held = heldWas;
                 personalitySheet.ShowPart(false);
@@ -199,7 +199,7 @@ namespace CapriDesktop
             {
                 watching = files;
                 which = Math.Max(0, Math.Min(files.Length - 1, owner.logShowing));
-                Parts(MemoryParts, 2, delegate(int part) { Frame.ShowMemoryPart(part, this); }, "Clear memory", delegate { Frame.capri.ClearMemoryAsked(); });
+                Parts(MemoryParts, 2, delegate(int part) { Frame.ShowMemoryPart(part, this); }, "Clear memory", delegate { Frame.neonApp.ClearMemoryAsked(); });
                 // Its tabs are keys on the content's left edge, as Her memory's row is.
                 picks[0] = Make("What she said", 28, 78, 124, 26, delegate { Open(0); });
                 picks[1] = Make("What went wrong", 158, 78, 124, 26, delegate { Open(1); });
@@ -352,7 +352,7 @@ namespace CapriDesktop
                     box.SelectionStart = box.TextLength;
                     box.ScrollToCaret();
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 bar.Sync();
             }
         }

@@ -8,7 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // An unreadable saved list, or one with unreadable entries, is copied to <name>.unreadable.json before anything
     // overwrites it, and she carries on with what she could read. They hear once; while the copy fails she doesn't save

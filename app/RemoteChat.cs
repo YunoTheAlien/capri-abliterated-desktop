@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // DesktopNeon Remote in her chat: a phone's chat.send goes in like a line in her TYPE box, and her answer, tools and
     // typing go back to it; her other lines stay on the PC. Off until turned on, and never in her smoke test.
@@ -1294,7 +1294,7 @@ namespace CapriDesktop
             switch (toggle)
             {
                 case Security.Open:
-                    if (tool == "updates") return "installing the Capri update";
+                    if (tool == "updates") return "installing the DesktopNeon update";
                     if (tool == "open_website") return "opening this site";
                     if (tool == "clip") return "opening your clips";
                     return "opening this app";

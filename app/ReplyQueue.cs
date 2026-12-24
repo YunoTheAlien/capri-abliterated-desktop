@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her reply queue: a long reply is lined up in parts of whole sentences, each mended by her local brain, and said one
     // after another. Nothing is cut for length; if they speak before she is done, the parts still waiting are dropped.

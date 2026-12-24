@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Capri to DesktopNeon: DesktopNeon-Setup over an old install moves her things and shortcuts into her new
     // folder, and the old starter, core and folder go; nothing is named for Capri in a release.
@@ -23,7 +23,7 @@ namespace CapriDesktop
             try
             {
                 string own = typeof(Updater).Assembly.Location, home = Path.GetDirectoryName(own);
-                if (!CapriSetup.Program.Marked(home)) return false;
+                if (!NeonSetup.Program.Marked(home)) return false;
                 // Started as CapriCore.dll by her old starter, after its update: she becomes DesktopNeon in the same folder.
                 if (string.Equals(Path.GetFileName(own), Updater.OldCore, StringComparison.OrdinalIgnoreCase)) return Bridge(own, home, args);
                 Tidy(home);
@@ -45,7 +45,7 @@ namespace CapriDesktop
             string standIn = Environment.GetEnvironmentVariable("CAPRI_BRIDGE_RELEASE");
             if (Releases == null && !string.IsNullOrEmpty(standIn)) Releases = delegate { using (FileStream body = File.OpenRead(standIn)) return Companion.ParseRelease(body); };
 #endif
-            string exe = Path.Combine(home, CapriSetup.Program.AppFile), core = Path.Combine(home, Updater.Core), oldExe = Path.Combine(home, CapriSetup.Program.OldAppFile);
+            string exe = Path.Combine(home, NeonSetup.Program.AppFile), core = Path.Combine(home, Updater.Core), oldExe = Path.Combine(home, NeonSetup.Program.OldAppFile);
             bool mine;
             using (Mutex gate = new Mutex(true, "Local\\DesktopNeon-bridge", out mine))
             {
@@ -58,7 +58,7 @@ namespace CapriDesktop
                         if (updater.Package() != null) return false;
                         if (Releases != null) updater.Latest = Releases;
                         string taken = updater.Starter(updater.Latest());
-                        if (taken == null) { Brain.Log("switchover", -1, "the latest release has no " + CapriSetup.Program.AppFile + " to cross over with"); return false; }
+                        if (taken == null) { Brain.Log("switchover", -1, "the latest release has no " + NeonSetup.Program.AppFile + " to cross over with"); return false; }
                         Lay(taken, exe);
                     }
                     // Her core is the release's, checked by the old updater as it took it; DesktopNeonCore.dll is the same file.
@@ -73,15 +73,15 @@ namespace CapriDesktop
         // Uninstall.exe, shortcuts and entries pointed at DesktopNeon.exe, which starts once this program has gone.
         internal static void CrossOver(string home, string starter, string core, string[] args)
         {
-            string exe = Path.Combine(home, CapriSetup.Program.AppFile), oldExe = Path.Combine(home, CapriSetup.Program.OldAppFile);
+            string exe = Path.Combine(home, NeonSetup.Program.AppFile), oldExe = Path.Combine(home, NeonSetup.Program.OldAppFile);
             if (starter != null) Lay(starter, exe);
             Lay(core, Path.Combine(home, Updater.Core));
-            if (!CapriSetup.Program.Marked(home)) File.WriteAllText(Path.Combine(home, CapriSetup.Program.Marker), "Capri desktop companion " + Companion.Built);
+            if (!NeonSetup.Program.Marked(home)) File.WriteAllText(Path.Combine(home, NeonSetup.Program.Marker), "Capri desktop companion " + Companion.Built);
             try { File.Copy(exe, Path.Combine(home, "Uninstall.exe"), true); }
             catch (IOException caughtOne) { Brain.Caught(caughtOne); }
             catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
             Pointed(oldExe, exe, home, home);
-            Brain.Log("switchover", -1, "an old install in " + home + " crossed over to " + CapriSetup.Program.AppFile);
+            Brain.Log("switchover", -1, "an old install in " + home + " crossed over to " + NeonSetup.Program.AppFile);
             List<string> passed = new List<string> { "--after-update", Process.GetCurrentProcess().Id.ToString(System.Globalization.CultureInfo.InvariantCulture) };
             foreach (string one in args) passed.Add(one.IndexOf(' ') >= 0 ? "\"" + one + "\"" : one);
             using (Process.Start(new ProcessStartInfo(exe, string.Join(" ", passed.ToArray())) { UseShellExecute = false, WorkingDirectory = home })) { }
@@ -122,7 +122,7 @@ namespace CapriDesktop
         // shortcuts, start-with-Windows and uninstall entry pointed here, the old files removed.
         internal static void Moved(string from, string home, string program = null)
         {
-            string oldExe = Path.Combine(from, CapriSetup.Program.OldAppFile), exe = Path.Combine(program ?? home, CapriSetup.Program.AppFile), was = from;
+            string oldExe = Path.Combine(from, NeonSetup.Program.OldAppFile), exe = Path.Combine(program ?? home, NeonSetup.Program.AppFile), was = from;
             // An old folder they linked to another drive stays there: the new folder becomes a link to it instead.
             string linked = LinkedTo(from);
             if (linked != null && Relinked(from, linked, home)) from = home;
@@ -214,7 +214,7 @@ namespace CapriDesktop
         // The old starter and core, and what the new ones replace; left behind when moving, removed after.
         private static bool Left(string name)
         {
-            return string.Equals(name, CapriSetup.Program.OldAppFile, StringComparison.OrdinalIgnoreCase) || string.Equals(name, CapriSetup.Program.AppFile, StringComparison.OrdinalIgnoreCase)
+            return string.Equals(name, NeonSetup.Program.OldAppFile, StringComparison.OrdinalIgnoreCase) || string.Equals(name, NeonSetup.Program.AppFile, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, "Uninstall.exe", StringComparison.OrdinalIgnoreCase) || string.Equals(name, Pending, StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith("CapriCore", StringComparison.OrdinalIgnoreCase) || name.StartsWith("DesktopNeonCore", StringComparison.OrdinalIgnoreCase);
         }
@@ -225,20 +225,20 @@ namespace CapriDesktop
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
             try
             {
-                foreach (string menu in new[] { Path.Combine(CapriSetup.Program.StartFolder(), CapriSetup.Program.MenuFolder, CapriSetup.Program.AppLink), Path.Combine(CapriSetup.Program.StartFolder(), CapriSetup.Program.OldMenuFolder, CapriSetup.Program.OldAppLink) })
-                    if (File.Exists(menu) && Same(CapriSetup.Program.LinkTarget(menu) ?? menu, oldExe)) { CapriSetup.Program.StartMenu(home); break; }
+                foreach (string menu in new[] { Path.Combine(NeonSetup.Program.StartFolder(), NeonSetup.Program.MenuFolder, NeonSetup.Program.AppLink), Path.Combine(NeonSetup.Program.StartFolder(), NeonSetup.Program.OldMenuFolder, NeonSetup.Program.OldAppLink) })
+                    if (File.Exists(menu) && Same(NeonSetup.Program.LinkTarget(menu) ?? menu, oldExe)) { NeonSetup.Program.StartMenu(home); break; }
             }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
             try
             {
-                string desk = Path.Combine(CapriSetup.Program.Desktop(), CapriSetup.Program.AppLink), oldDesk = Path.Combine(CapriSetup.Program.Desktop(), CapriSetup.Program.OldAppLink);
-                if (File.Exists(desk) && Same(CapriSetup.Program.LinkTarget(desk) ?? desk, oldExe)) CapriSetup.Program.Shortcut(desk, exe);
-                else if (File.Exists(oldDesk) && Same(CapriSetup.Program.LinkTarget(oldDesk) ?? oldDesk, oldExe) && CapriSetup.Program.Shortcut(desk, exe) == null) File.Delete(oldDesk);
+                string desk = Path.Combine(NeonSetup.Program.Desktop(), NeonSetup.Program.AppLink), oldDesk = Path.Combine(NeonSetup.Program.Desktop(), NeonSetup.Program.OldAppLink);
+                if (File.Exists(desk) && Same(NeonSetup.Program.LinkTarget(desk) ?? desk, oldExe)) NeonSetup.Program.Shortcut(desk, exe);
+                else if (File.Exists(oldDesk) && Same(NeonSetup.Program.LinkTarget(oldDesk) ?? oldDesk, oldExe) && NeonSetup.Program.Shortcut(desk, exe) == null) File.Delete(oldDesk);
             }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
             try
             {
-                using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(CapriSetup.Program.EntryPath, true))
+                using (RegistryKey entry = Registry.CurrentUser.OpenSubKey(NeonSetup.Program.EntryPath, true))
                 {
                     if (entry == null || !Same(entry.GetValue("InstallLocation") as string ?? "", from)) return;
                     foreach (string value in entry.GetValueNames())
@@ -259,8 +259,8 @@ namespace CapriDesktop
         private static void Tidy(string folder, bool leaving = false)
         {
             if (!Directory.Exists(folder)) return;
-            List<string> old = new List<string> { CapriSetup.Program.OldAppFile, Updater.OldCore, "CapriCore.next.dll", "CapriCore.old.dll" };
-            if (leaving) old.AddRange(new[] { "Uninstall.exe", CapriSetup.Program.AppFile, Updater.Core });
+            List<string> old = new List<string> { NeonSetup.Program.OldAppFile, Updater.OldCore, "CapriCore.next.dll", "CapriCore.old.dll" };
+            if (leaving) old.AddRange(new[] { "Uninstall.exe", NeonSetup.Program.AppFile, Updater.Core });
             foreach (string name in old)
             {
                 string file = Path.Combine(folder, name);
@@ -285,9 +285,9 @@ namespace CapriDesktop
             {
                 Directory.CreateDirectory(Path.Combine(from, "brain"));
                 Directory.CreateDirectory(home);
-                foreach (string name in new[] { "settings.json", CapriSetup.Program.Marker, "Capri.exe", "CapriCore.dll", "Uninstall.exe", "held.txt" }) File.WriteAllText(Path.Combine(from, name), name);
+                foreach (string name in new[] { "settings.json", NeonSetup.Program.Marker, "Capri.exe", "CapriCore.dll", "Uninstall.exe", "held.txt" }) File.WriteAllText(Path.Combine(from, name), name);
                 File.WriteAllText(Path.Combine(from, "brain", "model.bin"), "m");
-                File.WriteAllText(Path.Combine(home, CapriSetup.Program.AppFile), "starter");
+                File.WriteAllText(Path.Combine(home, NeonSetup.Program.AppFile), "starter");
                 holding = new FileStream(Path.Combine(from, "held.txt"), FileMode.Open, FileAccess.Read, FileShare.Read);
                 Moved(from, home);
                 bool waits = File.Exists(Path.Combine(home, Pending)) && Directory.Exists(from) && File.Exists(Path.Combine(home, "settings.json")) && Directory.Exists(Path.Combine(home, "brain"));
@@ -309,12 +309,12 @@ namespace CapriDesktop
             try
             {
                 Directory.CreateDirectory(Path.Combine(real, "brain"));
-                foreach (string name in new[] { "settings.json", CapriSetup.Program.Marker, "Capri.exe", "CapriCore.dll" }) File.WriteAllText(Path.Combine(real, name), name);
+                foreach (string name in new[] { "settings.json", NeonSetup.Program.Marker, "Capri.exe", "CapriCore.dll" }) File.WriteAllText(Path.Combine(real, name), name);
                 Directory.CreateDirectory(newHome);
-                File.WriteAllText(Path.Combine(newHome, CapriSetup.Program.AppFile), "starter");
+                File.WriteAllText(Path.Combine(newHome, NeonSetup.Program.AppFile), "starter");
                 if (!Link(oldLink, real) || !Same(LinkedTo(oldLink) ?? "", real)) throw new Exception("The check's link wasn't made or read: " + LinkedTo(oldLink));
                 Moved(oldLink, newHome);
-                bool kept = File.Exists(Path.Combine(real, "settings.json")) && Directory.Exists(Path.Combine(real, "brain")) && File.Exists(Path.Combine(real, CapriSetup.Program.AppFile)) && !File.Exists(Path.Combine(real, "Capri.exe"));
+                bool kept = File.Exists(Path.Combine(real, "settings.json")) && Directory.Exists(Path.Combine(real, "brain")) && File.Exists(Path.Combine(real, NeonSetup.Program.AppFile)) && !File.Exists(Path.Combine(real, "Capri.exe"));
                 bool relinked = Same(LinkedTo(newHome) ?? "", real) && File.Exists(Path.Combine(newHome, "settings.json")) && !Directory.Exists(oldLink);
                 if (!kept || !relinked) throw new Exception("A linked old folder wasn't kept where it is with the new folder linked to it: kept " + kept + ", relinked " + relinked);
             }

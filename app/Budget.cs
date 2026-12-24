@@ -6,7 +6,7 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Their pay, bills and spending, in budget.json in her folder only. A week runs from Monday; pay and bills count at
     // their weekly share, a one-off and spending in their own week. Her brain sees a line only with her head switch on.
@@ -243,7 +243,7 @@ namespace CapriDesktop
         internal static bool CheckPrice(DateTime now)
         {
             BudgetBook kept = Book;
-            if (!kept.CapriSees || !CanAsk() || System.Threading.Interlocked.Exchange(ref pricing, 1) == 1) return false;
+            if (!kept.NeonSees || !CanAsk() || System.Threading.Interlocked.Exchange(ref pricing, 1) == 1) return false;
             try
             {
                 BudgetWant due = null;
@@ -311,7 +311,7 @@ namespace CapriDesktop
 
         private static string LineOf(BudgetBook kept, DateTime now)
         {
-            if (!kept.CapriSees || (kept.Pay.Count == 0 && kept.Bills.Count == 0 && kept.Spending.Count == 0)) return null;
+            if (!kept.NeonSees || (kept.Pay.Count == 0 && kept.Bills.Count == 0 && kept.Spending.Count == 0)) return null;
             DateTime week = WeekOf(now);
             string line = "They let you see their budget: this week about " + Money(LeftOver(kept, week)) + " is left over";
             line += kept.Aim > 0 ? ", against their aim of " + Money(kept.Aim) + "." : ".";
@@ -548,7 +548,7 @@ namespace CapriDesktop
         // Their head switch: whether her brain sees the Yours tab.
         internal static void LetHerSee(bool on)
         {
-            Book.CapriSees = on;
+            Book.NeonSees = on;
             Save();
         }
     }
@@ -557,7 +557,7 @@ namespace CapriDesktop
     internal sealed class BudgetBook
     {
         [DataMember(Order = 0)] public double Aim;
-        [DataMember(Order = 1)] public bool CapriSees;
+        [DataMember(Name = "NeonSees", Order = 1)] public bool NeonSees;
         [DataMember(Order = 2)] public List<BudgetPay> Pay = new List<BudgetPay>();
         [DataMember(Order = 3)] public List<BudgetBill> Bills = new List<BudgetBill>();
         [DataMember(Order = 4)] public List<BudgetSpend> Spending = new List<BudgetSpend>();

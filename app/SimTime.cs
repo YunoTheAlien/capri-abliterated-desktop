@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A test's clock: real time plus an offset that only a test run moves, so a speed run can let minutes and hours pass
     // between lines without waiting for them. The offset is zero unless a test sets it, so nothing changes otherwise.

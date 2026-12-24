@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Capri Stream: one frame round her capture window (the box) and every option, flat. The frame is cut open where the
     // box sits, and only the box is captured, so Spout, Direct3D and a Window Capture take her alone.
@@ -19,7 +19,7 @@ namespace CapriDesktop
         private StreamingSheet MakeStreaming(Form box)
         {
             float fitted = SheetZoom(StreamingSheet.Wide, StreamingSheet.Tall), use = fitted;
-            StreamingSheet made = new StreamingSheet(this, use, capri.StreamMenu, box);
+            StreamingSheet made = new StreamingSheet(this, use, neonApp.StreamMenu, box);
             Rectangle area = WindowPlace.Area();
             float there = Fits.Device(this) / Math.Max(0.5f, DeviceScale());
             int room = area.Height - Fits.Margin;
@@ -28,7 +28,7 @@ namespace CapriDesktop
                 use = Math.Max(SheetFloor, use * room / (made.Height * there) * 0.98f);
                 made.LetGo();
                 made.Dispose();
-                made = new StreamingSheet(this, use, capri.StreamMenu, box);
+                made = new StreamingSheet(this, use, neonApp.StreamMenu, box);
             }
             streamingFitted = fitted;
             return made;
@@ -110,7 +110,7 @@ namespace CapriDesktop
                 Control title = Controls[0];
                 shut = Controls[1];
                 // Minimised, the box goes to the taskbar and Windows hides the frame with it.
-                tuck = Make("", Wide - 84, 20, 26, 22, delegate { if (CaptureBox != null && !CaptureBox.IsDisposed) CaptureBox.WindowState = FormWindowState.Minimized; });
+                tuck = Make("", Wide - 84, TitleKeysTop, 26, 22, delegate { if (CaptureBox != null && !CaptureBox.IsDisposed) CaptureBox.WindowState = FormWindowState.Minimized; });
                 tuck.Glyph = 1;
                 tuck.AccessibleName = "Minimize";
                 Lay();
@@ -140,7 +140,7 @@ namespace CapriDesktop
                     if (closed) return;
                     closed = true;
                     Unhook();
-                    try { if (!boxGone) Frame.capri.CloseCapture(); } catch (Exception caughtOne) { Brain.Caught(caughtOne); }
+                    try { if (!boxGone) Frame.neonApp.CloseCapture(); } catch (Exception caughtOne) { Brain.Caught(caughtOne); }
                 };
             }
 
@@ -275,7 +275,7 @@ namespace CapriDesktop
                 List<ToolStripMenuItem> capture = new List<ToolStripMenuItem>(), live = new List<ToolStripMenuItem>(), twitch = new List<ToolStripMenuItem>();
                 if (source != null)
                 {
-                    Frame.capri.StreamTicks();
+                    Frame.neonApp.StreamTicks();
                     foreach (ToolStripItem one in source.DropDownItems)
                     {
                         ToolStripMenuItem item = one as ToolStripMenuItem;
@@ -373,7 +373,7 @@ namespace CapriDesktop
     }
 }
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {

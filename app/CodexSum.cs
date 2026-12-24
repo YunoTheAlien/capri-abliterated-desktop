@@ -1,4 +1,4 @@
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Written by the build from the codex it made. Empty means this build has none to fetch. Tag is the release carrying it.
     internal static class CodexSum

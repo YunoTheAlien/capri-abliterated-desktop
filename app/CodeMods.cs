@@ -13,7 +13,7 @@ using System.Windows.Forms;
 using Microsoft.CSharp;
 #endif
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Code mods' files, approvals, starting and stopping, shared by both apps. Each app compiles them its own way: Windows with
     // its own C# compiler, Mac and Linux with Roslyn (cross/ModCompiler.cs).
@@ -34,6 +34,9 @@ namespace CapriDesktop
             { "auto-game-hologram", "92aaee71688cea058577c4a339e0017ed719cc64a9c580bac505b414165d8f68" },
             { "capri-bezel-led", "713a198ce2d97a473910739c572e3b4fce5f92f8f0f3899a97d43cc71d145b87" },
             { "hologram-speech-glass", "68c6dd34d9393c9f39a7da17275737d5f69e03750221c781cf6b991514e169c6" },
+            { "auto-game-hologram", "f2d7bbf0f81a08268537121bf3d733250939f1d1fd5c17aabc0eef9b91320c41" },
+            { "capri-bezel-led", "a23f162d9fe9fcb39bc226c97a713e3b9694a9f13d4d4743cecba920ce3c4d9a" },
+            { "hologram-speech-glass", "2452f09f07a14ff0a8b8d4a020720d7ddc7c5f3478d03c8c44016eaeff2fb4cb" },
         };
 
         // What a checked mod's question and row say, and why an unchecked one is off while untested mods are.
@@ -106,7 +109,7 @@ namespace CapriDesktop
         }
 
         // Mods carried only to be checked against, never laid in.
-        private const string CheckedPrefix = "Capri.Checked.";
+        private const string CheckedPrefix = "Neon.Checked.";
 
         // Our own mods on our store (ours by folder), each by id and hash, in mods-trusted.txt on its release and signed
         // with our key: one that matches runs without asking, its switch kept. Changed on this PC, it counts for nothing.
@@ -160,8 +163,8 @@ namespace CapriDesktop
             {
                 Func<string, byte[]> code = delegate(string id)
                 {
-                    return Encoding.UTF8.GetBytes("// capri-mod: 1\n// id: " + id + "\n// name: Ours\n// version: 2\n// author: Capri\n// description: A test.\nusing CapriDesktop;\n\n"
-                        + "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }");
+                    return Encoding.UTF8.GetBytes("// capri-mod: 1\n// id: " + id + "\n// name: Ours\n// version: 2\n// author: Capri\n// description: A test.\nusing DesktopNeon;\n\n"
+                        + "public class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }");
                 };
                 byte[] ours = code("ours-check"), theirs = code("theirs-check"), fresh = code("fresh-check");
                 byte[] large = Encoding.UTF8.GetBytes(Words(fresh) + "\n" + new string(' ', LargestCode) + "\r\n");
@@ -279,7 +282,7 @@ namespace CapriDesktop
         internal const string Loads = "loads code while it runs", Packs = "unpacks hidden text", Contacts = "contacts ";
         internal const string ChangesSecurity = "changes DesktopNeon's security";
         internal const string WritesFiles = "writes or deletes files", Pieces = "builds names out of pieces, so this list may not see what they name";
-        // Past ICapriHost into her own code, where no permission reaches; the named ones only alongside it, as their words are common.
+        // Past INeonHost into her own code, where no permission reaches; the named ones only alongside it, as their words are common.
         internal const string PrivateCode = "reaches into DesktopNeon's own private code", ChatHistory = "reaches her chat history", NotesMemories = "reaches her notes and memories";
         internal const string BrainDirect = "reaches her brain directly", OtherMods = "reaches another mod's files";
         private static readonly Regex Private = new Regex(@"BindingFlags\s*\.\s*NonPublic|\(\s*(?:System\.Reflection\.)?BindingFlags\s*\)\s*\d", RegexOptions.IgnoreCase);
@@ -301,7 +304,7 @@ namespace CapriDesktop
         // Her API's reads, which a permission alone never is: what was said and heard, her notes and memories, the screen.
         // AddContext, Send and the rest only write into her chat.
         private static readonly Regex PrivateReads = new Regex(@"\bChat\s*\.\s*(?:Transcript|Days|LastHeard|LastReply|Sending|Replying|Replied|ToolUsed|ToolUsing)\b|\bMemory\s*\.\s*(?:Notes|Memories)\b|\bVoice\s*\.\s*Heard\b|\bScreen\s*\.\s*(?:Capture|Looked)\b");
-        // Capri's trusted sites, the one list: a host, "*." for any host under one, or a host and the path it starts with.
+        // DesktopNeon's trusted sites, the one list: a host, "*." for any host under one, or a host and the path it starts with.
         // Only a release adds to it. The PC itself is never a site.
         internal static readonly string[] TrustedSites = { "*.endpoints.kepler.ai.cloud.ovh.net", "text.pollinations.ai", "ai-gateway.kilo.ai", "oai.aihorde.net", "lrclib.net", "opentdb.com", "music.youtube.com", "open.spotify.com", "github.com/YunoTheAlien" };
 
@@ -370,7 +373,7 @@ namespace CapriDesktop
             { "adds a Settings panel", @"\.AddPanel\s*\(" },
             // What her brain is told, which is the one a readout of permissions never used to mention. A mod
             // can ask her brain and can claim a pool of her lines, and both change what she is told or says.
-            { "changes what her brain is told", @"ICapriBrain|ICapriChat|Zones\.|ChatMessage|AddTool|AddContext|\.Sending\b|\.Replying\b|ToolUsing|Personality\.(?:Add|Remove|Clear)\b|system prompt" },
+            { "changes what her brain is told", @"I(?:Neon|Capri)Brain|I(?:Neon|Capri)Chat|Zones\.|ChatMessage|AddTool|AddContext|\.Sending\b|\.Replying\b|ToolUsing|Personality\.(?:Add|Remove|Clear)\b|system prompt" },
         };
 
         // Every outside address in the source. "uses the network" says that it does; this says where, which
@@ -718,19 +721,19 @@ namespace CapriDesktop
                 || Array.IndexOf(scan("AppDomain.CurrentDomain.Load(new byte[0]);"), Loads) < 0)
                 throw new Exception("AppDomain's shared slot was taken for loading code, or a real load was missed.");
 #if !CROSS
-            string aliased = header + "using System; using CapriDesktop; using F = System.IO.File; using P = System.Diagnostics.Process;\n"
-                + "public class M : ICapriMod { public void Start(ICapriHost h) { F.Delete(\"nothing-here\"); P.Start(\"nothing-here\"); } public bool Heard(string w) { return false; } public void Stop() { } }";
+            string aliased = header + "using System; using DesktopNeon; using F = System.IO.File; using P = System.Diagnostics.Process;\n"
+                + "public class M : INeonMod { public void Start(INeonHost h) { F.Delete(\"nothing-here\"); P.Start(\"nothing-here\"); } public bool Heard(string w) { return false; } public void Stop() { } }";
             string[] sourceSays = Reaching(aliased), compiledSays = CompiledCalls(Build(aliased));
             if (Array.IndexOf(sourceSays, WritesFiles) >= 0 || Array.IndexOf(compiledSays, WritesFiles) < 0 || Array.IndexOf(compiledSays, "starts programs") < 0)
                 throw new Exception("The compiled code's calls behind an alias weren't found: source " + string.Join(", ", sourceSays) + "; compiled " + string.Join(", ", compiledSays));
             // Past her API into her own code: the row, and only beside it what it names; the compiled code when the source
             // hides the flag behind an alias; a mod on her API alone, saying the same words, names none of it.
             string reachHead = "// capri-mod: 1\n// id: reachy\n// name: test\n// version: 1\n// author: Smoke\n// description: A test.\n";
-            string onApi = reachHead + "using System; using CapriDesktop;\npublic class M : ICapriMod { public void Start(ICapriHost h) { h.Log(\"history\" + \"notes\" + \"brain\"); } public bool Heard(string w) { return false; } public void Stop() { } }";
-            string reaching = reachHead + "using System; using System.Reflection; using CapriDesktop;\npublic class M : ICapriMod { public void Start(ICapriHost h) { const BindingFlags f = BindingFlags.Instance | BindingFlags.NonPublic;"
+            string onApi = reachHead + "using System; using DesktopNeon;\npublic class M : INeonMod { public void Start(INeonHost h) { h.Log(\"history\" + \"notes\" + \"brain\"); } public bool Heard(string w) { return false; } public void Stop() { } }";
+            string reaching = reachHead + "using System; using System.Reflection; using DesktopNeon;\npublic class M : INeonMod { public void Start(INeonHost h) { const BindingFlags f = BindingFlags.Instance | BindingFlags.NonPublic;"
                 + " object c = h.GetType().GetField(\"capri\", f).GetValue(h); object b = c.GetType().GetField(\"brain\", f).GetValue(c); b.GetType().GetField(\"history\", f); b.GetType().GetMethod(\"Notes\", f);"
                 + " h.Log(@\"Capri\\mods\\capri-talk-over-data\\hold-until.txt\"); } public bool Heard(string w) { return false; } public void Stop() { } }";
-            string hiding = reachHead + "using System; using CapriDesktop; using B = System.Reflection.BindingFlags;\npublic class M : ICapriMod { public void Start(ICapriHost h) { h.GetType().GetField(\"capri\", B.Instance | B.NonPublic); } public bool Heard(string w) { return false; } public void Stop() { } }";
+            string hiding = reachHead + "using System; using DesktopNeon; using B = System.Reflection.BindingFlags;\npublic class M : INeonMod { public void Start(INeonHost h) { h.GetType().GetField(\"capri\", B.Instance | B.NonPublic); } public bool Heard(string w) { return false; } public void Stop() { } }";
             string[] rows = { PrivateCode, ChatHistory, NotesMemories, BrainDirect, OtherMods };
             ModFile apiRead = ReadCode(onApi), reachRead = ReadCode(reaching), ownRead = ReadCode(reaching.Replace("capri-talk-over-data", "reachy-data"));
             string[] apiCompiled = CompiledCalls(Build(onApi)), hidingSource = Reaching(hiding), hidingCompiled = CompiledCalls(Build(hiding));
@@ -746,7 +749,7 @@ namespace CapriDesktop
             checks.Add("PASS a mod reaching past her API into her own code is named as that, and beside it her chat history, her notes and memories, her brain and another mod's files as it names them, its own folder not, and another mod's folder by path with or without the rest; the compiled code finds the reach behind an alias; a mod on her API alone saying the same words names none of it");
 
             // The three things a mod must not do: unmask them, call home to a site not trusted, gather private data with a way online.
-            string start = "using System; using System.Net; using CapriDesktop;\npublic class M : ICapriMod { public void Start(ICapriHost h) { ";
+            string start = "using System; using System.Net; using DesktopNeon;\npublic class M : INeonMod { public void Start(INeonHost h) { ";
             string end = " } public bool Heard(string w) { return false; } public void Stop() { } }";
             Func<string, string, ModFile> mod = delegate(string permissions, string body) { return ReadCode(reachHead + (permissions == null ? "" : "// permissions: " + permissions + "\n") + start + body + end); };
             ModFile probeFindsAddress = mod(null, "new WebClient().DownloadString(\"https://api.ipify.org\");");
@@ -757,7 +760,7 @@ namespace CapriDesktop
             ModFile memoryOnline = mod("memory", "new WebClient(); h.Log(h.Memory.Notes[0]);"), memoryAlone = mod("memory", "h.Log(h.Memory.Notes[0]);"), onlineAlone = mod(null, "new WebClient();");
             ModFile askedOnly = mod("chat, memory, transcripts, screen", "new WebClient(); h.Chat.AddContext(() => \"x\"); h.Chat.Send(\"y\"); h.Memory.Remember(\"z\");");
             ModFile heardOnline = mod("chat", "new WebClient(); h.Chat.Replied += m => h.Log(m.Text);");
-            string[] aliasCompiled = CompiledCalls(Build(reachHead + "// permissions: memory\n" + start + "ICapriMemory kept = h.Memory; h.Log(kept.Memories);" + end));
+            string[] aliasCompiled = CompiledCalls(Build(reachHead + "// permissions: memory\n" + start + "INeonMemory kept = h.Memory; h.Log(kept.Memories);" + end));
             ModFile clipOnline = mod(null, "new WebClient().UploadString(\"https://lrclib.net/x\", System.Windows.Forms.Clipboard.GetText());"), clipWrite = mod(null, "System.Windows.Forms.Clipboard.SetText(new WebClient().DownloadString(\"https://lrclib.net/x\"));");
             Func<ModFile, string, bool> has = delegate(ModFile read, string row) { return Array.IndexOf(read.Reaches, row) >= 0; };
             if (has(askedOnly, SendsPrivate) || !has(heardOnline, SendsPrivate) || Array.IndexOf(aliasCompiled, Gathered) < 0)
@@ -765,7 +768,7 @@ namespace CapriDesktop
             if (!has(probeFindsAddress, FindsAddress) || Array.IndexOf(cardCompiled, FindsAddress) < 0 || has(onlineAlone, FindsAddress))
                 throw new Exception("A mod looking for their real address wasn't named, or one only online was: lookup " + string.Join(", ", probeFindsAddress.Reaches) + "; compiled " + string.Join(", ", cardCompiled));
             if (!has(home, UntrustedSite) || !has(otherGit, UntrustedSite) || has(trusted, UntrustedSite) || Trusted("https://github.com/YunoTheAlienX/") || !Trusted("https://GitHub.com/YunoTheAlien/x"))
-                throw new Exception("Capri's trusted sites were read wrong: home " + has(home, UntrustedSite) + ", another GitHub " + has(otherGit, UntrustedSite) + ", the trusted ones " + string.Join(", ", trusted.Reaches));
+                throw new Exception("DesktopNeon's trusted sites were read wrong: home " + has(home, UntrustedSite) + ", another GitHub " + has(otherGit, UntrustedSite) + ", the trusted ones " + string.Join(", ", trusted.Reaches));
             if (!has(memoryOnline, SendsPrivate) || has(memoryAlone, SendsPrivate) || has(onlineAlone, SendsPrivate) || !has(clipOnline, SendsPrivate) || has(clipWrite, SendsPrivate))
                 throw new Exception("Private data with a way online was read wrong: memory online " + has(memoryOnline, SendsPrivate) + ", alone " + has(memoryAlone, SendsPrivate) + ", online alone " + has(onlineAlone, SendsPrivate) + ", clipboard read online " + has(clipOnline, SendsPrivate) + ", clipboard written " + has(clipWrite, SendsPrivate));
             checks.Add("PASS the three things a mod must not do are named, High: looking for their real address (a lookup site, or the network card's addresses in the compiled code), a site not on DesktopNeon's trusted list (OVHcloud's AI endpoints, lrclib.net, this project's GitHub and the PC itself are trusted, another GitHub isn't), and private data read (her notes, a reply, the clipboard, a read behind an alias in the compiled code) in a mod that reaches the network, not either alone, a clipboard written, or her permissions and writes into her chat");
@@ -789,11 +792,11 @@ namespace CapriDesktop
             checks.Add("PASS stage 4: writing or deleting files, starting with Windows and names built from pieces are named; AppDomain's shared slot isn't taken for loading code; and the compiled code is read for calls its source hides behind an alias, before anyone is asked and without running any of it");
         }
 #endif
-        private readonly Dictionary<string, ICapriMod> running = new Dictionary<string, ICapriMod>();
-        private readonly Dictionary<string, ICapriHost> hosts = new Dictionary<string, ICapriHost>();
-        internal Func<string, ICapriHost> HostFor;
+        private readonly Dictionary<string, INeonMod> running = new Dictionary<string, INeonMod>();
+        private readonly Dictionary<string, INeonHost> hosts = new Dictionary<string, INeonHost>();
+        internal Func<string, INeonHost> HostFor;
         // Told what a mod is just before it starts, so its host knows where its switches and sliders go.
-        internal Action<ICapriHost, ICapriMod> Starting;
+        internal Action<INeonHost, INeonMod> Starting;
         // On her window's thread once a mod is running, however it started, so what it adds shows without a click.
         internal Action Started;
 
@@ -836,22 +839,22 @@ namespace CapriDesktop
         // Mac and Linux refuse a mod that needs Windows-only parts before asking to run it, and let go of a stopped mod's code.
         // Windows has nothing to do for either, so these calls compile away there.
         partial void CheckPlatform(string text);
-        partial void Unload(ICapriMod mod);
+        partial void Unload(INeonMod mod);
 
 #if !CROSS
         // The intro she starts with: one at random from every intro mod with something switched on; null when none has,
         // so she arrives the ordinary way.
-        internal ICapriIntro Intro
+        internal INeonIntro Intro
         {
             get
             {
                 // Each intro switched on counts once, so one on is always that one and several on are an even pick: a mod
                 // with three of its intros on is three of the chances, not one.
-                List<ICapriIntro> on = new List<ICapriIntro>();
+                List<INeonIntro> on = new List<INeonIntro>();
                 if (!SysLines.IntrosAllowed()) return null;
-                foreach (ICapriMod mod in running.Values)
+                foreach (INeonMod mod in running.Values)
                 {
-                    ICapriIntro intro = mod as ICapriIntro;
+                    INeonIntro intro = mod as INeonIntro;
                     if (intro == null) continue;
                     double seconds = 0;
                     try { seconds = intro.Seconds; }
@@ -866,9 +869,9 @@ namespace CapriDesktop
         private readonly Random introPick = new Random();
 
         // How many of a mod's named intros Toggles > Intros has on; one for a mod that names none.
-        internal static int IntroShares(ICapriMod mod)
+        internal static int IntroShares(INeonMod mod)
         {
-            ICapriIntroNames named = mod as ICapriIntroNames;
+            INeonIntroNames named = mod as INeonIntroNames;
             string[] names = null;
             try { names = named == null ? null : named.Intros; }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); }
@@ -885,39 +888,39 @@ namespace CapriDesktop
         // The id a running mod was started under, or null.
         internal string IdOf(object mod)
         {
-            foreach (KeyValuePair<string, ICapriMod> one in running) if (ReferenceEquals(one.Value, mod)) return one.Key;
+            foreach (KeyValuePair<string, INeonMod> one in running) if (ReferenceEquals(one.Value, mod)) return one.Key;
             return null;
         }
 
-        internal ICapriIntro IntroOf(string id)
+        internal INeonIntro IntroOf(string id)
         {
-            ICapriMod mod;
-            return running.TryGetValue(id ?? "", out mod) ? mod as ICapriIntro : null;
+            INeonMod mod;
+            return running.TryGetValue(id ?? "", out mod) ? mod as INeonIntro : null;
         }
 
         // Every code mod running now, for her log: its id, its class and whether it is an intro, with the names it gives.
         internal string RunningNow()
         {
             List<string> said = new List<string>();
-            foreach (KeyValuePair<string, ICapriMod> entry in running)
+            foreach (KeyValuePair<string, INeonMod> entry in running)
             {
                 string names = "";
-                ICapriIntroNames listed = entry.Value as ICapriIntroNames;
+                INeonIntroNames listed = entry.Value as INeonIntroNames;
                 try { if (listed != null && listed.Intros != null) names = " " + string.Join("/", listed.Intros); }
                 catch (Exception caughtOne) { Brain.Caught(caughtOne); }
-                said.Add(entry.Key + " " + entry.Value.GetType().Name + (entry.Value is ICapriIntro ? " intro" + names : ""));
+                said.Add(entry.Key + " " + entry.Value.GetType().Name + (entry.Value is INeonIntro ? " intro" + names : ""));
             }
             return said.Count == 0 ? "none" : string.Join(", ", said.ToArray());
         }
 
         // The screensaver mod running now (screensaver, or another that draws one), or null.
-        internal ICapriScreensaver Screensaver
+        internal INeonScreensaver Screensaver
         {
             get
             {
-                foreach (KeyValuePair<string, ICapriMod> entry in running)
+                foreach (KeyValuePair<string, INeonMod> entry in running)
                 {
-                    ICapriScreensaver saver = entry.Value as ICapriScreensaver;
+                    INeonScreensaver saver = entry.Value as INeonScreensaver;
                     if (saver != null) return saver;
                 }
                 return null;
@@ -925,13 +928,13 @@ namespace CapriDesktop
         }
 
         // The pet game running now (tamagotchi, or another), or null.
-        internal ICapriPet Pet
+        internal INeonPet Pet
         {
             get
             {
-                foreach (ICapriMod mod in running.Values)
+                foreach (INeonMod mod in running.Values)
                 {
-                    ICapriPet pet = mod as ICapriPet;
+                    INeonPet pet = mod as INeonPet;
                     if (pet != null) return pet;
                 }
                 return null;
@@ -943,22 +946,22 @@ namespace CapriDesktop
         {
             get
             {
-                foreach (KeyValuePair<string, ICapriMod> entry in running) if (entry.Value is ICapriPet) return entry.Key;
+                foreach (KeyValuePair<string, INeonMod> entry in running) if (entry.Value is INeonPet) return entry.Key;
                 return null;
             }
         }
 
         // Every running intro mod by its name, for her test menu.
-        internal List<KeyValuePair<string, ICapriMod>> IntroMods
+        internal List<KeyValuePair<string, INeonMod>> IntroMods
         {
             get
             {
-                List<KeyValuePair<string, ICapriMod>> found = new List<KeyValuePair<string, ICapriMod>>();
-                foreach (KeyValuePair<string, ICapriMod> entry in running)
+                List<KeyValuePair<string, INeonMod>> found = new List<KeyValuePair<string, INeonMod>>();
+                foreach (KeyValuePair<string, INeonMod> entry in running)
                 {
-                    if (!(entry.Value is ICapriIntro)) continue;
+                    if (!(entry.Value is INeonIntro)) continue;
                     Mod listed = All.Find(delegate(Mod one) { return one.File.Id == entry.Key; });
-                    found.Add(new KeyValuePair<string, ICapriMod>(listed != null && !string.IsNullOrEmpty(listed.File.Name) ? listed.File.Name : entry.Key, entry.Value));
+                    found.Add(new KeyValuePair<string, INeonMod>(listed != null && !string.IsNullOrEmpty(listed.File.Name) ? listed.File.Name : entry.Key, entry.Value));
                 }
                 return found;
             }
@@ -1083,7 +1086,7 @@ namespace CapriDesktop
                 saying.Insert(0, "not readable source: " + hidden);
                 read.Reaches = saying.ToArray();
             }
-            if (read.NeedsApi > Api) throw new ModException((read.Name ?? read.Id) + " needs a newer Capri: it's written for mod API " + read.NeedsApi + ", and this Capri has " + Api + ".");
+            if (read.NeedsApi > Api) throw new ModException((read.Name ?? read.Id) + " needs a newer DesktopNeon: it's written for mod API " + read.NeedsApi + ", and this DesktopNeon has " + Api + ".");
             return read;
         }
 
@@ -1237,10 +1240,10 @@ namespace CapriDesktop
             Type built = BuiltAhead(hash) ?? Build(text);
             Compiled(read, built);
             if (!listed && !ask(read, hash)) return null;
-            ICapriMod made = Make(built);
+            INeonMod made = Make(built);
 #else
             if (!listed && !ask(read, hash)) return null;
-            ICapriMod made = Compile(text);
+            INeonMod made = Compile(text);
 #endif
             string home = Path.Combine(PlaceFor(read.Id, file, text), read.Id + CodeExtension);
             try
@@ -1299,10 +1302,10 @@ namespace CapriDesktop
             Type built = Build(Words(bytes));
             Compiled(mod.File, built);
             if (!same && !ask(mod.File, hash)) return false;
-            ICapriMod made = Make(built);
+            INeonMod made = Make(built);
 #else
             if (!same && !ask(mod.File, hash)) return false;
-            ICapriMod made = Compile(Words(bytes));
+            INeonMod made = Compile(Words(bytes));
 #endif
             StartOne(mod.File.Id, made);
             // Written down whenever it isn't yet approved as this file, a checked one turned on without asking too: the list is
@@ -1445,10 +1448,10 @@ namespace CapriDesktop
         // Door Intro, carried in her exe with both doors' sounds and pictures. Door 2 was a mod of its own once
         // (RetiredDoorId); an install that has it is moved onto Door Intro.
         internal const string DoorId = "door-intro", RetiredDoorId = "door2-intro";
-        private const string CarriedPrefix = "Capri.Mod.", StockedFile = "stocked.txt";
+        private const string CarriedPrefix = "Neon.Mod.", StockedFile = "stocked.txt";
         private static readonly Dictionary<string, string> ArtPrefixes = new Dictionary<string, string>
         {
-            { DoorId, "Capri.DoorArt." }, { "neoni", "Capri.NeoniArt." }
+            { DoorId, "Neon.DoorArt." }, { "neoni", "Neon.NeoniArt." }
         };
 
         // Each door's pack number. A pack that gains files gets the next number, and an install that has an older one
@@ -1465,10 +1468,10 @@ namespace CapriDesktop
         {
             try
             {
-                string path = typeof(ICapriMod).Assembly.Location;
-                return "Capri " + System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileVersion + " at " + path;
+                string path = typeof(INeonMod).Assembly.Location;
+                return "DesktopNeon " + System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileVersion + " at " + path;
             }
-            catch (Exception) { return "this Capri"; }
+            catch (Exception) { return "this DesktopNeon"; }
         }
 
         // Carried mods laid in off the first time: after that their switch is theirs. // No forced door intros until the new intro is done.
@@ -1502,6 +1505,25 @@ namespace CapriDesktop
             return null;
         }
 
+        // Her stock mods laid on a pool thread from the moment she starts, and waited for only when her mods are read.
+        private static System.Threading.Tasks.Task stocking;
+        private static string stockingFor;
+
+        internal static void StockSoon(string data)
+        {
+            stockingFor = data;
+            stocking = System.Threading.Tasks.Task.Run(delegate { Stock(data); });
+        }
+
+        // Laid now, or the early laying waited for.
+        internal static void Stocked(string data)
+        {
+            System.Threading.Tasks.Task early = stocking;
+            stocking = null;
+            if (early != null && stockingFor == data) early.Wait();
+            else Stock(data);
+        }
+
         internal static void Stock(string data)
         {
             string folder = Path.Combine(data, "mods");
@@ -1529,9 +1551,9 @@ namespace CapriDesktop
                     int pack, packHad;
                     if (!PackOf.TryGetValue(carried.Id, out pack)) pack = 1;
                     if (!stocked.TryGetValue(carried.Id + "+pack", out packWas) || !int.TryParse(packWas, out packHad)) packHad = 0;
-                    if (ArtPrefixes.TryGetValue(carried.Id, out artPrefix) && (packHad < pack || Array.IndexOf(ArtKept, carried.Id) >= 0 && ArtMissing(CapriDesktop.OwnFiles.Both, data, carried.Id, artPrefix)))
+                    if (ArtPrefixes.TryGetValue(carried.Id, out artPrefix) && (packHad < pack || Array.IndexOf(ArtKept, carried.Id) >= 0 && ArtMissing(DesktopNeon.OwnFiles.Both, data, carried.Id, artPrefix)))
                     {
-                        LayDoorArt(CapriDesktop.OwnFiles.Both, data, carried.Id, artPrefix);
+                        LayDoorArt(DesktopNeon.OwnFiles.Both, data, carried.Id, artPrefix);
                         stocked[carried.Id + "+pack"] = pack.ToString();
                         Directory.CreateDirectory(folder);
                         WritePairs(Path.Combine(folder, StockedFile), stocked);
@@ -1596,7 +1618,7 @@ namespace CapriDesktop
         // Legacy Names, laid once at its version; taken out, it stays out.
         private static void LayLegacy(string folder)
         {
-            using (Stream from = typeof(Mods).Assembly.GetManifestResourceStream("Capri.Legacy." + LegacyNames + Extension))
+            using (Stream from = typeof(Mods).Assembly.GetManifestResourceStream("Neon.Legacy." + LegacyNames + Extension))
             {
                 if (from == null) return;
                 string text = new StreamReader(from, Encoding.UTF8).ReadToEnd();
@@ -1638,7 +1660,7 @@ namespace CapriDesktop
         }
 
         // Skills she carries are hers (HerSkills), not mods: a copy an earlier build laid into her mods folder is taken out.
-        internal const string SkillPrefix = "Capri.Skill.";
+        internal const string SkillPrefix = "Neon.Skill.";
 
         private static void StockSkills(Assembly own, string folder)
         {
@@ -1661,6 +1683,8 @@ namespace CapriDesktop
 
         private static void LayDoorArt(OwnFiles own, string data, string id, string prefix)
         {
+            // One line for all a mod's files laid: a line each filled her 200 line log and pushed her start out of it.
+            int laid = 0;
             foreach (string name in own.GetManifestResourceNames())
             {
                 if (!name.StartsWith(prefix, StringComparison.Ordinal)) continue;
@@ -1683,11 +1707,12 @@ namespace CapriDesktop
                     if (File.Exists(to)) continue;
                     using (Stream from = own.GetManifestResourceStream(name))
                     using (FileStream into = File.Create(to)) from.CopyTo(into);
-                    Brain.Log("mods", -1, "Laid in " + id + "'s " + file + ".");
+                    laid++;
                 }
                 catch (IOException caughtOne) { Brain.Caught(caughtOne); }
                 catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); }
             }
+            if (laid > 0) Brain.Log("mods", -1, "Laid in " + laid + " of " + id + "'s files.");
         }
 
         // Carried art laid again whenever a file of it is missing, not once a pack: Neoni's house isn't drawn without its
@@ -1696,12 +1721,14 @@ namespace CapriDesktop
 
         private static bool ArtMissing(OwnFiles own, string data, string id, string prefix)
         {
+            // The door's folder found once: found for each of Neoni's 566 pictures it held every start up by 5 s.
+            string door = DoorFolder(data, id), art = Path.Combine(door, "art"), sounds = Path.Combine(door, "sounds");
             foreach (string name in own.GetManifestResourceNames())
             {
                 if (!name.StartsWith(prefix, StringComparison.Ordinal)) continue;
                 string file = name.Substring(prefix.Length);
                 bool sound = file.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
-                if (!File.Exists(Path.Combine(Path.Combine(DoorFolder(data, id), sound ? "sounds" : "art"), file))) return true;
+                if (!File.Exists(Path.Combine(sound ? sounds : art, file))) return true;
             }
             return false;
         }
@@ -1756,16 +1783,16 @@ namespace CapriDesktop
 
         // D-001: no forced door intros until the new intro is done. A start plays only an intro picked in Toggles > Intros, Door 2's
         // first start included.
-        internal ICapriIntro StartIntro { get { return Intro; } }
+        internal INeonIntro StartIntro { get { return Intro; } }
 #endif
 
 #if !CROSS
-        private static ICapriMod Compile(string text) { return Make(Build(text)); }
+        private static INeonMod Compile(string text) { return Make(Build(text)); }
 
-        // Its one ICapriMod made, which runs the mod's own code for the first time: only after it is approved.
-        private static ICapriMod Make(Type mod)
+        // Its one INeonMod made, which runs the mod's own code for the first time: only after it is approved.
+        private static INeonMod Make(Type mod)
         {
-            try { return (ICapriMod)Activator.CreateInstance(mod); }
+            try { return (INeonMod)Activator.CreateInstance(mod); }
             catch (Exception error) { throw new ModException("That mod failed while loading: " + Inner(error).Message); }
         }
 
@@ -1798,14 +1825,14 @@ namespace CapriDesktop
             { "System.Windows.Forms.Clipboard::Get", Gathered },
             { "System.Windows.Forms.Clipboard::Contains", Gathered },
             { "System.Drawing.Graphics::CopyFromScreen", Gathered },
-            { "CapriDesktop.ICapriChat::get_Last", Gathered },
-            { "CapriDesktop.ICapriChat::Days", Gathered },
-            { "CapriDesktop.ICapriChat::Transcript", Gathered },
-            { "CapriDesktop.ICapriChat::add_", Gathered },
-            { "CapriDesktop.ICapriMemory::get_Notes", Gathered },
-            { "CapriDesktop.ICapriMemory::get_Memories", Gathered },
-            { "CapriDesktop.ICapriVoice::add_Heard", Gathered },
-            { "CapriDesktop.ICapriScreen::", Gathered },
+            { "DesktopNeon.INeonChat::get_Last", Gathered },
+            { "DesktopNeon.INeonChat::Days", Gathered },
+            { "DesktopNeon.INeonChat::Transcript", Gathered },
+            { "DesktopNeon.INeonChat::add_", Gathered },
+            { "DesktopNeon.INeonMemory::get_Notes", Gathered },
+            { "DesktopNeon.INeonMemory::get_Memories", Gathered },
+            { "DesktopNeon.INeonVoice::add_Heard", Gathered },
+            { "DesktopNeon.INeonScreen::", Gathered },
             { "System.Net.", "uses the network" },
             { "System.IO.File::Write", WritesFiles },
             { "System.IO.File::Delete", WritesFiles },
@@ -1880,8 +1907,12 @@ namespace CapriDesktop
             Weigh(read);
         }
 
+        // Code written for the old namespace and the old mod names compiles against the new ones unless Legacy Names is off.
+        private static readonly Regex OldNames = new Regex(@"\b(?:CapriDesktop|capri_settings|ICapri[A-Z]\w*|Capri(?:Track|Message|Frame|ToolCall|Version|PermissionException|Budget|BudgetLine|Row|SaverAsk|Screensaver))\b");
+
         private static Type Build(string text)
         {
+            if (OldNamesOn && text != null) text = OldNames.Replace(text, found => found.Value == "CapriDesktop" ? "DesktopNeon" : found.Value == "capri_settings" ? "neon_settings" : found.Value.Replace("Capri", "Neon"));
             CompilerResults built;
             List<Type> mods = new List<Type>();
             // A missing or blocked compiler, or a mod that won't load, fails that mod: at startup this runs on a worker thread,
@@ -1891,13 +1922,13 @@ namespace CapriDesktop
                 using (CSharpCodeProvider compiler = new CSharpCodeProvider())
                 {
                     CompilerParameters options = new CompilerParameters { GenerateInMemory = true, GenerateExecutable = false, CompilerOptions = "/optimize+" };
-                    options.ReferencedAssemblies.AddRange(new[] { "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll", typeof(ICapriMod).Assembly.Location });
+                    options.ReferencedAssemblies.AddRange(new[] { "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll", typeof(INeonMod).Assembly.Location });
                     built = compiler.CompileAssemblyFromSource(options, text);
                 }
                 foreach (CompilerError error in built.Errors)
                     if (!error.IsWarning) throw new ModException("That code didn't compile, line " + error.Line + ": " + error.ErrorText + " (against " + Against() + ")");
                 foreach (Type type in built.CompiledAssembly.GetTypes())
-                    if (typeof(ICapriMod).IsAssignableFrom(type) && !type.IsAbstract && !type.IsInterface) mods.Add(type);
+                    if (typeof(INeonMod).IsAssignableFrom(type) && !type.IsAbstract && !type.IsInterface) mods.Add(type);
             }
             catch (System.Runtime.InteropServices.ExternalException error) { throw new ModException("Couldn't compile that mod: " + error.Message); }
             catch (InvalidOperationException error) { throw new ModException("Couldn't compile that mod: " + error.Message); }
@@ -1909,7 +1940,7 @@ namespace CapriDesktop
             // The compiler needs a writable temp folder. Details moved to external AV file.
             catch (IOException error) { throw new ModException("Couldn't compile that mod: " + error.Message); }
             catch (UnauthorizedAccessException error) { throw new ModException("Couldn't compile that mod: " + error.Message); }
-            if (mods.Count != 1) throw new ModException("A code mod needs exactly one class that implements ICapriMod. That one has " + mods.Count + ".");
+            if (mods.Count != 1) throw new ModException("A code mod needs exactly one class that implements INeonMod. That one has " + mods.Count + ".");
             return mods[0];
         }
 #endif
@@ -1982,7 +2013,7 @@ namespace CapriDesktop
             return by == null ? null : by.File.Name ?? by.File.Id;
         }
 
-        private void StartOne(string id, ICapriMod made)
+        private void StartOne(string id, INeonMod made)
         {
             string replacedBy = ReplacedBy(id);
             if (replacedBy != null) { Unload(made); throw new ModException("That mod stays off while " + replacedBy + " takes its place."); }
@@ -1990,7 +2021,7 @@ namespace CapriDesktop
             CarryStore(id);
             string missing = MissingRequired(id);
             if (missing != null) { Unload(made); throw new ModException("That mod needs " + missing + " installed and on first."); }
-            ICapriHost host = HostFor(id);
+            INeonHost host = HostFor(id);
             ModGuard.Loaded(made.GetType().Assembly, id);
             if (Starting != null) Starting(host, made);
             try { made.Start(host); }
@@ -2008,25 +2039,25 @@ namespace CapriDesktop
             if (self != null && self.File.Replaces != null)
                 foreach (Mod other in All.FindAll(one => one != self && one.Code && one.On && Array.IndexOf(self.File.Replaces, one.File.Id) >= 0))
                     SwitchOff(other, (self.File.Name ?? self.File.Id) + " takes its place");
-            Brain.Log("mods", -1, "Started " + id + " (" + made.GetType().Name + (made is ICapriIntro ? ", an intro" : "") + ").");
+            Brain.Log("mods", -1, "Started " + id + " (" + made.GetType().Name + (made is INeonIntro ? ", an intro" : "") + ").");
             Action started = Started;
             if (started != null) started();
         }
 
         private void StopOne(string id)
         {
-            ICapriMod mod;
+            INeonMod mod;
             if (!running.TryGetValue(id, out mod)) return;
             running.Remove(id);
             try { mod.Stop(); }
             catch (Exception error) { Brain.Log("mod " + id, -1, Inner(error).ToString()); }
-            ICapriHost host;
+            INeonHost host;
             if (hosts.TryGetValue(id, out host)) { hosts.Remove(id); Close(host); }
             Unload(mod);
         }
 
         // A stopped mod's hooks, timers, menu items and notes go with its host.
-        private static void Close(ICapriHost host)
+        private static void Close(INeonHost host)
         {
             IDisposable done = host as IDisposable;
             if (done == null) return;
@@ -2084,7 +2115,7 @@ namespace CapriDesktop
                     {
                         byte[] bytes = File.ReadAllBytes(starting.Path);
                         if (HashOf(bytes) != starting.Hash) throw new ModException("it changed after it was approved.");
-                        ICapriMod made;
+                        INeonMod made;
                         try { made = Compile(Words(bytes)); }
                         catch (ModException failed)
                         {
@@ -2199,7 +2230,7 @@ namespace CapriDesktop
         internal bool Heard(string words)
         {
             bool taken = false;
-            foreach (KeyValuePair<string, ICapriMod> entry in new List<KeyValuePair<string, ICapriMod>>(running))
+            foreach (KeyValuePair<string, INeonMod> entry in new List<KeyValuePair<string, INeonMod>>(running))
             {
                 try { if (entry.Value.Heard(words)) taken = true; }
                 catch (Exception error) { Brain.Log("mod " + entry.Key, -1, Inner(error).ToString()); }
@@ -2461,7 +2492,7 @@ namespace CapriDesktop
         internal bool IntroPlaying(double now) { return introScreen != null || (introHeld && now < veilUntil) || (!introDecided && !testing && now < IntroDecidedBy); }
 
         // An intro that ends as it starts and draws nothing, for checking where one is played.
-        private sealed class StubIntro : ICapriIntro
+        private sealed class StubIntro : INeonIntro
         {
             public double Seconds { get { return 0; } }
             public void Begin(Bitmap desktop, Rectangle screen, Rectangle her) { }
@@ -2585,7 +2616,7 @@ namespace CapriDesktop
 
         // An intro played after start, the way a start plays it: she is out of sight in the middle of the screen she is on,
         // and arrives when it ends. Played over her where she stood, the door opened with her already in front of it.
-        internal void IntroLikeStart(ICapriIntro intro)
+        internal void IntroLikeStart(INeonIntro intro)
         {
             if (intro == null || introScreen != null) return;
             SpawnInMiddle();
@@ -2616,7 +2647,7 @@ namespace CapriDesktop
             wait.Tick += delegate
             {
                 if (IsDisposed) { wait.Dispose(); return; }
-                ICapriIntro intro = ModList.StartIntro;
+                INeonIntro intro = ModList.StartIntro;
                 bool out_ = clock.Elapsed.TotalSeconds >= gaveUpAt;
                 if (intro == null && !ModList.CodeSettled && !out_) return;
                 wait.Dispose();
@@ -2635,7 +2666,7 @@ namespace CapriDesktop
         // The screen the last intro was given, for the check that a test run keeps it on its own screen.
         internal Rectangle IntroWasOn;
 
-        private void RunIntro(ICapriIntro intro, Action done)
+        private void RunIntro(INeonIntro intro, Action done)
         {
             Rectangle body = BodyOnScreen(anchor, Body);
             Rectangle screen = Screen.FromRectangle(body).Bounds;
@@ -2669,7 +2700,7 @@ namespace CapriDesktop
 
         private sealed class IntroScreen : Form
         {
-            private readonly ICapriIntro intro;
+            private readonly INeonIntro intro;
             private readonly Rectangle her;
             private readonly double length;
             private readonly Action finished, skipped;
@@ -2687,7 +2718,7 @@ namespace CapriDesktop
             private Bitmap desktop;
             private volatile bool over;
 
-            internal IntroScreen(ICapriIntro mod, Rectangle screen, Rectangle body, double seconds, Action done, Action stopped)
+            internal IntroScreen(INeonIntro mod, Rectangle screen, Rectangle body, double seconds, Action done, Action stopped)
             {
                 intro = mod;
                 her = body;
@@ -2754,7 +2785,7 @@ namespace CapriDesktop
             private void Stop(bool escape)
             {
                 if (over) return;
-                ICapriIntroStops stops = intro as ICapriIntroStops;
+                INeonIntroStops stops = intro as INeonIntroStops;
                 try { if (stops != null) stops.StopIntro(); } catch (Exception error) { Brain.Log("mod intro", -1, error.ToString()); }
                 if (escape) { if (skipped != null) skipped(); }
                 else Brain.Log("intro", -1, "The intro was still up " + Overdue + " s past its length, so it was closed.");
@@ -2799,7 +2830,7 @@ namespace CapriDesktop
             }
         }
 
-        private sealed class TestIntro : ICapriIntro, ICapriIntroStops
+        private sealed class TestIntro : INeonIntro, INeonIntroStops
         {
             internal int Drawn, Stopped;
             internal bool Throws;
@@ -2884,7 +2915,7 @@ namespace CapriDesktop
             string real = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "..", "..", "mods", "startup-intros" + Mods.OldKind(Mods.CodeExtension)));
             if (!File.Exists(real)) { checks.Add("LIMIT mod intros: the Startup Intros file isn't beside this build, so its frames weren't drawn"); return; }
             Mod mod = ModList.Import(real, delegate { return true; });
-            ICapriIntro intros = mod == null ? null : ModList.IntroOf(mod.File.Id);
+            INeonIntro intros = mod == null ? null : ModList.IntroOf(mod.File.Id);
             if (mod == null || intros == null || !ModList.WantsIntro) throw new Exception("Startup Intros did not start as an intro.");
             Size size = new Size(1920, 1080);
             Rectangle spot = new Rectangle(860, 420, 200, 300);
@@ -2953,12 +2984,12 @@ namespace CapriDesktop
             };
             Func<string, string, string> code = delegate(string id, string body)
             {
-                return "// capri-mod: 1\n// id: " + id + "\n// name: " + id + "\n// version: 1\n// author: Smoke\n// description: A test.\nusing System; using System.IO; using CapriDesktop;\n" + body;
+                return "// capri-mod: 1\n// id: " + id + "\n// name: " + id + "\n// version: 1\n// author: Smoke\n// description: A test.\nusing System; using System.IO; using DesktopNeon;\n" + body;
             };
             try
             {
                 mods.Clear();
-                string body = "public class M : ICapriMod { ICapriHost c; public void Start(ICapriHost h) { c = h; File.AppendAllText(Path.Combine(h.Folder, \"started\"), \"x\"); } public bool Heard(string w) { if (w != \"mod check\") return false; c.Say(\"Code mod online.\"); return true; } public void Stop() { File.WriteAllText(Path.Combine(c.Folder, \"stopped\"), \"x\"); } }";
+                string body = "public class M : INeonMod { INeonHost c; public void Start(INeonHost h) { c = h; File.AppendAllText(Path.Combine(h.Folder, \"started\"), \"x\"); } public bool Heard(string w) { if (w != \"mod check\") return false; c.Say(\"Code mod online.\"); return true; } public void Stop() { File.WriteAllText(Path.Combine(c.Folder, \"stopped\"), \"x\"); } }";
                 string file = sample("hello" + Mods.CodeExtension, code("hello", body));
                 string started = Path.Combine(mods.HomeOf("hello"), "hello-data", "started"), stopped = Path.Combine(mods.HomeOf("hello"), "hello-data", "stopped");
                 bool imported = mainframe.ImportMod(file);
@@ -3037,11 +3068,11 @@ namespace CapriDesktop
                 checks.Add("PASS code mods: Neoni House takes the retired native House's place, though that one replaced Neoni");
                 string[,] bad =
                 {
-                    { "broken", "public class M : ICapriMod { nope }", "compile" },
+                    { "broken", "public class M : INeonMod { nope }", "compile" },
                     { "none", "public class M { }", "exactly one" },
-                    { "twoclasses", "public class A : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } } public class B : A { }", "exactly one" },
-                    { "throws", "public class M : ICapriMod { public void Start(ICapriHost h) { throw new Exception(\"boom\"); } public bool Heard(string w) { return false; } public void Stop() { } }", "boom" },
-                    { "maker", "public class M : ICapriMod { public M() { throw new Exception(\"bang\"); } public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }", "bang" }
+                    { "twoclasses", "public class A : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } } public class B : A { }", "exactly one" },
+                    { "throws", "public class M : INeonMod { public void Start(INeonHost h) { throw new Exception(\"boom\"); } public bool Heard(string w) { return false; } public void Stop() { } }", "boom" },
+                    { "maker", "public class M : INeonMod { public M() { throw new Exception(\"bang\"); } public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }", "bang" }
                 };
                 for (int i = 0; i < bad.GetLength(0); i++)
                 {
@@ -3055,7 +3086,7 @@ namespace CapriDesktop
                     }
                     else if (let || mods.All.Count != 0 || mainframe.ModStatusText.IndexOf(bad[i, 2], StringComparison.Ordinal) < 0) throw new Exception("A bad code mod was let in: " + bad[i, 0] + ": " + mainframe.ModStatusText);
                 }
-                string thrower = code("thrower", "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { throw new Exception(\"boom\"); } public void Stop() { throw new Exception(\"boom\"); } }");
+                string thrower = code("thrower", "public class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { throw new Exception(\"boom\"); } public void Stop() { throw new Exception(\"boom\"); } }");
                 if (!mainframe.ImportMod(sample("thrower" + Mods.CodeExtension, thrower))) throw new Exception("A mod that throws later was refused.");
                 if (mods.Heard("anything") || mods.All.Count != 1) throw new Exception("A throwing mod took a line.");
                 mods.Remove(mods.All[0]);
@@ -3205,14 +3236,14 @@ namespace CapriDesktop
                 {
                     string carriedKind = carriedOnly == "grammar" ? Mods.CodeExtension : Mods.OldKind(Mods.CodeExtension);
                     string source = forks == null ? null : Path.Combine(Path.GetDirectoryName(forks), carriedOnly + carriedKind);
-                    bool carries = carriedHere.Contains("Capri.Checked." + carriedOnly + carriedKind);
+                    bool carries = carriedHere.Contains("Neon.Checked." + carriedOnly + carriedKind);
                     if (!carries && carriedOnly == "startup-intros") throw new Exception("This build doesn't carry Startup Intros to check against.");
                     if (carries && source != null && File.Exists(source) && !Mods.OnCheckedList(carriedOnly, File.ReadAllBytes(source))) throw new Exception(carriedOnly + " as the source has it isn't on the checked list.");
                     if (Mods.OnCheckedList(carriedOnly, Encoding.UTF8.GetBytes("other"))) throw new Exception("Another copy of " + carriedOnly + " is on the checked list.");
                 }
 
                 string body = "// capri-mod: 1\n// id: untested\n// name: Untested\n// version: 1.0.0\n// author: Smoke\n// description: A test.\n// permissions: chat\n"
-                    + "using System; using CapriDesktop;\npublic class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }";
+                    + "using System; using DesktopNeon;\npublic class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }";
                 Mods.UntestedForChecks = false;
                 if (Mods.Untested) throw new Exception("Untested mods start on; they should start off.");
                 if (mainframe.ImportMod(sample("untested" + Mods.CodeExtension, body)) || asked != 0 || mainframe.ModStatusText.IndexOf("checked list", StringComparison.Ordinal) < 0)
@@ -3574,7 +3605,7 @@ namespace CapriDesktop
                 checks.Add("PASS mod guard: a mod's hook throws are counted, it is counted out at " + ModGuard.MostThrows + " inside a minute, and its count starts again");
 
                 MethodInfo compile = typeof(Mods).GetMethod("Compile", BindingFlags.NonPublic | BindingFlags.Static);
-                ICapriMod crasher = (ICapriMod)compile.Invoke(null, new object[] { code("crasher", "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { throw new InvalidOperationException(\"crash\"); } public void Stop() { } }") });
+                INeonMod crasher = (INeonMod)compile.Invoke(null, new object[] { code("crasher", "public class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { throw new InvalidOperationException(\"crash\"); } public void Stop() { } }") });
                 ModGuard.Loaded(crasher.GetType().Assembly, "crasher");
                 string named = null;
                 try { crasher.Heard("go"); }
@@ -3583,7 +3614,7 @@ namespace CapriDesktop
                 checks.Add("PASS mod guard: a crash in a mod's code names that mod from the crash's own stack");
 
                 // A mod that shrinks one of her windows to nothing is named from inside the resize, and asked about.
-                ICapriMod shrinker = (ICapriMod)compile.Invoke(null, new object[] { code("shrinker", "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { foreach (System.Windows.Forms.Form f in System.Windows.Forms.Application.OpenForms) if (f.Text == w) f.Size = new System.Drawing.Size(2, 2); return true; } public void Stop() { } }") });
+                INeonMod shrinker = (INeonMod)compile.Invoke(null, new object[] { code("shrinker", "public class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { foreach (System.Windows.Forms.Form f in System.Windows.Forms.Application.OpenForms) if (f.Text == w) f.Size = new System.Drawing.Size(2, 2); return true; } public void Stop() { } }") });
                 ModGuard.Loaded(shrinker.GetType().Assembly, "shrinker");
                 Action<string, string> askWas = SizeTrap.ModShrank;
                 string shrankBy = null;
@@ -3622,7 +3653,7 @@ namespace CapriDesktop
                 if (start(false, new[] { "alpha" }).Count != 0 || File.ReadAllText(guard).Length != 0) throw new Exception("A clean close didn't start the count again.");
                 checks.Add("PASS mod guard: after a bad close the mod that was starting or was blamed is named with why, a clean close names nobody, and " + ModGuard.Unexplained + " unexplained closes in a row with mods on switch them all off");
 
-                string body = "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }";
+                string body = "public class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }";
                 if (!mainframe.ImportMod(sample("guarded" + Mods.CodeExtension, code("guarded", body)))) throw new Exception("The guard's test mod was refused: " + mainframe.ModStatusText);
                 Mod guarded = mods.All.Find(each => each.File.Id == "guarded");
                 ModGuard.ClosedBadly = true;
@@ -3635,7 +3666,7 @@ namespace CapriDesktop
                 checks.Add("PASS mod guard: at her start a mod that crashed her is switched off, kept off and named in her line with why, and turning it back on clears that");
 
                 mods.Remove(guarded);
-                string thrower = "public class M : ICapriMod { public void Start(ICapriHost h) { h.Timers.Every(0.05, delegate { throw new InvalidOperationException(\"again\"); }); } public bool Heard(string w) { return false; } public void Stop() { } }";
+                string thrower = "public class M : INeonMod { public void Start(INeonHost h) { h.Timers.Every(0.05, delegate { throw new InvalidOperationException(\"again\"); }); } public bool Heard(string w) { return false; } public void Stop() { } }";
                 if (!mainframe.ImportMod(sample("thrower" + Mods.CodeExtension, code("thrower", thrower)))) throw new Exception("The throwing test mod was refused: " + mainframe.ModStatusText);
                 Mod throwing = mods.All.Find(each => each.File.Id == "thrower");
                 string why2;
@@ -3659,7 +3690,7 @@ namespace CapriDesktop
 
                 // Stage 2: what was approved is kept beside approved.txt, and the question for a changed copy says what changed.
                 string first = "// capri-mod: 1\n// id: changing\n// name: changing\n// version: 1.2.0\n// author: Smoke\n// description: A test.\n// permissions: chat\n"
-                    + "using System; using CapriDesktop;\npublic class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }";
+                    + "using System; using DesktopNeon;\npublic class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }";
                 if (!mainframe.ImportMod(sample("changing" + Mods.CodeExtension, first))) throw new Exception("The changing test mod was refused: " + mainframe.ModStatusText);
                 string second = first.Replace("1.2.0", "1.3.0").Replace("// permissions: chat", "// permissions: chat, memory")
                     .Replace("public void Stop() { }", "public void Stop() { } void Go() { new System.Net.WebClient().DownloadString(\"https://api.example-weather.com/v1/now\"); }");

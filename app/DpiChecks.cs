@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her drive, passion and interest on a topic, on a scratch copy of her files and a day of the checks' own.
     internal static class DpiChecks

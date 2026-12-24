@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // Shape morphing: turns two arbitrary paths into a compatible pair (same subpaths, same number
     // of cubic segments, aligned start points and windings), so a shape tween is a plain lerp.

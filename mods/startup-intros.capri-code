@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: startup-intros
 // name: Startup Intros
-// version: 2.6.0
+// version: 2.6.1
 // author: Avery
 // description: Three start-up animations: Hijack, Shatter and Wake.
 // intro: yes
@@ -14,9 +14,9 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
-using CapriDesktop;
+using DesktopNeon;
 
-public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
+public class StartupIntros : INeonMod, INeonIntro, INeonIntroNames
 {
     private static readonly string[] Names = { "Hijack", "Shatter", "Wake" };
     private static readonly double[] Lengths = { 4.7, 3.85, 4.5 };
@@ -43,7 +43,7 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
     // Her three, by name, so her test menu lists each one to try.
     public string[] Intros { get { return Names; } }
 
-    private ICapriHost capri;
+    private INeonHost neonApp;
     // One play asked for now: from her test menu, or "hijack intro", whatever Toggles has on.
     private bool once;
     private int current;
@@ -74,30 +74,30 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
     // Its palette, named for Custom colours and read back, as any mod's are.
     private void Tint()
     {
-        Red = capri.Ui.Colour("Red", Color.FromArgb(255, 44, 76));
-        Orange = capri.Ui.Colour("Orange", Color.FromArgb(244, 66, 44));
-        Green = capri.Ui.Colour("Green", Color.FromArgb(46, 226, 110));
-        DeepGreen = capri.Ui.Colour("Deep green", Color.FromArgb(24, 168, 84));
-        Violet = capri.Ui.Colour("Violet", Color.FromArgb(120, 84, 240));
-        Blue = capri.Ui.Colour("Blue", Color.FromArgb(24, 112, 240));
-        Bone = capri.Ui.Colour("Bone white", Color.FromArgb(232, 232, 236));
-        Ink = capri.Ui.Colour("Ink", Color.FromArgb(5, 3, 9));
-        GlitchRed = capri.Ui.Colour("Glitch red", Color.FromArgb(255, 30, 60));
-        GlitchCyan = capri.Ui.Colour("Glitch cyan", Color.FromArgb(30, 230, 255));
-        LightBlue = capri.Ui.Colour("Light blue", Color.FromArgb(90, 170, 255));
-        Pink = capri.Ui.Colour("Pink", Color.FromArgb(224, 90, 200));
-        Bloom = capri.Ui.Colour("Bloom", Color.FromArgb(120, 10, 46));
-        ManeRim = capri.Ui.Colour("Mane rim", Color.FromArgb(70, 42, 150));
-        Mane = capri.Ui.Colour("Mane", Color.FromArgb(104, 12, 38));
-        LightGreen = capri.Ui.Colour("Light green", Color.FromArgb(120, 246, 170));
-        ShadeGreen = capri.Ui.Colour("Shade green", Color.FromArgb(14, 124, 62));
+        Red = neonApp.Ui.Colour("Red", Color.FromArgb(255, 44, 76));
+        Orange = neonApp.Ui.Colour("Orange", Color.FromArgb(244, 66, 44));
+        Green = neonApp.Ui.Colour("Green", Color.FromArgb(46, 226, 110));
+        DeepGreen = neonApp.Ui.Colour("Deep green", Color.FromArgb(24, 168, 84));
+        Violet = neonApp.Ui.Colour("Violet", Color.FromArgb(120, 84, 240));
+        Blue = neonApp.Ui.Colour("Blue", Color.FromArgb(24, 112, 240));
+        Bone = neonApp.Ui.Colour("Bone white", Color.FromArgb(232, 232, 236));
+        Ink = neonApp.Ui.Colour("Ink", Color.FromArgb(5, 3, 9));
+        GlitchRed = neonApp.Ui.Colour("Glitch red", Color.FromArgb(255, 30, 60));
+        GlitchCyan = neonApp.Ui.Colour("Glitch cyan", Color.FromArgb(30, 230, 255));
+        LightBlue = neonApp.Ui.Colour("Light blue", Color.FromArgb(90, 170, 255));
+        Pink = neonApp.Ui.Colour("Pink", Color.FromArgb(224, 90, 200));
+        Bloom = neonApp.Ui.Colour("Bloom", Color.FromArgb(120, 10, 46));
+        ManeRim = neonApp.Ui.Colour("Mane rim", Color.FromArgb(70, 42, 150));
+        Mane = neonApp.Ui.Colour("Mane", Color.FromArgb(104, 12, 38));
+        LightGreen = neonApp.Ui.Colour("Light green", Color.FromArgb(120, 246, 170));
+        ShadeGreen = neonApp.Ui.Colour("Shade green", Color.FromArgb(14, 124, 62));
         // Her art is drawn again in the new colours the next time an intro plays.
         built = Size.Empty;
     }
 
-    public void Start(ICapriHost host)
+    public void Start(INeonHost host)
     {
-        capri = host;
+        neonApp = host;
         Tint();
         host.Ui.ColoursChanged += Tint;
         // Toggles > Intros decides: one on is always that one, several on a random one of them each start, none on no
@@ -117,7 +117,7 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
         {
             for (int i = 0; i < Names.Length; i++)
             {
-                bool? one = capri.Settings.IsOn("intro_" + Names[i].ToLowerInvariant());
+                bool? one = neonApp.Settings.IsOn("intro_" + Names[i].ToLowerInvariant());
                 if (one == true) on.Add(i);
             }
         }
@@ -132,8 +132,8 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
         string said = words.ToLowerInvariant();
         if (said.Contains("show intro") || said.Contains("play intro"))
         {
-            capri.Say("Fine. Watch this.");
-            capri.PlayIntro();
+            neonApp.Say("Fine. Watch this.");
+            neonApp.PlayIntro();
             return true;
         }
         if (!said.Contains("intro")) return false;
@@ -142,8 +142,8 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
         // Played now, once; the next start is still Toggles' pick.
         current = picked;
         once = true;
-        if (!said.StartsWith("test ")) capri.Say("Fine. Watch this.");
-        capri.PlayIntro();
+        if (!said.StartsWith("test ")) neonApp.Say("Fine. Watch this.");
+        neonApp.PlayIntro();
         return true;
     }
 
@@ -187,7 +187,7 @@ public class StartupIntros : ICapriMod, ICapriIntro, ICapriIntroNames
         int bit = 1 << index;
         if (at < when || (fired & bit) != 0) return;
         fired |= bit;
-        capri.Sound(name);
+        neonApp.Sound(name);
     }
 
     // ---- Hijack: the desktop glitches, a jagged hole bursts open and her head slams through it. ----

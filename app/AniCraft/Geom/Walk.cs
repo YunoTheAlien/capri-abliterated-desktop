@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // Walking along a path by distance: what a motion guide needs. A flattened polyline with its
     // cumulative arc lengths answers "the nearest point to p" and "the point s along the path".

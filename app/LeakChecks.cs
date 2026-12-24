@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal partial class Companion
     {

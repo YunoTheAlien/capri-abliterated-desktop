@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her mods folder by type: each mod sits in its type's folder with its own data and art; an app has a folder of its own
     // under pluginsApps, with its sounds and the mods that plug into it. Her record files stay at the top, by mod id.
@@ -56,9 +56,9 @@ namespace CapriDesktop
                     ModFile code = ReadCode(text);
                     if (code.App) return AppFolder(code.Id);
                     if (code.PlugsInto != null) return AppFolder(code.PlugsInto);
-                    if (text.IndexOf("ICapriPet", StringComparison.Ordinal) >= 0) return AppFolder("tamagotchi");
-                    if (text.IndexOf("ICapriIntro", StringComparison.Ordinal) >= 0) return Intros;
-                    if (text.IndexOf("ICapriScreensaver", StringComparison.Ordinal) >= 0) return Screensavers;
+                    if (text.IndexOf("INeonPet", StringComparison.Ordinal) >= 0 || text.IndexOf("INeonPet", StringComparison.Ordinal) >= 0) return AppFolder("tamagotchi");
+                    if (text.IndexOf("INeonIntro", StringComparison.Ordinal) >= 0 || text.IndexOf("INeonIntro", StringComparison.Ordinal) >= 0) return Intros;
+                    if (text.IndexOf("INeonScreensaver", StringComparison.Ordinal) >= 0 || text.IndexOf("INeonScreensaver", StringComparison.Ordinal) >= 0) return Screensavers;
                     string known;
                     return Known.TryGetValue(code.Id ?? "", out known) ? known : Other;
                 }

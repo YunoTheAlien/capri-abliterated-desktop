@@ -7,7 +7,7 @@ using System.Globalization;
 using System.Windows.Forms;
 #endif
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What the REMOTE sheet shows, read from her link (Companion.RemoteView), or made up by the smoke test.
     internal sealed class RemoteView
@@ -28,19 +28,21 @@ namespace CapriDesktop
     internal sealed partial class Mainframe
     {
         private Key remoteKey;
+        // At the MAIN band's left end, clear of its notch; with the plate off, on the row keys' left edge.
+        private const int RemoteLeft = MainPlate ? 36 : 28;
         private RemoteSheet remoteSheet;
 
-        // Called once from the main page's layout, beside her version on CAPRI's band.
+        // Called once from the main page's layout, at the left end of MAIN's band.
         private void MakeRemoteKey(int y)
         {
-            remoteKey = Lower(Make("Remote", 100, y, 88, 18, delegate { OpenRemote(); }));
+            remoteKey = Lower(Make("Remote", RemoteLeft, y, BandKeyWide, BandKeyTall, delegate { OpenRemote(); }));
             remoteKey.AccessibleName = "DesktopNeon Remote: chat with her from your phone";
             remoteKey.Phone = true;
         }
 
         internal void RemoteChanged()
         {
-            RemoteView view = capri.RemoteView();
+            RemoteView view = neonApp.RemoteView();
             ShowRemote(view);
             if (remoteSheet != null && !remoteSheet.IsDisposed) remoteSheet.Fill(view);
         }
@@ -64,7 +66,7 @@ namespace CapriDesktop
         {
             System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
             MakeRemote();
-            remoteSheet.Fill(capri.RemoteView());
+            remoteSheet.Fill(neonApp.RemoteView());
             if (!remoteSheet.Visible) remoteSheet.Show(this);
             remoteSheet.Activate();
             Timed(took, "Remote");
@@ -100,7 +102,8 @@ namespace CapriDesktop
         internal string RemoteBand(string path, float s = 0f)
         {
             if (s <= 0) s = Unit();
-            Rectangle strip = new Rectangle(0, remoteKey.Top - (int)(30 * s), (int)Math.Ceiling(Wide * s), (int)(66 * s));
+            // From the band's left end, where Remote sits, wherever the page is parked.
+            Rectangle strip = new Rectangle(remoteKey.Left - (int)Math.Round(36 * s), remoteKey.Top - (int)(30 * s), (int)Math.Ceiling(Wide * s), (int)(66 * s));
             List<Control> row = new List<Control>();
             foreach (Control control in Controls)
             {
@@ -108,7 +111,7 @@ namespace CapriDesktop
                 if (control != remoteKey && control.Bounds.IntersectsWith(remoteKey.Bounds)) return "the Remote key overlaps " + (control.Text.Length > 0 ? control.Text : control.AccessibleName);
                 row.Add(control);
             }
-            if (!row.Contains(support)) return "the Remote key isn't on Support's row";
+            if (!row.Contains(support)) return "the Remote key isn't on Support's row (Remote " + remoteKey.Bounds + ", Support " + support.Bounds + (support.Visible ? "" : " hidden") + ", row " + strip + ")";
             using (Bitmap picture = new Bitmap(strip.Width, strip.Height))
             {
                 using (Graphics graphics = Graphics.FromImage(picture))
@@ -124,6 +127,7 @@ namespace CapriDesktop
                     }
                 }
                 foreach (Control control in row)
+                    if (control.Width > 0 && control.Height > 0)
                     using (Bitmap one = new Bitmap(control.Width, control.Height))
                     {
                         control.DrawToBitmap(one, new Rectangle(Point.Empty, control.Size));
@@ -142,7 +146,7 @@ namespace CapriDesktop
             float s = Unit();
             // A pixel either way is the rounding of two keys scaled at different places (at Auto 150%, 132 and 131).
             if (Math.Abs(remoteKey.Width - support.Width) > 1 || Math.Abs(remoteKey.Height - support.Height) > 1 || remoteKey.Top != support.Top) return "the key is at " + remoteKey.Bounds + " beside Support at " + support.Bounds;
-            if (Math.Abs(remoteKey.Left - 100 * s) > 1.5f) return "the key moved to x " + remoteKey.Left;
+            if (Math.Abs(remoteKey.Left - RemoteLeft * s) > 1.5f) return "the key moved to x " + remoteKey.Left;
             int wide = TextRenderer.MeasureText(remoteKey.Text, remoteKey.Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
             if (Key.PhoneRoom * s + wide > remoteKey.Width - 8 * s) return "the phone and its label need " + (Key.PhoneRoom * s + wide) + " px of the key's " + remoteKey.Width;
             support.Swell = 1;
@@ -214,7 +218,7 @@ namespace CapriDesktop
             bool picked = remoteKey.Picked;
             string words = remoteKey.AccessibilityObject.Value;
             SettingHint tip;
-            if (!hints.TryGetValue(remoteKey, out tip) || remoteKey.AccessibleDescription != tip.Text) return "a key that lost its tip for " + words;
+            if (!hints.TryGetValue(remoteKey, out tip) || remoteKey.AccessibleDescription != HintText(tip)) return "a key that lost its tip for " + words;
             return picked == (view.On && view.Online.Count > 0) ? words : "a key " + (picked ? "picked" : "not picked") + " for " + words;
         }
 
@@ -249,14 +253,14 @@ namespace CapriDesktop
                 power.Switch = 120;
                 power.Bounds = Box(28, 78, 544, 24);
                 power.AccessibleName = "DesktopNeon Remote";
-                power.CheckedChanged += delegate { if (!syncing && this.live) Frame.capri.SetRemote(power.Checked); };
+                power.CheckedChanged += delegate { if (!syncing && this.live) Frame.neonApp.SetRemote(power.Checked); };
                 Controls.Add(power);
                 status = Words("", 28, 110, 544, 18, Type(9.5f * zoom, true), Faint);
                 Font band = Type(10f * zoom, true);
                 Heading(this, "QR CODE >", new Point(Z(28), Z(146)), band, White, 278);
                 Heading(this, "PHONES >", new Point(Z(316), Z(146)), band, White, 270);
                 Heading(this, "RELAY >", new Point(Z(28), Z(488)), band, White, 558);
-                pair = Make("Pair a phone", 186, 145, 106, 18, delegate { if (this.live) Frame.capri.RemoteNewCode(); });
+                pair = Make("Pair a phone", 186, 145, 106, 18, delegate { if (this.live) Frame.neonApp.RemoteNewCode(); });
                 pair.Accent = Cyan;
                 pair.Loud = true;
                 qr = new RemoteQrBox();
@@ -273,10 +277,10 @@ namespace CapriDesktop
                 codeLabel = Words("CODE", 28, 240, 264, 14, Small(), Faint);
                 askCode = Words("", 28, 256, 264, 46, Display(26f * zoom), Cyan);
                 askCheck = Words("Same code on the phone?", 28, 306, 264, 18, Font, Faint);
-                allow = Make("Allow", 28, 338, 128, 28, delegate { if (this.live) Frame.capri.RemoteAllow(); });
+                allow = Make("Allow", 28, 338, 128, 28, delegate { if (this.live) Frame.neonApp.RemoteAllow(); });
                 allow.Accent = Cyan;
                 allow.Loud = true;
-                deny = Make("Deny", 164, 338, 128, 28, delegate { if (this.live) Frame.capri.RemoteDeny(); });
+                deny = Make("Deny", 164, 338, 128, 28, delegate { if (this.live) Frame.neonApp.RemoteDeny(); });
                 deny.Accent = Hot;
                 for (int i = 0; i < Rows; i++)
                 {
@@ -406,7 +410,7 @@ namespace CapriDesktop
                     return null;
                 }
                 armedId = null;
-                if (live) Frame.capri.RemoteRevoke(id);
+                if (live) Frame.neonApp.RemoteRevoke(id);
                 else Fill(view);
                 return id;
             }
@@ -422,7 +426,7 @@ namespace CapriDesktop
                     return false;
                 }
                 armedAll = false;
-                if (live) Frame.capri.RemoteRemoveAll();
+                if (live) Frame.neonApp.RemoteRemoveAll();
                 else Fill(view);
                 return true;
             }
@@ -430,7 +434,7 @@ namespace CapriDesktop
             private void SaveHost()
             {
                 if (!live) return;
-                if (Frame.capri.SetRemoteHost(host.Box.Text)) return;
+                if (Frame.neonApp.SetRemoteHost(host.Box.Text)) return;
                 note.Text = "Not a relay host";
                 note.ForeColor = Rose;
             }
@@ -444,7 +448,7 @@ namespace CapriDesktop
                     Fill(view);
                 }
                 if (streaming != Computer.Streaming) Fill(view);
-                if ((view.Qr != null || view.LinkFor != null) && DateTime.Now >= expires) Fill(Frame.capri.RemoteView());
+                if ((view.Qr != null || view.LinkFor != null) && DateTime.Now >= expires) Fill(Frame.neonApp.RemoteView());
             }
 
             // The smoke test's check that each state shows what it should.
@@ -529,7 +533,7 @@ namespace CapriDesktop
             protected override void OnFormClosed(FormClosedEventArgs e)
             {
                 clock.Stop();
-                if (live) Frame.capri.RemoteCloseCode();
+                if (live) Frame.neonApp.RemoteCloseCode();
                 base.OnFormClosed(e);
             }
 

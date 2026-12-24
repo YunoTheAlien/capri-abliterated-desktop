@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using System.Windows.Automation;
 #endif
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class Websites
     {

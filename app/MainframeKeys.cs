@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -729,8 +729,8 @@ namespace CapriDesktop
         {
             FormWindowState stateWas = WindowState;
             bool pagedWas = paged, moddedWas = modded, shownWas = Visible;
-            int frameModsWas = capri.FrameKeyMods, frameVkWas = capri.FrameKeyVk;
-            int sizeWas = capri.MainframeSize, dpiWas = layoutDpi, textWas = layoutText, scrollWas = pageScroll;
+            int frameModsWas = neonApp.FrameKeyMods, frameVkWas = neonApp.FrameKeyVk;
+            int sizeWas = neonApp.MainframeSize, dpiWas = layoutDpi, textWas = layoutText, scrollWas = pageScroll;
             bool fallbackWas = layoutFallback;
             Rectangle boundsWas = Bounds;
             if (stateWas != FormWindowState.Normal && !RestoreBounds.IsEmpty) boundsWas = RestoreBounds;
@@ -758,7 +758,7 @@ namespace CapriDesktop
                 ContextMenuStrip left = Opened();
                 if (left != null) left.Close();
                 CancelKeys();
-                if (capri.FrameKeyMods != frameModsWas || capri.FrameKeyVk != frameVkWas) capri.SetHotkey(Companion.FrameSlot, frameModsWas, frameVkWas);
+                if (neonApp.FrameKeyMods != frameModsWas || neonApp.FrameKeyVk != frameVkWas) neonApp.SetHotkey(Companion.FrameSlot, frameModsWas, frameVkWas);
                 keysNote.Text = "";
                 if (!Visible) Show();
                 if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
@@ -968,7 +968,7 @@ namespace CapriDesktop
             bool flipped = Strike(Keys.Enter) && intro.Checked != introWas && Strike(Keys.Enter, true) && intro.Checked != introWas;
             bool flippedBack = Strike(Keys.Enter) && intro.Checked == introWas;
             Key time = careTimes[0];
-            int timeWas = capri.CareTime((CareKind)0);
+            int timeWas = neonApp.CareTime((CareKind)0);
             Hold(time);
             bool opened = Strike(Keys.Enter) && careMenu.Visible && Opened() == careMenu;
             Message heldEnter = Message.Create(careMenu.Handle, 0x0100, new IntPtr(0x0D), new IntPtr(0x40000000)), freshEnter = Message.Create(careMenu.Handle, 0x0100, new IntPtr(0x0D), IntPtr.Zero);
@@ -993,7 +993,7 @@ namespace CapriDesktop
             ToolStripItem again = Chosen(careMenu);
             if (again != null) again.Click += delegate { chose++; };
             MenuKey(careMenu, Keys.Enter);
-            bool chosen = chose == 1 && !careMenu.Visible && capri.CareTime((CareKind)0) == timeWas;
+            bool chosen = chose == 1 && !careMenu.Visible && neonApp.CareTime((CareKind)0) == timeWas;
             if (careMenu.Visible) careMenu.Close();
             if (!flipped || !flippedBack || !opened || !heldOff || !onPicked || !swallowed || !picks || !closed || !reopened || !closedHere || !chosen)
                 throw new Exception("Enter in her Mainframe went wrong: toggle " + flipped + ", back " + flippedBack + ", dropdown opened " + opened + ", a held Enter kept off it " + heldOff + ", on the picked choice " + onPicked + ", page keys held off " + swallowed + ", Up and Down pick " + picks + ", Esc closed it " + closed + ", reopened " + reopened + ", Esc closed only it " + closedHere + ", Enter chose " + chosen);
@@ -1010,9 +1010,9 @@ namespace CapriDesktop
             Hold(bubble);
             bool left = !Strike(Keys.Left) && !Strike(Keys.Right) && Held() == bubble && bubble.Value == was && bubble.Marked;
             Press(bubble, toward);
-            bool moved = bubble.Value == was + toward && capri.BubbleTime == was + toward && bubbleName.Text == BubbleNames[was + toward];
+            bool moved = bubble.Value == was + toward && neonApp.BubbleTime == was + toward && bubbleName.Text == BubbleNames[was + toward];
             Press(bubble, -toward);
-            bool movedBack = bubble.Value == was && capri.BubbleTime == was;
+            bool movedBack = bubble.Value == was && neonApp.BubbleTime == was;
             Strike(Keys.Down);
             bool leaves = Held() != bubble && HeldSection() == ChatPanelName;
             if (!left || !moved || !movedBack || !leaves)
@@ -1089,28 +1089,28 @@ namespace CapriDesktop
 #if CHECKS
         private void CheckPickingKeys(List<string> checks)
         {
-            string was = capri.FrameKeyName;
+            string was = neonApp.FrameKeyName;
             Strike(Keys.S);
             Hold(frameKeys);
             bool started = Strike(Keys.Enter) && capturing == Companion.FrameSlot + 1;
             bool held = Strike(Keys.Enter, true) && pendingMods < 0;
             Strike(Keys.Control | Keys.Alt | Keys.O);
-            bool pending = FrameKeyShown == "Mainframe: Ctrl + Alt + O" && capri.FrameKeyName == was;
-            bool confirmed = Strike(Keys.Enter) && capturing == 0 && capri.FrameKeyName == "Ctrl + Alt + O" && paged;
+            bool pending = FrameKeyShown == "Mainframe: Ctrl + Alt + O" && neonApp.FrameKeyName == was;
+            bool confirmed = Strike(Keys.Enter) && capturing == 0 && neonApp.FrameKeyName == "Ctrl + Alt + O" && paged;
             Strike(Keys.Enter);
             Strike(Keys.Control | Keys.Alt | Keys.I);
-            bool cancelled = Strike(Keys.Escape) && capturing == 0 && capri.FrameKeyName == "Ctrl + Alt + O" && paged;
+            bool cancelled = Strike(Keys.Escape) && capturing == 0 && neonApp.FrameKeyName == "Ctrl + Alt + O" && paged;
             Strike(Keys.Enter);
             Strike(Keys.Down);
-            bool arrow = capturing != 0 && FrameKeyShown == "Mainframe: Down" && Strike(Keys.Enter) && capturing != 0 && capri.FrameKeyName == "Ctrl + Alt + O" && KeysNoteText == "Click Confirm to keep Down, or press Esc." && Strike(Keys.Escape) && capturing == 0;
+            bool arrow = capturing != 0 && FrameKeyShown == "Mainframe: Down" && Strike(Keys.Enter) && capturing != 0 && neonApp.FrameKeyName == "Ctrl + Alt + O" && KeysNoteText == "Click Confirm to keep Down, or press Esc." && Strike(Keys.Escape) && capturing == 0;
             Strike(Keys.Enter);
             Strike(Keys.Enter);
             bool enterKey = capturing != 0 && FrameKeyShown == "Mainframe: Enter";
-            bool mashed = Strike(Keys.Enter) && Strike(Keys.Enter) && capturing != 0 && capri.FrameKeyName == "Ctrl + Alt + O";
-            bool dropped = Strike(Keys.Escape) && capturing == 0 && capri.FrameKeyName == "Ctrl + Alt + O" && paged;
-            string back = capri.SetHotkey(Companion.FrameSlot, 3, 0x4D);
+            bool mashed = Strike(Keys.Enter) && Strike(Keys.Enter) && capturing != 0 && neonApp.FrameKeyName == "Ctrl + Alt + O";
+            bool dropped = Strike(Keys.Escape) && capturing == 0 && neonApp.FrameKeyName == "Ctrl + Alt + O" && paged;
+            string back = neonApp.SetHotkey(Companion.FrameSlot, 3, 0x4D);
             Strike(Keys.H);
-            if (!started || !held || !pending || !confirmed || !cancelled || !arrow || !enterKey || !mashed || !dropped || back != null || capri.FrameKeyName != was)
+            if (!started || !held || !pending || !confirmed || !cancelled || !arrow || !enterKey || !mashed || !dropped || back != null || neonApp.FrameKeyName != was)
                 throw new Exception("Picking her keys from the keyboard went wrong: started " + started + ", a held Enter ignored " + held + ", pending " + pending + ", Enter confirmed " + confirmed + ", Esc cancelled " + cancelled + ", an arrow needs a click " + arrow + ", Enter can be picked " + enterKey + ", more Enters don't save it " + mashed + ", Esc drops it " + dropped + ", back " + back);
             checks.Add("PASS Mainframe keys from the keyboard: Enter on a key in KEYS starts picking, the keys pressed show, Enter confirms them and Esc cancels, a held Enter isn't taken as the new key, and a key that types or moves, like Down or Enter on its own, can still be picked but only a click on Confirm keeps it");
         }

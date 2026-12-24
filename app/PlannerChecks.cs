@@ -10,7 +10,7 @@ using System.Net;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -450,11 +450,11 @@ namespace CapriDesktop
         // For the gallery: opened fresh at this scale, pictured from itself, closed; the place it had is put back.
         internal string GalleryPlanner(string path)
         {
-            string kept = capri.PlannerPlace;
+            string kept = neonApp.PlannerPlace;
             try
             {
                 ClosePlanner();
-                capri.PlannerPlace = null;
+                neonApp.PlannerPlace = null;
                 OpenPlanner();
                 bool web = plannerSheet.View != null;
                 Stopwatch waited = Stopwatch.StartNew();
@@ -467,7 +467,7 @@ namespace CapriDesktop
             finally
             {
                 ClosePlanner();
-                capri.PlannerPlace = kept;
+                neonApp.PlannerPlace = kept;
             }
         }
 

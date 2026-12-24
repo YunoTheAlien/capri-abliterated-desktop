@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her files on an update: each shipped file written new from stock, kept first as a .bak when they edited it or it
     // has no record; her own (me.md, settings.json) never. .built's three version records let an unattached side catch
@@ -85,7 +85,7 @@ namespace CapriDesktop
 
         private static bool Ready(Func<bool> ready)
         {
-            try { return ready(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+            try { return ready(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
         }
 
         // Whether this start is a new version for any of her files: a side due, with files of hers already on disk.
@@ -177,7 +177,7 @@ namespace CapriDesktop
                     lock (gate) spared.Remove(one);
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // One file she ships, on an update: theirs kept as a .bak when it is not what she last wrote, then hers written new
@@ -205,7 +205,7 @@ namespace CapriDesktop
                 Unspare(path);
                 return true;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
         }
 
         // A file with no record yet that still says exactly what she ships gets one, so the next update knows nobody has
@@ -217,7 +217,7 @@ namespace CapriDesktop
                 if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(stock) || !File.Exists(path) || Notes.Recorded(path)) return;
                 if (Plain(Notes.ReadAll(path)) == Plain(stock)) Notes.Shipped(path, Notes.ReadAll(path));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Written fresh: what she wrote is recorded at once.
@@ -233,7 +233,7 @@ namespace CapriDesktop
                 foreach (string path in written)
                 {
                     try { if (File.Exists(path)) Notes.Shipped(path, Notes.ReadAll(path)); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
                 written.Clear();
                 Dictionary<string, string> had = Read();
@@ -383,7 +383,7 @@ namespace CapriDesktop
                 SenpaiReady = readyWas;
                 CensoredReady = censoredWas;
                 lock (gate) { stamp = stampWas; version = versionWas; sharedDue = sharedWas; censoredDue = censoredDueWas; senpaiDue = senpaiWas; spared.Clear(); spared.AddRange(sparedWas); }
-                try { Directory.Delete(Path.GetDirectoryName(settings), true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { Directory.Delete(Path.GetDirectoryName(settings), true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif

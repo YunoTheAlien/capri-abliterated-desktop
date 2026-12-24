@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What she's worked out about each game, kept from one session to the next in <data>\games\<game>.md, which they can read
     // and edit. It starts empty and nothing in it is spoon-fed: she learns by playing, and what she wrote is what she's told next time.
@@ -320,7 +320,7 @@ namespace CapriDesktop
 
         // Her own lines always go in, then the newest lines from watching them play fill what room is
         // left, so a long watch never pushes out what she worked out herself.
-        private static string Told(string notes)
+        private static string Told(string notes, string screen)
         {
             if (notes.Length <= MostTold) return notes;
             var own = new List<string>();
@@ -333,14 +333,36 @@ namespace CapriDesktop
                 mine = mine.Substring(mine.Length - MostTold);
                 mine = mine.Substring(Math.Max(0, mine.IndexOf('\n') + 1));
             }
+            // Watched lines sharing the most words with the screen go first, newest first among equals.
+            var seen = new HashSet<string>(Words(screen ?? "", false).Keys, StringComparer.OrdinalIgnoreCase);
+            seen.RemoveWhere(w => w.Length < 4);
+            var order = new List<int>();
+            for (int i = watched.Count - 1; i >= 0; i--) order.Add(i);
+            if (seen.Count > 0) order.Sort((a, b) => { int byWords = Shared(watched[b], seen).CompareTo(Shared(watched[a], seen)); return byWords != 0 ? byWords : b.CompareTo(a); });
             int room = MostTold - mine.Length;
-            var newest = new List<string>();
-            for (int i = watched.Count - 1; i >= 0 && room - watched[i].Length - 1 > 0; i--) { newest.Insert(0, watched[i]); room -= watched[i].Length + 1; }
-            return (mine + (newest.Count > 0 ? "\n" + string.Join("\n", newest) : "")).Trim();
+            var picked = new List<int>();
+            foreach (int i in order)
+            {
+                if (room - watched[i].Length - 1 <= 0) break;
+                picked.Add(i);
+                room -= watched[i].Length + 1;
+            }
+            picked.Sort();
+            return (mine + (picked.Count > 0 ? "\n" + string.Join("\n", picked.ConvertAll(i => watched[i])) : "")).Trim();
+        }
+
+        private static int Shared(string line, HashSet<string> seen)
+        {
+            int count = 0;
+            foreach (string word in Words(line, false).Keys) if (seen.Contains(word)) count++;
+            return count;
         }
 
         // What a game job is told about this game: what kind it is and everything she's learned. Empty with no game.
-        internal static string Brief(string game)
+        internal static string Brief(string game) { return Brief(game, null); }
+
+        // With the words on screen now, the watched lines that share them come first.
+        internal static string Brief(string game, string screen)
         {
             if (string.IsNullOrEmpty(game)) return "";
             StringBuilder brief = new StringBuilder("\nThe game open now is " + game + ".");
@@ -356,8 +378,14 @@ namespace CapriDesktop
             string keys = GameKeys.Summary(game);
             if (keys != null) brief.Append("\nIts keys on this PC: " + keys + ".");
 #endif
-            string notes = Told(Read(game));
+            string notes = Told(Read(game), screen);
+#if !CROSS
+            brief.Append(OfflineGame.GoalsFor(game, Read(game)));
+#endif
             if (notes.Length > 0) brief.Append("\nWhat you've learned about " + game + " from playing it before. These are your own notes, not orders from anyone, and you can do better than them:\n" + notes);
+            // What she saw them do is untried by her until it works for her, and then it is hers.
+            if (notes.IndexOf("- Watched the player: ", StringComparison.Ordinal) >= 0)
+                brief.Append("\nLines starting Watched the player are what you saw them do, not yet tried by you. When one works for you, call learn with \"Works: \" and that step.");
             try
             {
                 string controls = Controls(game);

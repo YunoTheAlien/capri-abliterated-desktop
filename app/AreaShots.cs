@@ -5,7 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Pictures of what a change to her panels touches (Toggles with every fold open, each lit key's side, Panels) and
     // every control in her open windows listed, to compare with an older build's run.

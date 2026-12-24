@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Test build only: her own Import and approval for each mod file given, one report line each, then out, for a run over
     // a folder of other people's mods on a test PC. Code mods are compiled and approved, not started; they run at her next start.

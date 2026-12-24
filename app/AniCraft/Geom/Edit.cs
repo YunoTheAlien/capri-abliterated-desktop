@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // Point editing on Bezier paths: addressing anchors and handles, splitting and removing
     // segments, smooth/corner conversion and nearest-segment search.

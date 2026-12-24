@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // TOOLS, the Mainframe's front page: one section at a time from its dropdown, its tools as square tiles three to a
     // row like a phone's home screen, in the one order Toggles sets; MAIN under them.
@@ -28,7 +28,7 @@ namespace CapriDesktop
             { "MD editor", "capri", "md" }, { "Memory", "capri", "memory" }, { "Growth", "capri", "growth" }, { "Modding", "utility", "modding" }, { "Streaming", "utility", "streaming" },
             { "Workspace", "productivity", "workspace" }
         };
-        private const int ToolsTop = 58, TileTop = ToolsTop + 72, Tile = 98, TileGap = 17, TileColumns = 3, MostTileRows = 6, PagerRoom = 40;
+        private const int ToolsTop = 58, TileTop = ToolsTop + 72, Tile = 98, TileGap = 17, TileColumns = 3, MostTileRows = 6;
         private readonly List<KeyValuePair<Control, int>> toolLeft = new List<KeyValuePair<Control, int>>();
         private readonly Dictionary<Control, int> toolTop = new Dictionary<Control, int>();
         private Key toolSectionKey, toolBack, toolNext;
@@ -38,7 +38,7 @@ namespace CapriDesktop
         private int toolFirst;
 
         // A tool on TOOLS: one of hers or a plug-in. Soon ones show greyed and open nothing yet.
-        // Tiles mods added (ICapriMainframe.AddTile), by mod id, in that mod's section.
+        // Tiles mods added (INeonMainframe.AddTile), by mod id, in that mod's section.
         private readonly Dictionary<string, List<Tool>> modTiles = new Dictionary<string, List<Tool>>();
 
         // Whether a mod has put tiles of its own in TOOLS.
@@ -51,21 +51,21 @@ namespace CapriDesktop
             string id = "tile:" + mod + ":" + name.ToLowerInvariant();
             tiles.RemoveAll(one => one.Id == id);
             tiles.Add(new Tool { Id = id, Short = name, Full = name, Icon = icon, On = delegate { return true; }, Open = open });
-            capri.SectionsChanged();
+            neonApp.SectionsChanged();
             FillTools();
         }
 
         internal void DropModTiles(string mod)
         {
             if (!modTiles.Remove(mod)) return;
-            capri.SectionsChanged();
+            neonApp.SectionsChanged();
             FillTools();
         }
 
         // The section a mod's tiles sit in: its own // section:, or Fun.
         private string SectionOfMod(string mod)
         {
-            Mod found = capri.ModList == null ? null : capri.ModList.All.Find(one => one.File.Id == mod);
+            Mod found = neonApp.ModList == null ? null : neonApp.ModList.All.Find(one => one.File.Id == mod);
             string asked = found == null ? null : found.File.Section;
             return string.IsNullOrWhiteSpace(asked) ? "fun" : asked;
         }
@@ -87,7 +87,7 @@ namespace CapriDesktop
         {
             get
             {
-                Mods mods = capri.ModList;
+                Mods mods = neonApp.ModList;
                 Mods.StarterTiles kept = startersRead;
                 if (kept != null && kept.Of == mods && kept.Writes == mods.PluginWrites) return kept;
                 // A failed read, or one off her window, is used once and not kept.
@@ -106,7 +106,7 @@ namespace CapriDesktop
         internal void StartersLooked(Mods.StarterTiles read)
         {
             Mods.StarterTiles kept = startersRead;
-            if (read == null || read.Failed || read.Of != capri.ModList || read.Writes != read.Of.PluginWrites) return;
+            if (read == null || read.Failed || read.Of != neonApp.ModList || read.Writes != read.Of.PluginWrites) return;
             startersRead = read;
             if (kept == null || kept.Of != read.Of || kept.Planner != read.Planner || kept.Budget != read.Budget || kept.Learn != read.Learn || kept.Hub != read.Hub) FillTools();
         }
@@ -116,48 +116,48 @@ namespace CapriDesktop
         {
             List<Tool> all = new List<Tool>();
             // The Planner is a plug-in: its tile shows while its plug-in is on.
-            all.Add(new Tool { Id = "planner", Short = "Game planner", Full = OwnTools[0, 1], Section = "productivity", Icon = "planner", On = delegate { return capri.ToolOn("planner") && Starters.Planner; }, Open = delegate { OpenPlanner(false); } });
+            all.Add(new Tool { Id = "planner", Short = "Game planner", Full = OwnTools[0, 1], Section = "productivity", Icon = "planner", On = delegate { return neonApp.ToolOn("planner") && Starters.Planner; }, Open = delegate { OpenPlanner(false); } });
             all.Add(new Tool
             {
                 Id = "project_planner", Short = "Project planner", Full = OwnTools[ProjectPlannerTool, 1], Section = "productivity", Icon = "project_planner",
-                On = delegate { return capri.ToolOn("project_planner") && Starters.Planner; }, Open = delegate { OpenPlanner(true); }
+                On = delegate { return neonApp.ToolOn("project_planner") && Starters.Planner; }, Open = delegate { OpenPlanner(true); }
             });
-            all.Add(new Tool { Id = "budget", Short = "Budget", Full = OwnTools[BudgetTool, 1], Section = "productivity", Icon = "budget", On = delegate { return capri.ToolOn("budget") && Starters.Budget; }, Open = delegate { OpenBudget(); } });
-            all.Add(new Tool { Id = "languages", Short = "Languages", Full = OwnTools[LearnTool, 1], Section = "learning", Icon = "languages", On = delegate { return capri.ToolOn("languages") && Starters.Learn; }, Open = delegate { OpenLearn(); } });
+            all.Add(new Tool { Id = "budget", Short = "Budget", Full = OwnTools[BudgetTool, 1], Section = "productivity", Icon = "budget", On = delegate { return neonApp.ToolOn("budget") && Starters.Budget; }, Open = delegate { OpenBudget(); } });
+            all.Add(new Tool { Id = "languages", Short = "Languages", Full = OwnTools[LearnTool, 1], Section = "learning", Icon = "languages", On = delegate { return neonApp.ToolOn("languages") && Starters.Learn; }, Open = delegate { OpenLearn(); } });
             List<Tool> circuits;
             Tool designer = modTiles.TryGetValue("circuit-designer", out circuits) ? circuits.Find(t => t.Id == "tile:circuit-designer:circuit designer") : null;
-            all.Add(new Tool { Id = "circuit", Short = "Circuit designer", Full = OwnTools[1, 1], Section = "learning", Icon = "chip", Soon = designer == null, Open = designer == null ? null : designer.Open, On = delegate { return capri.ToolOn("circuit"); } });
-            all.Add(new Tool { Id = "coding", Short = "Coding teacher", Full = OwnTools[2, 1], Section = "learning", Icon = "code", Soon = true, On = delegate { return capri.ToolOn("coding"); } });
+            all.Add(new Tool { Id = "circuit", Short = "Circuit designer", Full = OwnTools[1, 1], Section = "learning", Icon = "chip", Soon = designer == null, Open = designer == null ? null : designer.Open, On = delegate { return neonApp.ToolOn("circuit"); } });
+            all.Add(new Tool { Id = "coding", Short = "Coding teacher", Full = OwnTools[2, 1], Section = "learning", Icon = "code", Soon = true, On = delegate { return neonApp.ToolOn("coding"); } });
             // Fun: the pet game's window while its mod runs, then what her Play menu opens.
             all.Add(new Tool
             {
-                Id = "pet", Short = "Tamagotchi", Full = "Tamagotchi", Section = capri.ModList != null && capri.ModList.PetId != null ? SectionOfMod(capri.ModList.PetId) : "fun", Icon = "pet",
-                On = delegate { return capri.ModList != null && capri.ModList.PetId != null; }, Open = delegate { if (capri.ModList.PetId != null) ShowPetMode(true); }
+                Id = "pet", Short = "Tamagotchi", Full = "Tamagotchi", Section = neonApp.ModList != null && neonApp.ModList.PetId != null ? SectionOfMod(neonApp.ModList.PetId) : "fun", Icon = "pet",
+                On = delegate { return neonApp.ModList != null && neonApp.ModList.PetId != null; }, Open = delegate { if (neonApp.ModList.PetId != null) ShowPetMode(true); }
             });
-            all.Add(new Tool { Id = "music", Short = "Music", Full = OwnTools[3, 1], Section = "fun", Icon = "music", On = delegate { return capri.ToolOn("music"); }, Open = delegate { capri.PlayMyMusic(); } });
+            all.Add(new Tool { Id = "music", Short = "Music", Full = OwnTools[3, 1], Section = "fun", Icon = "music", On = delegate { return neonApp.ToolOn("music"); }, Open = delegate { neonApp.PlayMyMusic(); } });
             string[] boards = { "chess", "connect_four", "tic_tac_toe", "rock_paper_scissors" };
             for (int i = 0; i < boards.Length; i++)
             {
                 string board = boards[i];
-                all.Add(new Tool { Id = board, Short = OwnTools[4 + i, 1], Full = OwnTools[4 + i, 1], Section = "fun", Icon = board, On = delegate { return capri.ToolOn(board); }, Open = delegate { capri.PlayMini(board); } });
+                all.Add(new Tool { Id = board, Short = OwnTools[4 + i, 1], Full = OwnTools[4 + i, 1], Section = "fun", Icon = board, On = delegate { return neonApp.ToolOn(board); }, Open = delegate { neonApp.PlayMini(board); } });
             }
             // Her windows: Memory opens on Her memory and Modding on Make a mod, the first part of each.
             Action[] opens =
             {
                 delegate { OpenToggles(); }, delegate { OpenColours(); }, delegate { OpenPersonalitySettings(); }, delegate { OpenSecurity(); },
-                delegate { EditNotes(false); }, delegate { OpenMemory(); }, delegate { OpenGrowth(); }, delegate { MakeMod(); }, delegate { capri.OpenStreamingWindow(); },
-                delegate { capri.OpenWorkspace(); }
+                delegate { EditNotes(false); }, delegate { OpenMemory(); }, delegate { OpenGrowth(); }, delegate { MakeMod(); }, delegate { neonApp.OpenStreamingWindow(); },
+                delegate { neonApp.OpenWorkspace(); }
             };
             for (int i = 0; i < opens.Length; i++)
             {
                 string id = OwnTools[FirstWindow + i, 0];
-                all.Add(new Tool { Id = id, Short = WindowTiles[i, 0], Full = OwnTools[FirstWindow + i, 1], Section = WindowTiles[i, 1], Icon = WindowTiles[i, 2], On = delegate { return capri.ToolOn(id); }, Open = opens[i] });
+                all.Add(new Tool { Id = id, Short = WindowTiles[i, 0], Full = OwnTools[FirstWindow + i, 1], Section = WindowTiles[i, 1], Icon = WindowTiles[i, 2], On = delegate { return neonApp.ToolOn(id); }, Open = opens[i] });
             }
             // The brain hub, first in Homelab while its plug-in is on.
-            all.Add(new Tool { Id = "brainhub", Short = "Brain hub", Full = "Brain hub", Section = "homelab", Icon = "plugin", On = delegate { return Starters.Hub; }, Open = delegate { capri.OpenBrainHub(); } });
+            all.Add(new Tool { Id = "brainhub", Short = "Brain hub", Full = "Brain hub", Section = "homelab", Icon = "plugin", On = delegate { return Starters.Hub; }, Open = delegate { neonApp.OpenBrainHub(); } });
             // Cognition engine' plug-in is a setting of hers, switched in Toggles, not a tool; a plug-in naming no
             // section of hers shows in none, Email in Productivity.
-            foreach (Mod mod in capri.ModList.All)
+            foreach (Mod mod in neonApp.ModList == null ? new List<Mod>() : neonApp.ModList.All)
             {
                 if (mod.Plugin == null || mod.Plugin.Id == Keyless.PluginId || mod.Plugin.Id == Mods.PlannerStarter || mod.Plugin.Id == Mods.BudgetStarter || mod.Plugin.Id == Mods.HubStarter) continue;
                 Mod each = mod;
@@ -170,7 +170,7 @@ namespace CapriDesktop
                 });
             }
             // Hide the default app shortcut when a mod already supplies its own tool tiles.
-            foreach (Mod mod in capri.ModList.All)
+            foreach (Mod mod in neonApp.ModList == null ? new List<Mod>() : neonApp.ModList.All)
             {
                 if (!mod.Code || !mod.File.App || mod.Plugin != null || Array.IndexOf(mod.File.Permissions, "pet") >= 0) continue;
                 Mod each = mod;
@@ -182,7 +182,7 @@ namespace CapriDesktop
                     Open = delegate
                     {
                         List<Tool> own;
-                        if (capri.HasModOptions(id)) OpenModOptions(id);
+                        if (neonApp.HasModOptions(id)) OpenModOptions(id);
                         else if (modTiles.TryGetValue(id, out own) && own.Count > 0 && own[0].Open != null) own[0].Open();
                         else OpenCogFor(each);
                     }
@@ -198,7 +198,7 @@ namespace CapriDesktop
 #if CHECKS
             all.AddRange(ExtraTools);
 #endif
-            List<string> order = capri.ToolOrder;
+            List<string> order = neonApp.ToolOrder;
             Dictionary<Tool, int> registration = new Dictionary<Tool, int>();
             for (int i = 0; i < all.Count; i++) registration[all[i]] = i;
             all.Sort(delegate(Tool x, Tool y)
@@ -230,14 +230,14 @@ namespace CapriDesktop
         // The section showing, by id: the one picked last, else their first.
         private string Showing()
         {
-            string id = capri.SectionId(capri.ToolSection);
+            string id = neonApp.SectionId(neonApp.ToolSection);
             if (id != null && (id != Companion.Uncategorised || ToolsAt(Tools(), id).Count > 0)) return id;
-            List<KeyValuePair<string, string>> sections = capri.Sections;
+            List<KeyValuePair<string, string>> sections = neonApp.Sections;
             return sections.Count > 0 ? sections[0].Key : Companion.Uncategorised;
         }
 
         // Every tool that sits in a section, on or off.
-        private List<Tool> ToolsAt(List<Tool> all, string section) { return all.FindAll(tool => capri.PlaceOf(tool.Id, tool.Section) == section); }
+        private List<Tool> ToolsAt(List<Tool> all, string section) { return all.FindAll(tool => neonApp.PlaceOf(tool.Id, tool.Section) == section); }
 
         // The section's tools that are on: one turned off in Toggles, or a plug-in off on Mods, is hidden while installed.
         private List<Tool> ToolsShowing() { return ToolsIn(Tools()); }
@@ -257,23 +257,28 @@ namespace CapriDesktop
         // Their sections in their order, and Uncategorised while a tool sits there: the dropdown's list.
         private List<KeyValuePair<string, string>> ToolSectionsListed(List<Tool> all)
         {
-            List<KeyValuePair<string, string>> sections = capri.Sections;
+            List<KeyValuePair<string, string>> sections = neonApp.Sections;
             if (ToolsAt(all, Companion.Uncategorised).Count > 0) sections.Add(new KeyValuePair<string, string>(Companion.Uncategorised, Companion.UncategorisedName));
             return sections;
         }
 
         // MAIN keeps the bottom of today's front page; the tiles fill what's above it, three to a row.
-        private int CapriTop { get { return MainTall(false) - CapriBlock; } }
+        private int NeonTop { get { return MainTall(false) - NeonBlock; } }
 
-        private int CapriBlock
+        private int NeonBlock
         {
             get
             {
                 bool ownBuilds = false;
-                try { ownBuilds = Brain.SenpaiOn; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { ownBuilds = Brain.SenpaiOn; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 return Tall - 184 - VoiceHeight - (ownBuilds ? 0 : AbliteratedRow);
             }
         }
+
+        // The pager's keys sit one row gap above the band under TOOLS (TAMAGOTCHI's, or MAIN's taller one), and the tiles end
+        // one row gap above the pager.
+        private int PagerAt { get { return ToolsBottom - (RingStripShown ? 3 : 3 + MainBandTaller) - RowGap - (22 - KeyFoot); } }
+        private int PagerRoom { get { return ToolsBottom - PagerAt + RowGap; } }
 
         private int TilesShown { get { return TileColumns * Math.Max(1, Math.Min(MostTileRows, (ToolsBottom - PagerRoom - TileTop + TileGap) / (Tile + TileGap))); } }
 
@@ -351,12 +356,12 @@ namespace CapriDesktop
             List<Tool> all = Tools(), showing = ToolsIn(all);
             string section = Showing();
             int room = TilesShown;
-            toolSectionKey.Text = capri.SectionName(section);
+            toolSectionKey.Text = neonApp.SectionName(section);
             toolSectionMenu.Items.Clear();
             foreach (KeyValuePair<string, string> one in ToolSectionsListed(all))
             {
                 string id = one.Key;
-                toolSectionMenu.Items.Add(Choice(one.Value, one.Key == section, delegate { capri.ToolSection = id; toolFirst = 0; FillTools(); }));
+                toolSectionMenu.Items.Add(Choice(one.Value, one.Key == section, delegate { neonApp.ToolSection = id; toolFirst = 0; FillTools(); }));
             }
             if (toolFirst >= showing.Count) toolFirst = Math.Max(0, (showing.Count - 1) / room * room);
             for (int i = 0; i < toolTiles.Length; i++)
@@ -371,7 +376,7 @@ namespace CapriDesktop
             }
             bool paging = showing.Count > room;
             toolBack.Visible = toolNext.Visible = toolPage.Visible = paging;
-            int pagerAt = ToolsBottom - PagerRoom;
+            int pagerAt = PagerAt;
             toolTop[toolBack] = toolTop[toolNext] = pagerAt;
             toolTop[toolPage] = pagerAt + 3;
             foreach (Control pager in new Control[] { toolBack, toolNext, toolPage }) pager.Top = Scaled(toolTop[pager]);
@@ -379,6 +384,7 @@ namespace CapriDesktop
             toolBack.Dimmed = toolFirst == 0;
             toolNext.Dimmed = toolFirst + room >= showing.Count;
             toolPage.Text = PageText(toolFirst, showing.Count, room);
+            if (Loading) HideToolsForLoading();
             Place();
             ReachMain();
             Invalidate();
@@ -663,10 +669,10 @@ namespace CapriDesktop
         // hiding a tool; pictures at 100 and 150%.
         internal void CheckTools(List<string> checks, string output)
         {
-            string sectionWas = capri.ToolSection;
-            List<string> orderWas = capri.ToolOrder;
+            string sectionWas = neonApp.ToolSection;
+            List<string> orderWas = neonApp.ToolOrder;
             bool[] onWas = new bool[OwnTools.GetLength(0)];
-            for (int i = 0; i < onWas.Length; i++) onWas[i] = capri.ToolOn(OwnTools[i, 0]);
+            for (int i = 0; i < onWas.Length; i++) onWas[i] = neonApp.ToolOn(OwnTools[i, 0]);
             FormWindowState stateWas = WindowState;
             bool shownWas = Visible;
             List<string> wrong = new List<string>();
@@ -676,9 +682,9 @@ namespace CapriDesktop
                 Show();
                 ShowSetupPage(false);
                 ShowSettings(false);
-                capri.ToolSection = "Productivity";
-                capri.ToolOrder = new List<string>();
-                for (int i = 0; i < onWas.Length; i++) capri.SetToolOn(OwnTools[i, 0], true);
+                neonApp.ToolSection = "Productivity";
+                neonApp.ToolOrder = new List<string>();
+                for (int i = 0; i < onWas.Length; i++) neonApp.SetToolOn(OwnTools[i, 0], true);
                 toolFirst = 0;
                 FillTools();
                 if (ClientSize.Width != Scaled(Wide)) wrong.Add("the front page is " + ClientSize.Width + " px wide, not today's " + Scaled(Wide));
@@ -706,20 +712,21 @@ namespace CapriDesktop
                 bool row = soonSecond.Top == soonFirst.Top && Math.Abs(soonSecond.Left - soonFirst.Right - Scaled(TileGap)) <= 1
                     && Math.Abs(soonFirst.Width - Scaled(Tile)) <= 1 && Math.Abs(soonFirst.Height - Scaled(Tile)) <= 1;
                 if (!soon || !row) wrong.Add("Learning: the two SOON tiles " + soon + ", in a row " + row + " (" + soonFirst.Bounds + ", " + soonSecond.Bounds + ", tile " + Scaled(Tile) + ", gap " + Scaled(TileGap) + ")");
-                if (toolTiles[TilesShown - 1].Bottom > Scaled(CapriTop)) wrong.Add("the tiles reach the MAIN band");
+                if (toolTiles[TilesShown - 1].Bottom > Scaled(NeonTop)) wrong.Add("the tiles reach the MAIN band");
+                foreach (string bunched in Bunched()) wrong.Add("the main page's keys bunch up: " + bunched);
                 toolTiles[0].Focus();
                 // No reorder on TOOLS: the first tile pressed, held, moved onto the second and let go leaves the order and
                 // opens nothing.
-                string orderBefore = string.Join(",", capri.ToolOrder.ToArray()), firstBefore = toolTiles[0].Shown.Id;
+                string orderBefore = string.Join(",", neonApp.ToolOrder.ToArray()), firstBefore = toolTiles[0].Shown.Id;
                 int opensBefore = ToolOpens, firstLeft = toolTiles[0].Left;
                 Point onFirst = new Point(toolTiles[0].Width / 2, toolTiles[0].Height / 2), onSecond = new Point(onFirst.X + toolTiles[1].Left - toolTiles[0].Left, onFirst.Y);
                 SwipeFor(new[] { onFirst, new Point(onFirst.X + 12, onFirst.Y), onSecond, onSecond }, new[] { 0, 150, 400, 700 }, toolTiles[0]);
-                if (string.Join(",", capri.ToolOrder.ToArray()) != orderBefore || toolTiles[0].Shown.Id != firstBefore || ToolOpens != opensBefore || toolTiles[0].Left != firstLeft)
+                if (string.Join(",", neonApp.ToolOrder.ToArray()) != orderBefore || toolTiles[0].Shown.Id != firstBefore || ToolOpens != opensBefore || toolTiles[0].Left != firstLeft)
                     wrong.Add("a tile dragged onto the next moved or opened: first " + toolTiles[0].Shown.Id + " (was " + firstBefore + "), opens " + (ToolOpens - opensBefore));
                 for (int i = 0; i < 30; i++) ExtraTools.Add(new Tool { Id = "stand-in-" + i, Short = "Stand-in " + i, Full = "Stand-in " + i, Section = "Learning", Icon = "plugin" });
                 FillTools();
                 int count = ToolsShowing().Count, room = TilesShown;
-                bool paged = toolNext.Visible && toolPage.Text == PageText(0, count, room) && toolBack.Dimmed && !toolNext.Dimmed && toolBack.Top > toolTiles[room - 1].Bottom && toolBack.Bottom < Scaled(CapriTop);
+                bool paged = toolNext.Visible && toolPage.Text == PageText(0, count, room) && toolBack.Dimmed && !toolNext.Dimmed && toolBack.Top > toolTiles[room - 1].Bottom && toolBack.Bottom < Scaled(NeonTop);
                 toolNext.PerformClick();
                 bool second = toolFirst == room && toolPage.Text.StartsWith("Page 2 of", StringComparison.Ordinal) && toolTiles[0].Visible;
                 if (!paged || !second) wrong.Add("paging: " + paged + ", page 2 " + second + " (" + toolPage.Text + ")");
@@ -1006,13 +1013,13 @@ namespace CapriDesktop
                             if (lastShown < 0 || toolTiles[lastShown].Bottom > Scaled(ToolsBottom) || toolBack.Bottom > Scaled(ToolsBottom)) wrong.Add(at + ": the tiles or the pager run past " + (strip ? "the strip" : "CAPRI"));
                             string rings = RingStripText;
                             if (strip != (rings != null)) wrong.Add(at + ": the strip " + (strip ? "isn't" : "is") + " shown");
-                            if (strip && (stripRings[0].Top < Scaled(StripTop) || stripRings[0].Bottom > Scaled(CapriTop) || stripRings[stripRings.Count - 1].Right > Scaled(Wide))) wrong.Add(at + ": the rings sit outside the strip (" + stripRings[0].Bounds + ")");
+                            if (strip && (stripRings[0].Top < Scaled(StripTop) || stripRings[0].Bottom > Scaled(NeonTop) || stripRings[stripRings.Count - 1].Right > Scaled(Wide))) wrong.Add(at + ": the rings sit outside the strip (" + stripRings[0].Bounds + ")");
                             // A lay-out alone, with the strip last filled for a MAIN lower down (her interests note, a hearing note):
                             // the strip comes back above MAIN where it is now.
                             if (strip)
                             {
-                                toolTop[stripHead] = CapriTop - 20;
-                                foreach (PetRingControl ring in stripRings) toolTop[ring] = CapriTop + 10;
+                                toolTop[stripHead] = NeonTop - 20;
+                                foreach (PetRingControl ring in stripRings) toolTop[ring] = NeonTop + 10;
                                 Arrange(expanded);
                                 if (stripHead.Top != Scaled(StripTop) || stripRings[0].Top != Scaled(StripTop + StripRingsBelow)) wrong.Add(at + ": a lay-out left the strip where CAPRI was before (" + stripRings[0].Bounds + ")");
                             }
@@ -1035,9 +1042,9 @@ namespace CapriDesktop
                     Place();
                 }
                 ExtraTools.Clear();
-                capri.ToolOrder = new List<string>();
+                neonApp.ToolOrder = new List<string>();
                 PickSection("homelab");
-                if (capri.ToolSection != "homelab" || toolSectionKey.Text != "Homelab" || toolTiles[0].Visible) wrong.Add("sections: " + capri.ToolSection);
+                if (neonApp.ToolSection != "homelab" || toolSectionKey.Text != "Homelab" || toolTiles[0].Visible) wrong.Add("sections: " + neonApp.ToolSection);
                 // The wheel: down to the next section in the dropdown's order, up back, past those with nothing showing; the
                 // dropdown names the one it reaches.
                 List<Tool> allNow = Tools();
@@ -1063,7 +1070,7 @@ namespace CapriDesktop
                     WheelFor(-120, false, when += 200);
                     string flipped = Showing();
                     WheelFor(120, false, when += 200);
-                    if (string.Join(",", wheeled.ToArray()) != string.Join(",", filled.ToArray()) || atEnd != filled[filled.Count - 1] || spun != filled[filled.Count - 2] || rested != spun || backUp != filled[0] || flipped != filled[1] || Showing() != filled[0] || toolSectionKey.Text != capri.SectionName(filled[0]))
+                    if (string.Join(",", wheeled.ToArray()) != string.Join(",", filled.ToArray()) || atEnd != filled[filled.Count - 1] || spun != filled[filled.Count - 2] || rested != spun || backUp != filled[0] || flipped != filled[1] || Showing() != filled[0] || toolSectionKey.Text != neonApp.SectionName(filled[0]))
                         wrong.Add("the wheel went " + string.Join(", ", wheeled.ToArray()) + ", not the sections with tiles " + string.Join(", ", filled.ToArray()) + "; spun to " + spun + ", then " + rested + "; back up at " + backUp + ", turned back to " + flipped + ", then " + Showing());
                 }
                 else wrong.Add("the wheel's check wants an empty section among filled ones: " + filled.Count + " filled of " + listed.Count);
@@ -1082,7 +1089,7 @@ namespace CapriDesktop
                 PickSection("fun");
                 List<string> fun = new List<string>();
                 foreach (ToolTile tile in toolTiles) if (tile.Visible) fun.Add(tile.Shown.Id);
-                string funWanted = (capri.ModList.PetId != null ? "pet " : "") + "music chess connect_four tic_tac_toe rock_paper_scissors";
+                string funWanted = (neonApp.ModList.PetId != null ? "pet " : "") + "music chess connect_four tic_tac_toe rock_paper_scissors";
                 foreach (string added in fun) if (added.StartsWith("tile:", StringComparison.Ordinal)) funWanted += " " + added;
                 if (string.Join(" ", fun.ToArray()) != funWanted) wrong.Add("Fun: " + string.Join(" ", fun.ToArray()));
                 PickSection("productivity");
@@ -1091,8 +1098,8 @@ namespace CapriDesktop
                 if (folds != null) wrong.Add(folds);
                 ToolStripMenuItem plannerRow = RowOf("planner");
                 if (plannerRow != null) plannerRow.PerformClick();
-                if (capri.ToolOn("planner") || PositionOf("planner") != 0 || toolTiles[0].Visible && toolTiles[0].Shown.Id == "planner") wrong.Add("the planner turned off in Toggles still shows");
-                capri.SetToolOn("planner", true);
+                if (neonApp.ToolOn("planner") || PositionOf("planner") != 0 || toolTiles[0].Visible && toolTiles[0].Shown.Id == "planner") wrong.Add("the planner turned off in Toggles still shows");
+                neonApp.SetToolOn("planner", true);
                 if (PositionOf("planner") != 1) wrong.Add("the planner turned back on isn't first");
                 // Her windows' tiles: CAPRI's six, Utility's two, and Workspace after the Planner.
                 foreach (string[] wanted in new[] { new[] { "capri", "toggles colours personality security md_editor memory growth" }, new[] { "utility", "modding streaming" }, new[] { "productivity", "planner project_planner budget workspace" } })
@@ -1118,8 +1125,8 @@ namespace CapriDesktop
                 Companion.NameMainSection(savedOld);
                 Companion.NameMainSection(savedTheirs);
                 string band = mainBand != null ? mainBand.Shown : "none";
-                if (stockName != "Main" || renamed != "capri|Main" || savedOld.ToolSectionList[0] != "capri|CAPRI" || savedTheirs.ToolSectionList[0] != "capri|Hers" || capri.SectionId("Main") != "capri" || band != "MAIN")
-                    wrong.Add("her own section's name: dropdown " + stockName + ", saved as CAPRI " + renamed + ", CAPRI given later " + savedOld.ToolSectionList[0] + ", saved as theirs " + savedTheirs.ToolSectionList[0] + ", Main finds " + capri.SectionId("Main") + ", the band " + band);
+                if (stockName != "Main" || renamed != "capri|Main" || savedOld.ToolSectionList[0] != "capri|CAPRI" || savedTheirs.ToolSectionList[0] != "capri|Hers" || neonApp.SectionId("Main") != "capri" || band != "MAIN")
+                    wrong.Add("her own section's name: dropdown " + stockName + ", saved as CAPRI " + renamed + ", CAPRI given later " + savedOld.ToolSectionList[0] + ", saved as theirs " + savedTheirs.ToolSectionList[0] + ", Main finds " + neonApp.SectionId("Main") + ", the band " + band);
                 // Two mods' own tiles in Fun, as the block placer and Neoni add theirs: one asks for an icon she hasn't got.
                 AddModTile("standin-blocks", "Block placer", "cube", delegate { });
                 AddModTile("standin-neoni", "Neoni", "house", delegate { });
@@ -1276,9 +1283,9 @@ namespace CapriDesktop
                 ExtraTools.Clear();
                 DropModTiles("standin-blocks");
                 DropModTiles("standin-neoni");
-                for (int i = 0; i < onWas.Length; i++) capri.SetToolOn(OwnTools[i, 0], onWas[i]);
-                capri.ToolSection = sectionWas;
-                capri.ToolOrder = orderWas;
+                for (int i = 0; i < onWas.Length; i++) neonApp.SetToolOn(OwnTools[i, 0], onWas[i]);
+                neonApp.ToolSection = sectionWas;
+                neonApp.ToolOrder = orderWas;
                 LayoutScale(0, 0);
                 FillTools();
                 WindowState = stateWas;
@@ -1294,15 +1301,15 @@ namespace CapriDesktop
         // A section picked from TOOLS' dropdown, by its id.
         private void PickSection(string id)
         {
-            string named = capri.SectionName(id);
+            string named = neonApp.SectionName(id);
             foreach (ToolStripItem item in toolSectionMenu.Items) if (item.Text == named) { item.PerformClick(); return; }
         }
 
         // Her tool's row in its Sec: fold in her Toggles menu.
         private ToolStripMenuItem RowOf(string id)
         {
-            capri.SectionsChanged();
-            foreach (ToolStripItem one in capri.TogglesMenu.DropDownItems)
+            neonApp.SectionsChanged();
+            foreach (ToolStripItem one in neonApp.TogglesMenu.DropDownItems)
             {
                 ToolStripMenuItem fold = one as ToolStripMenuItem;
                 if (fold == null || !(fold.Tag is string) || !((string)fold.Tag).StartsWith(SecTag, StringComparison.Ordinal)) continue;
@@ -1320,7 +1327,7 @@ namespace CapriDesktop
                 ToolStripMenuItem row = RowOf(OwnTools[i, 0]);
                 if (row == null) { wrong.Add("no row for " + OwnTools[i, 1]); continue; }
                 typeof(ToolStripDropDownItem).GetMethod("OnDropDownShow", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(row.OwnerItem, new object[] { EventArgs.Empty });
-                if (row.Checked != capri.ToolOn(OwnTools[i, 0])) wrong.Add(OwnTools[i, 1] + "'s switch isn't ticked as it is");
+                if (row.Checked != neonApp.ToolOn(OwnTools[i, 0])) wrong.Add(OwnTools[i, 1] + "'s switch isn't ticked as it is");
             }
             ToolStripMenuItem circuit = RowOf("circuit");
             if (circuit == null || circuit.DropDownItems.Count < 1 || !Equals(circuit.DropDownItems[0].Tag, TextTag)) wrong.Add("the circuit designer's row has no package line");
@@ -1357,7 +1364,7 @@ namespace CapriDesktop
                 {
                     Bitmap found;
                     if (Textures.TryGetValue(kind, out found)) return found;
-                    using (Stream source = OwnFiles.Both.GetManifestResourceStream("Capri.ToolIcon." + kind + ".png"))
+                    using (Stream source = OwnFiles.Both.GetManifestResourceStream("Neon.ToolIcon." + kind + ".png"))
                     {
                         if (source == null) return null;
                         using (Bitmap loaded = new Bitmap(source)) found = new Bitmap(loaded);

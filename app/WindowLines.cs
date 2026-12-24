@@ -4,7 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
 #if CHECKS
     internal sealed partial class Mainframe
@@ -20,7 +20,7 @@ namespace CapriDesktop
                 new KeyValuePair<string, Func<Form>>("remote-qr", delegate { return Remote(0); }),
                 new KeyValuePair<string, Func<Form>>("remote-ask", delegate { return Remote(1); }),
                 new KeyValuePair<string, Func<Form>>("remote-phones", delegate { return Remote(2); }),
-                new KeyValuePair<string, Func<Form>>("streaming", delegate { return new StreamingSheet(this, zoom, capri.StreamMenu, null); }),
+                new KeyValuePair<string, Func<Form>>("streaming", delegate { return new StreamingSheet(this, zoom, neonApp.StreamMenu, null); }),
                 new KeyValuePair<string, Func<Form>>("workspace", delegate { return new WorkSheet(this, zoom); }),
                 new KeyValuePair<string, Func<Form>>("resources", delegate { return new ResourcesSheet(this, zoom, false); }),
                 new KeyValuePair<string, Func<Form>>("voice-layers", delegate { return new LayersSheet(this, zoom); }),

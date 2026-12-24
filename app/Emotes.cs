@@ -9,7 +9,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her two secret emotes, her chair and her mini heart, drawn by Qewiw: zips of PNG frames at 30 a second with their
     // own alpha. The chair has two layers: her at her size, and her face close up at screen height.
@@ -190,7 +190,7 @@ namespace CapriDesktop
             return redBlue | alphaGreen;
         }
 
-        internal static string Resource(string name) { return "Capri.Emote." + name + ".zip"; }
+        internal static string Resource(string name) { return "Neon.Emote." + name + ".zip"; }
 
         internal static EmoteClip Load(string name)
         {
@@ -293,7 +293,7 @@ namespace CapriDesktop
                     {
                         Bitmap made = null;
                         try { made = Decode(which, scale); }
-                        catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                         lock (gate)
                         {
                             pending.Remove(which);
@@ -401,7 +401,7 @@ namespace CapriDesktop
         // Why the last one stopped early, if something went wrong drawing it.
         internal string Ended, StoppedEarly;
 
-        internal EmoteWindow() : base("Capri emote")
+        internal EmoteWindow() : base("DesktopNeon emote")
         {
             ClickThrough = true;
             // Her own clock, so a busy window thread can't hold her emotes up. Its wait wakes on Windows' 15.6 ms tick, so asking

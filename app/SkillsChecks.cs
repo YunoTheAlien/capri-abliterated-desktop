@@ -9,7 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -1114,7 +1114,7 @@ namespace CapriDesktop
             SkillsCatalog bare = new SkillsCatalog(new SkillsRules());
             foreach (string name in self.GetManifestResourceNames())
             {
-                if (!name.StartsWith("Capri.GraphTests.", StringComparison.Ordinal) || !name.EndsWith(".graph.json", StringComparison.Ordinal)) continue;
+                if (!name.StartsWith("Neon.GraphTests.", StringComparison.Ordinal) || !name.EndsWith(".graph.json", StringComparison.Ordinal)) continue;
                 string label = name.Substring(17, name.Length - 28), refused, why;
                 Dictionary<string, object> expect = SkillsData.Read(read(name.Replace(".graph.json", ".trace.json")) ?? "", 1 << 16, out why);
                 if (expect == null) { wrong.Add("case " + label + ": no trace"); continue; }
@@ -1248,7 +1248,8 @@ namespace CapriDesktop
                     wrong.Add("play: protected game sent a brain turn");
                 Interlocked.Exchange(ref protectedGame, 0);
                 // The picture route used by local and other seeing models uses the same player and learning file.
-                Job seeing = new Job("Play BlockPlacer");
+                // A play ask with no end refuses done three times; this one names its end.
+                Job seeing = new Job("Play BlockPlacer until Storage is open");
                 int seen = 0;
                 seeing.Seer = delegate(byte[] picture, string system, string user)
                 {
@@ -1260,6 +1261,9 @@ namespace CapriDesktop
                 if (seen != 2 || moves.Count != 1 || result != "Opened Storage." || SkillsJobs.Count != 0 ||
                     !GameNotes.Brief("BlockPlacer").Contains("E opens Storage.") || GameNotes.Brief("Dragonsword").Contains("E opens Storage."))
                     wrong.Add("play: vision actions or separate learning " + result + " / " + string.Join(",", moves.ToArray()));
+                int endless = 0;
+                Job open = new Job("Play BlockPlacer") { Seer = delegate(byte[] picture, string system, string user) { endless++; return "done{\"text\":\"Played.\"}"; } };
+                if (open.Run() != "Played." || endless != 4) wrong.Add("play: an ask with no end finished after " + endless + " turns, not 4");
                 game.Program = "Dragonsword";
                 game.Title = "Dragonsword";
                 if (other.GameTurn(game) != null || other.LiveReflex == null || other.LiveReflex.Runner.Brains.Length != 0)
@@ -1278,7 +1282,7 @@ namespace CapriDesktop
                 GameNotes.Folder = notes;
                 AntiCheat.Processes = processes; AntiCheat.Loaded = loaded;
                 SkillsCard.Use = card; SkillsPaths.Data = root;
-                if (Directory.Exists(data)) Directory.Delete(data, true);
+                try { if (Directory.Exists(data)) Directory.Delete(data, true); } catch (IOException) { }
             }
         }
 

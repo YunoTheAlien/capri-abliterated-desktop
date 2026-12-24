@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What she tells them about herself: each section is a piece told in order, line by line, until it ends. A finished
     // piece isn't told again until she has been through them all.
@@ -132,7 +132,7 @@ namespace CapriDesktop
                     if (named.Success && long.TryParse(named.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out number)) found.Add(new KeyValuePair<long, string>(number, path));
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             found.Sort(delegate(KeyValuePair<long, string> x, KeyValuePair<long, string> y) { return x.Key.CompareTo(y.Key); });
             List<string> paths = new List<string>();
             foreach (KeyValuePair<long, string> one in found) paths.Add(one.Value);
@@ -213,11 +213,11 @@ namespace CapriDesktop
         internal static string StoryMood()
         {
             string hers = null;
-            try { hers = Feeling == null ? null : Feeling(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { hers = Feeling == null ? null : Feeling(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (string.IsNullOrEmpty(hers)) return null;
             for (int row = 0; row < Picks.GetLength(0); row++)
                 if (string.Equals(Picks[row, 0], hers, StringComparison.OrdinalIgnoreCase)) return Picks[row, 1];
-            try { return StoryMoodFor == null ? null : StoryMoodFor(hers); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            try { return StoryMoodFor == null ? null : StoryMoodFor(hers); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
         }
 
         // Each story's mood, from the "> mood:" line under its heading: hers first, then her pack's, so a lore.md laid
@@ -232,7 +232,7 @@ namespace CapriDesktop
             if (!string.IsNullOrEmpty(Kept)) paths.AddRange(NumberedIn(Path.GetDirectoryName(Kept)));
             foreach (string one in paths)
                 try { if (!string.IsNullOrEmpty(one) && File.Exists(one)) { FileInfo about = new FileInfo(one); stamp += about.LastWriteTimeUtc.Ticks + about.Length; } }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (moodsRead != null && stamp == moodsStamp) return moodsRead;
             Dictionary<string, string> found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             List<string> reading = new List<string> { PackPath, Kept };
@@ -252,7 +252,7 @@ namespace CapriDesktop
                         if (tag.Success && Array.IndexOf(StoryMoods, tag.Groups[1].Value.ToLowerInvariant()) >= 0) found[heading] = tag.Groups[1].Value.ToLowerInvariant();
                     }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             moodsRead = found;
             moodsStamp = stamp;
@@ -290,7 +290,7 @@ namespace CapriDesktop
         {
             try
             {
-                int count = string.IsNullOrEmpty(Kept) || !File.Exists(Kept) ? Pieces(Text).Count : Pieces(CapriDesktop.Notes.ReadAll(Kept)).Count;
+                int count = string.IsNullOrEmpty(Kept) || !File.Exists(Kept) ? Pieces(Text).Count : Pieces(DesktopNeon.Notes.ReadAll(Kept)).Count;
                 if (!string.IsNullOrEmpty(Kept))
                     foreach (string path in NumberedIn(Path.GetDirectoryName(Kept))) count += Pieces(File.ReadAllText(path)).Count;
                 return count;
@@ -343,7 +343,7 @@ namespace CapriDesktop
                 string had = File.Exists(keptPath) ? File.ReadAllText(keptPath) : isBase ? Text : "";
                 // Her own file still as she wrote it stays recorded as hers once the pack is in it, so an update knows
                 // nobody touched it.
-                bool pristine = isBase && File.Exists(keptPath) && (CapriDesktop.Notes.Untouched(keptPath)
+                bool pristine = isBase && File.Exists(keptPath) && (DesktopNeon.Notes.Untouched(keptPath)
                     || had.Replace("\r\n", "\n").TrimEnd() == Text.Replace("\r\n", "\n").TrimEnd());
                 bool swapped = false;
                 bool renamed;
@@ -374,7 +374,7 @@ namespace CapriDesktop
                 if (added > 0 || swapped)
                 {
                     File.WriteAllText(keptPath, made, new UTF8Encoding(false));
-                    if (pristine) CapriDesktop.Notes.Shipped(keptPath, made);
+                    if (pristine) DesktopNeon.Notes.Shipped(keptPath, made);
                     lock (gate) { read = false; }
                 }
                 Note(markPath, stamp);
@@ -615,7 +615,7 @@ namespace CapriDesktop
                     if (bits.Length >= 2 && bits[0] == "told" && bits[1].Length > 0) Told(bits[1]);
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Her place on disk. Settle is the way out: it writes whatever is pending, whenever she closes.
@@ -641,7 +641,7 @@ namespace CapriDesktop
                 if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) Directory.CreateDirectory(folder);
                 File.WriteAllText(mark, made.ToString(), new UTF8Encoding(false));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // For her checks: nothing told, nothing in progress, nothing read.

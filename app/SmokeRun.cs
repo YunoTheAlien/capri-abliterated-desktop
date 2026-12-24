@@ -8,7 +8,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class SmokeOptions
     {
@@ -96,7 +96,7 @@ namespace CapriDesktop
                 foreach (string one in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
                     File.Copy(one, Path.Combine(room, one.Substring(from.Length).TrimStart(Path.DirectorySeparatorChar)), true);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
         private static string ownAsync;
         // The last time she showed or moved one of her own windows in a way Windows carries out later on its thread, and from where.
@@ -115,7 +115,7 @@ namespace CapriDesktop
                 if (frame.StartsWith("at ", StringComparison.Ordinal)) frame = frame.Substring(3);
                 int place = frame.IndexOf(" in ", StringComparison.Ordinal);
                 if (place > 0) frame = frame.Substring(0, place);
-                if (frame.StartsWith("CapriDesktop.", StringComparison.Ordinal) && frame.IndexOf(".NoteAsync", StringComparison.Ordinal) < 0) found.Add(frame);
+                if (frame.StartsWith("DesktopNeon.", StringComparison.Ordinal) && frame.IndexOf(".NoteAsync", StringComparison.Ordinal) < 0) found.Add(frame);
                 if (found.Count == 6) break;
             }
             Volatile.Write(ref ownAsync, what + " on thread " + Thread.CurrentThread.ManagedThreadId + " from " + string.Join(" < ", found.ToArray()));
@@ -578,7 +578,7 @@ namespace CapriDesktop
                 try { held = mutex.WaitOne(0); } catch (AbandonedMutexException) { held = true; }
                 if (!held)
                 {
-                    File.WriteAllText(Path.Combine(output, "failure.txt"), "Another smoke test holds Capri's test lock. This run did not start.");
+                    File.WriteAllText(Path.Combine(output, "failure.txt"), "Another smoke test holds DesktopNeon's test lock. This run did not start.");
                     return 1;
                 }
                 try { return RunLocked(args, output); }
@@ -719,7 +719,7 @@ namespace CapriDesktop
 
         // Esc stops a test run only while one of its own windows is in front (an intro, a window under test, or her),
         // never from their apps. Checks send Esc as a window message, never a key; the first read clears an old press.
-        internal static Func<bool> EscKey = delegate { return (CapriDesktop.Native.GetAsyncKeyState(0x1B) & 0x8001) != 0; };
+        internal static Func<bool> EscKey = delegate { return (DesktopNeon.Native.GetAsyncKeyState(0x1B) & 0x8001) != 0; };
         private static bool escCleared;
 
         // The process whose window is in front, or -1.
@@ -727,9 +727,9 @@ namespace CapriDesktop
         {
             try
             {
-                IntPtr front = CapriDesktop.Native.GetForegroundWindow();
+                IntPtr front = DesktopNeon.Native.GetForegroundWindow();
                 int process;
-                if (front == IntPtr.Zero || CapriDesktop.Native.GetWindowThreadProcessId(front, out process) == 0) return -1;
+                if (front == IntPtr.Zero || DesktopNeon.Native.GetWindowThreadProcessId(front, out process) == 0) return -1;
                 return process;
             }
             catch (Exception) { return -1; }

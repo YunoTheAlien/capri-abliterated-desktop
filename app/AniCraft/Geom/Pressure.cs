@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // Pressure curves (ADR 0068): how pen pressure maps to the brush's size (and, optionally, the
     // paint's opacity).

@@ -5,7 +5,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -46,7 +46,7 @@ namespace CapriDesktop
                 Lore.Settle();
                 if (!File.Exists(Path.Combine(Path.GetDirectoryName(kept), Lore.MarkName))) wrong.Add("her place in Delta's stories wasn't kept beside them");
                 // Named for another model: not told.
-                string had = CapriDesktop.Notes.ReadAll(kept);
+                string had = DesktopNeon.Notes.ReadAll(kept);
                 File.WriteAllText(kept, had.Replace("name=Delta", "name=Megi"));
                 Lore.Wear(null, false);
                 WearPersonality();
@@ -54,7 +54,7 @@ namespace CapriDesktop
                 // Reset to stock: the pack's own back, not Capri's.
                 File.WriteAllText(kept, had.Replace("The snow came early that year.", "Their own line.").Replace("reset to stock: 0", "reset to stock: 1"));
                 StockOne(kept);
-                string after = CapriDesktop.Notes.ReadAll(kept);
+                string after = DesktopNeon.Notes.ReadAll(kept);
                 if (after.IndexOf("The snow came early that year.", StringComparison.Ordinal) < 0 || Regex.IsMatch(after, @"(?i)night city|arasaka|How she got here")) wrong.Add("reset to stock didn't bring back the pack's own stories: " + after);
                 // A pack with a personality and no stories: none told.
                 SkinFolder = bare;

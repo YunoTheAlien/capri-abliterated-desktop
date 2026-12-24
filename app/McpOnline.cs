@@ -5,7 +5,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A plug-in's MCP server online: JSON-RPC posted over https (streamable HTTP), answered as JSON or an event stream,
     // its session kept. A sign-in it asks for is the user's own, in their browser (McpSignIn); none of her saved keys
@@ -35,13 +35,13 @@ namespace CapriDesktop
         {
             int got = inner.Read(buffer, offset, (int)Math.Min((long)count, left + 1));
             left -= got;
-            if (left < 0) throw new McpException("An online server's answer was bigger than " + McpHttp.Most / (1024 * 1024) + " MB, so Capri stopped reading it.");
+            if (left < 0) throw new McpException("An online server's answer was bigger than " + McpHttp.Most / (1024 * 1024) + " MB, so DesktopNeon stopped reading it.");
             return got;
         }
     }
 
     // Requests to online servers and sign-in pages: https only, or http to this PC itself; no redirects followed, no
-    // user name in the address, and the headers Capri sets herself can't be replaced by a plug-in's.
+    // user name in the address, and the headers DesktopNeon sets herself can't be replaced by a plug-in's.
     internal static class McpHttp
     {
         internal const int Most = 4 * 1024 * 1024;
@@ -83,7 +83,7 @@ namespace CapriDesktop
         internal static HttpWebResponse Send(string method, string url, Dictionary<string, string> headers, string contentType, string accept, byte[] body, int timeout)
         {
             Uri uri;
-            if (!Allowed(url, out uri)) throw new McpException("Capri only connects to https addresses, and " + Shown(url) + " isn't one.");
+            if (!Allowed(url, out uri)) throw new McpException("DesktopNeon only connects to https addresses, and " + Shown(url) + " isn't one.");
             try
             {
                 HttpWebRequest request = NetPolicy.Open(NetPolicy.Mods, uri);
@@ -91,7 +91,7 @@ namespace CapriDesktop
                 request.AllowAutoRedirect = false;
                 request.Timeout = timeout;
                 request.ReadWriteTimeout = timeout;
-                request.UserAgent = CapriDesktop.Anon.Agent;
+                request.UserAgent = DesktopNeon.Anon.Agent;
                 request.ServicePoint.Expect100Continue = false;
                 if (Loopback(uri)) request.Proxy = null;
                 if (accept != null) request.Accept = accept;
@@ -191,7 +191,7 @@ namespace CapriDesktop
             {
                 object answer = Request("initialize", InitializeParams(), timeout);
                 string version = PluginJson.Str(answer, "protocolVersion");
-                if (version != "2025-06-18" && version != "2025-03-26") throw new McpException(spec.Name + " speaks an MCP version Capri doesn't (" + McpHttp.Line(version ?? "none", 20) + ").");
+                if (version != "2025-06-18" && version != "2025-03-26") throw new McpException(spec.Name + " speaks an MCP version DesktopNeon doesn't (" + McpHttp.Line(version ?? "none", 20) + ").");
                 Version = version;
                 Instructions = PluginJson.Str(answer, "instructions");
                 lock (gate) protocol = version;
@@ -260,13 +260,13 @@ namespace CapriDesktop
         {
             if (status == 404 && session != null)
             {
-                lock (gate) { ended = true; last = spec.Name + " ended the connection. Capri will connect again next time."; }
+                lock (gate) { ended = true; last = spec.Name + " ended the connection. DesktopNeon will connect again next time."; }
                 throw new McpException(last);
             }
             if (status < 200 || status > 299)
             {
                 if (spec.Legacy && method == "initialize" && (status == 400 || status == 404 || status == 405))
-                    throw new McpException(spec.Name + " uses the older SSE connection, which Capri can't use yet. Ask its maker for its streamable HTTP address.");
+                    throw new McpException(spec.Name + " uses the older SSE connection, which DesktopNeon can't use yet. Ask its maker for its streamable HTTP address.");
                 string said = "";
                 try { said = McpHttp.Line(McpHttp.Text(response), 140); }
                 catch (McpException) { }
@@ -286,7 +286,7 @@ namespace CapriDesktop
             {
                 string text = McpHttp.Text(response);
                 object parsed;
-                if (!PluginJson.TryParse(text, out parsed)) throw new McpException(spec.Name + " didn't answer in a way Capri could read.");
+                if (!PluginJson.TryParse(text, out parsed)) throw new McpException(spec.Name + " didn't answer in a way DesktopNeon could read.");
                 answer = Take(parsed, id, out found);
             }
             if (!found) throw new McpException(spec.Name + " ended its answer without replying.");
@@ -393,7 +393,7 @@ namespace CapriDesktop
     }
 }
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // An online MCP server and its sign-in service on this PC, for the checks: registration, PKCE, tokens that
     // expire, a session and an event stream, as a real one does them.
@@ -423,7 +423,7 @@ namespace CapriDesktop
                         catch (ObjectDisposedException) { return; }
                         System.Threading.ThreadPool.QueueUserWorkItem(delegate { Handle(client); });
                     }
-                }) { IsBackground = true, Name = "Capri check online server" };
+                }) { IsBackground = true, Name = "DesktopNeon check online server" };
                 loop.Start();
             }
 
@@ -457,7 +457,7 @@ namespace CapriDesktop
                         {
                             object asked = PluginJson.Parse(body);
                             List<object> uris = PluginJson.List(PluginJson.Get(asked, "redirect_uris"));
-                            if (PluginJson.Str(asked, "token_endpoint_auth_method") != "none" || PluginJson.Str(asked, "client_name") != "Capri" || uris == null || uris.Count != 1 || !((uris[0] as string) ?? "").StartsWith("http://127.0.0.1:", StringComparison.Ordinal)) Json(s, 400, PluginJson.Make("error", "invalid_client_metadata"));
+                            if (PluginJson.Str(asked, "token_endpoint_auth_method") != "none" || PluginJson.Str(asked, "client_name") != "DesktopNeon" || uris == null || uris.Count != 1 || !((uris[0] as string) ?? "").StartsWith("http://127.0.0.1:", StringComparison.Ordinal)) Json(s, 400, PluginJson.Make("error", "invalid_client_metadata"));
                             else { Registered++; Json(s, 201, PluginJson.Make("client_id", "smoke-client")); }
                         }
                         else if (path == "/authorize")
@@ -598,7 +598,7 @@ namespace CapriDesktop
                     PluginInfo online = new PluginInfo { Id = "smoke-online", Name = "Smoke online", Root = root, Hash = "smoke-online-1", Servers = new[] { web } };
                     Plugins.Use(new List<PluginInfo> { online }, true);
                     if (Plugins.Trouble("smoke-online") != McpSignInNeeded.Said || opened != 0 || fake.Authorizes != 0 || fake.Registered != 0 || Plugins.ToolsOf("smoke-online").Count != 0)
-                        throw new Exception("An online plug-in that needs a sign-in didn't say so, or listing it opened a browser or registered Capri: " + Plugins.Trouble("smoke-online") + ", opened " + opened);
+                        throw new Exception("An online plug-in that needs a sign-in didn't say so, or listing it opened a browser or registered DesktopNeon: " + Plugins.Trouble("smoke-online") + ", opened " + opened);
 
                     string result = null;
                     System.Threading.ManualResetEvent finished = new System.Threading.ManualResetEvent(false);

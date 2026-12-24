@@ -15,7 +15,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Fingerprints of her sealed keys, one-way SHA-256, so her log is scrubbed of keys without decrypting any. An old
     // key is opened once to make its own; the file holds nothing a key can be worked back from.
@@ -445,7 +445,7 @@ namespace CapriDesktop
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             HttpWebRequest request = NetPolicy.Open(NetPolicy.Voice, Host + path);
             request.Method = method;
-            request.UserAgent = CapriDesktop.Anon.Agent;
+            request.UserAgent = DesktopNeon.Anon.Agent;
             request.Headers["xi-api-key"] = key;
             request.ServicePoint.Expect100Continue = false;
             request.Timeout = Patience;
@@ -544,7 +544,7 @@ namespace CapriDesktop
 
         internal static T Read<T>(byte[] json) { using (MemoryStream stream = new MemoryStream(json)) return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(stream); }
 
-        internal const string Unreadable = "ElevenLabs sent a reply Capri couldn't read. Right-click her, Help, Save log, and send the file in the Discord.";
+        internal const string Unreadable = "ElevenLabs sent a reply DesktopNeon couldn't read. Right-click her, Help, Save log, and send the file in the Discord.";
 
         internal static T Reply<T>(byte[] json, string path)
         {
@@ -967,7 +967,7 @@ namespace CapriDesktop
         {
             try
             {
-                using (System.IO.Stream clip = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.Voice." + name + ".wav"))
+                using (System.IO.Stream clip = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.Voice." + name + ".wav"))
                 {
                     if (clip == null) return null;
                     byte[] all = new byte[clip.Length];
@@ -989,7 +989,7 @@ namespace CapriDesktop
                     }
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return null;
         }
 
@@ -2581,7 +2581,7 @@ namespace CapriDesktop
             float[] mono = null;
             try { if (wave) mono = Wav(File.ReadAllBytes(path), out rate); }
             catch (IOException) { throw new VoiceException("Couldn't open that clip. Close the app using it, then pick it again."); }
-            catch (UnauthorizedAccessException) { throw new VoiceException("Windows won't let Capri open that clip. Copy it to your Documents and pick it there."); }
+            catch (UnauthorizedAccessException) { throw new VoiceException("Windows won't let DesktopNeon open that clip. Copy it to your Documents and pick it there."); }
             // MP3, M4A and WAVs in other codings go through Windows' own decoders (Media Foundation), straight to 24 kHz mono.
             if (mono == null) mono = Wav(Decode(file.FullName), out rate);
             if (mono == null) throw new VoiceException(Unreadable);
@@ -2904,10 +2904,10 @@ namespace CapriDesktop
                         byte[] wav = Run(voice.Key, Voice.Sayable(text));
                         if (wav != null && Voice.Seconds(wav) > 0) { SpokeBy.Last = "Windows"; return VoiceFx.Styled(wav, text); }
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return null;
         }
 
@@ -2919,14 +2919,14 @@ namespace CapriDesktop
                 foreach (Windows.Media.SpeechSynthesis.VoiceInformation voice in Windows.Media.SpeechSynthesis.SpeechSynthesizer.AllVoices)
                     voices.Add(new KeyValuePair<string, string>("winrt:" + voice.Id, voice.Language));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             try
             {
                 using (System.Speech.Synthesis.SpeechSynthesizer synth = new System.Speech.Synthesis.SpeechSynthesizer())
                     foreach (System.Speech.Synthesis.InstalledVoice voice in synth.GetInstalledVoices())
                         if (voice.Enabled) voices.Add(new KeyValuePair<string, string>("sapi:" + voice.VoiceInfo.Name, voice.VoiceInfo.Culture.Name));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return voices;
         }
 
@@ -3521,8 +3521,8 @@ namespace CapriDesktop
     // Kokoro, Kitten and Pocket TTS, as sherpa-onnx's tts-models releases pack them. One stays open at a time.
     internal static class ModelFile
     {
-        internal const string Missing = "That's no voice model Capri can run. Pick a Piper, Kokoro, Kitten or Pocket TTS model for sherpa-onnx: its .tar.bz2, or the .onnx in its folder.";
-        internal const string Unopened = "Capri can't open that clip. Press the arrow in the Speaker or clip box to pick it.";
+        internal const string Missing = "That's no voice model DesktopNeon can run. Pick a Piper, Kokoro, Kitten or Pocket TTS model for sherpa-onnx: its .tar.bz2, or the .onnx in its folder.";
+        internal const string Unopened = "DesktopNeon can't open that clip. Press the arrow in the Speaker or clip box to pick it.";
         // Her free voice's folder, where sherpa-onnx is, and the folder models from an archive are unpacked into. Set at startup.
         internal static string Engine;
         internal static string Shelf;
@@ -3577,7 +3577,7 @@ namespace CapriDesktop
                 Directory.CreateDirectory(work);
                 string file = pack.Folder + ".tar.bz2";
                 string archive = Path.Combine(work, file);
-                CapriDesktop.Engine.Fetch(PiperHost + file, archive, pack.Bytes, pack.Hash, pack.Folder, delegate { }, delegate { return false; });
+                DesktopNeon.Engine.Fetch(PiperHost + file, archive, pack.Bytes, pack.Hash, pack.Folder, delegate { }, delegate { return false; });
                 return PublishPiper(work, archive, target, pack);
             }
             catch (Exception error) { Console.Error.WriteLine(error.Message); return 1; }
@@ -3663,7 +3663,7 @@ namespace CapriDesktop
                 if (key == null || tts != IntPtr.Zero) return;
                 int bar = key.LastIndexOf('|');
                 try { Open(key.Substring(0, bar), key.Substring(bar + 1)); Used = Environment.TickCount; }
-                catch (VoiceException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (VoiceException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
         // The clip Pocket TTS last copied, kept read until it changes.
@@ -3829,7 +3829,7 @@ namespace CapriDesktop
                 if (!unpacking.WaitForExit(600000))
                 {
                     try { unpacking.Kill(); unpacking.WaitForExit(5000); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     throw new VoiceException("Windows took too long to unpack " + Path.GetFileName(archive) + ".");
                 }
                 if (unpacking.ExitCode == 0) return true;
@@ -3884,7 +3884,7 @@ namespace CapriDesktop
             {
                 // A failed unpack leaves nothing half-made behind.
                 try { Directory.Delete(staging, true); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 throw;
             }
             // Its archive holds one folder with the model in it.
@@ -3968,8 +3968,8 @@ namespace CapriDesktop
             }
             if (clipSound == null || clipFrom != from)
             {
-                // Capri ships no voice clip, so Pocket TTS copies only one they pick.
-                if (path.Length == 0) throw new VoiceException("Pocket TTS copies a voice clip. Capri ships none, so pick a clip of a voice you have the rights to use.");
+                // DesktopNeon ships no voice clip, so Pocket TTS copies only one they pick.
+                if (path.Length == 0) throw new VoiceException("Pocket TTS copies a voice clip. DesktopNeon ships none, so pick a clip of a voice you have the rights to use.");
                 short[] pcm = YourVoice.Read(path);
                 clipSound = new float[pcm.Length];
                 for (int i = 0; i < pcm.Length; i++) clipSound[i] = pcm[i] / 32768f;
@@ -4107,7 +4107,7 @@ namespace CapriDesktop
     }
 
     // Her opt-in HD voice: Qwen3-TTS 1.7B on the graphics card, served by qwentts.cpp's tts-server so her brain keeps its engine.
-    // Capri ships no voice clip: it copies only a clip they pick, one they have the rights to use.
+    // DesktopNeon ships no voice clip: it copies only a clip they pick, one they have the rights to use.
     internal sealed class QwenVoice : IDisposable
     {
         internal const string Style = "HD";
@@ -4610,7 +4610,7 @@ namespace CapriDesktop
             string own = Path.Combine(folder, YourVoice.Using);
             try { if (File.Exists(own)) return File.ReadAllBytes(own); }
             catch (IOException) { }
-            throw new VoiceException("Her HD voice needs a clip: Capri ships no voice. Pick a clip of a voice you have the rights to use.");
+            throw new VoiceException("Her HD voice needs a clip: DesktopNeon ships no voice. Pick a clip of a voice you have the rights to use.");
         }
 
         internal void Attach(int number)
@@ -4759,7 +4759,7 @@ namespace CapriDesktop
         internal static readonly Service[] Services =
         {
             new Service("Fish Audio · cloud", Fish, FishCloud, FishFree, "", "Voice ID or fish.audio link", "Paste your Fish Audio key",
-                "Fish Audio's voices. Paste a key from fish.audio, then make your own voice with Fish Audio's Voice Design and paste its link or ID. Capri prohibits cloning or impersonating a living person's voice without explicit, informed consent or other valid authorization. " + FishFree + " is its free tier."),
+                "Fish Audio's voices. Paste a key from fish.audio, then make your own voice with Fish Audio's Voice Design and paste its link or ID. DesktopNeon prohibits cloning or impersonating a living person's voice without explicit, informed consent or other valid authorization. " + FishFree + " is its free tier."),
             new Service("Voice model file · on your PC", Files, "", "", "", "Number or clip, optional", "Optional",
                 "A Piper, Kokoro, Kitten or Pocket TTS model for sherpa-onnx, run with no server. Browse to its .tar.bz2 or .onnx. Pocket TTS copies a voice clip you pick."),
             new Service("Fish Speech · on your PC", Fish, "http://127.0.0.1:8080", "", "", "Reference ID, optional", "Optional",
@@ -4920,7 +4920,7 @@ namespace CapriDesktop
                 if (tts.Scheme == Uri.UriSchemeHttps) ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
                 HttpWebRequest request = NetPolicy.Open(NetPolicy.Voice, at.Uri);
                 request.Method = "GET";
-                request.UserAgent = CapriDesktop.Anon.Agent;
+                request.UserAgent = DesktopNeon.Anon.Agent;
                 if (tts.IsLoopback) request.Proxy = null;
                 if (!string.IsNullOrEmpty(key)) request.Headers[HttpRequestHeader.Authorization] = "Bearer " + key;
                 request.Timeout = Patience;
@@ -4941,7 +4941,7 @@ namespace CapriDesktop
                     if (status == 401 || status == 403) throw new VoiceException(string.IsNullOrEmpty(key) ? "Paste your Fish Audio key first." : "Fish Audio turned down its key (HTTP " + status + ").");
                     throw new VoiceException("Fish Audio said HTTP " + status + ".");
                 }
-                catch (SerializationException) { throw new VoiceException("Fish Audio sent a voice list Capri can't read."); }
+                catch (SerializationException) { throw new VoiceException("Fish Audio sent a voice list DesktopNeon can't read."); }
                 catch (IOException) { throw new VoiceException("Can't reach Fish Audio. Check your internet connection."); }
                 if (found == null || found.Items == null) break;
                 foreach (FishModel model in found.Items)
@@ -4974,7 +4974,7 @@ namespace CapriDesktop
             if (tts.Scheme == Uri.UriSchemeHttps) ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             HttpWebRequest request = NetPolicy.Open(NetPolicy.Voice, new UriBuilder(tts.Scheme, tts.Host, tts.Port, "/model").Uri);
             request.Method = "POST";
-            request.UserAgent = CapriDesktop.Anon.Agent;
+            request.UserAgent = DesktopNeon.Anon.Agent;
             if (tts.IsLoopback) request.Proxy = null;
             request.Headers[HttpRequestHeader.Authorization] = "Bearer " + key;
             request.ContentType = "multipart/form-data; boundary=" + boundary;
@@ -5128,7 +5128,7 @@ namespace CapriDesktop
             request.Method = "POST";
             // A server on this PC is reached directly, never through a proxy.
             if (endpoint.IsLoopback) request.Proxy = null;
-            request.UserAgent = CapriDesktop.Anon.Agent;
+            request.UserAgent = DesktopNeon.Anon.Agent;
             request.ContentType = "application/json";
             request.ContentLength = payload.Length;
             if (!string.IsNullOrEmpty(key)) request.Headers[HttpRequestHeader.Authorization] = "Bearer " + key;
@@ -5190,10 +5190,10 @@ namespace CapriDesktop
             {
                 byte[] decoded = null;
                 try { using (MemoryStream input = new MemoryStream(reply)) decoded = YourVoice.Decode(input); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (decoded != null) mono = YourVoice.Wav(decoded, out rate);
             }
-            if (mono == null) throw new VoiceException("Capri couldn't read the sound " + (name == Theirs ? "your voice server" : name) + " sent (" + SoundFormat(reply) + ", " + reply.Length + " bytes). Windows couldn't decode it.");
+            if (mono == null) throw new VoiceException("DesktopNeon couldn't read the sound " + (name == Theirs ? "your voice server" : name) + " sent (" + SoundFormat(reply) + ", " + reply.Length + " bytes). Windows couldn't decode it.");
             short[] pcm = new short[mono.Length];
             for (int i = 0; i < mono.Length; i++) pcm[i] = (short)Math.Max(-32768, Math.Min(32767, Math.Round(mono[i] * 32767)));
             return rate == YourVoice.Rate ? pcm : VoiceFx.Resample(pcm, rate / (double)YourVoice.Rate);
@@ -5284,7 +5284,7 @@ namespace CapriDesktop
 #endif
 }
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Which voice made the line just voiced on this thread: HD, free, Windows, a custom or cloud voice by its name, or
     // ElevenLabs. A fallback speaks after the voice that failed, so the last to speak is the one heard.

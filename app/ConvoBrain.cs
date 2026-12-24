@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The conversation brain, Gemma 3 1B on this PC: beside an online main brain it judges what her rules miss and answers
     // chat; with a local one the two swap as she idles. One local model is loaded at a time.
@@ -98,7 +98,7 @@ namespace CapriDesktop
         private void SwapWhenIdle()
         {
             if (toothpickIn || !MainLocal || !Idle) return;
-            ThreadPool.QueueUserWorkItem(delegate { try { SwapIn(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } });
+            ThreadPool.QueueUserWorkItem(delegate { try { SwapIn(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } });
         }
 
         private void SwapIn()
@@ -138,7 +138,7 @@ namespace CapriDesktop
         private bool InGame()
         {
             try { return GameNow() != null; }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
         }
 
         // A line heard while the toothpick stands in: light chat it answers; a tool ask, its "tool", a long line or a
@@ -220,7 +220,7 @@ namespace CapriDesktop
             get
             {
                 try { if (engine.Has(Engine.Gemma3)) return File.GetLastWriteTime(engine.ModelPath(Engine.Gemma3)).ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (DateTime.UtcNow - sinceAsked > TimeSpan.FromMinutes(10))
                 {
                     sinceAsked = DateTime.UtcNow;

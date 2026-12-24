@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // TOOLS pages turn as a phone's do: a press held past SwipeHold that moves, or a fast flick, is a swipe, never a
     // click or a drag. Across turns the page, as the tilt does; up or down moves the section, as the wheel does.
@@ -374,7 +374,7 @@ namespace CapriDesktop
             int at = sections.FindIndex(one => one.Key == Showing()), next = at + step;
             while (next >= 0 && next < sections.Count && ShownIn(all, sections[next].Key).Count == 0) next += step;
             if (at < 0 || next < 0 || next >= sections.Count) return false;
-            capri.ToolSection = sections[next].Key;
+            neonApp.ToolSection = sections[next].Key;
             toolFirst = 0;
             FillTools();
             return true;

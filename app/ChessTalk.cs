@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What she says over a chess board, from a file of hers, read through the same recency as everything else she says.
     // The shipped lines stay in the source as the fallback for an emptied section.

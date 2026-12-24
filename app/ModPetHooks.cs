@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // API 9: a pet game as a mod. She keeps feeding and hunger and tells it each feed; it prices her food, fills her
     // Tamagotchi menu and opens its own window. What it adds goes when it stops.
@@ -41,111 +41,111 @@ namespace CapriDesktop
             {
                 double fed = SinceFed;
                 if (FullRing) return "fed";
-                if (CapriDesktop.PetStats.Running()) return fed < 0 || fed >= 6 ? "hungry" : "peckish";
+                if (DesktopNeon.PetStats.Running()) return fed < 0 || fed >= 6 ? "hungry" : "peckish";
                 return fed >= 6 ? "hungry" : fed >= 3 ? "peckish" : "fed";
             }
         }
 
         // With the pet game on, her fullness ring is what hunger is: over its low mark she is fed, whatever the clock says.
-        private static bool FullRing { get { return CapriDesktop.PetStats.Running() && !CapriDesktop.PetStats.Low("fullness"); } }
+        private static bool FullRing { get { return DesktopNeon.PetStats.Running() && !DesktopNeon.PetStats.Low("fullness"); } }
 
-        private sealed partial class ModHost : ICapriPetHost
+        private sealed partial class ModHost : INeonPetHost
         {
             internal Action<string> fed;
             internal Action statsChanged;
             private ModMenu petMenu;
 
-            ICapriPetHost ICapriHost.Pet { get { return this; } }
+            INeonPetHost INeonHost.Pet { get { return this; } }
 
-            double ICapriPetHost.SinceFed { get { Need("pet"); return capri.FromWindow(() => capri.SinceFed); } }
+            double INeonPetHost.SinceFed { get { Need("pet"); return neonApp.FromWindow(() => neonApp.SinceFed); } }
 
-            string ICapriPetHost.Hunger { get { Need("pet"); return capri.FromWindow(() => capri.HungerWord); } }
+            string INeonPetHost.Hunger { get { Need("pet"); return neonApp.FromWindow(() => neonApp.HungerWord); } }
 
-            event Action<string> ICapriPetHost.Fed { add { Need("pet"); fed += value; } remove { fed -= value; } }
+            event Action<string> INeonPetHost.Fed { add { Need("pet"); fed += value; } remove { fed -= value; } }
 
-            int ICapriPetHost.Stat(string need)
+            int INeonPetHost.Stat(string need)
             {
                 Need("pet");
-                if (Array.IndexOf(CapriDesktop.PetStats.Names, need) < 0) throw new ArgumentException(need + " isn't one of her needs.");
-                return capri.FromWindow(() => CapriDesktop.PetStats.Level(need));
+                if (Array.IndexOf(DesktopNeon.PetStats.Names, need) < 0) throw new ArgumentException(need + " isn't one of her needs.");
+                return neonApp.FromWindow(() => DesktopNeon.PetStats.Level(need));
             }
 
-            event Action ICapriPetHost.StatsChanged { add { Need("pet"); statsChanged += value; } remove { statsChanged -= value; } }
+            event Action INeonPetHost.StatsChanged { add { Need("pet"); statsChanged += value; } remove { statsChanged -= value; } }
 
-            void ICapriPetHost.Ate(string dish, int fills)
+            void INeonPetHost.Ate(string dish, int fills)
             {
                 Need("pet");
                 if (string.IsNullOrEmpty(dish) || dish.Length > 80) throw new ArgumentException("A dish is 1 to 80 characters.");
                 int filled = Math.Max(1, Math.Min(10, fills));
-                capri.FromWindow(() => { capri.AteOwn(dish, filled); return true; });
+                neonApp.FromWindow(() => { neonApp.AteOwn(dish, filled); return true; });
             }
 
-            void ICapriPetHost.Tended(string need, int fills)
+            void INeonPetHost.Tended(string need, int fills)
             {
                 Need("pet");
-                if (need == "fullness" || Array.IndexOf(CapriDesktop.PetStats.Names, need) < 0) throw new ArgumentException(need + " isn't one she tends herself; food is Ate.");
+                if (need == "fullness" || Array.IndexOf(DesktopNeon.PetStats.Names, need) < 0) throw new ArgumentException(need + " isn't one she tends herself; food is Ate.");
                 int filled = Math.Max(-10, Math.Min(10, fills));
                 if (filled == 0) return;
-                capri.OnWindow(delegate { if (!over) CapriDesktop.PetStats.Raise(need, filled); });
+                neonApp.OnWindow(delegate { if (!over) DesktopNeon.PetStats.Raise(need, filled); });
             }
 
             private bool doingSet;
 
-            void ICapriPetHost.Doing(string what, double likes) { ((ICapriPetHost)this).Doing(what, likes, 0); }
+            void INeonPetHost.Doing(string what, double likes) { ((INeonPetHost)this).Doing(what, likes, 0); }
 
-            void ICapriPetHost.Doing(string what, double likes, double eased)
+            void INeonPetHost.Doing(string what, double likes, double eased)
             {
                 Need("pet");
                 double easier = double.IsNaN(eased) ? 0 : Math.Max(0, Math.Min(0.9, eased));
                 string doing = what == "break" || what == "task" ? what : "";
                 double liked = double.IsNaN(likes) ? 0 : Math.Max(-1, Math.Min(1, likes));
                 doingSet = true;
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     if (over) return;
-                    if (doing != CapriDesktop.PetStats.Doing || liked != CapriDesktop.PetStats.Likes) CapriDesktop.PetStats.DoingSince = DateTime.UtcNow;
-                    CapriDesktop.PetStats.Doing = doing;
-                    CapriDesktop.PetStats.Likes = liked;
-                    CapriDesktop.PetStats.Eased = doing == "task" ? easier : 0;
+                    if (doing != DesktopNeon.PetStats.Doing || liked != DesktopNeon.PetStats.Likes) DesktopNeon.PetStats.DoingSince = DateTime.UtcNow;
+                    DesktopNeon.PetStats.Doing = doing;
+                    DesktopNeon.PetStats.Likes = liked;
+                    DesktopNeon.PetStats.Eased = doing == "task" ? easier : 0;
                 });
             }
 
             private bool restSet;
 
-            double ICapriPetHost.RestFaster
+            double INeonPetHost.RestFaster
             {
-                get { Need("pet"); return CapriDesktop.PetStats.RestFaster; }
-                set { Need("pet"); restSet = true; double to = double.IsNaN(value) ? 1 : Math.Max(1, Math.Min(2, value)); capri.OnWindow(delegate { if (!over) CapriDesktop.PetStats.RestFaster = to; }); }
+                get { Need("pet"); return DesktopNeon.PetStats.RestFaster; }
+                set { Need("pet"); restSet = true; double to = double.IsNaN(value) ? 1 : Math.Max(1, Math.Min(2, value)); neonApp.OnWindow(delegate { if (!over) DesktopNeon.PetStats.RestFaster = to; }); }
             }
 
-            ICapriMenu ICapriPetHost.Menu
+            INeonMenu INeonPetHost.Menu
             {
                 get
                 {
                     Need("pet");
                     if (petMenu != null) return petMenu;
-                    ToolStripMenuItem hers = capri.FromWindow(() => capri.tamagotchiItem);
+                    ToolStripMenuItem hers = neonApp.FromWindow(() => neonApp.tamagotchiItem);
                     if (hers == null) throw new InvalidOperationException("Her Tamagotchi menu isn't made yet.");
                     petMenu = new ModMenu(this, hers);
                     return petMenu;
                 }
             }
 
-            int ICapriActs.Worth(string act)
+            int INeonActs.Worth(string act)
             {
                 Need("mood");
-                if (CapriDesktop.Acts.Find(act) == null) throw new ArgumentException(act + " isn't one of her acts.");
-                return capri.FromWindow(() => capri.Worth(act));
+                if (DesktopNeon.Acts.Find(act) == null) throw new ArgumentException(act + " isn't one of her acts.");
+                return neonApp.FromWindow(() => neonApp.Worth(act));
             }
 
-            string ICapriActs.Line(string act, bool liked)
+            string INeonActs.Line(string act, bool liked)
             {
                 Need("mood");
-                if (CapriDesktop.Acts.Find(act) == null) throw new ArgumentException(act + " isn't one of her acts.");
-                return capri.FromWindow(() => capri.GiftLine(act, liked)) ?? "";
+                if (DesktopNeon.Acts.Find(act) == null) throw new ArgumentException(act + " isn't one of her acts.");
+                return neonApp.FromWindow(() => neonApp.GiftLine(act, liked)) ?? "";
             }
 
-            string ICapriActs.Pool(string heading)
+            string INeonActs.Pool(string heading)
             {
                 Need("mood");
                 string named = Clean(heading, 60);
@@ -154,7 +154,7 @@ namespace CapriDesktop
 
             private static readonly Random grownDice = new Random();
 
-            string ICapriActs.Grown(string situation, string[] lines)
+            string INeonActs.Grown(string situation, string[] lines)
             {
                 Need("lines");
                 string named = Clean(situation, 80);
@@ -164,7 +164,7 @@ namespace CapriDesktop
                 // Under the mod's own name, so a mod's set can never be one of hers or another mod's.
                 named = Expansion.ModSet(named, id);
                 // Grown and picked on her window, as her own sets are; a name token filled as she would say it.
-                string said = capri.FromWindow(() => Sayings.Freshest(Keyless.Grown(Personalities.Under ?? Personalities.Chosen, Personalities.Attitude, named, stock.ToArray()), grownDice));
+                string said = neonApp.FromWindow(() => Sayings.Freshest(Keyless.Grown(Personalities.Under ?? Personalities.Chosen, Personalities.Attitude, named, stock.ToArray()), grownDice));
                 return Sentence(Them.Fill(said ?? "", false));
             }
 
@@ -180,10 +180,10 @@ namespace CapriDesktop
                 return char.IsLetterOrDigit(line[line.Length - 1]) || line.EndsWith("%", StringComparison.Ordinal) ? line + "." : line;
             }
 
-            void ICapriUi.ShowOptions()
+            void INeonUi.ShowOptions()
             {
                 if (over) return;
-                capri.OnWindow(delegate { if (!over) capri.mainframe.OpenModOptions(id); });
+                neonApp.OnWindow(delegate { if (!over) neonApp.mainframe.OpenModOptions(id); });
             }
 
             // Its items in her Tamagotchi menu, and its feed listener.
@@ -191,8 +191,8 @@ namespace CapriDesktop
             {
                 fed = null;
                 if (petMenu != null) petMenu.Clear();
-                if (restSet) capri.OnWindow(delegate { CapriDesktop.PetStats.RestFaster = 1; });
-                if (doingSet) capri.OnWindow(delegate { CapriDesktop.PetStats.Doing = ""; CapriDesktop.PetStats.Eased = 0; });
+                if (restSet) neonApp.OnWindow(delegate { DesktopNeon.PetStats.RestFaster = 1; });
+                if (doingSet) neonApp.OnWindow(delegate { DesktopNeon.PetStats.Doing = ""; DesktopNeon.PetStats.Eased = 0; });
             }
         }
 
@@ -210,7 +210,7 @@ namespace CapriDesktop
                 string file = System.IO.Path.Combine(output, id + Mods.CodeExtension);
                 System.IO.Directory.CreateDirectory(output);
                 System.IO.File.WriteAllText(file, "// capri-mod: 1\n// id: " + id + "\n// name: " + id + "\n// version: 1\n// author: Smoke\n// description: A test.\n// requires: api 9\n"
-                    + (permissions == null ? "" : "// permissions: " + permissions + "\n") + "using System; using System.IO; using System.Drawing; using System.Windows.Forms; using CapriDesktop;\n" + body);
+                    + (permissions == null ? "" : "// permissions: " + permissions + "\n") + "using System; using System.IO; using System.Drawing; using System.Windows.Forms; using DesktopNeon;\n" + body);
                 return file;
             };
             Func<Func<bool>, bool> until = delegate(Func<bool> done)
@@ -229,17 +229,17 @@ namespace CapriDesktop
                         if (one != pointsLine && one != pointsRule && one != feedItem) count++;
                     return count;
                 };
-                string body = "public class M : ICapriMod, ICapriPet { ICapriHost c; int paid;\n"
+                string body = "public class M : INeonMod, INeonPet { INeonHost c; int paid;\n"
                     + "void Mark(string n, string t) { File.WriteAllText(Path.Combine(c.Folder, n), t); }\n"
                     + "public string Heading { get { return \"Points: \" + (50 - paid); } } public Color HeadingColour { get { return Color.Gold; } }\n"
                     + "public int Cost(string food) { return food == \"A snack\" ? 10 : 0; } public bool Pay(string food) { paid += Cost(food); return paid <= 50; } public bool CanPay(string food) { return paid + Cost(food) <= 50; } public bool Feeding { get { return true; } }\n"
-                    + "public void Start(ICapriHost h) { c = h; ICapriMenu m = h.Pet.Menu; m.Add(\"Pet window\", () => h.Ui.ShowOptions());\n"
-                    + "ICapriMenu inner = m.AddMenu(\"Pet gifts\"); ICapriMenuItem one = inner.Add(\"Pet flowers\", () => Mark(\"given\", \"x\")); one.Note = \"100\"; one.Colour = Color.Gold;\n"
+                    + "public void Start(INeonHost h) { c = h; INeonMenu m = h.Pet.Menu; m.Add(\"Pet window\", () => h.Ui.ShowOptions());\n"
+                    + "INeonMenu inner = m.AddMenu(\"Pet gifts\"); INeonMenuItem one = inner.Add(\"Pet flowers\", () => Mark(\"given\", \"x\")); one.Note = \"100\"; one.Colour = Color.Gold;\n"
                     + "h.Pet.Fed += f => Mark(\"fed\", f + \" \" + h.Pet.Hunger + \" \" + (h.Pet.SinceFed >= 0));\n"
                     + "h.Ui.SetOptions(\"Pet options\", () => new Panel { Size = new Size(200, 40) });\n"
                     + "Mark(\"acts\", h.Acts.Worth(\"flowers\") + \"|\" + (h.Acts.Line(\"flowers\", true).Length > 0) + \"|\" + Said(h.Acts.Pool(\"gift remembered\")) + \"|\" + Grew(h)); }\n"
                     + "static bool Said(string line) { return line.Length > 1 && char.IsUpper(line[0]) && \".!?\".IndexOf(line[line.Length - 1]) >= 0; }\n"
-                    + "static bool Grew(ICapriHost h) { string[] set = { \"i can lend a hand\", \"%herName% can help\" }; string a = h.Acts.Grown(\"When she offers the pet a hand\", set), b = h.Acts.Grown(\"When she offers the pet a hand\", set); return a != b && Said(a) && Said(b) && (a + b).IndexOf('%') < 0; }\n"
+                    + "static bool Grew(INeonHost h) { string[] set = { \"i can lend a hand\", \"%herName% can help\" }; string a = h.Acts.Grown(\"When she offers the pet a hand\", set), b = h.Acts.Grown(\"When she offers the pet a hand\", set); return a != b && Said(a) && Said(b) && (a + b).IndexOf('%') < 0; }\n"
                     + "public bool Heard(string w) { return false; } public void Stop() { } }";
                 if (!mainframe.ImportMod(write("pet-hooks", "pet, mood, lines", body))) throw new Exception("An API 9 pet mod was refused: " + mainframe.ModStatusText);
                 string data = System.IO.Path.Combine(mods.HomeOf("pet-hooks"), "pet-hooks-data");
@@ -265,7 +265,7 @@ namespace CapriDesktop
                 string[,] sentences = { { "I gave the teddy a little dust earlier", "I gave the teddy a little dust earlier." }, { "still got that teddy you gave me", "Still got that teddy you gave me." },
                     { "[warm] the teddy says hi!", "[warm] The teddy says hi!" }, { "Remember the teddy? I do", "Remember the teddy? I do." } };
                 for (int i = 0; i < sentences.GetLength(0); i++) if (ModHost.Sentence(sentences[i, 0]) != sentences[i, 1]) acts = false;
-                ICapriPet pet = mods.Pet;
+                INeonPet pet = mods.Pet;
                 bool found = pet != null && pet.Heading == "Points: 50" && pet.Cost("A snack") == 10 && pet.Pay("A snack") && pet.Heading == "Points: 40";
                 Feed("snack");
                 bool heard = until(() => mark("fed") == "snack fed True");
@@ -280,7 +280,7 @@ namespace CapriDesktop
                 mods.Remove(mods.All.Find(mod => mod.File.Id == "pet-hooks"));
                 bool gone = until(() => modItems() == 0 && find("Pet window") == null) && mods.Pet == null;
                 if (!gone) throw new Exception("Removing an API 9 pet mod left its items in her Tamagotchi menu, or it was still her pet.");
-                if (mainframe.ImportMod(write("pet-nope", null, "public class M : ICapriMod { public void Start(ICapriHost h) { h.Pet.Menu.Add(\"x\", null); } public bool Heard(string w) { return false; } public void Stop() { } }"))
+                if (mainframe.ImportMod(write("pet-nope", null, "public class M : INeonMod { public void Start(INeonHost h) { h.Pet.Menu.Add(\"x\", null); } public bool Heard(string w) { return false; } public void Stop() { } }"))
                     && mainframe.ModStatusText.IndexOf("pet permission", StringComparison.Ordinal) < 0)
                     throw new Exception("A mod reached her Tamagotchi menu without the pet permission: " + mainframe.ModStatusText);
                 checks.Add("PASS API 9: removing the pet mod takes its items with it and it is no longer her pet; her Tamagotchi menu needs the pet permission");
@@ -375,7 +375,7 @@ namespace CapriDesktop
                 };
                 until(() => mods.Pet != null && find("Give gift") != null);
                 ShowTamagotchi();
-                ICapriPet pet = mods.Pet;
+                INeonPet pet = mods.Pet;
                 ToolStripMenuItem gifts = find("Give gift");
                 if (pet == null || gifts == null || gifts.DropDownItems.Count != 5)
                     throw new Exception("The Tamagotchi mod didn't start as her pet with five gifts: pet " + (pet != null) + ", gifts " + (gifts == null ? 0 : gifts.DropDownItems.Count));
@@ -389,14 +389,14 @@ namespace CapriDesktop
                 // The points the move gave it, a snack paid from them.
                 bool survived = pet.Heading == "Points: 321" && pet.Cost("A snack") == 10 && pet.CanPay("A snack") && pet.Pay("A snack") && pet.Heading == "Points: 311" && pet.Feeding;
                 ModHost host = Array.Find(LiveHosts(), one => one.Id == TamagotchiMod);
-                ((ICapriHost)host).Store.Set("points", 200.0);
+                ((INeonHost)host).Store.Set("points", 200.0);
                 // As her menu opening tells it, without a menu on the screen.
                 if (host.menuOpening != null) host.menuOpening();
                 ToolStripMenuItem trinket = gifts.DropDownItems[0] as ToolStripMenuItem;
                 bool priced = until(() => trinket.ShortcutKeyDisplayString == "60" && trinket.Enabled);
                 int worth = Worth("trinket");
                 trinket.PerformClick();
-                bool given = until(() => pet.Heading == "Points: 140") && ((ICapriHost)host).Store.Get("gifts", "") == "trinket:3";
+                bool given = until(() => pet.Heading == "Points: 140") && ((INeonHost)host).Store.Get("gifts", "") == "trinket:3";
                 // The Mainframe strip: its points on the heading, each ring's list what fills its need; her right-click menu
                 // without the Tamagotchi item (374, 375).
                 string head = mainframe.StripHeadText, food = mainframe.RingListFor("fullness"), presents = mainframe.RingListFor("comfort"), wash = mainframe.RingListFor("cleanliness"), rest = mainframe.RingListFor("energy"), social = mainframe.RingListFor("social");
@@ -488,13 +488,13 @@ namespace CapriDesktop
                 giftCost = costRead ? int.Parse(giftCopy.ShortcutKeyDisplayString) : 0;
                 if (costRead && giftCopy.Enabled) giftCopy.PerformClick();
                 if (menu.Visible) menu.Close();
-                bool giftGiven = costRead && until(() => pet.Heading == "Points: " + (100 - giftCost)) && ((ICapriHost)host).Store.Get("gifts", "") == "trinket:4";
+                bool giftGiven = costRead && until(() => pet.Heading == "Points: " + (100 - giftCost)) && ((INeonHost)host).Store.Get("gifts", "") == "trinket:4";
                 if (acts != wantActs || giftNames != mainframe.RingListFor("comfort") || priceGaps.Length > 0 || !giftGiven)
-                    throw new Exception("Her Interactions' Give gift went wrong: priced unlike the Mainframe's:" + (priceGaps.Length > 0 ? priceGaps : " none") + ", reads " + acts + " (wanted " + wantActs + "), gifts " + giftNames + " (the Mainframe's " + mainframe.RingListFor("comfort") + "), the first priced " + costRead + ", given and paid " + giftGiven + " (" + pet.Heading + ", " + ((ICapriHost)host).Store.Get("gifts", "") + ")");
+                    throw new Exception("Her Interactions' Give gift went wrong: priced unlike the Mainframe's:" + (priceGaps.Length > 0 ? priceGaps : " none") + ", reads " + acts + " (wanted " + wantActs + "), gifts " + giftNames + " (the Mainframe's " + mainframe.RingListFor("comfort") + "), the first priced " + costRead + ", given and paid " + giftGiven + " (" + pet.Heading + ", " + ((INeonHost)host).Store.Get("gifts", "") + ")");
                 checks.Add("PASS her right-click Interactions read Touch, Feed, Give gift, Sleep or Wake, Wash; Give gift, opened after her menu and the mods' hook as for real, lists the Mainframe Gifts list's own gifts at the same prices and greying, and a trinket picked from it is given and paid as the Mainframe's is");
-                ((ICapriHost)host).Store.Set("points", 20.0);
+                ((INeonHost)host).Store.Set("points", 20.0);
                 bool shortOf = !pet.CanPay("A proper meal") && !pet.Pay("A proper meal") && pet.Heading == "Points: 20";
-                ((ICapriHost)host).Store.Set("no points", true);
+                ((INeonHost)host).Store.Set("no points", true);
                 bool free = pet.Heading == "" && pet.Cost("A proper meal") == 0 && pet.CanPay("A proper meal");
                 // Its parts' switches in its Toggles row: a flip reaches its store and is kept with her settings.
                 Func<string, ToolStripMenuItem> part = delegate(string named)
@@ -510,14 +510,14 @@ namespace CapriDesktop
                 if (giving != null)
                 {
                     giving.PerformClick();
-                    flips = !giving.Checked && ((ICapriHost)host).Store.Flag("no gifts", false) && ModToggle(TamagotchiMod, null, "Gift giving") == "off";
+                    flips = !giving.Checked && ((INeonHost)host).Store.Flag("no gifts", false) && ModToggle(TamagotchiMod, null, "Gift giving") == "off";
                     giving.PerformClick();
-                    flips = flips && giving.Checked && !((ICapriHost)host).Store.Flag("no gifts", false) && ModToggle(TamagotchiMod, null, "Gift giving") == "on";
+                    flips = flips && giving.Checked && !((INeonHost)host).Store.Flag("no gifts", false) && ModToggle(TamagotchiMod, null, "Gift giving") == "on";
                     // Set turns a row as a click would.
-                    ((ICapriHost)host).Toggles.Set("Gift giving", false);
-                    flips = flips && !giving.Checked && ((ICapriHost)host).Store.Flag("no gifts", false) && ModToggle(TamagotchiMod, null, "Gift giving") == "off";
-                    ((ICapriHost)host).Toggles.Set("Gift giving", true);
-                    flips = flips && giving.Checked && !((ICapriHost)host).Store.Flag("no gifts", false);
+                    ((INeonHost)host).Toggles.Set("Gift giving", false);
+                    flips = flips && !giving.Checked && ((INeonHost)host).Store.Flag("no gifts", false) && ModToggle(TamagotchiMod, null, "Gift giving") == "off";
+                    ((INeonHost)host).Toggles.Set("Gift giving", true);
+                    flips = flips && giving.Checked && !((INeonHost)host).Store.Flag("no gifts", false);
                 }
                 if (preferences.ModToggles != null) preferences.ModToggles.RemoveAll(one => one != null && one.StartsWith(TamagotchiMod + "\t", StringComparison.Ordinal));
                 bool opened = rows && flips && find("Tamagotchi...") == null && !HasModOptions(TamagotchiMod);
@@ -568,7 +568,7 @@ namespace CapriDesktop
                 for (int i = 0; i < 200 && mods.PetId != TamagotchiMod; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                 // Points she had in Tamagotchi carry into Neoni as it takes its place.
                 ModHost tamaHost = Array.Find(LiveHosts(), one => one.Id == TamagotchiMod);
-                if (tamaHost != null) { ((ICapriHost)tamaHost).Store.Set("points", 123.0); ((ICapriHost)tamaHost).Store.Set("no points", false); }
+                if (tamaHost != null) { ((INeonHost)tamaHost).Store.Set("points", 123.0); ((INeonHost)tamaHost).Store.Set("no points", false); }
                 // As on an update: Neoni starting for the first time, with no store of its own yet (laid in on, it may have
                 // started here before Tamagotchi had any points).
                 string townStore = System.IO.Path.Combine(System.IO.Path.Combine(mods.HomeOf("neoni"), "neoni-data"), "store.json");
@@ -612,7 +612,7 @@ namespace CapriDesktop
                     // A few things in her fridge, so her house shows them as she would.
                     ModHost townHost = Array.Find(LiveHosts(), one => one.Id == "neoni");
                     long soon = DateTime.UtcNow.AddDays(2.5).Ticks, later = DateTime.UtcNow.AddDays(30).Ticks;
-                    if (townHost != null) ((ICapriHost)townHost).Store.Set("fridge", "eggs|" + later + "|1;milk|" + soon + "|1;rice|" + later + "|8;carrot|" + later + "|1;apple|" + soon + "|1");
+                    if (townHost != null) ((INeonHost)townHost).Store.Set("fridge", "eggs|" + later + "|1;milk|" + soon + "|1;rice|" + later + "|8;carrot|" + later + "|1;apple|" + soon + "|1");
                     // A long recipe first on her General shelf, the kind she may find later, to see it fit: its title on two
                     // lines, its steps running on to a second spread.
                     string laidRecipes = System.IO.File.ReadAllText(recipes);
@@ -736,7 +736,7 @@ namespace CapriDesktop
                     object pet = mods.Pet;
                     System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
                     pet.GetType().GetMethod("StartSession", hidden).Invoke(pet, null);
-                    double sessionLong = ((ICapriHost)townHost).Store.Number("session minutes", -1);
+                    double sessionLong = ((INeonHost)townHost).Store.Number("session minutes", -1);
                     bool sitting = (bool)pet.GetType().GetProperty("InSession", hidden).GetValue(pet, null);
                     string said = (string)pet.GetType().GetMethod("HoursMinutes", hidden).Invoke(null, new object[] { 80.0 });
                     pet.GetType().GetMethod("EndSession", hidden).Invoke(pet, new object[] { "the check" });
@@ -782,12 +782,12 @@ namespace CapriDesktop
                     checks.Add("PASS Neoni's house draws a worn skin's own walking sheet (a detailed 2048 one here, and one column of stills, 512 by 2048), and hers again once it's taken off");
                     // Her thoughts: the Thinking key opens them joined to her house's right; again, they shut. Lonely, it is on
                     // her mind there.
-                    CapriDesktop.PetStats.Raise("social", -100);
+                    DesktopNeon.PetStats.Raise("social", -100);
                     // A thought of hers first, so what she weighed is there too.
-                    for (int tries = 0; townHost != null && tries < 20 && ((ICapriHost)townHost).Store.Get("weighing", "").Length == 0; tries++)
+                    for (int tries = 0; townHost != null && tries < 20 && ((INeonHost)townHost).Store.Get("weighing", "").Length == 0; tries++)
                     {
-                        CapriDesktop.PetStats.Raise("energy", 100);
-                        ((ICapriHost)townHost).Store.Set("busy until", "");
+                        DesktopNeon.PetStats.Raise("energy", 100);
+                        ((INeonHost)townHost).Store.Set("busy until", "");
                         pet.GetType().GetMethod("ThingsToDo", hidden).Invoke(pet, null);
                     }
                     press(house, "Thinking");
@@ -796,8 +796,8 @@ namespace CapriDesktop
                     if (thoughts == null || thoughts.Left != house.Right || thoughts.Top != house.Top || thoughts.Height != house.Height) throw new Exception("Neoni's thoughts didn't open joined to her house's right: " + (thoughts == null ? "none" : thoughts.Bounds.ToString()) + " beside " + house.Bounds);
                     if (!FindAll<Control>(thoughts).Exists(one => one.Text == "NOW") || !FindAll<Control>(thoughts).Exists(one => one.Text == "HER PLAN")) throw new Exception("Neoni's thoughts have no NOW or HER PLAN.");
                     // What she weighed shows whenever she has weighed something (a thought can end before it, busy or chatting).
-                    if (townHost != null && ((ICapriHost)townHost).Store.Get("weighing", "").Length > 0 && !FindAll<Control>(thoughts).Exists(one => one.Text == "WEIGHING & URGENCY")) throw new Exception("Neoni's thoughts don't show what she weighed.");
-                    if (CapriDesktop.PetStats.Running() && CapriDesktop.PetStats.Level("social") < 40 && !FindAll<Control>(thoughts).Exists(one => one.Text == "Lonely")) throw new Exception("Neoni's thoughts don't say she's lonely with her social at " + CapriDesktop.PetStats.Level("social") + ".");
+                    if (townHost != null && ((INeonHost)townHost).Store.Get("weighing", "").Length > 0 && !FindAll<Control>(thoughts).Exists(one => one.Text == "WEIGHING & URGENCY")) throw new Exception("Neoni's thoughts don't show what she weighed.");
+                    if (DesktopNeon.PetStats.Running() && DesktopNeon.PetStats.Level("social") < 40 && !FindAll<Control>(thoughts).Exists(one => one.Text == "Lonely")) throw new Exception("Neoni's thoughts don't say she's lonely with her social at " + DesktopNeon.PetStats.Level("social") + ".");
                     SnapJoined(house, mainframe, System.IO.Path.Combine(output, "neoni-thoughts.png"));
                     // Her thoughts' weighing colour and the brain map's two follow her Mainframe palette: each moves when the
                     // palette does, and the palette is put back as it was.
@@ -832,7 +832,7 @@ namespace CapriDesktop
                     }
                     // Her brain map in Thinking's place: her eight, the two circles, her asks; Thinking comes back after it. With a task
                     // on, its DPI laid out as her eight are, a blank line before them.
-                    ((ICapriHost)townHost).Store.Set("picked", "look for work");
+                    ((INeonHost)townHost).Store.Set("picked", "look for work");
                     press(house, "Brain map");
                     for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                     Form mapped = mainframe.JoinedShown("right");
@@ -869,20 +869,20 @@ namespace CapriDesktop
                             if ((int)one.GetType().GetField("Tier").GetValue(one) == 0 && (string)one.GetType().GetField("Spot").GetValue(one) != "garden") { addable = one; break; }
                         if (addable != null)
                         {
-                            string thingName = (string)addable.GetType().GetField("Name").GetValue(addable), thingsWere = ((ICapriHost)townHost).Store.Get("upgrade things", "");
-                            ((ICapriHost)townHost).Store.Set("upgrade things", thingName);
+                            string thingName = (string)addable.GetType().GetField("Name").GetValue(addable), thingsWere = ((INeonHost)townHost).Store.Get("upgrade things", "");
+                            ((INeonHost)townHost).Store.Set("upgrade things", thingName);
                             try
                             {
-                                if ((string)topicOf.Invoke(pet, new object[] { thingName }) != (string)addable.GetType().GetField("Topic").GetValue(addable) || (double)pet.GetType().GetMethod("Gives", hidden).Invoke(pet, new object[] { thingName }) <= 0 && ((ICapriHost)townHost).Pet.Stat("stimulation") < 70)
+                                if ((string)topicOf.Invoke(pet, new object[] { thingName }) != (string)addable.GetType().GetField("Topic").GetValue(addable) || (double)pet.GetType().GetMethod("Gives", hidden).Invoke(pet, new object[] { thingName }) <= 0 && ((INeonHost)townHost).Pet.Stat("stimulation") < 70)
                                     throw new Exception("A thing an upgrade added (" + thingName + ") isn't used as her wants are: topic " + topicOf.Invoke(pet, new object[] { thingName }));
                             }
-                            finally { ((ICapriHost)townHost).Store.Set("upgrade things", thingsWere); }
+                            finally { ((INeonHost)townHost).Store.Set("upgrade things", thingsWere); }
                             // Her upgrades carry her drive, passion and interest in their topic: drive whole, the other two at a quarter.
                             object crafted = null;
                             foreach (object one in (System.Collections.IEnumerable)pet.GetType().GetField("upgrades", hidden).GetValue(pet))
                                 if ((string)one.GetType().GetField("Spot").GetValue(one) == "craft room" && !string.IsNullOrEmpty((string)one.GetType().GetField("Topic").GetValue(one))) { crafted = one; break; }
                             string topic = crafted == null ? null : (string)crafted.GetType().GetField("Topic").GetValue(crafted);
-                            int[] three = topic == null ? null : ((ICapriHost)townHost).Personality.LifeDpi(topic);
+                            int[] three = topic == null ? null : ((INeonHost)townHost).Personality.LifeDpi(topic);
                             int cost = crafted == null ? 0 : (int)pet.GetType().GetMethod("UpgradeCost", hidden).Invoke(pet, new object[] { crafted });
                             double pulled = crafted == null ? -1 : (double)pet.GetType().GetMethod("UpgradePull", hidden).Invoke(pet, new object[] { crafted });
                             double wanted = three == null ? -2 : (0.3 + three[0] / 100.0 + (three[1] + three[2]) / 400.0) / (1 + cost / 1000.0);
@@ -899,8 +899,8 @@ namespace CapriDesktop
                     // stock on the right, her cart under them with today's order.
                     if (townHost != null)
                     {
-                        ((ICapriHost)townHost).Store.Set("order day", DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
-                        ((ICapriHost)townHost).Store.Set("order", "carrot|2|2;garlic|1|1");
+                        ((INeonHost)townHost).Store.Set("order day", DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
+                        ((INeonHost)townHost).Store.Set("order", "carrot|2|2;garlic|1|1");
                     }
                     slid(house, 1);
                     SnapJoined(house, mainframe, System.IO.Path.Combine(output, "neoni-computer.png"));
@@ -929,7 +929,7 @@ namespace CapriDesktop
                     Snap(store, System.IO.Path.Combine(output, "neoni-aisle.png"));
                     // A click puts one in her cart and Buy pays for it from their points, into her fridge (her own buys
                     // come from her pocket).
-                    ICapriHost shop = (ICapriHost)townHost;
+                    INeonHost shop = (INeonHost)townHost;
                     shop.Store.Set("points", 100.0);
                     shop.Store.Set("fridge", "");
                     Control firstRow = FindAll<Control>(stockList).Find(one => one.GetType().Name == "WhoRow");
@@ -951,7 +951,7 @@ namespace CapriDesktop
                     store.Close();
                     // Her wants: her own pocket, apart from their points; with enough saved she buys the want she saves for,
                     // the cheapest she hasn't got, and it goes on her shelf and comes as a parcel.
-                    ICapriHost her = (ICapriHost)townHost;
+                    INeonHost her = (INeonHost)townHost;
                     if (her == null) throw new Exception("Neoni isn't running.");
                     her.Store.Set("bought wants", "");
                     her.Store.Set("saving for", "Neon fridge magnets");
@@ -987,9 +987,9 @@ namespace CapriDesktop
                     Snap(oddJobs, System.IO.Path.Combine(output, "neoni-odd-jobs.png"));
                     // A job given and done: their text in her box, Ask her, and it comes back done, paid, with Copy.
                     {
-                        string oddFolder = System.IO.Path.Combine(((ICapriHost)townHost).Folder, "odd-jobs");
+                        string oddFolder = System.IO.Path.Combine(((INeonHost)townHost).Folder, "odd-jobs");
                         if (System.IO.Directory.Exists(oddFolder)) System.IO.Directory.Delete(oddFolder, true);
-                        ((ICapriHost)townHost).Store.Set("points", 500.0);
+                        ((INeonHost)townHost).Store.Set("points", 500.0);
                         TextBox typed = FindAll<TextBox>(oddJobs).Find(one => one.Visible && !one.ReadOnly);
                         if (typed == null) throw new Exception("Neoni's odd jobs have no box to give her text in.");
                         typed.Text = "teh cat sat on the mat and it were happy";
@@ -1040,28 +1040,28 @@ namespace CapriDesktop
                     if (mods.PetId != "neoni") throw new Exception("Neoni stopped while she looked over what to do.");
                     // Her own shower goes through Pet.Tended; food never does, it's Ate.
                     bool tendedFood = true;
-                    try { ((ICapriHost)townHost).Pet.Tended("fullness", 3); } catch (ArgumentException) { tendedFood = false; }
+                    try { ((INeonHost)townHost).Pet.Tended("fullness", 3); } catch (ArgumentException) { tendedFood = false; }
                     if (tendedFood) throw new Exception("Pet.Tended took fullness, which only Pet.Ate fills.");
                     // Her news in a check run: the stand-in's list when there is one, else none, the live feeds never read.
                     {
-                        Func<bool> freeWas = CapriDesktop.Keyless.On;
+                        Func<bool> freeWas = DesktopNeon.Keyless.On;
                         Func<string[]> standWas = ModHost.NewsStandIn;
                         string[] given = null, none = null;
                         try
                         {
-                            CapriDesktop.Keyless.On = delegate { return true; };
-                            ((ICapriHost)townHost).Brain.News(delegate(string[] got) { given = got; });
+                            DesktopNeon.Keyless.On = delegate { return true; };
+                            ((INeonHost)townHost).Brain.News(delegate(string[] got) { given = got; });
                             for (int i = 0; i < 200 && given == null; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                             ModHost.NewsStandIn = null;
                             System.Reflection.FieldInfo fetched = typeof(ModHost).GetField("newsAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
                             object fetchedWas = fetched.GetValue(null);
                             DateTime asked = DateTime.UtcNow;
-                            ((ICapriHost)townHost).Brain.News(delegate(string[] got) { none = got; });
+                            ((INeonHost)townHost).Brain.News(delegate(string[] got) { none = got; });
                             for (int i = 0; i < 200 && none == null; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                             if (given == null || given.Length != 2 || given[0].IndexOf("Library opens late", StringComparison.Ordinal) < 0 || none == null || none.Length != 0 || !fetched.GetValue(null).Equals(fetchedWas) || DateTime.UtcNow - asked > TimeSpan.FromSeconds(4))
                                 throw new Exception("Her news in a check run went wrong: stand-in " + (given == null ? "none" : given.Length.ToString()) + ", without it " + (none == null ? "none" : none.Length.ToString()));
                         }
-                        finally { CapriDesktop.Keyless.On = freeWas; ModHost.NewsStandIn = standWas; }
+                        finally { DesktopNeon.Keyless.On = freeWas; ModHost.NewsStandIn = standWas; }
                         checks.Add("PASS her news in a check run: the stand-in's list when there is one, else none, the live feeds never read");
                     }
                     // The news for her articles: a feed's items as "title: summary", markup and spacing gone, untitled ones dropped.
@@ -1077,24 +1077,24 @@ namespace CapriDesktop
                     // jobs row, and what they said kept as a lesson for her next piece, with the news-writing know-how she carries.
                     {
                         System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                        ICapriHost me = (ICapriHost)townHost;
-                        Func<bool> freeWas = CapriDesktop.Keyless.On;
-                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
-                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
-                        string writer = CapriDesktop.Keyless.Engines[0].Name, judgedBy = null, ownAsked = null, judgesFile = null;
+                        INeonHost me = (INeonHost)townHost;
+                        Func<bool> freeWas = DesktopNeon.Keyless.On;
+                        Func<DesktopNeon.Keyless.Engine, string, string, string> sendWas = DesktopNeon.Keyless.Send;
+                        Func<string, string, string> ownWas = DesktopNeon.Keyless.OwnBrain;
+                        string writer = DesktopNeon.Keyless.Engines[0].Name, judgedBy = null, ownAsked = null, judgesFile = null;
                         string judgesStory = "";
                         for (int i = 0; i < 8; i++) judgesStory += "The storm reached the town on Tuesday and neighbours cleaned up the streets together. ";
                         try
                         {
-                            foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
-                            CapriDesktop.Keyless.On = delegate { return true; };
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words)
+                            foreach (DesktopNeon.Keyless.Engine one in DesktopNeon.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                            DesktopNeon.Keyless.On = delegate { return true; };
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine one, string system, string words)
                             {
                                 if (system.StartsWith("You are the editor", StringComparison.Ordinal)) { judgedBy = one.Name; return "ACCURATE: 90\nDECISION: ACCEPT\nPAY: 50\nNOTE: True to the report."; }
                                 if (system.Contains("learning to write news articles")) return "LESSON: lead with what happened on Tuesday.";
                                 return "Okay.";
                             };
-                            CapriDesktop.Keyless.OwnBrain = delegate(string system, string words)
+                            DesktopNeon.Keyless.OwnBrain = delegate(string system, string words)
                             {
                                 // Her other asks meanwhile can rest every free brain, so her own answers the lesson too.
                                 if (system.Contains("learning to write news articles")) return "LESSON: lead with what happened on Tuesday.";
@@ -1138,9 +1138,9 @@ namespace CapriDesktop
                         }
                         finally
                         {
-                            CapriDesktop.Keyless.On = freeWas;
-                            CapriDesktop.Keyless.Send = sendWas;
-                            CapriDesktop.Keyless.OwnBrain = ownWas;
+                            DesktopNeon.Keyless.On = freeWas;
+                            DesktopNeon.Keyless.Send = sendWas;
+                            DesktopNeon.Keyless.OwnBrain = ownWas;
                             if (judgesFile != null) try { System.IO.File.Delete(judgesFile); } catch (System.IO.IOException) { }
                         }
                     }
@@ -1148,16 +1148,16 @@ namespace CapriDesktop
                     // the brain's lead-in left out; it isn't taken for her novel meanwhile; its close finishes it, the parts one piece.
                     {
                         System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                        Func<bool> freeWas = CapriDesktop.Keyless.On;
-                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
-                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
+                        Func<bool> freeWas = DesktopNeon.Keyless.On;
+                        Func<DesktopNeon.Keyless.Engine, string, string, string> sendWas = DesktopNeon.Keyless.Send;
+                        Func<string, string, string> ownWas = DesktopNeon.Keyless.OwnBrain;
                         string sessionFile = null, heard = "";
                         try
                         {
-                            foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
-                            CapriDesktop.Keyless.On = delegate { return true; };
-                            CapriDesktop.Keyless.OwnBrain = null;
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words)
+                            foreach (DesktopNeon.Keyless.Engine one in DesktopNeon.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                            DesktopNeon.Keyless.On = delegate { return true; };
+                            DesktopNeon.Keyless.OwnBrain = null;
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine one, string system, string words)
                             {
                                 if (system.StartsWith("You are the editor", StringComparison.Ordinal)) return "ACCURATE: 90\nDECISION: ACCEPT\nPAY: 40\nNOTE: True to the report.";
                                 if (!system.Contains("writing your article")) return "Okay.";
@@ -1218,9 +1218,9 @@ namespace CapriDesktop
                         }
                         finally
                         {
-                            CapriDesktop.Keyless.On = freeWas;
-                            CapriDesktop.Keyless.Send = sendWas;
-                            CapriDesktop.Keyless.OwnBrain = ownWas;
+                            DesktopNeon.Keyless.On = freeWas;
+                            DesktopNeon.Keyless.Send = sendWas;
+                            DesktopNeon.Keyless.OwnBrain = ownWas;
                             if (sessionFile != null) try { System.IO.File.Delete(sessionFile); } catch (System.IO.IOException) { }
                         }
                     }
@@ -1228,18 +1228,18 @@ namespace CapriDesktop
                     // before its close, it gains the part it asked for; finished only when every part is done and the close lands.
                     {
                         System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                        Func<bool> freeWas = CapriDesktop.Keyless.On;
-                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
-                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
+                        Func<bool> freeWas = DesktopNeon.Keyless.On;
+                        Func<DesktopNeon.Keyless.Engine, string, string, string> sendWas = DesktopNeon.Keyless.Send;
+                        Func<string, string, string> ownWas = DesktopNeon.Keyless.OwnBrain;
                         string moreFile = null;
                         int takeReads = 0;
                         string stillNeeds = "";
                         try
                         {
-                            foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
-                            CapriDesktop.Keyless.On = delegate { return true; };
-                            CapriDesktop.Keyless.OwnBrain = null;
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words)
+                            foreach (DesktopNeon.Keyless.Engine one in DesktopNeon.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                            DesktopNeon.Keyless.On = delegate { return true; };
+                            DesktopNeon.Keyless.OwnBrain = null;
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine one, string system, string words)
                             {
                                 if (system.StartsWith("You are the editor", StringComparison.Ordinal)) return "ACCURATE: 90\nDECISION: ACCEPT\nPAY: 40\nNOTE: Fine.";
                                 if (system.Contains("Read it whole")) return "ADD: Background";
@@ -1271,7 +1271,7 @@ namespace CapriDesktop
                             ((List<string>)projectType.GetField("Written").GetValue(made)).Add("The storm reached the town on Tuesday and crews cleaned up the streets.");
                             ((List<int>)projectType.GetField("WrittenIn").GetValue(made)).Add(0);
                             petType.GetMethod("SaveProject", every).Invoke(pet, new[] { made });
-                            ICapriHost me = (ICapriHost)townHost;
+                            INeonHost me = (INeonHost)townHost;
                             me.Store.Remove("read whole article-check-more.md");
                             me.Store.Remove("more article-check-more.md");
                             Func<object> reread = () => petType.GetMethod("ReadProject", every).Invoke(pet, new object[] { moreFile });
@@ -1292,9 +1292,9 @@ namespace CapriDesktop
                         }
                         finally
                         {
-                            CapriDesktop.Keyless.On = freeWas;
-                            CapriDesktop.Keyless.Send = sendWas;
-                            CapriDesktop.Keyless.OwnBrain = ownWas;
+                            DesktopNeon.Keyless.On = freeWas;
+                            DesktopNeon.Keyless.Send = sendWas;
+                            DesktopNeon.Keyless.OwnBrain = ownWas;
                             if (moreFile != null) try { System.IO.File.Delete(moreFile); } catch (System.IO.IOException) { }
                         }
                     }
@@ -1302,23 +1302,23 @@ namespace CapriDesktop
                     // last reads done; her timers held meanwhile, so her 90 s pick can't clear asking mid-step.
                     {
                         System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                        Func<bool> freeWas = CapriDesktop.Keyless.On;
-                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
-                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
+                        Func<bool> freeWas = DesktopNeon.Keyless.On;
+                        Func<DesktopNeon.Keyless.Engine, string, string, string> sendWas = DesktopNeon.Keyless.Send;
+                        Func<string, string, string> ownWas = DesktopNeon.Keyless.OwnBrain;
                         string storyFile = null;
                         int middleReads = 0, endReads = 0, wholeReads = 0;
                         bool endNeeds = false, ranHeld = false;
-                        ICapriHost me = (ICapriHost)townHost;
+                        INeonHost me = (INeonHost)townHost;
                         try
                         {
                             townHost.TimersHeld = true;
                             me.Timers.After(0.05, delegate { ranHeld = true; });
                             for (int i = 0; i < 40; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                             if (ranHeld) throw new Exception("Neoni's timers ran while held for her story's step.");
-                            foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
-                            CapriDesktop.Keyless.On = delegate { return true; };
-                            CapriDesktop.Keyless.OwnBrain = null;
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words)
+                            foreach (DesktopNeon.Keyless.Engine one in DesktopNeon.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                            DesktopNeon.Keyless.On = delegate { return true; };
+                            DesktopNeon.Keyless.OwnBrain = null;
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine one, string system, string words)
                             {
                                 if (system.Contains("Read it whole")) { wholeReads++; return "ADD: The storm"; }
                                 if (system.StartsWith("You read a part of a story", StringComparison.Ordinal))
@@ -1385,9 +1385,9 @@ namespace CapriDesktop
                         finally
                         {
                             townHost.TimersHeld = false;
-                            CapriDesktop.Keyless.On = freeWas;
-                            CapriDesktop.Keyless.Send = sendWas;
-                            CapriDesktop.Keyless.OwnBrain = ownWas;
+                            DesktopNeon.Keyless.On = freeWas;
+                            DesktopNeon.Keyless.Send = sendWas;
+                            DesktopNeon.Keyless.OwnBrain = ownWas;
                             me.Store.Remove("read whole story-check-more.md");
                             me.Store.Remove("more story-check-more.md");
                             if (storyFile != null) try { System.IO.File.Delete(storyFile); } catch (System.IO.IOException) { }
@@ -1398,21 +1398,21 @@ namespace CapriDesktop
                     // worn Cortani is named and carried.
                     {
                         System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                        Func<bool> freeWas = CapriDesktop.Keyless.On;
-                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
-                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
+                        Func<bool> freeWas = DesktopNeon.Keyless.On;
+                        Func<DesktopNeon.Keyless.Engine, string, string, string> sendWas = DesktopNeon.Keyless.Send;
+                        Func<string, string, string> ownWas = DesktopNeon.Keyless.OwnBrain;
                         Type petType = pet.GetType();
                         string folder = (string)petType.GetProperty("WritingFolder", every).GetValue(pet, null);
                         string stepFile = System.IO.Path.Combine(folder, "the-lantern-walk.md"), heldFile = System.IO.Path.Combine(folder, "held-check.md"), blogFile = null;
                         int calls = 0, placeWrong = 0, splits = 0, storySteps = 0, blogSteps = 0;
                         string heard = "", firstAsk = null, planSystem = null, passageSystem = null;
-                        ICapriHost me = (ICapriHost)townHost;
+                        INeonHost me = (INeonHost)townHost;
                         // She wears a model pack's personality, Cortani: every ask her writing makes names Cortani and carries
                         // who Cortani is, never a fixed Capri.
-                        string wornWas = CapriDesktop.Brain.PersonalityPath, worn = System.IO.Path.Combine(output, "worn-cortani", CapriDesktop.Brain.PersonalityName);
+                        string wornWas = DesktopNeon.Brain.PersonalityPath, worn = System.IO.Path.Combine(output, "worn-cortani", DesktopNeon.Brain.PersonalityName);
                         System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(worn));
                         System.IO.File.WriteAllText(worn, "<!--\nname=Cortani\n-->\n\n## Who she is\nYou are Cortani, a small glowing blue hologram who loves stars.\n\n## How she talks\nCalm and dry.\n");
-                        CapriDesktop.Brain.PersonalityPath = worn;
+                        DesktopNeon.Brain.PersonalityPath = worn;
                         // A passage of about 90 words no other passage shares, so none reads as a repeat.
                         Func<int, string> passage = delegate(int n)
                         {
@@ -1422,10 +1422,10 @@ namespace CapriDesktop
                         };
                         try
                         {
-                            foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
-                            CapriDesktop.Keyless.On = delegate { return true; };
-                            CapriDesktop.Keyless.OwnBrain = null;
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words)
+                            foreach (DesktopNeon.Keyless.Engine one in DesktopNeon.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                            DesktopNeon.Keyless.On = delegate { return true; };
+                            DesktopNeon.Keyless.OwnBrain = null;
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine one, string system, string words)
                             {
                                 lock (this)
                                 {
@@ -1532,10 +1532,10 @@ namespace CapriDesktop
                         }
                         finally
                         {
-                            CapriDesktop.Brain.PersonalityPath = wornWas;
-                            CapriDesktop.Keyless.On = freeWas;
-                            CapriDesktop.Keyless.Send = sendWas;
-                            CapriDesktop.Keyless.OwnBrain = ownWas;
+                            DesktopNeon.Brain.PersonalityPath = wornWas;
+                            DesktopNeon.Keyless.On = freeWas;
+                            DesktopNeon.Keyless.Send = sendWas;
+                            DesktopNeon.Keyless.OwnBrain = ownWas;
                             me.Store.Remove("read whole the-lantern-walk.md");
                             me.Store.Remove("set aside the-lantern-walk.md");
                             foreach (string file in new[] { stepFile, heldFile, blogFile })
@@ -1546,19 +1546,19 @@ namespace CapriDesktop
                     // passages as the day goes, the last its close; the brain's lead-in left out.
                     {
                         System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                        Func<bool> freeWas = CapriDesktop.Keyless.On;
-                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
-                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
-                        ICapriHost me = (ICapriHost)townHost;
+                        Func<bool> freeWas = DesktopNeon.Keyless.On;
+                        Func<DesktopNeon.Keyless.Engine, string, string, string> sendWas = DesktopNeon.Keyless.Send;
+                        Func<string, string, string> ownWas = DesktopNeon.Keyless.OwnBrain;
+                        INeonHost me = (INeonHost)townHost;
                         string journalFile = null, kept = null, dayWas = me.Store.Get("day", "");
                         string asked = "";
                         int journalPassage = 0;
                         try
                         {
-                            foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
-                            CapriDesktop.Keyless.On = delegate { return true; };
-                            CapriDesktop.Keyless.OwnBrain = null;
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words)
+                            foreach (DesktopNeon.Keyless.Engine one in DesktopNeon.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                            DesktopNeon.Keyless.On = delegate { return true; };
+                            DesktopNeon.Keyless.OwnBrain = null;
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine one, string system, string words)
                             {
                                 if (!system.Contains("journal entry")) return "Okay.";
                                 lock (this) asked += (system.Contains("Write the close") ? "CLOSE " : "PASSAGE ") + (system.Contains("that day's") ? "EARLIER " : "") + "\n";
@@ -1614,16 +1614,16 @@ namespace CapriDesktop
                             // Two more things lived and still up for it: before its close, the entry grows a passage.
                             me.Store.Set("day", "clean coop|played a game|cooked|watered the garden|read");
                             double pullAdding = (double)pet.GetType().GetMethod("JournalPull", every).Invoke(pet, new object[] { 5, 80 });
-                            for (int i = 0; i < 5; i++) CapriDesktop.PetStats.Raise("energy", 100);
+                            for (int i = 0; i < 5; i++) DesktopNeon.PetStats.Raise("energy", 100);
                             int askedAdding = asked.Length;
                             journalSitting();
                             int afterAdding = doneOn(journalToday), needsAdding = needsOn(journalToday);
                             bool addedPassage = asked.Substring(askedAdding).StartsWith("PASSAGE", StringComparison.Ordinal);
                             // Tired, it closes, however many passages it grew to.
-                            for (int i = 0; i < 5; i++) CapriDesktop.PetStats.Raise("energy", -100);
+                            for (int i = 0; i < 5; i++) DesktopNeon.PetStats.Raise("energy", -100);
                             journalSitting();
                             int afterClose = doneOn(journalToday);
-                            for (int i = 0; i < 5; i++) CapriDesktop.PetStats.Raise("energy", 100);
+                            for (int i = 0; i < 5; i++) DesktopNeon.PetStats.Raise("energy", 100);
                             double pullClosed = (double)pet.GetType().GetMethod("JournalPull", every).Invoke(pet, new object[] { 8, 20 });
                             object done = reread();
                             string all = string.Join(" | ", ((List<string>)projectType.GetField("Written").GetValue(done)).ToArray());
@@ -1644,9 +1644,9 @@ namespace CapriDesktop
                         }
                         finally
                         {
-                            CapriDesktop.Keyless.On = freeWas;
-                            CapriDesktop.Keyless.Send = sendWas;
-                            CapriDesktop.Keyless.OwnBrain = ownWas;
+                            DesktopNeon.Keyless.On = freeWas;
+                            DesktopNeon.Keyless.Send = sendWas;
+                            DesktopNeon.Keyless.OwnBrain = ownWas;
                             me.Store.Set("day", dayWas);
                             me.Store.Remove("journal lived");
                             me.Store.Remove("journal lived day");
@@ -1658,19 +1658,19 @@ namespace CapriDesktop
                     // waiting, applying leads what she weighs.
                     {
                         System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                        ICapriHost me = (ICapriHost)townHost;
+                        INeonHost me = (INeonHost)townHost;
                         string[] keys = { "garden", "coop feed", "grass days", "pocket", "owing", "busy until", "weighing", "urgency", "picked", "mess", "clothes", "workshop mess", "led to", "day" };
                         Dictionary<string, string> was = new Dictionary<string, string>();
                         foreach (string key in keys) was[key] = me.Store.Get(key, null);
                         Type petType = pet.GetType();
                         object workWas = petType.GetMethod("ReadWork", every).Invoke(pet, null);
-                        Func<bool> freeWas = CapriDesktop.Keyless.On;
-                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
+                        Func<bool> freeWas = DesktopNeon.Keyless.On;
+                        Func<DesktopNeon.Keyless.Engine, string, string, string> sendWas = DesktopNeon.Keyless.Send;
                         try
                         {
                             // Her picks run only with her free brains on; what they're asked meanwhile gets a plain answer.
-                            CapriDesktop.Keyless.On = delegate { return true; };
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words) { return "Okay."; };
+                            DesktopNeon.Keyless.On = delegate { return true; };
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine one, string system, string words) { return "Okay."; };
                             Func<string, double> need = delegate(string task)
                             {
                                 object workNow = petType.GetMethod("ReadWork", every).Invoke(pet, null);
@@ -1714,7 +1714,7 @@ namespace CapriDesktop
                             {
                                 me.Store.Set("busy until", "");
                                 me.Store.Set("weighing", "");
-                                CapriDesktop.PetStats.Raise("energy", 100);
+                                DesktopNeon.PetStats.Raise("energy", 100);
                                 petType.GetMethod("SaveWork", every).Invoke(pet, new[] { urgentWork });
                                 petType.GetField("asking", every).SetValue(pet, false);
                                 // She picks nothing while she's talking: a line from earlier in the section is let finish.
@@ -1749,15 +1749,15 @@ namespace CapriDesktop
                         {
                             foreach (KeyValuePair<string, string> one in was) { if (one.Value == null) me.Store.Remove(one.Key); else me.Store.Set(one.Key, one.Value); }
                             petType.GetMethod("SaveWork", every).Invoke(pet, new[] { workWas });
-                            CapriDesktop.Keyless.On = freeWas;
-                            CapriDesktop.Keyless.Send = sendWas;
+                            DesktopNeon.Keyless.On = freeWas;
+                            DesktopNeon.Keyless.Send = sendWas;
                         }
                     }
                     // Urgency, phase 2: a shift's start, missed once an hour has gone; a gig's deadline, the soonest done first;
                     // gigs counted in what she can still make; short for her bills, an opening weighed by what pays in time.
                     {
                         System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                        ICapriHost me = (ICapriHost)townHost;
+                        INeonHost me = (INeonHost)townHost;
                         const string shiftJob = "Night data entry";
                         string[] keys = { "pocket", "owing", "week from", "worked this week", "work day", "worked today", "start missed", "missed starts|" + shiftJob, "earned this week", "led to" };
                         Dictionary<string, string> was = new Dictionary<string, string>();
@@ -1767,8 +1767,8 @@ namespace CapriDesktop
                         object workWas = call("ReadWork", null);
                         string skill = (string)call("SkillFile", new object[] { "data entry" });
                         string skillWas = System.IO.File.Exists(skill) ? System.IO.File.ReadAllText(skill) : null;
-                        Func<bool> freeWas = CapriDesktop.Keyless.On;
-                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
+                        Func<bool> freeWas = DesktopNeon.Keyless.On;
+                        Func<DesktopNeon.Keyless.Engine, string, string, string> sendWas = DesktopNeon.Keyless.Send;
                         Func<string, double> need = delegate(string task)
                         {
                             System.Collections.IDictionary urgentNeeds = (System.Collections.IDictionary)call("Needs", new[] { call("ReadWork", null) });
@@ -1786,8 +1786,8 @@ namespace CapriDesktop
                         Func<double, string> dueIn = days => DateTime.Now.AddDays(days).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
                         try
                         {
-                            CapriDesktop.Keyless.On = delegate { return true; };
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words) { return "Okay."; };
+                            DesktopNeon.Keyless.On = delegate { return true; };
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine one, string system, string words) { return "Okay."; };
                             me.Store.Set("pocket", 100000.0);
                             me.Store.Set("owing", 0.0);
                             me.Store.Set("week from", DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1874,8 +1874,8 @@ namespace CapriDesktop
                             call("SaveWork", new[] { workWas });
                             try { if (skillWas == null) { if (System.IO.File.Exists(skill)) System.IO.File.Delete(skill); } else System.IO.File.WriteAllText(skill, skillWas); } catch (System.IO.IOException) { }
                             petType.GetField("asking", every).SetValue(pet, false);
-                            CapriDesktop.Keyless.On = freeWas;
-                            CapriDesktop.Keyless.Send = sendWas;
+                            DesktopNeon.Keyless.On = freeWas;
+                            DesktopNeon.Keyless.Send = sendWas;
                         }
                     }
                     // A book's title page, the same for every book of hers: a two-line title and a long blurb never run under its
@@ -1984,16 +1984,16 @@ namespace CapriDesktop
                     // a piece's blurb, kept in the piece, her brain map naming her own brain, and no free brain asked.
                     {
                         System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                        Func<bool> freeWas = CapriDesktop.Keyless.On;
-                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
-                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
+                        Func<bool> freeWas = DesktopNeon.Keyless.On;
+                        Func<DesktopNeon.Keyless.Engine, string, string, string> sendWas = DesktopNeon.Keyless.Send;
+                        Func<string, string, string> ownWas = DesktopNeon.Keyless.OwnBrain;
                         bool freeAsked = false;
                         string ownFile = null, ownAsked = null;
                         try
                         {
-                            CapriDesktop.Keyless.On = delegate { return false; };
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words) { freeAsked = true; return null; };
-                            CapriDesktop.Keyless.OwnBrain = delegate(string system, string words)
+                            DesktopNeon.Keyless.On = delegate { return false; };
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine one, string system, string words) { freeAsked = true; return null; };
+                            DesktopNeon.Keyless.OwnBrain = delegate(string system, string words)
                             {
                                 if (!system.StartsWith("You write the back-cover blurb", StringComparison.Ordinal)) return null;
                                 ownAsked = words;
@@ -2024,9 +2024,9 @@ namespace CapriDesktop
                         }
                         finally
                         {
-                            CapriDesktop.Keyless.On = freeWas;
-                            CapriDesktop.Keyless.Send = sendWas;
-                            CapriDesktop.Keyless.OwnBrain = ownWas;
+                            DesktopNeon.Keyless.On = freeWas;
+                            DesktopNeon.Keyless.Send = sendWas;
+                            DesktopNeon.Keyless.OwnBrain = ownWas;
                             if (ownFile != null) try { System.IO.File.Delete(ownFile); } catch (System.IO.IOException) { }
                         }
                     }
@@ -2034,20 +2034,20 @@ namespace CapriDesktop
                     // methods that did better rise, ones that keep doing worse go, and one said again is merged, not added.
                     {
                         System.Reflection.BindingFlags every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                        ICapriHost me = (ICapriHost)townHost;
+                        INeonHost me = (INeonHost)townHost;
                         Type neoniKind = pet.GetType();
-                        Func<bool> freeWas = CapriDesktop.Keyless.On;
-                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
-                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
+                        Func<bool> freeWas = DesktopNeon.Keyless.On;
+                        Func<DesktopNeon.Keyless.Engine, string, string, string> sendWas = DesktopNeon.Keyless.Send;
+                        Func<string, string, string> ownWas = DesktopNeon.Keyless.OwnBrain;
                         List<string> passageAsks = new List<string>();
                         string bookFile = null;
                         Func<string, string> memoryOf = delegate(string task) { string file = (string)neoniKind.GetMethod("MemoryFile", every).Invoke(pet, new object[] { task }); return System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : ""; };
                         try
                         {
-                            foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.PerMinute = one.PerMinute; }
-                            CapriDesktop.Keyless.On = delegate { return true; };
-                            CapriDesktop.Keyless.OwnBrain = delegate(string system, string words) { return system.Contains("'s memory of one of her tasks") ? "SO FAR: Mara found the old lamp in the lighthouse and lit it for the first time.\nAHEAD: She climbs the tower to find who left it." : "{}"; };
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine one, string system, string words)
+                            foreach (DesktopNeon.Keyless.Engine one in DesktopNeon.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.PerMinute = one.PerMinute; }
+                            DesktopNeon.Keyless.On = delegate { return true; };
+                            DesktopNeon.Keyless.OwnBrain = delegate(string system, string words) { return system.Contains("'s memory of one of her tasks") ? "SO FAR: Mara found the old lamp in the lighthouse and lit it for the first time.\nAHEAD: She climbs the tower to find who left it." : "{}"; };
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine one, string system, string words)
                             {
                                 if (system.Contains("writing your own")) { passageAsks.Add(words); return passageAsks.Count == 1 ? "Mara climbed the stairs of the lighthouse and found a lamp waiting, dusty but whole, and she lit it with shaking hands. The light swept the bay." : "Outside, gulls wheeled over grey waves while fishing boats turned toward harbour, guided home by that sudden beam."; }
                                 if (system.Contains("'s memory of one of her tasks")) return "SO FAR: Mara found the old lamp in the lighthouse and lit it for the first time.\nAHEAD: She climbs the tower to find who left it.";
@@ -2118,9 +2118,9 @@ namespace CapriDesktop
                         }
                         finally
                         {
-                            CapriDesktop.Keyless.On = freeWas;
-                            CapriDesktop.Keyless.Send = sendWas;
-                            CapriDesktop.Keyless.OwnBrain = ownWas;
+                            DesktopNeon.Keyless.On = freeWas;
+                            DesktopNeon.Keyless.Send = sendWas;
+                            DesktopNeon.Keyless.OwnBrain = ownWas;
                             if (bookFile != null) try { System.IO.File.Delete(bookFile); } catch (System.IO.IOException) { }
                         }
                     }
@@ -2128,9 +2128,9 @@ namespace CapriDesktop
                     // the report's percent in her editor's word, and no news outlet named to her brains or kept.
                     {
                         System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                        Func<bool> onWas = CapriDesktop.Keyless.On;
-                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
-                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
+                        Func<bool> onWas = DesktopNeon.Keyless.On;
+                        Func<string, string, string> ownWas = DesktopNeon.Keyless.OwnBrain;
+                        Func<DesktopNeon.Keyless.Engine, string, string, string> sendWas = DesktopNeon.Keyless.Send;
                         int pitched = 0;
                         string rewriteAsked = null, firstAsked = null;
                         string story = "";
@@ -2139,10 +2139,10 @@ namespace CapriDesktop
                         try
                         {
                             // Stand-in free brains, so the one that judges is never the one that wrote it; no local brain here.
-                            foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
-                            CapriDesktop.Keyless.On = delegate { return true; };
-                            CapriDesktop.Keyless.OwnBrain = null;
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine engine, string system, string words)
+                            foreach (DesktopNeon.Keyless.Engine one in DesktopNeon.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                            DesktopNeon.Keyless.On = delegate { return true; };
+                            DesktopNeon.Keyless.OwnBrain = null;
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine engine, string system, string words)
                             {
                                 if (system.StartsWith("You are the editor", StringComparison.Ordinal))
                                 {
@@ -2182,9 +2182,9 @@ namespace CapriDesktop
                         }
                         finally
                         {
-                            CapriDesktop.Keyless.On = onWas;
-                            CapriDesktop.Keyless.OwnBrain = ownWas;
-                            CapriDesktop.Keyless.Send = sendWas;
+                            DesktopNeon.Keyless.On = onWas;
+                            DesktopNeon.Keyless.OwnBrain = ownWas;
+                            DesktopNeon.Keyless.Send = sendWas;
                             if (file != null) try { System.IO.File.Delete(file); } catch (System.IO.IOException) { }
                         }
                     }
@@ -2192,9 +2192,9 @@ namespace CapriDesktop
                     // an earlier declined article offered again once a day, and what her work earned in the budget she reports.
                     {
                         System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                        Func<bool> onWas = CapriDesktop.Keyless.On;
-                        Func<string, string, string> ownWas = CapriDesktop.Keyless.OwnBrain;
-                        Func<CapriDesktop.Keyless.Engine, string, string, string> sendWas = CapriDesktop.Keyless.Send;
+                        Func<bool> onWas = DesktopNeon.Keyless.On;
+                        Func<string, string, string> ownWas = DesktopNeon.Keyless.OwnBrain;
+                        Func<DesktopNeon.Keyless.Engine, string, string, string> sendWas = DesktopNeon.Keyless.Send;
                         string folder = (string)pet.GetType().GetProperty("WritingFolder", flags).GetValue(pet, null);
                         string desiresFile = System.IO.Path.Combine(folder, "desires.md"), declinedFile = System.IO.Path.Combine(folder, "article-check-declined.md");
                         string desiresHad = System.IO.File.Exists(desiresFile) ? System.IO.File.ReadAllText(desiresFile) : null;
@@ -2204,10 +2204,10 @@ namespace CapriDesktop
                         foreach (string key in causeKeys) causesWere[key] = her.Store.Get(key, null);
                         try
                         {
-                            foreach (CapriDesktop.Keyless.Engine one in CapriDesktop.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
-                            CapriDesktop.Keyless.On = delegate { return true; };
-                            CapriDesktop.Keyless.OwnBrain = null;
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine engine, string system, string words)
+                            foreach (DesktopNeon.Keyless.Engine one in DesktopNeon.Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                            DesktopNeon.Keyless.On = delegate { return true; };
+                            DesktopNeon.Keyless.OwnBrain = null;
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine engine, string system, string words)
                             {
                                 if (system.Contains("Write down one thing you would")) return "Here's mine:\n**NEW:** A picnic together - I'd love an afternoon outside with you and some snacks.";
                                 return "{}";
@@ -2251,10 +2251,10 @@ namespace CapriDesktop
                             bool spentSame = spent != null && (string)spent.GetType().GetField("File").GetValue(spent) == declinedFile;
                             // What her work earned, in the budget she reports.
                             her.Store.Set("earned this week", "art:12;articles:60");
-                            CapriBudget reported = (CapriBudget)pet.GetType().GetMethod("ReportBudget", flags).Invoke(pet, null);
+                            NeonBudget reported = (NeonBudget)pet.GetType().GetMethod("ReportBudget", flags).Invoke(pet, null);
                             int earned = 0;
-                            foreach (CapriBudgetLine one in reported.Earned) earned += one.Amount;
-                            // A day Capri was closed, lived through: her job by the hour worked a shift (8 hours) and paid, told.
+                            foreach (NeonBudgetLine one in reported.Earned) earned += one.Amount;
+                            // A day DesktopNeon was closed, lived through: her job by the hour worked a shift (8 hours) and paid, told.
                             string awayWork = System.IO.Path.Combine(her.Folder, "work.md");
                             string awayHad = System.IO.File.Exists(awayWork) ? System.IO.File.ReadAllText(awayWork) : null;
                             System.IO.File.WriteAllText(awayWork, "# Her work\n\n## Jobs\n- Data entry from home | data entry | 25 | hour | 40 | 0 | A check job\n");
@@ -2266,10 +2266,10 @@ namespace CapriDesktop
                             double workedAway = her.Store.Number("worked this week", -1), paidAway = her.Store.Number("pocket", 0) - pocketBefore;
                             if (awayHad == null) System.IO.File.Delete(awayWork); else System.IO.File.WriteAllText(awayWork, awayHad);
                             if (workedAway != 8 || paidAway < 199 || paidAway > 201)
-                                throw new Exception("A day Capri was closed wasn't lived through: worked " + workedAway + " hours, paid " + paidAway);
+                                throw new Exception("A day DesktopNeon was closed wasn't lived through: worked " + workedAway + " hours, paid " + paidAway);
                             // Two adoptables go in line for her store: priced one ask at a time, the first that no brain priced tried again.
                             int pricing = 0, mostPricing = 0, priceAsks = 0;
-                            CapriDesktop.Keyless.Send = delegate(CapriDesktop.Keyless.Engine engine, string system, string words)
+                            DesktopNeon.Keyless.Send = delegate(DesktopNeon.Keyless.Engine engine, string system, string words)
                             {
                                 if (!system.StartsWith("You price handmade art", StringComparison.Ordinal)) return "{}";
                                 int now = System.Threading.Interlocked.Increment(ref pricing);
@@ -2323,13 +2323,13 @@ namespace CapriDesktop
                                 throw new Exception("Her store's pricing didn't go one at a time and try again: in her store " + stocked + " of 2, most asked at once " + mostPricing + ", asks " + priceAsks);
                             if (!desired || offeredFile != declinedFile || againSame || spentSame || reported.Earned.Count != 2 || earned != 72)
                                 throw new Exception("Neoni's work didn't keep going: desire read " + desired + ", declined offered " + (offeredFile ?? "none") + ", again the same day " + againSame + ", past her pitches " + spentSame + ", earned " + reported.Earned.Count + " lines, " + earned);
-                            checks.Add("PASS Neoni's work keeps going: a desire the brain dressed in bold after a line of its own is read and kept; an article declined before rewrites came in is offered again, once a day, until her editor has seen it three times; what her work earned this week (art 12, articles 60) is in the budget she reports; a day Capri was closed is lived through, her hourly job's shift of 8 hours worked and paid; two adoptables priced for her store one ask at a time, the one no brain priced tried again");
+                            checks.Add("PASS Neoni's work keeps going: a desire the brain dressed in bold after a line of its own is read and kept; an article declined before rewrites came in is offered again, once a day, until her editor has seen it three times; what her work earned this week (art 12, articles 60) is in the budget she reports; a day DesktopNeon was closed is lived through, her hourly job's shift of 8 hours worked and paid; two adoptables priced for her store one ask at a time, the one no brain priced tried again");
                         }
                         finally
                         {
-                            CapriDesktop.Keyless.On = onWas;
-                            CapriDesktop.Keyless.OwnBrain = ownWas;
-                            CapriDesktop.Keyless.Send = sendWas;
+                            DesktopNeon.Keyless.On = onWas;
+                            DesktopNeon.Keyless.OwnBrain = ownWas;
+                            DesktopNeon.Keyless.Send = sendWas;
                             her.Store.Set("earned this week", earnedWas);
                             her.Store.Set("editor article-check-declined.md", "");
                             try { System.IO.File.Delete(declinedFile); } catch (System.IO.IOException) { }
@@ -2465,22 +2465,22 @@ namespace CapriDesktop
                     finally { Topics.Save(Topics.Shared, topicsWas ?? new string[0]); }
                     // Her coop, out the back: two hens to start, its day run as it opens.
                     // Her starting coop, whatever the checks before bought for it with the pockets they gave her.
-                    if (townHost != null) { ((ICapriHost)townHost).Store.Set("level coop", 1); ((ICapriHost)townHost).Store.Set("hens", ""); }
-                    if (townHost != null) ((ICapriHost)townHost).Store.Set("coop day", "");
+                    if (townHost != null) { ((INeonHost)townHost).Store.Set("level coop", 1); ((INeonHost)townHost).Store.Set("hens", ""); }
+                    if (townHost != null) ((INeonHost)townHost).Store.Set("coop day", "");
                     neoni.Open();
                     house = shown("house");
                     slid(house, 4);
                     SnapJoined(house, mainframe, System.IO.Path.Combine(output, "neoni-hens.png"));
                     press(house, "The coop");
                     Form coopWindow = shown("coop");
-                    string hens = townHost == null ? "" : ((ICapriHost)townHost).Store.Get("hens", ""), coopDay = townHost == null ? "" : ((ICapriHost)townHost).Store.Get("coop day", "");
+                    string hens = townHost == null ? "" : ((INeonHost)townHost).Store.Get("hens", ""), coopDay = townHost == null ? "" : ((INeonHost)townHost).Store.Get("coop day", "");
                     if (hens.Split(';').Length != 2 || coopDay != DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture)) throw new Exception("Neoni's coop didn't start with two hens and run its day: hens " + hens + ", day " + coopDay);
                     Snap(coopWindow, System.IO.Path.Combine(output, "neoni-coop.png"));
                     Lined(coopWindow, "Neoni's coop");
                     coopWindow.Close();
                     // Her garden: a ripe lettuce (sown 33 days ago, ready at 30) waits in her bed for her to pick it, one left
                     // past its week goes, and the empty slots are sown, as her garden's day runs when its drawer opens.
-                    ICapriHost garden = (ICapriHost)townHost;
+                    INeonHost garden = (INeonHost)townHost;
                     int sownLong = (int)(DateTime.Now.Date.Ticks / TimeSpan.TicksPerDay) - 33, leftLong = sownLong - 20;
                     garden.Store.Set("garden", "lettuce|" + sownLong + ";lettuce|" + leftLong);
                     garden.Store.Set("fridge", "");
@@ -2522,7 +2522,7 @@ namespace CapriDesktop
                     // A stock recipe with its own picture, laid beside Neoni as art/dishes.png: the second chapter, opened.
                     string dishFile = System.IO.Path.Combine(System.IO.Path.Combine(data, "art"), "dishes.png");
                     if (!System.IO.File.Exists(dishFile)) throw new Exception("Neoni's dish pictures weren't laid beside it: " + dishFile);
-                    string recipeFile = System.IO.Path.Combine(((ICapriHost)townHost).Folder, "recipes.md");
+                    string recipeFile = System.IO.Path.Combine(((INeonHost)townHost).Folder, "recipes.md");
                     if (!System.IO.File.Exists(recipeFile) || !System.IO.File.ReadAllText(recipeFile).Contains("time: 10 min")) throw new Exception("Neoni's recipes have no times: " + recipeFile);
                     // Her chapters are her own list (Ui.List): the second picked as a row of hers is.
                     System.Reflection.MethodInfo mouseDown = typeof(Control).GetMethod("OnMouseDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
@@ -2575,7 +2575,7 @@ namespace CapriDesktop
                     dished.Close();
                     // Her writing and Craft Corner in the shelf layout: two pieces of hers, each row with its two circles (red the
                     // whole piece, yellow the part she is on), the card's blurb or plan, and a piece opened as a book.
-                    string writing = System.IO.Path.Combine(((ICapriHost)townHost).Folder, "writing");
+                    string writing = System.IO.Path.Combine(((INeonHost)townHost).Folder, "writing");
                     System.IO.Directory.CreateDirectory(writing);
                     System.IO.File.WriteAllText(System.IO.Path.Combine(writing, "the-lantern-keeper.md"), "# The Lantern Keeper\n\nkind: novel\ntopic: mystery\nstate: writing\n"
                         + "blurb: A lighthouse keeper's apprentice finds the old lamp has been signalling to something out at sea for a hundred years, and only she can read what it says back.\n\n"
@@ -2604,7 +2604,7 @@ namespace CapriDesktop
                     shown("her writing again").Close();
                     // Craft Corner holds the things she makes and sells, each with its price, and none of her books; her
                     // Computer's Workbook the writing she does for her jobs online, an article on the go and one done, no blog post.
-                    string piecesFolder = System.IO.Path.Combine(((ICapriHost)townHost).Folder, "work");
+                    string piecesFolder = System.IO.Path.Combine(((INeonHost)townHost).Folder, "work");
                     System.IO.Directory.CreateDirectory(piecesFolder);
                     string fox = System.IO.Path.Combine(piecesFolder, "adoptable-pastel-fox.md"), post = System.IO.Path.Combine(piecesFolder, "five-pantry-swaps.md"), blogPost = System.IO.Path.Combine(piecesFolder, "blog-three-seed-tips.md"), onTheGo = System.IO.Path.Combine(writing, "spring-planting-in-the-hills.md");
                     System.IO.File.WriteAllText(fox, "# Pastel Fox\n\nkind: adoptable\ntopic: adoptable\nstate: finished\n\n## Plan\n\n- 1/1 adoptable\n\n## Written\n\n### 0\n\nA mint and peach fox with a star on its tail and one ear folded, drawn in soft pastels.\n");
@@ -2662,8 +2662,8 @@ namespace CapriDesktop
                     // Her notebook pages follow her side: her switch (its own step, sys.md agreeing, files left in place) and on
                     // air each close one up and stop its reading; a reading that has ended leaves her next line alone.
                     {
-                        ICapriPersonality me = ((ICapriHost)townHost).Personality;
-                        ICapriVoice townVoice = ((ICapriHost)townHost).Voice;
+                        INeonPersonality me = ((INeonHost)townHost).Personality;
+                        INeonVoice townVoice = ((INeonHost)townHost).Voice;
                         bool senpaiWas = Brain.SenpaiOn, airWas = Brain.OnAir, prefAirWas = preferences.OnAir, prefSenpaiWas = preferences.SenpaiOn;
                         string sidesWas = sidesData;
                         System.Text.StringBuilder longRead = new System.Text.StringBuilder();
@@ -2694,7 +2694,7 @@ namespace CapriDesktop
                             bool offRead = me.Senpai;
                             if (!liveRead || airRead || offRead) sideWrong.Add("her side read wrong: on " + liveRead + ", on air " + airRead + ", off " + offRead);
                             string otherNotes = (string)pet.GetType().GetProperty("OtherNotebooks", hidden).GetValue(pet, null);
-                            if (otherNotes != System.IO.Path.Combine(((ICapriHost)townHost).Folder, Personalities.SenpaiName, "writing")) sideWrong.Add("her other side's notebooks not in her mod's side folder: " + otherNotes);
+                            if (otherNotes != System.IO.Path.Combine(((INeonHost)townHost).Folder, Personalities.SenpaiName, "writing")) sideWrong.Add("her other side's notebooks not in her mod's side folder: " + otherNotes);
                             preferences.OnAir = false; ReadOnAir(); TellSide();
                             openPage.Invoke(pet, new object[] { "Ink & Ember > Her journal", blank }); settle();
                             bool upFirst = pageUp();
@@ -2744,7 +2744,7 @@ namespace CapriDesktop
                     // Her drawing practice: sittings drawn by her own code and kept, a piece of Craft Corner's with its
                     // own key, her hand for lines growing with each sheet, and the drawing skill she carries readable.
                     {
-                        ICapriHost me = (ICapriHost)townHost;
+                        INeonHost me = (INeonHost)townHost;
                         System.Reflection.MethodInfo practise = pet.GetType().GetMethod("Practise", hidden), hand = pet.GetType().GetMethod("Hand", hidden);
                         double handBefore = (double)hand.Invoke(pet, new object[] { "lines" });
                         // Her notes for the lesson she starts, from its videos: stand-in pages and a stand-in brain, nothing sent.
@@ -2783,7 +2783,7 @@ namespace CapriDesktop
                         }
                         finally { LessonVideos.StandIn = pagesWas; Keyless.On = freeWas; Keyless.Send = sendWas; Keyless.OwnBrain = ownWas; Keyless.SeeWith = seeWas; Keyless.Engines[0].PerMinute = perMinuteWas; Keyless.Seer.PerMinute = seerWas; HordePictures.StandIn = hordeWas; }
                         // Each sheet looked at as a teacher would (a stand-in, nothing sent), the worst point and the change kept under it and in her notes.
-                        string drawingNotes = System.IO.Path.Combine(((ICapriHost)townHost).Folder, "skills", "drawing-practice.md");
+                        string drawingNotes = System.IO.Path.Combine(((INeonHost)townHost).Folder, "skills", "drawing-practice.md");
                         if (sheetAsked == null || sheetAsked.IndexOf("my practice sheet of", StringComparison.Ordinal) < 0 || sheetAsked.IndexOf("WORST:", StringComparison.Ordinal) < 0
                             || sheetDrawn == null || sheetDrawn.IndexOf("a drawing practice sheet of", StringComparison.Ordinal) < 0 || sheetAsked.IndexOf("The left is a real picture of a drawing practice sheet of", StringComparison.Ordinal) < 0
                             || System.IO.File.ReadAllText(practice).IndexOf("Feedback: the lines wobble; next time, ghost each line first.", StringComparison.Ordinal) < 0
@@ -2920,7 +2920,7 @@ namespace CapriDesktop
                     // Her 3D printing: each print kept in its book, a made model's picture under its name; the book's first
                     // entry OpenSCAD's warning, lined up as the book's own text, its key under it on the first spread only.
                     {
-                        ICapriHost me = (ICapriHost)townHost;
+                        INeonHost me = (INeonHost)townHost;
                         System.Reflection.MethodInfo keep = pet.GetType().GetMethod("KeepPrint", hidden), scadIn = pet.GetType().GetMethod("ScadIn", hidden);
                         // The fox made by OpenSCAD itself, laid from its zip beside the source into this run's folder; none without it.
                         string models = System.IO.Path.Combine(me.Folder, "models"), stl = null, zip = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(output)), "..", "_tools", "dl", "openscad-2021.01", "openscad.zip");
@@ -3064,9 +3064,9 @@ namespace CapriDesktop
                     // A day of hers: full of energy, overstimulated, at whatever hour, rent owed, over many thoughts she gets
                     // round to her work, her writing, her cookbooks and her journal, not only breaks.
                     {
-                        ICapriHost me = (ICapriHost)townHost;
-                        CapriDesktop.PetStats.Raise("energy", 100);
-                        CapriDesktop.PetStats.Raise("stimulation", 100);
+                        INeonHost me = (INeonHost)townHost;
+                        DesktopNeon.PetStats.Raise("energy", 100);
+                        DesktopNeon.PetStats.Raise("stimulation", 100);
                         me.Store.Set("pocket", 0);
                         me.Store.Set("day", "potter in her garden|look for dinner ideas");
                         me.Store.Set("day of", DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
@@ -3081,7 +3081,7 @@ namespace CapriDesktop
                             me.Store.Set("busy until", "");
                             me.Store.Set("busy since", "");
                             askingField.SetValue(pet, false);
-                            CapriDesktop.PetStats.Raise("energy", 100);
+                            DesktopNeon.PetStats.Raise("energy", 100);
                             think.Invoke(pet, null);
                             picks.Add(me.Store.Get("picked", ""));
                         }
@@ -3093,7 +3093,7 @@ namespace CapriDesktop
                             me.Store.Set("busy until", "");
                             me.Store.Set("busy since", "");
                             askingField.SetValue(pet, false);
-                            CapriDesktop.PetStats.Raise("energy", 100);
+                            DesktopNeon.PetStats.Raise("energy", 100);
                             think.Invoke(pet, null);
                             covered.Add(me.Store.Get("picked", ""));
                         }
@@ -3440,7 +3440,7 @@ namespace CapriDesktop
                 mainframe.ModAsk = askWas;
                 ModHost.NewsStandIn = newsWas;
                 Keyless.CheckingModReplies = checkingWas;
-                foreach (Mod one in mods.All.ToArray()) { try { mods.Remove(one); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                foreach (Mod one in mods.All.ToArray()) { try { mods.Remove(one); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
             }
         }
 

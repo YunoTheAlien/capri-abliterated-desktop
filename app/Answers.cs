@@ -1,7 +1,7 @@
 using System;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What she says when they answer a question of hers, from answers.md: "<her question> / yes", "/ no" and "/ other".
     // With none written for it, her brain is told what she asked, so a "yes" never reaches it alone.

@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Runtime.Serialization;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Preferences
     {
@@ -115,14 +115,14 @@ namespace CapriDesktop
         private void UseWeatherCity()
         {
             if (syncing) return;
-            capri.SetWeatherCity(weatherCity.Box.Text);
-            if (!weatherCity.Box.Focused) weatherCity.Box.Text = capri.WeatherCity;
+            neonApp.SetWeatherCity(weatherCity.Box.Text);
+            if (!weatherCity.Box.Focused) weatherCity.Box.Text = neonApp.WeatherCity;
         }
 
         private void SyncWeather()
         {
-            weatherSwitch.Checked = capri.WeatherOn;
-            if (!weatherCity.Box.Focused) weatherCity.Box.Text = capri.WeatherCity;
+            weatherSwitch.Checked = neonApp.WeatherOn;
+            if (!weatherCity.Box.Focused) weatherCity.Box.Text = neonApp.WeatherCity;
         }
 
         internal string WeatherShown { get { return (weatherSwitch.Checked ? "on" : "off") + " | " + weatherCity.Box.Text; } }

@@ -5,7 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Test build only: one imported mod on and every other off, her bench start for some seconds, then one report line:
     // whether it started and is still running, what it threw and what her guard wrote for it. For a test PC's loop.

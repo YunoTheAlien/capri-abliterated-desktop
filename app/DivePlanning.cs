@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     [System.Runtime.Serialization.DataContract]
     internal sealed class DiveGrowth

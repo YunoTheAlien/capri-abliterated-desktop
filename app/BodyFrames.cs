@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
 #if CHECKS
     internal sealed partial class Companion

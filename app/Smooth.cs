@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A line built from two or more parts made into one natural line by a brain, kept in expansionLines' smoothed.txt and
     // said that way after. Not smoothed yet, it waits a moment for one asked live, else goes out joined, kept when it comes.
@@ -127,8 +127,8 @@ namespace CapriDesktop
 
         private static string Kept(string joined)
         {
-            // One kept before the run-on rule that reads as one is passed over, so her file needs no change.
-            string[] warm = Array.FindAll(Expansion.LinesNamed(FileName, Heading(joined)), one => !Strung(one));
+            // One kept before the run-on or token rules that breaks either is passed over, so her file needs no change.
+            string[] warm = Array.FindAll(Expansion.LinesNamed(FileName, Heading(joined)), one => !Strung(one) && Said.SameTokens(joined, one));
             if (warm.Length == 0) return null;
             lock (gate) return warm[dice.Next(warm.Length)];
         }
@@ -208,6 +208,7 @@ namespace CapriDesktop
                 string joined = "Oh, nice. you're alright, %mate%. Keep that up and we are straight to tea.";
                 if (Fault(joined, "Oh, nice, you are alright, %mate%. Keep that up and we go straight to tea.") != null) wrong.Add("a good smoothing turned down: " + Fault(joined, "Oh, nice, you are alright, %mate%. Keep that up and we go straight to tea."));
                 if (Fault(joined, "Oh, nice. Keep that up and we are straight to tea.") == null) wrong.Add("a lost token kept");
+                if (Fault(joined, "Oh, nice, you are alright, %mate%. Keep that %up and% we go straight to tea.") == null) wrong.Add("a made-up token kept");
                 if (Fault(joined, "She thinks %mate% is alright and wants tea.") == null) wrong.Add("a changed speaker kept");
                 if (Fault(joined, "Lovely weather for ducks today, %mate%, isn't it, I think you know.") == null) wrong.Add("a lost meaning kept");
                 if (Fault(joined, joined + " And then a whole lot more words that nobody asked for at all, %mate%.") == null) wrong.Add("a much longer one kept");

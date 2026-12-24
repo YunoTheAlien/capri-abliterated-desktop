@@ -1,5 +1,6 @@
 using System;
 
+// The starter is pinned and asks for this type by its old full name, so this one class keeps the old namespace.
 namespace CapriDesktop
 {
     // Her starter's way in: .NET hosting calls a static int method taking one string, on the starter's thread. Her
@@ -11,7 +12,7 @@ namespace CapriDesktop
             string[] all = Environment.GetCommandLineArgs();
             string[] args = new string[Math.Max(0, all.Length - 1)];
             Array.Copy(all, 1, args, 0, args.Length);
-            return Program.Main(args);
+            return DesktopNeon.Program.Main(args);
         }
     }
 }

@@ -9,7 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class MailException : Exception
     {
@@ -36,7 +36,7 @@ namespace CapriDesktop
 
     internal sealed class MailAccount
     {
-        internal const string OutlookNote = "Outlook and Hotmail don't take app passwords any more, so Capri can't sign in to them yet.";
+        internal const string OutlookNote = "Outlook and Hotmail don't take app passwords any more, so DesktopNeon can't sign in to them yet.";
         internal string Address = "";
         internal string Name = "";
         internal string Login = "";

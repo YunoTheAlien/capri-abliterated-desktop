@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // His moves (Lachy, 0.9.7): a worn skin's named strips, played by name like her own animations. Ours chain them:
     // a step in, one of its works at random, a step out, then back to idle; a stop part way plays the step out.
@@ -338,7 +338,7 @@ namespace CapriDesktop
                 boredAsk = false;
                 speech = null;
                 Play(idle);
-                System.Drawing.Size sheet = ArtSize("Capri.Sprite.perch.png");
+                System.Drawing.Size sheet = ArtSize("Neon.Sprite.perch.png");
                 cell = new System.Drawing.Size(sheet.Width / perch.Count, sheet.Height);
                 byte[] seated = strip(12);
                 cell = Mods.MoveCell;

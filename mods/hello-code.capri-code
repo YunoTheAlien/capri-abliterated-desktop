@@ -1,24 +1,24 @@
 // capri-mod: 1
 // id: hello-code
 // name: Hello Code
-// version: 1.0.0
+// version: 1.0.1
 // author: Avery
 // description: Answers "mod check" and counts how often you've asked.
 
 using System;
 using System.IO;
-using CapriDesktop;
+using DesktopNeon;
 
-public class HelloCode : ICapriMod
+public class HelloCode : INeonMod
 {
-    private ICapriHost capri;
+    private INeonHost neonApp;
     private string counter;
 
-    public void Start(ICapriHost host)
+    public void Start(INeonHost host)
     {
-        capri = host;
+        neonApp = host;
         counter = Path.Combine(host.Folder, "count.txt");
-        capri.Log("Hello Code started.");
+        neonApp.Log("Hello Code started.");
     }
 
     public bool Heard(string words)
@@ -28,9 +28,9 @@ public class HelloCode : ICapriMod
         if (File.Exists(counter)) int.TryParse(File.ReadAllText(counter), out count);
         count++;
         File.WriteAllText(counter, count.ToString());
-        capri.Say("Code mod online. That's check number " + count + ".");
+        neonApp.Say("Code mod online. That's check number " + count + ".");
         return true;
     }
 
-    public void Stop() { capri.Log("Hello Code stopped."); }
+    public void Stop() { neonApp.Log("Hello Code stopped."); }
 }

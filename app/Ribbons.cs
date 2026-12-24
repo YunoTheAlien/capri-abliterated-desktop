@@ -6,7 +6,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // How she gets from place to place: she comes apart into her red and green ribbons, which wind into a ball and
     // stream to where she's going (Lachy), and forms there from Qewiw's transformation drawings. Hiding and quitting
@@ -88,7 +88,7 @@ namespace CapriDesktop
         // Each picture as it goes up, and where on the screen, while a check is filming them.
         internal static Action<Bitmap, Rectangle> Painted;
 
-        internal Ribbons() : base("Capri ribbons")
+        internal Ribbons() : base("DesktopNeon ribbons")
         {
             ticks.Interval = 15;
             ticks.Tick += delegate { Step(); };
@@ -468,7 +468,7 @@ namespace CapriDesktop
             Bitmap drawings = null;
             // Without the drawings, a skin's broken copy say, her ribbons still run in and she still shows.
             try { drawings = form.Strip; }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             double wait = ribbons.Go(FormMiddle(sat), drawings, Ribbons.FormInCell * preferences.Size / 384f, !facingLeft);
             veilUntil = now + wait + Ribbons.Handoff;
         }

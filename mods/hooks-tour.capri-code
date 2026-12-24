@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: hooks-tour
 // name: Hooks Tour
-// version: 1.0.0
+// version: 1.0.1
 // author: Vocyn
 // description: Shows the mod hooks: say "get bigger" or "get smaller", count head pats, a heart over her head, a menu item and options.
 // permissions: chat, settings, personality
@@ -10,40 +10,40 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
-using CapriDesktop;
+using DesktopNeon;
 
-public class HooksTour : ICapriMod
+public class HooksTour : INeonMod
 {
-    private ICapriHost capri;
+    private INeonHost neonApp;
     private string saved;
     private int pats;
     private bool heart = true;
 
-    public void Start(ICapriHost host)
+    public void Start(INeonHost host)
     {
-        capri = host;
+        neonApp = host;
         saved = Path.Combine(host.Folder, "pats.txt");
         if (File.Exists(saved)) int.TryParse(File.ReadAllText(saved), out pats);
 
         // "get bigger" and "get smaller" change her size before her brain sees them.
-        host.Chat.Sending += delegate(CapriMessage message)
+        host.Chat.Sending += delegate(NeonMessage message)
         {
             string said = message.Text.ToLowerInvariant();
             int step = said.Contains("get bigger") ? 60 : said.Contains("get smaller") ? -60 : 0;
             if (step == 0) return;
             message.Cancel = true;
-            capri.Settings.Size = capri.Settings.Size + step;
-            capri.Say(step > 0 ? "Bigger it is." : "Shrinking down.");
+            neonApp.Settings.Size = neonApp.Settings.Size + step;
+            neonApp.Say(step > 0 ? "Bigger it is." : "Shrinking down.");
         };
 
         host.Her.Patted += delegate
         {
             pats++;
             File.WriteAllText(saved, pats.ToString());
-            if (pats % 10 == 0) capri.Ui.Bubble("That's " + pats + " head pats.");
+            if (pats % 10 == 0) neonApp.Ui.Bubble("That's " + pats + " head pats.");
         };
 
-        host.Ui.Drawing += delegate(CapriFrame frame)
+        host.Ui.Drawing += delegate(NeonFrame frame)
         {
             if (!heart) return;
             int size = Math.Max(10, frame.Size / 14), x = frame.Head.X - size / 2, y = Math.Max(0, frame.Head.Y - size * 2);
@@ -56,12 +56,12 @@ public class HooksTour : ICapriMod
             }
         };
 
-        host.Ui.AddMenuItem("Head pat count", delegate { capri.Ui.Bubble(pats + " head pats so far."); });
+        host.Ui.AddMenuItem("Head pat count", delegate { neonApp.Ui.Bubble(pats + " head pats so far."); });
 
         host.Ui.SetOptions("Hooks Tour", delegate
         {
             CheckBox box = new CheckBox { Text = "Heart over her head", Checked = heart, AutoSize = true, ForeColor = Color.White, Location = new Point(0, 4) };
-            box.CheckedChanged += delegate { heart = box.Checked; capri.Ui.Redraw(); };
+            box.CheckedChanged += delegate { heart = box.Checked; neonApp.Ui.Redraw(); };
             Panel panel = new Panel { Size = new Size(320, 48) };
             panel.Controls.Add(box);
             return panel;

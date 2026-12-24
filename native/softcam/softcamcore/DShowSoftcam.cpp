@@ -175,7 +175,7 @@ Softcam::Softcam(LPUNKNOWN lpunk, const GUID& clsid, HRESULT *phr) :
     // Calling the SoftcamStream constructor results in calling the CBaseOutputPin
     // constructor which registers the instance to this Softcam instance by calling
     // CSource::AddPin().
-    (void)new SoftcamStream(phr, this, L"Capri Camera Stream");
+    (void)new SoftcamStream(phr, this, L"DesktopNeon Camera Stream");
 }
 
 

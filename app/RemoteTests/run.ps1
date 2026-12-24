@@ -1,4 +1,4 @@
-# Capri Remote's PC-side checks: builds RemoteTests.exe with her csc, then vectors, units, qr, e2e against wrangler dev
+# DesktopNeon Remote's PC-side checks: builds RemoteTests.exe with her csc, then vectors, units, qr, e2e against wrangler dev
 # or -Relay, and live. Nothing deploys or signs in.
 # powershell -NoProfile -ExecutionPolicy Bypass -File app\RemoteTests\run.ps1 [-OutputDirectory <dir>] [-Only vectors,units,qr,e2e,live] [-Relay wss://<host>]
 param([string]$OutputDirectory, [string[]]$Only = @('vectors', 'units', 'qr', 'e2e', 'live'), [string]$Relay)

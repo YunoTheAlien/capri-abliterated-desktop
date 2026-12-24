@@ -6,7 +6,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal partial class Companion
     {
@@ -1199,7 +1199,7 @@ namespace CapriDesktop
                 string wrote = "# Ourown\r\nreset to stock: 1\r\n\r\n## Her character\r\n\r\nWritten here, shipped nowhere.\r\n";
                 System.IO.File.WriteAllText(theirs, wrote, new System.Text.UTF8Encoding(false));
                 if (Personalities.Half(theirs, "Ourown") != null) throw new Exception("A pack she does not ship was handed a stock text to be reset to.");
-                CapriDesktop.Notes.Stock(theirs, delegate { return Personalities.Half(theirs, "Ourown"); });
+                DesktopNeon.Notes.Stock(theirs, delegate { return Personalities.Half(theirs, "Ourown"); });
                 if (System.IO.File.ReadAllText(theirs) != wrote) throw new Exception("A reset marker in someone's own pack rewrote it: " + System.IO.File.ReadAllText(theirs));
 
                 checks.Add("PASS her packs are split by what is in them: censored\\ holds her plain sections with no senpai line and no senpai heading anywhere in the file, interests\\ holds a whole copy, her plain sections and the senpai ones together, a pack that is senpai throughout is one file in interests\\ only, a folder from before the split is moved into both with the old file kept as a .bak, and a second pass changes nothing, a pack she does not ship has no stock to go back to so a reset marker in it leaves the file exactly as it was");
@@ -1576,7 +1576,7 @@ namespace CapriDesktop
             {
                 { "how do I move a window to my other monitor?", "Arrange windows:" }, { "can you snap my window to the left?", "Arrange windows:" },
                 { "what settings can you change yourself?", "Settings she can change:" }, { "can you make yourself bigger?", "Settings she can change:" },
-                { "What is the Arrange windows setting in Capri?", "Arrange windows:" }, { "how do I make you bigger?", "Size:" },
+                { "What is the Arrange windows setting in DesktopNeon?", "Arrange windows:" }, { "how do I make you bigger?", "Size:" },
                 { "can you set a timer?", "Reminders:" }, { "can you turn discord down?", "App volume:" }, { "can you use the volume mixer?", "App volume:" },
                 { "can you see my other monitor?", "Look at another monitor:" }, { "why is my pc lagging?", "How your PC is doing:" }, { "is my internet down?", "How your PC is doing:" }
             };
@@ -1632,7 +1632,7 @@ namespace CapriDesktop
                 Hands.LevelOf = delegate(string name) { return levels.ContainsKey(name) ? levels[name] : -1; };
                 // Her bubble's slider is stuck, the way a setting can be when something else holds it.
                 Hands.SetLevel = delegate(string name, int step) { moved.Add(name + " " + step); if (name != "bubble") levels[name] = step; return null; };
-                Func<string, string, string> set = delegate(string name, string level) { return Hands.Do("capri_settings", new ToolArguments { Action = "set", Name = name, Level = level }); };
+                Func<string, string, string> set = delegate(string name, string level) { return Hands.Do("neon_settings", new ToolArguments { Action = "set", Name = name, Level = level }); };
                 string[,] asks =
                 {
                     { "size", "bigger", "Set my size to Medium+." }, { "size", "Giant", "Set my size to Giant." }, { "size", "giant", "My size is already Giant." },
@@ -1662,19 +1662,19 @@ namespace CapriDesktop
                 string unread = set("size", "bigger");
                 levels["size"] = 3;
                 switches["legacy_stand"] = true;
-                string pats = Hands.Do("capri_settings", new ToolArguments { Action = "off", Name = "legacy_stand" }), typing = Hands.Do("capri_settings", new ToolArguments { Action = "on", Name = "typing_sound" });
+                string pats = Hands.Do("neon_settings", new ToolArguments { Action = "off", Name = "legacy_stand" }), typing = Hands.Do("neon_settings", new ToolArguments { Action = "on", Name = "typing_sound" });
                 if (unread != "Couldn't read my size just now." || pats != "Turned Legacy stand off." || typing != "Turned Typing sound on.")
                     throw new Exception("Her settings tool didn't read her new switches back: " + unread + " / " + pats + " / " + typing);
                 // Only a slider takes set, only a switch takes on or off, and set needs a level; none of it asks first or counts as a check.
                 ToolArguments bigger = new ToolArguments { Action = "set", Name = "size", Level = "bigger" };
-                if (!Hands.Valid("capri_settings", bigger) || Hands.Valid("capri_settings", new ToolArguments { Action = "set", Name = "size" }) || Hands.Valid("capri_settings", new ToolArguments { Action = "set", Name = "legacy_stand", Level = "up" })
-                    || Hands.Valid("capri_settings", new ToolArguments { Action = "on", Name = "size" }) || !Hands.Valid("capri_settings", new ToolArguments { Action = "off", Name = "sit_on_windows" }) || Hands.Valid("capri_settings", new ToolArguments { Action = "set", Name = "watch_my_screen", Level = "on" })
-                    || Hands.Checking("capri_settings", bigger) || Security.Needs("capri_settings", bigger) != -1)
+                if (!Hands.Valid("neon_settings", bigger) || Hands.Valid("neon_settings", new ToolArguments { Action = "set", Name = "size" }) || Hands.Valid("neon_settings", new ToolArguments { Action = "set", Name = "legacy_stand", Level = "up" })
+                    || Hands.Valid("neon_settings", new ToolArguments { Action = "on", Name = "size" }) || !Hands.Valid("neon_settings", new ToolArguments { Action = "off", Name = "sit_on_windows" }) || Hands.Valid("neon_settings", new ToolArguments { Action = "set", Name = "watch_my_screen", Level = "on" })
+                    || Hands.Checking("neon_settings", bigger) || Security.Needs("neon_settings", bigger) != -1)
                     throw new Exception("Her settings tool's calls weren't checked.");
                 // Nothing she mustn't touch is in reach: keys, brains, her voice service, SECURITY, memories or "Hey Capri". Every one of
                 // her own settings is (Lachy).
                 string tools = Hands.KitFor().WorkTools;
-                int at = tools.IndexOf("\"name\":\"capri_settings\"", StringComparison.Ordinal);
+                int at = tools.IndexOf("\"name\":\"neon_settings\"", StringComparison.Ordinal);
                 string spec = at < 0 ? "" : tools.Substring(at, tools.IndexOf("}}", tools.IndexOf("\"level\"", at), StringComparison.Ordinal) - at);
                 string names = spec.Length == 0 ? "" : spec.Substring(spec.IndexOf("\"enum\":[\"voice\"", StringComparison.Ordinal));
                 names = names.Substring(0, names.IndexOf(']') + 1);
@@ -1686,9 +1686,9 @@ namespace CapriDesktop
                 for (int i = 0; i < Hands.Count; i++)
                     if (Hands.Description(i).Length > 1024) throw new Exception("OpenAI would refuse " + Hands.Name(i) + "'s description: " + Hands.Description(i).Length + " characters.");
                 foreach (string name in new[] { "voice", "quiet", "mic", "check_ins", "wander", "dance_to_music", "chaos_when_upset", "legacy_stand", "sit_on_windows", "always_on_top", "mini_player", "typing_sound", "follow_ups", "hide_in_full_screen", "glitch_in", "clip_my_games", "save_big_moments", "live_reactions", "gaming_mode", "hologram", "watch_my_screen", "game_comments" })
-                    if (!Hands.Valid("capri_settings", new ToolArguments { Action = "on", Name = name })) throw new Exception("Her settings tool's switch " + name + " wasn't taken.");
+                    if (!Hands.Valid("neon_settings", new ToolArguments { Action = "on", Name = name })) throw new Exception("Her settings tool's switch " + name + " wasn't taken.");
                 foreach (string name in new[] { "size", "wander", "pop_ins", "sleep", "volume", "voice_speed", "replies", "bubble" })
-                    if (!Hands.Valid("capri_settings", new ToolArguments { Action = "set", Name = name, Level = "up" })) throw new Exception("Her settings tool's slider " + name + " wasn't taken.");
+                    if (!Hands.Valid("neon_settings", new ToolArguments { Action = "set", Name = name, Level = "up" })) throw new Exception("Her settings tool's slider " + name + " wasn't taken.");
                 // Her sliders' steps are the ones her Mainframe's sliders stop on, by name and by value.
                 string[] mainframeNames = { "SizeNames", "WanderNames", "PopNames", "SleepNames", "VolumeNames", "PaceNames", "Lengths", "BubbleNames" };
                 for (int i = 0; i < mainframeNames.Length; i++)
@@ -1707,8 +1707,8 @@ namespace CapriDesktop
                 List<KeyValuePair<string, ToolArguments>> none = new List<KeyValuePair<string, ToolArguments>>();
                 string[,] claims =
                 {
-                    { "There, I made myself bigger!", "capri_settings" }, { "Okay, I stopped wandering.", "capri_settings" }, { "Turned off head pats, choom.", "capri_settings" }, { "Set my volume to 50%.", "capri_settings" },
-                    { "I switched Always on top off.", "capri_settings" }, { "Turned on the legacy stand, choom.", "capri_settings" }, { "I switched legacy stand off.", "capri_settings" },
+                    { "There, I made myself bigger!", "neon_settings" }, { "Okay, I stopped wandering.", "neon_settings" }, { "Turned off head pats, choom.", "neon_settings" }, { "Set my volume to 50%.", "neon_settings" },
+                    { "I switched Always on top off.", "neon_settings" }, { "Turned on the legacy stand, choom.", "neon_settings" }, { "I switched legacy stand off.", "neon_settings" },
                     { "Want me to make myself bigger?", "" }, { "You can make me bigger in Settings.", "" }, { "Head pats are on by default.", "" }, { "Legacy stand is off by default.", "" }, { "Should I stop wandering?", "" }
                 };
                 for (int i = 0; i < claims.GetLength(0); i++)
@@ -1721,10 +1721,10 @@ namespace CapriDesktop
                 switches["wander"] = true;
                 Brain.OpenAi = FakeServer(new[]
                 {
-                    calls("capri_settings", "{\"action\":\"set\",\"name\":\"size\",\"level\":\"bigger\"}"), says("There, a bit bigger, choom."),
-                    calls("capri_settings", "{\"action\":\"off\",\"name\":\"wander\"}"), says("Okay, I'll stay put."),
+                    calls("neon_settings", "{\"action\":\"set\",\"name\":\"size\",\"level\":\"bigger\"}"), says("There, a bit bigger, choom."),
+                    calls("neon_settings", "{\"action\":\"off\",\"name\":\"wander\"}"), says("Okay, I'll stay put."),
                     says("Done, I made myself bigger."), says("Done, I made myself bigger."),
-                    calls("capri_settings", "{\"action\":\"on\",\"name\":\"legacy_stand\"}"), says("Back on my old stand.")
+                    calls("neon_settings", "{\"action\":\"on\",\"name\":\"legacy_stand\"}"), says("Back on my old stand.")
                 }, asked, out fake);
                 Brain.MemoryPath = Brain.MemoriesPath = Brain.TranscriptPath = Brain.LogPath = null;
                 Brain.Keeping = false;
@@ -1737,9 +1737,9 @@ namespace CapriDesktop
                 string[] sent;
                 lock (asked) sent = asked.ToArray();
                 if (senpai != "There, a bit bigger, choom." || still != "Okay, I'll stay put." || faked != "That setting hasn't changed yet. It's in DesktopNeon Mainframe > Settings." || sent.Length != 6
-                    || string.Join(",", did.ToArray()) != "capri_settings:size:set:bigger,capri_settings:wander:off" || levels["size"] != 4 || switches["wander"] != false
+                    || string.Join(",", did.ToArray()) != "neon_settings:size:set:bigger,neon_settings:wander:off" || levels["size"] != 4 || switches["wander"] != false
                     || !sent[0].Contains("like set size bigger for make yourself bigger") || !sent[0].Contains("\"voice_speed\"") || !sent[1].Contains("Set my size to Medium+.") || !sent[3].Contains("Turned Wander off.")
-                    || !sent[5].Contains("You said you did something that needs capri_settings"))
+                    || !sent[5].Contains("You said you did something that needs neon_settings"))
                     throw new Exception("Her planner didn't change her settings with the tool: " + senpai + " / " + still + " / " + faked + " / " + string.Join(",", did.ToArray()) + " / " + sent.Length + " calls");
                 // In plain words, the way Chaos when upset gets there: nothing routes it by its wording, so her brain has to see the
                 // switch and what it's for in the tool she's handed, and turning it on goes through the tool like the rest.
@@ -1747,7 +1747,7 @@ namespace CapriDesktop
                 did.Clear();
                 string older = planner.Ask("can you go back to your old stand?");
                 lock (asked) sent = asked.ToArray();
-                if (older != "Back on my old stand." || string.Join(",", did.ToArray()) != "capri_settings:legacy_stand:on" || switches["legacy_stand"] != true || !sent[6].Contains("\"legacy_stand\"") || !sent[6].Contains("your old stand, for mods your new one broke") || !sent[7].Contains("Turned Legacy stand on."))
+                if (older != "Back on my old stand." || string.Join(",", did.ToArray()) != "neon_settings:legacy_stand:on" || switches["legacy_stand"] != true || !sent[6].Contains("\"legacy_stand\"") || !sent[6].Contains("your old stand, for mods your new one broke") || !sent[7].Contains("Turned Legacy stand on."))
                     throw new Exception("A plain request didn't reach Legacy stand as a tool: " + older + " / " + string.Join(",", did.ToArray()));
                 checks.Add("PASS her settings tool moves her sliders: size, wander, pop-ins, sleep, her voice's volume and speed, replies and bubble, by a step's name, a number, or a step up or down, says when one is already as far as it goes, when a step doesn't exist and when a slider didn't move, and flips her everyday switches like head pats, dancing, sitting on windows and always on top; only sliders take set and nothing she mustn't touch is in reach; her steps match her Mainframe's; saying she changed one with no tool is a claim; a planner makes herself bigger and stops wandering with the tool");
             }
@@ -1806,9 +1806,9 @@ namespace CapriDesktop
                 {
                     string name = switches[i, 0];
                     bool was = real(name);
-                    string flipped = Hands.Do("capri_settings", new ToolArguments { Action = was ? "off" : "on", Name = name });
+                    string flipped = Hands.Do("neon_settings", new ToolArguments { Action = was ? "off" : "on", Name = name });
                     bool now = real(name), lifted = TopMost == preferences.OnTop;
-                    string back = Hands.Do("capri_settings", new ToolArguments { Action = was ? "on" : "off", Name = name });
+                    string back = Hands.Do("neon_settings", new ToolArguments { Action = was ? "on" : "off", Name = name });
                     if (flipped != "Turned " + switches[i, 1] + (was ? " off." : " on.") || now == was || back != "Turned " + switches[i, 1] + (was ? " on." : " off.") || real(name) != was || name == "always_on_top" && !lifted)
                         wrong.Add(name + ": " + flipped + " / " + back);
                 }
@@ -1821,8 +1821,8 @@ namespace CapriDesktop
                 SetVoiceSpeed(120);
                 SetWordiness(1);
                 SetBubbleTime(1);
-                Func<string, string, string> set = delegate(string name, string level) { return Hands.Do("capri_settings", new ToolArguments { Action = "set", Name = name, Level = level }); };
-                string listed = Hands.Do("capri_settings", new ToolArguments { Action = "list" });
+                Func<string, string, string> set = delegate(string name, string level) { return Hands.Do("neon_settings", new ToolArguments { Action = "set", Name = name, Level = level }); };
+                string listed = Hands.Do("neon_settings", new ToolArguments { Action = "list" });
                 string bigger = set("size", "bigger"), giant = set("size", "giant"), wander = set("wander", "often"), still = set("wander", "off"), pops = set("pop_ins", "rarely"), sleep = set("sleep", "10 min");
                 string volume = set("volume", "50%"), speed = set("voice_speed", "faster"), replies = set("replies", "long"), bubble = set("bubble", "quick");
                 if (!listed.Contains("my size: Medium; Wander: Rarely; Pop-ins: Sometimes; Sleep: 5 min; my voice's volume: 80%; my voice's speed: 1.2x; Replies: Medium; Bubble: Normal;")
@@ -2167,7 +2167,7 @@ namespace CapriDesktop
                 System.Reflection.Assembly own = typeof(Personalities).Assembly;
                 foreach (string name in own.GetManifestResourceNames())
                 {
-                    if (!name.StartsWith("Capri.Lines.", StringComparison.Ordinal) || name.IndexOf(".sfw.", StringComparison.Ordinal) < 0) continue;
+                    if (!name.StartsWith("Neon.Lines.", StringComparison.Ordinal) || name.IndexOf(".sfw.", StringComparison.Ordinal) < 0) continue;
                     using (System.IO.StreamReader reader = new System.IO.StreamReader(own.GetManifestResourceStream(name)))
                         foreach (string raw in reader.ReadToEnd().Replace("\r\n", "\n").Split('\n')) plainLines.Add(raw.Trim());
                 }
@@ -2227,45 +2227,45 @@ namespace CapriDesktop
         private void SmokeTouchZones(List<string> checks)
         {
             // The senpai zones are named by what attached; a build with nothing attached has none to write.
-            if (CapriDesktop.Touch.Upper == null)
+            if (DesktopNeon.Touch.Upper == null)
             {
                 checks.Add("LIMIT touch zones: nothing attached here names the senpai zones, so only her ordinary ones were there to check");
                 return;
             }
             List<string> problems = new List<string>();
-            string keptWas = CapriDesktop.Touch.Kept;
+            string keptWas = DesktopNeon.Touch.Kept;
             bool senpaiWas = Brain.SenpaiOn, airWas = Brain.OnAir;
             int specialInterestWas = Personalities.SpecialInterestOverride;
             string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "capri-touch-" + Guid.NewGuid().ToString("N"));
             try
             {
                 System.IO.Directory.CreateDirectory(folder);
-                CapriDesktop.Touch.Kept = System.IO.Path.Combine(folder, CapriDesktop.Touch.FileName);
+                DesktopNeon.Touch.Kept = System.IO.Path.Combine(folder, DesktopNeon.Touch.FileName);
 
                 // Censored: the senpai sections are not written at all, and asking for one gets nothing whatever
                 // her forwardness says. A file that merely hid them would still be a file naming them.
                 Brain.OnAir = false;
                 Brain.SenpaiOn = false;
-                CapriDesktop.Touch.Forget();
-                CapriDesktop.Touch.Write(false);
-                string had = System.IO.File.ReadAllText(CapriDesktop.Touch.Kept);
-                if (Legacy.HasTag(had) || (CapriDesktop.Touch.Lower != null && had.IndexOf(CapriDesktop.Touch.Lower, StringComparison.OrdinalIgnoreCase) >= 0) || (CapriDesktop.Touch.Upper != null && had.IndexOf(CapriDesktop.Touch.Upper, StringComparison.OrdinalIgnoreCase) >= 0))
+                DesktopNeon.Touch.Forget();
+                DesktopNeon.Touch.Write(false);
+                string had = System.IO.File.ReadAllText(DesktopNeon.Touch.Kept);
+                if (Legacy.HasTag(had) || (DesktopNeon.Touch.Lower != null && had.IndexOf(DesktopNeon.Touch.Lower, StringComparison.OrdinalIgnoreCase) >= 0) || (DesktopNeon.Touch.Upper != null && had.IndexOf(DesktopNeon.Touch.Upper, StringComparison.OrdinalIgnoreCase) >= 0))
                     problems.Add("a censored install was written the senpai zones");
-                if (CapriDesktop.Touch.Line(CapriDesktop.Touch.Lower, 10) != null || CapriDesktop.Touch.Line(CapriDesktop.Touch.Upper, 10) != null || CapriDesktop.Touch.Line(CapriDesktop.Touch.ClickZone, 10) != null)
+                if (DesktopNeon.Touch.Line(DesktopNeon.Touch.Lower, 10) != null || DesktopNeon.Touch.Line(DesktopNeon.Touch.Upper, 10) != null || DesktopNeon.Touch.Line(DesktopNeon.Touch.ClickZone, 10) != null)
                     problems.Add("a censored install answered for a senpai zone");
-                if (CapriDesktop.Touch.Line(CapriDesktop.Touch.Head, 0) == null) problems.Add("her head said nothing on a censored install");
+                if (DesktopNeon.Touch.Line(DesktopNeon.Touch.Head, 0) == null) problems.Add("her head said nothing on a censored install");
 
                 // The switch on: the sections are written, and her forwardness decides which answer comes back.
                 Brain.SenpaiOn = true;
-                CapriDesktop.Touch.Forget();
-                CapriDesktop.Touch.Write(false);
-                had = System.IO.File.ReadAllText(CapriDesktop.Touch.Kept);
+                DesktopNeon.Touch.Forget();
+                DesktopNeon.Touch.Write(false);
+                had = System.IO.File.ReadAllText(DesktopNeon.Touch.Kept);
                 if (!Legacy.HasTag(had)) problems.Add("the switch did not write the senpai zones");
-                string willing = CapriDesktop.Touch.Line(CapriDesktop.Touch.Lower, CapriDesktop.Touch.Willing);
-                string not = CapriDesktop.Touch.Line(CapriDesktop.Touch.Lower, CapriDesktop.Touch.Willing - 1);
+                string willing = DesktopNeon.Touch.Line(DesktopNeon.Touch.Lower, DesktopNeon.Touch.Willing);
+                string not = DesktopNeon.Touch.Line(DesktopNeon.Touch.Lower, DesktopNeon.Touch.Willing - 1);
                 if (string.IsNullOrEmpty(willing) || string.IsNullOrEmpty(not)) problems.Add("a senpai zone said nothing with the switch on");
                 else if (willing == not) problems.Add("her forwardness made no difference to a senpai zone");
-                string refused = CapriDesktop.Touch.Line(CapriDesktop.Touch.Upper, 0);
+                string refused = DesktopNeon.Touch.Line(DesktopNeon.Touch.Upper, 0);
                 if (string.IsNullOrEmpty(refused)) problems.Add("an unwelcome touch said nothing at all");
 
                 // On air her forwardness is zero by its own rule, so nothing senpai can be reached while she is
@@ -2276,8 +2276,8 @@ namespace CapriDesktop
             }
             finally
             {
-                CapriDesktop.Touch.Kept = keptWas;
-                CapriDesktop.Touch.Forget();
+                DesktopNeon.Touch.Kept = keptWas;
+                DesktopNeon.Touch.Forget();
                 Brain.SenpaiOn = senpaiWas;
                 Brain.OnAir = airWas;
                 Personalities.SpecialInterestOverride = specialInterestWas;
@@ -2675,7 +2675,7 @@ namespace CapriDesktop
     }
 }
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {

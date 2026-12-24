@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One of her plain line files: "## section" headings read back as pools, re-read on change, topped up by later
     // builds without touching their words, and falling back to the build's lines when emptied. "(senpai)" sections only
@@ -119,7 +119,7 @@ namespace CapriDesktop
                     found.Add(named);
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return found.ToArray();
         }
 
@@ -136,7 +136,7 @@ namespace CapriDesktop
             string[] file = pool;
             if (through != null)
                 try { pool = through(section, pool) ?? file; }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); pool = file; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); pool = file; }
             if (pool.Length == 0) return null;
             // Named for her log, so a touch or moment line says where it came from rather than "?".
             string named = string.IsNullOrEmpty(Kept) ? "code" : Path.GetFileName(Kept);
@@ -163,7 +163,7 @@ namespace CapriDesktop
                     read = DateTime.Now;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // A pool text's sections, for lines carried apart from any file of hers and for her checks.
@@ -240,7 +240,7 @@ namespace CapriDesktop
                 }
                 Notes.Refresh(Kept, Text);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // The senpai sections she ships, each added whole to a file that has not got it, while the switch is on and she is

@@ -5,7 +5,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Security.Cryptography;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Every sound file somebody hands her is copied into her own folder, so a backup of her folder keeps it and moving or
     // deleting the original breaks nothing. Voice clips go in assets\voice, every other sound in sounds.

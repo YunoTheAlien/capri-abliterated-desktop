@@ -1,4 +1,4 @@
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her own answers.md lines for a yes, a no or another short answer to her questions, so a stock word never answers
     // them all. Her offers first.

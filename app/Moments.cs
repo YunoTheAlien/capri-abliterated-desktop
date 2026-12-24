@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The lines she says on her own: popping in, wanting attention, waking to her name, noticing the PC struggling.
     // From a file, through the same recency as her other lines; a personality or mood with its own lines speaks first.
@@ -85,7 +85,7 @@ namespace CapriDesktop
                 {
                     plain = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
                     try { foreach (KeyValuePair<string, string[]> one in LineFile.Parsed(LinePools.Get("WornLines", "Plain"))) plain[one.Key] = one.Value; }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             string[] lines;
             return plain.TryGetValue(heading ?? "", out lines) ? lines : new string[0];
@@ -118,23 +118,23 @@ namespace CapriDesktop
                     return packLines.TryGetValue(heading ?? "", out lines) ? lines : new string[0];
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return new string[0]; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return new string[0]; }
         }
 
         // A check-in's pool: hers while Capri is worn; under another model the pack's own lines or the plain set, with the
         // personality's and mood's shared ones first as for her.
         internal static string[] WornPool(string heading, string[] hers)
         {
-            if (Brain.CapriWorn) return hers;
+            if (Brain.NeonWorn) return hers;
             string[] own = PackOwn(heading), under = own.Length > 0 ? own : Plain(heading), shared = null;
-            try { shared = Personalities.Lines(heading, under); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { shared = Personalities.Lines(heading, under); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return shared != null && shared.Length > 0 ? shared : under;
         }
 
         // One check-in line: hers, picked her usual way, while Capri is worn; under another model one from WornPool.
         internal static string WornPick(string heading, Func<string> hers)
         {
-            if (Brain.CapriWorn) return hers();
+            if (Brain.NeonWorn) return hers();
             string said = Sayings.OneOf(WornPool(heading, null));
             return said == null ? null : Them.Fill(said);
         }

@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her right-click menu laid out from a tree file (moddingLogic 8.3, root "menu"). The same items move between lists,
     // so every opening, tick and translation keeps working; her title, Quit and the items she shows when they apply
@@ -110,7 +110,7 @@ namespace CapriDesktop
                 string text = source == null ? null : source();
                 if (!string.IsNullOrWhiteSpace(text)) layouts.Add(new KeyValuePair<string, string>("menu layout", text));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (LaidKey(layouts) == menuLaid) return;
             LayMenus(layouts);
         }
@@ -510,7 +510,7 @@ namespace CapriDesktop
 
 #if CHECKS
         // Her menu (her tray's too) names no program: no item says DesktopNeon, or Capri as the program; her as a person,
-        // Capri the model, "Hey Capri" and Capri Camera are hers and stay. The Mainframe's words naming Capri are listed
+        // Capri the model, "Hey Capri" and DesktopNeon Camera are hers and stay. The Mainframe's words naming Capri are listed
         // for a look, as most are her.
         private void SmokeProgramName(List<string> checks, string output)
         {
@@ -519,7 +519,7 @@ namespace CapriDesktop
             {
                 if (!System.Text.RegularExpressions.Regex.IsMatch(text ?? "", @"\bCapri\b")) return false;
                 // Hide and Show carry her own name, Capri until another is worn; that names her, not the program.
-                if (text == "Capri" || text.Contains("Hey Capri") || text.Contains("Capri Camera") || text == Brain.HideShow(false, Gui.T) || text == Brain.HideShow(true, Gui.T)) return false;
+                if (text == "Capri" || text.Contains("Hey Capri") || text.Contains("DesktopNeon Camera") || text == Brain.HideShow(false, Gui.T) || text == Brain.HideShow(true, Gui.T)) return false;
                 return path.IndexOf("Models", StringComparison.Ordinal) < 0 && path.IndexOf("Personality", StringComparison.Ordinal) < 0;
             };
             Action<ToolStripItemCollection, string> walk = null;

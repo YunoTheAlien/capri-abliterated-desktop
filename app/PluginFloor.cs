@@ -4,7 +4,7 @@ using System.Collections.Specialized;
 using System.IO;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The plug-in safety floor, whatever SECURITY says: no saved key reaches a plug-in or leaves in a call (Scrub,
     // Refuses); after plug-in or skill words, other plug-ins, mouse, sending and paying need a fresh yes (Heard,

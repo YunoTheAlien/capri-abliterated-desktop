@@ -1,6 +1,6 @@
 using System;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // Rust's f32 behaviour where C# differs, for the AniCraft port (ours, not upstream): min and max that pass over a
     // NaN, round half away from zero, signum of a signed zero, rem_euclid, and single-precision maths through double.

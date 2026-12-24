@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One desktop icon: where it is in the list view and the name she matches it back by (Lachy). Her prank only ever reads
     // and moves icons; it never touches a file.
@@ -336,7 +336,7 @@ namespace CapriDesktop
                     batch.Check();
                     batch.Ok = true;
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 finally { System.Threading.Interlocked.Exchange(ref busy, 0); }
             });
             try
@@ -365,7 +365,7 @@ namespace CapriDesktop
                     if (value is int) picture = Math.Max(16, Math.Min(256, (int)value));
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             bool ok = Run(list, delegate(View view, Batch batch)
             {
                 Point origin = Origin(list);
@@ -931,7 +931,7 @@ namespace CapriDesktop
         {
             Bitmap picture = null;
             try { picture = Fetch(item.Id, size); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (picture == null) return false;
             lock (kept)
             {
@@ -1000,11 +1000,11 @@ namespace CapriDesktop
                     foreach (IconItem item in again) if (clock.ElapsedMilliseconds < LimitMilliseconds) One(item, size);
                     all = Has(items, size);
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 finally
                 {
                     System.Threading.Interlocked.Exchange(ref loading, 0);
-                    try { done(all); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { done(all); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             });
             try
@@ -1346,7 +1346,7 @@ namespace CapriDesktop
         private readonly IconRampage gag;
         private Native.Surface surface;
 
-        internal RampageWindow(IconRampage rampage) : base("Capri icons") { gag = rampage; ClickThrough = true; }
+        internal RampageWindow(IconRampage rampage) : base("DesktopNeon icons") { gag = rampage; ClickThrough = true; }
 
         protected override void WndProc(ref Message message)
         {
@@ -1730,7 +1730,7 @@ namespace CapriDesktop
                 Action<bool> fetched = delegate(bool ok)
                 {
                     try { BeginInvoke((MethodInvoker)delegate { RampageFetched(ticket, ok); }); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 };
                 if (!IconPictures.Load(wanted, size, fetched)) { rampageWaiting = false; return -1; }
                 return 1;

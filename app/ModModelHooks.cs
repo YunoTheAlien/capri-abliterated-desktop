@@ -7,7 +7,7 @@ using System.IO.Compression;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // OpenSCAD for a mod's 3D models: fetched only when someone switches it on, from its own site, its
     // size and sha256 checked, unpacked into her folder; a model made from a script with no window.
@@ -205,17 +205,17 @@ namespace CapriDesktop
 
     internal sealed partial class Companion
     {
-        private sealed partial class ModHost : ICapriModels
+        private sealed partial class ModHost : INeonModels
         {
-            ICapriModels ICapriHost.Models { get { Need("models"); return this; } }
+            INeonModels INeonHost.Models { get { Need("models"); return this; } }
 
-            bool ICapriModels.Ready { get { return Modeler.Ready; } }
+            bool INeonModels.Ready { get { return Modeler.Ready; } }
 
             private string modelWhy;
 
-            string ICapriModels.Why { get { return modelWhy; } }
+            string INeonModels.Why { get { return modelWhy; } }
 
-            string ICapriModels.Look(string stl)
+            string INeonModels.Look(string stl)
             {
                 if (string.IsNullOrWhiteSpace(stl) || stl.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return null;
                 string kept = Path.GetFullPath(Path.Combine(Folder, "models")), asked = Path.GetFullPath(stl);
@@ -225,13 +225,13 @@ namespace CapriDesktop
                 catch (Exception error) { Brain.Log("mod " + id, -1, "A model couldn't be read: " + error.Message); return null; }
             }
 
-            void ICapriModels.Get(Action<string> done)
+            void INeonModels.Get(Action<string> done)
             {
                 ThreadPool.QueueUserWorkItem(delegate
                 {
                     // A check run never fetches it: its checks lay it from a copy beside the source.
-                    string why = capri.Testing ? "A check run doesn't fetch OpenSCAD." : Modeler.Get();
-                    capri.Post(delegate
+                    string why = neonApp.Testing ? "A check run doesn't fetch OpenSCAD." : Modeler.Get();
+                    neonApp.Post(delegate
                     {
                         if (over || done == null) return;
                         try { done(why); }
@@ -240,7 +240,7 @@ namespace CapriDesktop
                 });
             }
 
-            void ICapriModels.Make(string script, string name, Action<string, Image> made)
+            void INeonModels.Make(string script, string name, Action<string, Image> made)
             {
                 string into = Path.Combine(Folder, "models");
                 ThreadPool.QueueUserWorkItem(delegate
@@ -255,7 +255,7 @@ namespace CapriDesktop
                     }
                     catch (Exception error) { why = error.Message; }
                     if (why != null) Brain.Log("mod " + id, -1, "A model wasn't made: " + why);
-                    capri.Post(delegate
+                    neonApp.Post(delegate
                     {
                         modelWhy = why;
                         if (over || made == null) { if (picture != null) picture.Dispose(); return; }

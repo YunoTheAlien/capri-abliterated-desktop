@@ -6,7 +6,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The animation editor's Anchors and Layers: a body's pins per strip and frame (anchors.json) and what is worn on them
     // (wear.json, wear- pictures), kept in the editor's draft, and a strip previewed with them on (Wear.Compose).
@@ -54,7 +54,7 @@ namespace CapriDesktop
         private static int CellWidthOf(string name, byte[] png)
         {
             int width = png.Length >= 24 ? png[16] << 24 | png[17] << 16 | png[18] << 8 | png[19] : 0, height = png.Length >= 24 ? png[20] << 24 | png[21] << 16 | png[22] << 8 | png[23] : 0;
-            string stand = "Capri.Sprite." + name + ".png";
+            string stand = "Neon.Sprite." + name + ".png";
             int own = Array.Exists(Clip.Every(), one => one.Title == name) ? Mods.OwnFramesOf(stand) : 0;
             if (own > 0 && HasArt(stand)) return ArtSize(stand).Width / own;
             int frames = Mods.MoveFrames(width, height);

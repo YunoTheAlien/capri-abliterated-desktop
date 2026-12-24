@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // "Uninstall yourself", said or typed: her bubble asks, and Yes opens her uninstaller's own window, which removes
     // nothing until its Uninstall button. Their files stay, as Windows' own uninstall keeps them.
@@ -21,7 +21,7 @@ namespace CapriDesktop
         {
             if (InvokeRequired) return (string)Invoke(new Func<ToolArguments, string>(UninstallTool), args);
             string uninstaller;
-            string cannot = UninstallerFor(Path.GetDirectoryName(Application.ExecutablePath), CapriSetup.Program.InstallPath, Packaged.Is, out uninstaller);
+            string cannot = UninstallerFor(Path.GetDirectoryName(Application.ExecutablePath), NeonSetup.Program.InstallPath, Packaged.Is, out uninstaller);
             if (cannot != null) return cannot;
             AfterTool(delegate { AskUninstall(uninstaller); }, args.Reply, args.Ticket ?? asking);
             return "I'll ask whether to uninstall me once this reply is said.";
@@ -35,8 +35,8 @@ namespace CapriDesktop
             string here = Path.GetFullPath(folder).TrimEnd('\\'), home = Path.GetFullPath(install).TrimEnd('\\');
             string program = Path.Combine(here, "Uninstall.exe");
             // Her install by either path: a link to it (LOCALAPPDATA's to her folder) is the same program.
-            bool same = string.Equals(here, home, StringComparison.OrdinalIgnoreCase) || Startup.SameFile(Path.Combine(here, CapriSetup.Program.AppFile), Path.Combine(home, CapriSetup.Program.AppFile));
-            if (!same || !CapriSetup.Program.Marked(here) || !File.Exists(program))
+            bool same = string.Equals(here, home, StringComparison.OrdinalIgnoreCase) || Startup.SameFile(Path.Combine(here, NeonSetup.Program.AppFile), Path.Combine(home, NeonSetup.Program.AppFile));
+            if (!same || !NeonSetup.Program.Marked(here) || !File.Exists(program))
                 return "I'm not running from my install, so there's no uninstaller of mine here to open.";
             uninstaller = program;
             return null;
@@ -46,7 +46,7 @@ namespace CapriDesktop
         internal void UninstallFromSettings()
         {
             string uninstaller;
-            string cannot = UninstallerFor(Path.GetDirectoryName(Application.ExecutablePath), CapriSetup.Program.InstallPath, Packaged.Is, out uninstaller);
+            string cannot = UninstallerFor(Path.GetDirectoryName(Application.ExecutablePath), NeonSetup.Program.InstallPath, Packaged.Is, out uninstaller);
             if (cannot != null) { Remark("", cannot, true); return; }
             try
             {
@@ -100,7 +100,7 @@ namespace CapriDesktop
                 string uninstaller;
                 if (UninstallerFor(folder, folder, true, out uninstaller) == null || uninstaller != null) throw new Exception("A Store copy offered an uninstaller.");
                 if (UninstallerFor(folder, folder, false, out uninstaller) == null) throw new Exception("An install with no marker or Uninstall.exe offered an uninstaller.");
-                File.WriteAllText(Path.Combine(folder, CapriSetup.Program.Marker), "");
+                File.WriteAllText(Path.Combine(folder, NeonSetup.Program.Marker), "");
                 File.WriteAllText(Path.Combine(folder, "Uninstall.exe"), "");
                 if (UninstallerFor(other, folder, false, out uninstaller) == null) throw new Exception("A copy away from her install offered its uninstaller.");
                 if (UninstallerFor(folder, folder, false, out uninstaller) != null || uninstaller != Path.Combine(folder, "Uninstall.exe")) throw new Exception("Her marked install didn't offer its uninstaller: " + uninstaller);

@@ -5,7 +5,7 @@ using System.Drawing.Imaging;
 using System.IO.MemoryMappedFiles;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Capri as a camera: OBS's virtual camera filter reads NV12 frames from the OBSVirtualCamVideo queue, so we write
     // it and OBS never runs. Header per obs-studio's shared-memory-queue.c (80 bytes: write_idx 0, read_idx 4, state 8,
@@ -36,14 +36,14 @@ namespace CapriDesktop
         private static MemoryMappedViewAccessor view;
         private static Thread pump;
         private static volatile bool running;
-        // Capri Camera, her own camera device, when it is installed: the same picture goes to it instead of OBS's queue,
+        // DesktopNeon Camera, her own camera device, when it is installed: the same picture goes to it instead of OBS's queue,
         // so OBS itself can take her as a video source, which it cannot do with its own virtual camera.
-        private static CapriCamera own;
+        private static NeonCamera own;
 
-        internal static bool OwnReady { get { try { return CapriCamera.State == "ready"; } catch (Exception) { return false; } } }
+        internal static bool OwnReady { get { try { return NeonCamera.State == "ready"; } catch (Exception) { return false; } } }
 
         // The camera name to pick in Discord or OBS while she is on.
-        internal static string DeviceName { get { return own != null ? "Capri Camera" : "OBS Virtual Camera"; } }
+        internal static string DeviceName { get { return own != null ? "DesktopNeon Camera" : "OBS Virtual Camera"; } }
 
         private static int width, height, rate;
         private static readonly int[] slotAt = new int[Slots];
@@ -72,7 +72,7 @@ namespace CapriDesktop
 
             public void Dispose()
             {
-                foreach (Bitmap one in Parts) try { if (one != null) one.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                foreach (Bitmap one in Parts) try { if (one != null) one.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 Parts.Clear();
                 Where.Clear();
             }
@@ -89,7 +89,7 @@ namespace CapriDesktop
 
         internal static bool On { get { return running; } }
 
-        // True when Capri Camera is installed or OBS's filter is registered, which is what decides whether this is
+        // True when DesktopNeon Camera is installed or OBS's filter is registered, which is what decides whether this is
         // available at all.
         internal static bool Available { get { return OwnReady || ObsAvailable; } }
 
@@ -129,14 +129,14 @@ namespace CapriDesktop
                     // Her own camera takes 24-bit frames with sides a multiple of 4.
                     width &= ~3;
                     height &= ~3;
-                    own = new CapriCamera();
+                    own = new NeonCamera();
                     written = 0;
                     running = true;
                     pump = new Thread(Pump);
                     pump.IsBackground = true;
-                    pump.Name = "Capri virtual camera";
+                    pump.Name = "DesktopNeon virtual camera";
                     pump.Start();
-                    Brain.Log("camera", -1, "Capri Camera on at " + width + "x" + height + " " + rate + "fps. Pick \"Capri Camera\" in Discord or OBS.");
+                    Brain.Log("camera", -1, "DesktopNeon Camera on at " + width + "x" + height + " " + rate + "fps. Pick \"DesktopNeon Camera\" in Discord or OBS.");
                     return null;
                 }
 
@@ -182,7 +182,7 @@ namespace CapriDesktop
                 running = true;
                 pump = new Thread(Pump);
                 pump.IsBackground = true;
-                pump.Name = "Capri virtual camera";
+                pump.Name = "DesktopNeon virtual camera";
                 pump.Start();
 
                 Brain.Log("camera", -1, "Virtual camera on at " + width + "x" + height + " " + rate + "fps. Pick \"OBS Virtual Camera\" in Discord.");
@@ -199,23 +199,23 @@ namespace CapriDesktop
                 running = false;
                 ending = pump;
                 // Tell the filter we have gone so it stops showing the last frame forever.
-                try { if (view != null) view.Write(OffState, StateStopping); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { if (view != null) view.Write(OffState, StateStopping); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
-            try { if (ending != null) ending.Join(400); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { if (ending != null) ending.Join(400); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             lock (gate) { Shut(); }
             Brain.Log("camera", -1, "Virtual camera off.");
         }
 
         private static unsafe void Shut()
         {
-            CapriCamera mine = own;
+            NeonCamera mine = own;
             own = null;
-            try { if (mine != null) mine.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            try { if (held && view != null) view.SafeMemoryMappedViewHandle.ReleasePointer(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { if (mine != null) mine.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+            try { if (held && view != null) view.SafeMemoryMappedViewHandle.ReleasePointer(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             held = false;
             shared = null;
-            try { if (view != null) view.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            try { if (map != null) map.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { if (view != null) view.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+            try { if (map != null) map.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             view = null;
             map = null;
             pump = null;
@@ -223,8 +223,8 @@ namespace CapriDesktop
             Shot had = latest, part = building;
             latest = null;
             building = null;
-            try { if (had != null) had.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            try { if (part != null) part.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { if (had != null) had.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+            try { if (part != null) part.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static void Behind(Color fill, bool clear)
@@ -316,7 +316,7 @@ namespace CapriDesktop
                         }
                         Push(canvas);
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             }
         }
@@ -375,7 +375,7 @@ namespace CapriDesktop
 
         private static unsafe void Push(Bitmap canvas)
         {
-            CapriCamera mine = own;
+            NeonCamera mine = own;
             if (mine != null)
             {
                 if (!running) return;
@@ -408,7 +408,7 @@ namespace CapriDesktop
                     *(uint*)(shared + OffState) = StateReady;
                     written = inc;
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 

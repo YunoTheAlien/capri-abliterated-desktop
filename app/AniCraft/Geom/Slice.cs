@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // 9-slice scaling (ADR 0055): a box cut by four guides into corners, edges and a centre, scaled
     // so the corners keep their size, the edges stretch one way and the centre both ways.

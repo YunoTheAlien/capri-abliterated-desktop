@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Named settings for her senpai side, as "key = value" lines, from whatever attached: the codex, or the local
     // side on the build that makes it. Empty until then, so everything that asks gets nothing and does nothing.

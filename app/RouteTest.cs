@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her rules alone, no brain, over a labelled file of messages: whether each is heard as a tool ask (Hands.Heard, or
     // Hands.Wants as her call path asks), which tool, and how long it took. For measuring a router against them.

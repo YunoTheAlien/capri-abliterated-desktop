@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // "use <app>": that app is the one she works in until "use" another, "release <app>", Esc, or it closes; meanwhile every
     // line goes to her main brain as an instruction to carry out in it, never answered as chat alone.
@@ -58,7 +58,7 @@ namespace CapriDesktop
             usingApp = Regex.Replace(asked, @"^(?:the|my) ", "", RegexOptions.IgnoreCase);
             usingApp = char.ToUpperInvariant(usingApp[0]) + usingApp.Substring(1);
             usingProgram = found[0].Program;
-            try { Hands.Front(found[0].Handle); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { Hands.Front(found[0].Handle); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             Relabel();
             Brain.Log("hands", -1, "Using " + usingApp + " (" + usingProgram + ") until it's released.");
             return "Using " + usingApp + ".";
@@ -78,7 +78,7 @@ namespace CapriDesktop
             if (usingApp != null) Clock.Every(UsingJob, TimeSpan.FromMilliseconds(100), delegate { if (usingApp != null) LookAtUsing(clock.Elapsed.TotalSeconds); });
             else Clock.Stop(UsingJob);
             TalkPill.Using = usingApp == null ? null : usingApp.ToUpperInvariant();
-            try { pill.SetChat(pill.Chatting, pill.Muted); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { pill.SetChat(pill.Chatting, pill.Muted); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Looked at often while an app is in use: Esc pressed by them (not one of her own presses) or the app gone lets go.

@@ -17,6 +17,11 @@ Built by `ci/build-windows.ps1`. CapriCore.dll is the same file under its old na
    replaced by renaming it aside, not by `File.Replace`.
 7. The program's details matter. Title, description, company and product are set in `AssemblyInfo.cs`; a changed
    title on the one-program build has failed before.
+8. A learned score sits near its line for this file. In 0.10.591 the watch pilot (`LearnFromMe.cs`), which starts a
+   hidden copy of the program, joined key-state reads already in `OfflineWatch.cs`, and one scanner's learned score
+   tipped over. Twelve test builds found no single line at fault: small harmless edits, such as a few file writes,
+   moved the score either way. The Neoni House launcher had the same pattern: a process start at the end of a large
+   file, fixed by moving that class to the top with every line kept.
 
 ## How to make files going forward
 
@@ -26,3 +31,6 @@ Built by `ci/build-windows.ps1`. CapriCore.dll is the same file under its old na
 4. Retry short-lived file locks; never fail an install or update on one.
 5. A change to `AssemblyInfo.cs` is checked before it ships.
 6. The core changes bytes every build, so every release checks the new core and its CapriCore.dll copy.
+7. A change that adds a process start, key polling or window watching gets its core checked before it lands, not
+   only at release. Moving the class in the compile order did not change this file's score.
+8. A flagged core is bisected on a test worktree, one change per build, each read on a full engine count.

@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Their default browser's bookmarks, for a word that is no app: she asks "From your bookmarks?" before the domain
     // lookup. Read on this PC only and never kept; her brain, transcripts and a phone get the question without it.
@@ -49,7 +49,7 @@ namespace CapriDesktop
             {
                 List<Mark> marks;
                 try { marks = Read(file); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); continue; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); continue; }
                 foreach (Mark mark in marks)
                 {
                     int score = Score(want, mark);
@@ -152,7 +152,7 @@ namespace CapriDesktop
                         if (newest != null) files.Add(newest);
                     }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return files;
         }
 

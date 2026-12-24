@@ -3,9 +3,9 @@
 // MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE and NOTICE in app\AniCraft).
 using System;
 
-namespace CapriDesktop.AniCraft.Tests
+namespace DesktopNeon.AniCraft.Tests
 {
-    using CapriDesktop.AniCraft.Geom;
+    using DesktopNeon.AniCraft.Geom;
 
     internal static class GeomWalkTests
     {

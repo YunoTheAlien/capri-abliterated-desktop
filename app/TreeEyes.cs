@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Automation;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal static class TreeEyes
     {

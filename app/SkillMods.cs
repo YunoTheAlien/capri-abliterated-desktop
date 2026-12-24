@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A skill is know-how for a game, written by someone who plays it: a text file with a short header between ---
     // lines, added to her game brief for its games. One with no games: line is for anything; she knows its title and
@@ -131,7 +131,7 @@ namespace CapriDesktop
         private static Mod[] hers;
 
 #if CHECKS
-        // For the checks written for a Capri with no skills at all: hers are left out while it's set.
+        // For the checks written for a DesktopNeon with no skills at all: hers are left out while it's set.
         internal static bool NoneOfHers;
 #endif
 

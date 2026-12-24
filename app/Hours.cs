@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // When they are usually at the PC: one counter an hour raised while they are here, decaying so a changed routine
     // catches up in a fortnight. Twenty four numbers in a file; her brain gets one sentence with no numbers.
@@ -84,7 +84,7 @@ namespace CapriDesktop
                 Fresh();
                 bool here = true;
                 try { here = Here(); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (markedDay != DateTime.MinValue && now.Date > markedDay)
                 {
                     for (int each = 0; each < counts.Length; each++) counts[each] *= Fade;
@@ -216,7 +216,7 @@ namespace CapriDesktop
                     counts[hour] = count;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static void Write()
@@ -237,7 +237,7 @@ namespace CapriDesktop
                 if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) Directory.CreateDirectory(folder);
                 File.WriteAllText(Kept, made.ToString(), new UTF8Encoding(false));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
     }
 }

@@ -5,12 +5,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace CapriDesktop.AniCraft.Tests
+namespace DesktopNeon.AniCraft.Tests
 {
-    using CapriDesktop.AniCraft.Geom;
-    using Item = CapriDesktop.AniCraft.Geom.Planar.Item;
-    using Piece = CapriDesktop.AniCraft.Geom.Planar.Piece;
-    using Merged = CapriDesktop.AniCraft.Geom.Planar.Merged;
+    using DesktopNeon.AniCraft.Geom;
+    using Item = DesktopNeon.AniCraft.Geom.Planar.Item;
+    using Piece = DesktopNeon.AniCraft.Geom.Planar.Piece;
+    using Merged = DesktopNeon.AniCraft.Geom.Planar.Merged;
 
     internal static class GeomPlanarTests
     {

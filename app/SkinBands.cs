@@ -6,7 +6,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her head and shoulder bands for the skin she wears: her own art's measured by hand; a skin's from "chin" and
     // "shoulders" in skin.json, or measured from its standing art, the neck being the first narrow row under the head.
@@ -91,7 +91,7 @@ namespace CapriDesktop
                 }
                 if (!posed) { PackBands flat = PackBands.Parse(bands); if (flat != null) made["stand"] = flat; }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return made;
         }
 
@@ -141,7 +141,7 @@ namespace CapriDesktop
                     return true;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
         }
 
         // How much is drawn on each row of a strip, every frame together, as shares of her drawn height (the rows above
@@ -201,13 +201,13 @@ namespace CapriDesktop
             Directory.CreateDirectory(own);
             try
             {
-                using (Stream strip = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.Sprite.idle.png"))
+                using (Stream strip = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.Sprite.idle.png"))
                 using (FileStream file = File.Create(Path.Combine(own, "idle.png"))) strip.CopyTo(file);
                 if (!SkinBands(own, out chin, out shoulders) || Math.Abs(chin - ChinAt) > 0.02f) throw new Exception("Her own art measured as a skin put her chin at " + chin + ", not about " + ChinAt + ".");
                 File.WriteAllText(Path.Combine(own, "skin.json"), "{\"format\":1,\"id\":\"bands\",\"name\":\"bands\",\"chin\":0.22,\"shoulders\":0.27}");
                 if (!SkinBands(own, out chin, out shoulders) || chin != 0.22f || shoulders != 0.27f) throw new Exception("A skin's declared bands weren't used: " + chin + " " + shoulders);
             }
-            finally { try { Directory.Delete(own, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+            finally { try { Directory.Delete(own, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
             if (Band(0.25f, 0.22f, 0.27f) != Touch.Shoulders || Band(0.21f, 0.22f, 0.27f) != Touch.Head || Band(0.25f, ChinAt, ShouldersAt) != Touch.Head)
                 throw new Exception("The bands didn't follow the skin's chin and shoulders.");
             checks.Add("PASS a skin's head and shoulder bands come from its skin.json or are measured from its idle art, her own art measuring at her chin; a pat under a high-headed skin's chin is her shoulders there and her head on hers");

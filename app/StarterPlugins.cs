@@ -4,9 +4,9 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
-    // Capri's own starter plug-ins (Email, Notion, Linear, Cognition engine, the Planner, the Budget), recorded in keys\plugins\starters.txt as "id hash" lines,
+    // DesktopNeon's own starter plug-ins (Email, Notion, Linear, Cognition engine, the Planner, the Budget), recorded in keys\plugins\starters.txt as "id hash" lines,
     // gated like the sign-ins: only a plug-in on it, unchanged, may name one of her own servers (Plugins.BuiltIns).
     internal sealed partial class Mods
     {
@@ -260,7 +260,7 @@ namespace CapriDesktop
             if (domain == "icloud.com" || domain == "me.com" || domain == "mac.com") return "iCloud: make an app-specific password at account.apple.com, under Sign-In and Security.";
             if (domain.StartsWith("yahoo.", StringComparison.Ordinal) || domain == "aol.com") return "Yahoo and AOL: make an app password under Account Security in your account settings.";
             if (domain == "fastmail.com" || domain == "fastmail.fm") return "Fastmail: make an app password under Settings, Privacy & Security.";
-            return "Make an app password in your email account's security settings. Capri never uses your normal password.";
+            return "Make an app password in your email account's security settings. DesktopNeon never uses your normal password.";
         }
 
         // A fresh install gets all three, none approved but the Cognition engine, each on her record as hers; an update lays in nothing again, keeps one

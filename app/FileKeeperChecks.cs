@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal static class FileKeeperChecks
     {

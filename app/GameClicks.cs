@@ -5,7 +5,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The cursor the way Windows is drawing it right now, and its word the moment a cursor hides or shows or another window comes
     // in front (Lachu).

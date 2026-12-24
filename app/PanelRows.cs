@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Stage 3: Settings rows moved between panels, hidden, and gathered into categories of their own, from Toggles'
     // PAN: MAINFRAME SETTINGS > Panels. Kept with her settings; a layout mod's arrangement lies under theirs.
@@ -208,7 +208,7 @@ namespace CapriDesktop
                     if (row.Movable) text.AppendLine("--" + row.Name + (row.Hidden ? " [switch, hidden]" : ""));
             }
             string path = Path.Combine(ModList.Folder, id + Mods.TreeExtension);
-            try { CapriDesktop.Notes.WriteAll(path, text.ToString()); }
+            try { DesktopNeon.Notes.WriteAll(path, text.ToString()); }
             catch (IOException error) { return error.Message; }
             catch (UnauthorizedAccessException error) { return error.Message; }
             return null;
@@ -342,7 +342,7 @@ namespace CapriDesktop
         // Their categories as panels of their own at the foot of the right column, each an empty heading until rows go in.
         private void MakeOwnPanels()
         {
-            foreach (string name in capri.OwnPanels)
+            foreach (string name in neonApp.OwnPanels)
             {
                 string id = Companion.OwnPrefix + name;
                 if (FindPanel(id) != null) continue;
@@ -365,7 +365,7 @@ namespace CapriDesktop
             }
             // A category gone from their settings goes from the page; its rows go home as the arrangement is laid.
             foreach (List<Panel> list in columns)
-                foreach (Panel panel in list.FindAll(one => one.Id.StartsWith(Companion.OwnPrefix, StringComparison.Ordinal) && !capri.OwnPanels.Contains(one.Id.Substring(Companion.OwnPrefix.Length))))
+                foreach (Panel panel in list.FindAll(one => one.Id.StartsWith(Companion.OwnPrefix, StringComparison.Ordinal) && !neonApp.OwnPanels.Contains(one.Id.Substring(Companion.OwnPrefix.Length))))
                 {
                     list.Remove(panel);
                     panelOf.Remove(panel.Head);
@@ -390,7 +390,7 @@ namespace CapriDesktop
             foreach (PageRow row in pageRows) if (row.Key != null) { byKey[row.Key] = row; if (!byKey.ContainsKey("@" + row.Name)) byKey["@" + row.Name] = row; }
             // Orders: a layout mod's first, theirs over it; a row named by a later panel's order goes there.
             Dictionary<string, List<string>> orders = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-            foreach (List<string> source in new[] { capri.LayoutOrders, capri.RowOrders })
+            foreach (List<string> source in new[] { neonApp.LayoutOrders, neonApp.RowOrders })
                 foreach (string line in source)
                 {
                     int tab = line.IndexOf('\t');
@@ -407,8 +407,8 @@ namespace CapriDesktop
                 foreach (string key in keys) { PageRow row; if (byKey.TryGetValue(key, out row) && !placed.ContainsKey(row)) placed[row] = panel; }
             }
             HashSet<string> hidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string key in capri.LayoutHidden) { PageRow named; hidden.Add(byKey.TryGetValue(key, out named) ? named.Key : key); }
-            foreach (string key in capri.RowsHidden) hidden.Add(key);
+            foreach (string key in neonApp.LayoutHidden) { PageRow named; hidden.Add(byKey.TryGetValue(key, out named) ? named.Key : key); }
+            foreach (string key in neonApp.RowsHidden) hidden.Add(key);
             // Rows shown again first, so a row no longer hidden comes back.
             foreach (Control one in rowHidden) one.Visible = true;
             rowHidden.Clear();
@@ -483,7 +483,7 @@ namespace CapriDesktop
         internal List<PanelRowsInfo> PanelRowsNow()
         {
             List<PanelRowsInfo> found = new List<PanelRowsInfo>();
-            HashSet<string> hidden = new HashSet<string>(capri.RowsHidden, StringComparer.OrdinalIgnoreCase);
+            HashSet<string> hidden = new HashSet<string>(neonApp.RowsHidden, StringComparer.OrdinalIgnoreCase);
             foreach (Control part in rowHidden) foreach (PageRow row in pageRows) if (row.Key != null && row.Parts.ContainsKey(part)) hidden.Add(row.Key);
             foreach (List<Panel> list in columns)
                 foreach (Panel panel in list)
@@ -511,7 +511,7 @@ namespace CapriDesktop
         {
             List<PanelRowsInfo> now = PanelRowsNow();
             string from = RowPanelNow(key);
-            List<string> orders = capri.RowOrders.FindAll(line => !line.StartsWith(panelId + "\t", StringComparison.OrdinalIgnoreCase) && (from == null || !line.StartsWith(from + "\t", StringComparison.OrdinalIgnoreCase)));
+            List<string> orders = neonApp.RowOrders.FindAll(line => !line.StartsWith(panelId + "\t", StringComparison.OrdinalIgnoreCase) && (from == null || !line.StartsWith(from + "\t", StringComparison.OrdinalIgnoreCase)));
             foreach (PanelRowsInfo panel in now)
             {
                 if (panel.Id != panelId && panel.Id != from) continue;
@@ -524,23 +524,23 @@ namespace CapriDesktop
                 }
                 orders.Add(panel.Id + "\t" + string.Join("|", keys.ToArray()));
             }
-            capri.SaveArrangement(orders, capri.RowsHidden, capri.OwnPanels);
+            neonApp.SaveArrangement(orders, neonApp.RowsHidden, neonApp.OwnPanels);
             ArrangeRows();
         }
 
         internal void HideRow(string key, bool hide)
         {
-            List<string> hidden = capri.RowsHidden;
+            List<string> hidden = neonApp.RowsHidden;
             hidden.RemoveAll(one => string.Equals(one, key, StringComparison.OrdinalIgnoreCase));
             if (hide) hidden.Add(key);
-            capri.SaveArrangement(capri.RowOrders, hidden, capri.OwnPanels);
+            neonApp.SaveArrangement(neonApp.RowOrders, hidden, neonApp.OwnPanels);
             ArrangeRows();
         }
 
         // Default: the panel's own rows home in her order and shown, and rows from elsewhere sent home.
         internal void DefaultPanel(string panelId)
         {
-            List<string> orders = capri.RowOrders.FindAll(line => !line.StartsWith(panelId + "\t", StringComparison.OrdinalIgnoreCase));
+            List<string> orders = neonApp.RowOrders.FindAll(line => !line.StartsWith(panelId + "\t", StringComparison.OrdinalIgnoreCase));
             HashSet<string> mine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (PageRow row in pageRows) if (row.Home.Id == panelId && row.Key != null) mine.Add(row.Key);
             for (int i = 0; i < orders.Count; i++)
@@ -550,8 +550,8 @@ namespace CapriDesktop
                 keys.RemoveAll(one => mine.Contains(one));
                 orders[i] = orders[i].Substring(0, tab) + "\t" + string.Join("|", keys.ToArray());
             }
-            List<string> hidden = capri.RowsHidden.FindAll(one => !mine.Contains(one));
-            capri.SaveArrangement(orders, hidden, capri.OwnPanels);
+            List<string> hidden = neonApp.RowsHidden.FindAll(one => !mine.Contains(one));
+            neonApp.SaveArrangement(orders, hidden, neonApp.OwnPanels);
             ArrangeRows();
         }
 
@@ -559,10 +559,10 @@ namespace CapriDesktop
         {
             string clean = (name ?? "").Replace("|", " ").Replace(";", " ").Replace("\t", " ").Trim();
             if (clean.Length == 0) return "no name";
-            if (FindPanel(clean.ToUpperInvariant()) != null || capri.OwnPanels.Exists(one => string.Equals(one, clean, StringComparison.OrdinalIgnoreCase))) return "a panel has that name";
-            List<string> own = capri.OwnPanels;
+            if (FindPanel(clean.ToUpperInvariant()) != null || neonApp.OwnPanels.Exists(one => string.Equals(one, clean, StringComparison.OrdinalIgnoreCase))) return "a panel has that name";
+            List<string> own = neonApp.OwnPanels;
             own.Add(clean);
-            capri.SaveArrangement(capri.RowOrders, capri.RowsHidden, own);
+            neonApp.SaveArrangement(neonApp.RowOrders, neonApp.RowsHidden, own);
             ArrangeRows();
             return null;
         }
@@ -572,14 +572,14 @@ namespace CapriDesktop
             string clean = (name ?? "").Replace("|", " ").Replace(";", " ").Replace("\t", " ").Trim();
             if (clean.Length == 0 || !id.StartsWith(Companion.OwnPrefix, StringComparison.Ordinal)) return;
             string was = id.Substring(Companion.OwnPrefix.Length), now = Companion.OwnPrefix + clean;
-            List<string> own = capri.OwnPanels;
+            List<string> own = neonApp.OwnPanels;
             int at = own.FindIndex(one => one == was);
             if (at < 0) return;
             own[at] = clean;
-            List<string> orders = capri.RowOrders.ConvertAll(line => line.StartsWith(id + "\t", StringComparison.Ordinal) ? now + line.Substring(id.Length) : line);
+            List<string> orders = neonApp.RowOrders.ConvertAll(line => line.StartsWith(id + "\t", StringComparison.Ordinal) ? now + line.Substring(id.Length) : line);
             Panel panel = FindPanel(id);
             if (panel != null) { panel.Id = now; panel.Head.Text = clean.ToUpperInvariant() + " >"; }
-            capri.SaveArrangement(orders, capri.RowsHidden, own);
+            neonApp.SaveArrangement(orders, neonApp.RowsHidden, own);
             ArrangeRows();
         }
 
@@ -629,9 +629,9 @@ namespace CapriDesktop
 
         internal void RemoveOwnPanel(string id)
         {
-            List<string> own = capri.OwnPanels;
+            List<string> own = neonApp.OwnPanels;
             own.RemoveAll(one => Companion.OwnPrefix + one == id);
-            capri.SaveArrangement(capri.RowOrders.FindAll(line => !line.StartsWith(id + "\t", StringComparison.Ordinal)), capri.RowsHidden, own);
+            neonApp.SaveArrangement(neonApp.RowOrders.FindAll(line => !line.StartsWith(id + "\t", StringComparison.Ordinal)), neonApp.RowsHidden, own);
             ArrangeRows();
         }
     }

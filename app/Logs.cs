@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her log: one file a day in personalSettings\Logs. Three days are kept, two past 10 MB in all, and the oldest
     // other one goes if still over after twelve hours; the one in use never. Old logs go to the Recycle Bin, never off

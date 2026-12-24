@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her little sounds that say she got you (Lachy): sent, heard, and listening after Hey Capri. Short and soft, never
     // stacked or repeated fast, and made here from sine waves and noise, so no sample is anyone else's.

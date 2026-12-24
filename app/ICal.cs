@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One event start from a calendar file: its id, its words and when it starts on this PC's clock. A whole-day one starts
     // at midnight of its day.

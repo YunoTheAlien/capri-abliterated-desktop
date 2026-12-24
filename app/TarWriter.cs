@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A .tar.bz2 made in her own code, for the checks that need a voice, ears or wake word pack on a Windows without
     // tar.exe. Plain ustar, then bzip2 with one block per 800 KB, made so her own Bunzip and Windows' tar both read it.

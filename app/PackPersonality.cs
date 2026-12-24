@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A worn model pack's personality.md stands in for hers, their changes kept under that pack; reset to stock gives the
     // pack's own back. With no pack it is hers; a pack without one gets a plain one of its own name, never hers.
@@ -30,7 +30,7 @@ namespace CapriDesktop
             // Set first, so a read that fails while a pack is worn falls back to the pack's plain persona, never hers.
             Brain.PackName = pack == null ? null : PackNamed(pack);
             // Her slang is her pack's: with no pack worn, or another, there is none.
-            Brain.CapriWorn = hers;
+            Brain.NeonWorn = hers;
             string use = pack == null ? ownPersonality : null;
             try
             {
@@ -40,7 +40,7 @@ namespace CapriDesktop
                     if (!File.Exists(kept))
                     {
                         Directory.CreateDirectory(Path.GetDirectoryName(kept));
-                        File.WriteAllText(kept, CapriDesktop.Notes.Marked(CapriDesktop.Notes.ReadAll(stock)), new UTF8Encoding(false));
+                        File.WriteAllText(kept, DesktopNeon.Notes.Marked(DesktopNeon.Notes.ReadAll(stock)), new UTF8Encoding(false));
                     }
                     use = kept;
                 }
@@ -72,7 +72,7 @@ namespace CapriDesktop
                 if (!File.Exists(kept))
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(kept));
-                    File.WriteAllText(kept, CapriDesktop.Notes.Marked(CapriDesktop.Notes.ReadAll(stock)), new UTF8Encoding(false));
+                    File.WriteAllText(kept, DesktopNeon.Notes.Marked(DesktopNeon.Notes.ReadAll(stock)), new UTF8Encoding(false));
                 }
                 Lore.Wear(kept, false);
             }
@@ -118,7 +118,7 @@ namespace CapriDesktop
             string pack = SkinFolder;
             if (pack == null || string.IsNullOrEmpty(ownPersonality) || !Same(path, KeptLore(pack))) return false;
             string stock = Path.Combine(pack, Lore.FileName);
-            if (File.Exists(stock)) CapriDesktop.Notes.Stock(path, delegate { return CapriDesktop.Notes.Marked(CapriDesktop.Notes.ReadAll(stock)); });
+            if (File.Exists(stock)) DesktopNeon.Notes.Stock(path, delegate { return DesktopNeon.Notes.Marked(DesktopNeon.Notes.ReadAll(stock)); });
             return true;
         }
 
@@ -137,7 +137,7 @@ namespace CapriDesktop
             string pack = SkinFolder;
             if (pack == null || string.IsNullOrEmpty(ownPersonality) || !Same(path, KeptPersonality(pack))) return false;
             string stock = Path.Combine(pack, Brain.PersonalityName);
-            if (File.Exists(stock)) CapriDesktop.Notes.Stock(path, delegate { return CapriDesktop.Notes.Marked(CapriDesktop.Notes.ReadAll(stock)); });
+            if (File.Exists(stock)) DesktopNeon.Notes.Stock(path, delegate { return DesktopNeon.Notes.Marked(DesktopNeon.Notes.ReadAll(stock)); });
             return true;
         }
 
@@ -158,10 +158,10 @@ namespace CapriDesktop
                 WearPersonality();
                 kept = Brain.PersonalityPath;
                 string worn = Brain.Personality;
-                if (kept != KeptPersonality(pack) || worn.IndexOf("She is a wolf from the north.", StringComparison.Ordinal) < 0 || worn.IndexOf(CapriDesktop.Notes.ResetKey, StringComparison.OrdinalIgnoreCase) >= 0)
+                if (kept != KeptPersonality(pack) || worn.IndexOf("She is a wolf from the north.", StringComparison.Ordinal) < 0 || worn.IndexOf(DesktopNeon.Notes.ResetKey, StringComparison.OrdinalIgnoreCase) >= 0)
                     throw new Exception("A model pack's personality wasn't hers while it was worn: " + kept + " read \"" + worn + "\"");
                 // Their change stays with the pack.
-                File.WriteAllText(kept, CapriDesktop.Notes.ReadAll(kept).Replace("a wolf from the north", "a grey wolf"));
+                File.WriteAllText(kept, DesktopNeon.Notes.ReadAll(kept).Replace("a wolf from the north", "a grey wolf"));
                 SkinFolder = plain;
                 WearPersonality();
                 bool hersAgain = Brain.PersonalityPath != ownPersonality && Brain.HerName == "check-plain" && Brain.Personality.IndexOf("wolf", StringComparison.Ordinal) < 0 && Brain.Personality.IndexOf("chaos gremlin", StringComparison.Ordinal) < 0 && !Brain.Slangy;
@@ -170,10 +170,10 @@ namespace CapriDesktop
                 bool changeBack = Brain.Personality.IndexOf("She is a grey wolf.", StringComparison.Ordinal) >= 0;
                 if (!hersAgain || !changeBack) throw new Exception("Taking the pack off and on: a plain one, not hers, with a pack that has none " + hersAgain + ", their change back with the pack " + changeBack);
                 // Reset to stock.
-                File.WriteAllText(kept, CapriDesktop.Notes.ReadAll(kept).Replace(CapriDesktop.Notes.ResetKey + ": 0", CapriDesktop.Notes.ResetKey + ": 1"));
+                File.WriteAllText(kept, DesktopNeon.Notes.ReadAll(kept).Replace(DesktopNeon.Notes.ResetKey + ": 0", DesktopNeon.Notes.ResetKey + ": 1"));
                 StockOne(kept);
-                string after = CapriDesktop.Notes.ReadAll(kept);
-                if (after.IndexOf("She is a wolf from the north.", StringComparison.Ordinal) < 0 || after.IndexOf(CapriDesktop.Notes.ResetKey + ": 0", StringComparison.Ordinal) < 0 || Brain.Personality.IndexOf("grey", StringComparison.Ordinal) >= 0)
+                string after = DesktopNeon.Notes.ReadAll(kept);
+                if (after.IndexOf("She is a wolf from the north.", StringComparison.Ordinal) < 0 || after.IndexOf(DesktopNeon.Notes.ResetKey + ": 0", StringComparison.Ordinal) < 0 || Brain.Personality.IndexOf("grey", StringComparison.Ordinal) >= 0)
                     throw new Exception("Reset to stock didn't put the pack's own personality back: " + after);
                 checks.Add("PASS a model pack's personality.md is hers while it is worn, without its reset line reaching her brain; a change to it stays with that pack through wearing one without a personality (a plain one of its name, never hers) and wearing it again; reset to stock: 1 puts the pack's own file back at 0");
                 // Through her mods: a pack file carrying personality.md is taken, worn, and taken off again.

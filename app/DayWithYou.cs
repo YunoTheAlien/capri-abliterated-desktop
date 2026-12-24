@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her day with them as kinds of moment, never their words, kept for her journal. A moment with anything personal in it
     // (an address, a number, a link, a mail) is left out, since her journal goes to the free brains.
@@ -162,7 +162,7 @@ namespace CapriDesktop
 }
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {

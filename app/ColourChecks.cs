@@ -5,7 +5,7 @@ using System.IO;
 using System.Windows.Forms;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -94,30 +94,30 @@ namespace CapriDesktop
         private void SmokeColoursOut(List<string> checks, string output)
         {
             string folder = Path.Combine(output, "colours-out-" + Guid.NewGuid().ToString("N").Substring(0, 6));
-            string keptWas = CapriDesktop.Layout.Kept;
-            Func<List<string>> loadWas = CapriDesktop.Layout.Load, addonLoadWas = AddonColours.Load;
-            Action<List<string>> storeWas = CapriDesktop.Layout.Store, addonStoreWas = AddonColours.Store;
+            string keptWas = DesktopNeon.Layout.Kept;
+            Func<List<string>> loadWas = DesktopNeon.Layout.Load, addonLoadWas = AddonColours.Load;
+            Action<List<string>> storeWas = DesktopNeon.Layout.Store, addonStoreWas = AddonColours.Store;
             Func<string, string> folderWas = AddonColours.FolderOf;
             List<string> rows = new List<string>(), addonRows = new List<string>();
             try
             {
                 Directory.CreateDirectory(Path.Combine(folder, "tint-test-data"));
-                CapriDesktop.Layout.Load = delegate { return rows; };
-                CapriDesktop.Layout.Store = delegate(List<string> made) { rows = made; };
+                DesktopNeon.Layout.Load = delegate { return rows; };
+                DesktopNeon.Layout.Store = delegate(List<string> made) { rows = made; };
                 AddonColours.Load = delegate { return addonRows; };
                 AddonColours.Store = delegate(List<string> made) { addonRows = made; };
                 AddonColours.FolderOf = delegate(string id) { return Path.Combine(folder, id + "-data"); };
                 AddonColours.Forget();
-                string layout = Path.Combine(folder, CapriDesktop.Layout.FileName);
+                string layout = Path.Combine(folder, DesktopNeon.Layout.FileName);
                 File.WriteAllText(layout, "# Her colours\n\n## What stands out\n\nhot:               #12c85a    # hers: #e84246\ncyan:                  # hers: #5ef0f6\n");
-                CapriDesktop.Layout.Kept = layout;
-                int carried = CapriDesktop.Layout.CarryOld();
-                if (carried != 1 || CapriDesktop.Layout.Row("hot") != "#12c85a" || CapriDesktop.Layout.Row("cyan") != null || File.Exists(layout) || !File.Exists(layout + ".bak"))
+                DesktopNeon.Layout.Kept = layout;
+                int carried = DesktopNeon.Layout.CarryOld();
+                if (carried != 1 || DesktopNeon.Layout.Row("hot") != "#12c85a" || DesktopNeon.Layout.Row("cyan") != null || File.Exists(layout) || !File.Exists(layout + ".bak"))
                     throw new Exception("layout.md wasn't carried in once and kept as .bak: " + carried + ", " + string.Join(", ", rows.ToArray()));
-                if (CapriDesktop.Layout.CarryOld() != 0) throw new Exception("layout.md was carried in twice.");
+                if (DesktopNeon.Layout.CarryOld() != 0) throw new Exception("layout.md was carried in twice.");
                 // A layout.md.bak already there is theirs and stays: the next one is kept as a timed spare beside it.
                 File.WriteAllText(layout, "hot:               #000001\n");
-                CapriDesktop.Layout.CarryOld();
+                DesktopNeon.Layout.CarryOld();
                 if (File.Exists(layout) || File.ReadAllText(layout + ".bak").IndexOf("#12c85a", StringComparison.Ordinal) < 0 || SpareFiles.Of(layout).Count != 2)
                     throw new Exception("A layout.md.bak already there wasn't kept: " + string.Join(", ", SpareFiles.Of(layout).ToArray()));
                 string mine = Path.Combine(folder, "tint-test-data", AddonColours.FileName);
@@ -125,22 +125,22 @@ namespace CapriDesktop
                 Color? glow = AddonColours.TheirOwn("tint-test", "Glow");
                 if (!glow.HasValue || glow.Value.ToArgb() != Color.FromArgb(0x12, 0x34, 0x56).ToArgb() || File.Exists(mine) || !File.Exists(mine + ".bak") || addonRows.Count != 1)
                     throw new Exception("A mod's colours.md wasn't carried in once and kept as .bak: " + string.Join(" | ", addonRows.ToArray()));
-                CapriDesktop.Layout.Set("amber", Color.FromArgb(200, 140, 20));
+                DesktopNeon.Layout.Set("amber", Color.FromArgb(200, 140, 20));
                 AddonColours.Set("tint-test", new Dictionary<string, Color?> { { "Glow", Color.FromArgb(10, 20, 30) } });
                 if (Directory.GetFiles(folder, "*.md", SearchOption.AllDirectories).Length != 0) throw new Exception("Setting a colour wrote an .md file.");
                 checks.Add("PASS her colours out of the .md files: layout.md and a mod's colours.md carried into her settings once, each kept as .bak and not read again, and a colour set after writes no .md");
             }
             finally
             {
-                CapriDesktop.Layout.Kept = keptWas;
-                CapriDesktop.Layout.Load = loadWas;
-                CapriDesktop.Layout.Store = storeWas;
+                DesktopNeon.Layout.Kept = keptWas;
+                DesktopNeon.Layout.Load = loadWas;
+                DesktopNeon.Layout.Store = storeWas;
                 AddonColours.Load = addonLoadWas;
                 AddonColours.Store = addonStoreWas;
                 AddonColours.FolderOf = folderWas;
                 AddonColours.Forget();
-                CapriDesktop.Layout.Forget();
-                CapriDesktop.Layout.Fresh();
+                DesktopNeon.Layout.Forget();
+                DesktopNeon.Layout.Fresh();
             }
         }
 

@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The little grey labels after "> sys: ", from a file with her text as the fallback, so a missing or broken file
     // falls back to stock, never blank. Same shape as twitch.md: re-read on change, UTF-8 with no BOM.
@@ -63,7 +63,7 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
-                string text = CapriDesktop.Notes.ReadAll(path);
+                string text = DesktopNeon.Notes.ReadAll(path);
                 string newline = text.Contains("\r\n") ? "\r\n" : "\n";
                 List<string> rows = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
                 Dictionary<string, string> said = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -98,7 +98,7 @@ namespace CapriDesktop
                 lock (writing) { read = DateTime.MinValue; wasLong = -1; }
                 return said.Count == 0 ? null : said;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
         }
 
         // The sections that held what left for Settings, taken out once nothing of theirs is left under them.
@@ -112,7 +112,7 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
-                string text = CapriDesktop.Notes.ReadAll(path);
+                string text = DesktopNeon.Notes.ReadAll(path);
                 string newline = text.Contains("\r\n") ? "\r\n" : "\n";
                 List<string> rows = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
                 Dictionary<string, string> said = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -154,7 +154,7 @@ namespace CapriDesktop
                 lock (writing) { read = DateTime.MinValue; wasLong = -1; }
                 return said;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
         }
 
         // A copy of the file as it was: name.bak, or a timed spare beside one of theirs, the newest kept.
@@ -179,7 +179,7 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
-                string text = CapriDesktop.Notes.ReadAll(path);
+                string text = DesktopNeon.Notes.ReadAll(path);
                 string newline = text.Contains("\r\n") ? "\r\n" : "\n";
                 List<string> rows = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
                 bool? said = null;
@@ -205,7 +205,7 @@ namespace CapriDesktop
                 lock (writing) { read = DateTime.MinValue; wasLong = -1; }
                 return said;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
         }
 
         // The screensaver's two colours left sys.md for its fold in Custom colours. Each sys.md still holding them hands what
@@ -216,7 +216,7 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return said;
-                string text = CapriDesktop.Notes.ReadAll(path);
+                string text = DesktopNeon.Notes.ReadAll(path);
                 string newline = text.Contains("\r\n") ? "\r\n" : "\n";
                 List<string> rows = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
                 bool took = false;
@@ -235,7 +235,7 @@ namespace CapriDesktop
                 Notes.Put(path, string.Join(newline, rows.ToArray()));
                 lock (writing) { read = DateTime.MinValue; wasLong = -1; }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return said;
         }
 
@@ -253,7 +253,7 @@ namespace CapriDesktop
                 foreach (string other in new[] { Path.Combine(settings, Personalities.PlainName, FileName), Path.Combine(settings, Personalities.SenpaiName, FileName), Path.Combine(settings, FileName) })
                     if (!string.Equals(Path.GetFullPath(other), here, StringComparison.OrdinalIgnoreCase)) found.Add(other);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return found.ToArray();
         }
 
@@ -347,7 +347,7 @@ namespace CapriDesktop
             try
             {
                 if (!File.Exists(Kept)) { Write(false); }
-                string had = CapriDesktop.Notes.ReadAll(Kept);
+                string had = DesktopNeon.Notes.ReadAll(Kept);
                 // Yes unlocks it. It ships No, so a fresh install has answered nothing.
                 string want = Line(SenpaiKey, on ? "Yes" : "No");
                 // To the end of the line and no further: ".*" took the carriage return with it.
@@ -365,7 +365,7 @@ namespace CapriDesktop
                 lock (writing) { read = DateTime.MinValue; wasLong = -1; }
                 SenpaiLast();
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Their list, split and tidied. Empty when they have not set any, which is the default.
@@ -441,13 +441,13 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(Kept) || !File.Exists(Kept)) return;
-                string text = CapriDesktop.Notes.ReadAll(Kept);
+                string text = DesktopNeon.Notes.ReadAll(Kept);
                 string made = Regex.Replace(text, @"(?mi)^([ \t]*" + Regex.Escape(name) + @"[ \t]*:[ \t]*)[^\r\n]*", "${1}" + (value ?? "").Replace("$", "$$"));
                 if (made == text) return;
                 Notes.Put(Kept, made);
                 lock (writing) { read = DateTime.MinValue; wasLong = -1; }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal const string SaverAfterKey = "screensaver after";
@@ -479,7 +479,7 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
-                string text = CapriDesktop.Notes.ReadAll(path);
+                string text = DesktopNeon.Notes.ReadAll(path);
                 string newline = text.Contains("\r\n") ? "\r\n" : "\n";
                 List<string> rows = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
                 Dictionary<string, string> said = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -506,7 +506,7 @@ namespace CapriDesktop
                 lock (writing) { read = DateTime.MinValue; wasLong = -1; }
                 return said;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
         }
 
         // A sys.md from before hands its style and wait over once, by key, and loses those lines and their notes.
@@ -515,7 +515,7 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
-                string text = CapriDesktop.Notes.ReadAll(path);
+                string text = DesktopNeon.Notes.ReadAll(path);
                 string newline = text.Contains("\r\n") ? "\r\n" : "\n";
                 List<string> rows = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
                 Dictionary<string, string> said = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -541,7 +541,7 @@ namespace CapriDesktop
                 lock (writing) { read = DateTime.MinValue; wasLong = -1; }
                 return said;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
         }
         internal static bool Saver { get { return SaverOn(); } }
 
@@ -552,7 +552,7 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
-                string text = CapriDesktop.Notes.ReadAll(path);
+                string text = DesktopNeon.Notes.ReadAll(path);
                 string newline = text.Contains("\r\n") ? "\r\n" : "\n";
                 List<string> rows = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
                 bool? said = null;
@@ -572,7 +572,7 @@ namespace CapriDesktop
                 lock (writing) { read = DateTime.MinValue; wasLong = -1; }
                 return said;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
         }
 
         // How long the PC has to be left alone first. Held between six seconds and a day: a typo of 0 would put it
@@ -664,7 +664,7 @@ namespace CapriDesktop
                     return;
                 }
                 if (about.LastWriteTimeUtc == read && about.Length == wasLong) return;
-                string[] lines = CapriDesktop.Notes.ReadLines(Kept);
+                string[] lines = DesktopNeon.Notes.ReadLines(Kept);
                 lock (writing)
                 {
                     theirs.Clear();
@@ -681,7 +681,7 @@ namespace CapriDesktop
                     wasLong = about.Length;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // The switch is the last thing in the file and kept there, since it is the one setting with a consequence;
@@ -865,16 +865,16 @@ namespace CapriDesktop
                 Write(false);
                 TopUp();
                 if (Senpai == null) SetSenpai(shapes[i, 2] == "Yes");
-                string once = CapriDesktop.Notes.ReadAll(Kept);
+                string once = DesktopNeon.Notes.ReadAll(Kept);
                 string wrong = EndsRight(once, shapes[i, 3]);
                 if (wrong != null) throw new Exception("A sys.md with " + shapes[i, 0] + " didn't end with the terms and the switch once, answer kept: " + wrong);
                 // The next starts keep it so. A file a top up added sections to can take one more start to settle its blank
                 // lines (a grouping pass that predates this), so it is the second and third that must match.
                 TopUp();
-                string twice = CapriDesktop.Notes.ReadAll(Kept);
+                string twice = DesktopNeon.Notes.ReadAll(Kept);
                 TopUp();
                 wrong = EndsRight(twice, shapes[i, 3]);
-                if (wrong != null || CapriDesktop.Notes.ReadAll(Kept) != twice) throw new Exception("A sys.md with " + shapes[i, 0] + " didn't stay put on the next starts: " + (wrong ?? "it changed again"));
+                if (wrong != null || DesktopNeon.Notes.ReadAll(Kept) != twice) throw new Exception("A sys.md with " + shapes[i, 0] + " didn't stay put on the next starts: " + (wrong ?? "it changed again"));
             }
             checks.Add("PASS every sys.md ends with the terms and the switch, once each and their answer kept, from a fresh file, an old \"The deal\" section holding the switch, no terms or no switch, the switch halfway up, a section added under it, Linux line ends, two copies of the terms, old quoting and a blank answer, and stays so on the next start");
 
@@ -890,7 +890,7 @@ namespace CapriDesktop
             File.WriteAllText(Kept, body + newline + terms + newline + SenpaiKey + ": Yes" + newline);
             lock (writing) { read = DateTime.MinValue; wasLong = -1; }
             TopUp();
-            string otherWrong = EndsRight(CapriDesktop.Notes.ReadAll(other), "Yes"), looseWrong = EndsRight(CapriDesktop.Notes.ReadAll(loose), "No");
+            string otherWrong = EndsRight(DesktopNeon.Notes.ReadAll(other), "Yes"), looseWrong = EndsRight(DesktopNeon.Notes.ReadAll(loose), "No");
             if (otherWrong != null || looseWrong != null) throw new Exception("The other copies of sys.md didn't end right: the other side's " + otherWrong + ", the loose one " + looseWrong);
             checks.Add("PASS the other side's sys.md and a loose one from before the split end with the terms and the switch too: one with no switch takes this side's answer, one with a switch keeps its own");
 
@@ -922,11 +922,11 @@ namespace CapriDesktop
                 try
                 {
                     if (string.IsNullOrEmpty(Kept) || !File.Exists(Kept)) return false;
-                    Match said = Regex.Match(CapriDesktop.Notes.ReadAll(Kept), @"(?mi)^[ \t]*" + Regex.Escape(CleanupKey) + @"[ \t]*:[ \t]*(\S+)");
+                    Match said = Regex.Match(DesktopNeon.Notes.ReadAll(Kept), @"(?mi)^[ \t]*" + Regex.Escape(CleanupKey) + @"[ \t]*:[ \t]*(\S+)");
                     string value = said.Success ? said.Groups[1].Value : "";
                     return value.Equals("yes", StringComparison.OrdinalIgnoreCase) || value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
             }
         }
 
@@ -937,13 +937,13 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(Kept) || !File.Exists(Kept)) return;
-                string had = CapriDesktop.Notes.ReadAll(Kept);
+                string had = DesktopNeon.Notes.ReadAll(Kept);
                 string made = Ended(had, null, OnFullSide);
                 if (made == had) return;
                 Notes.Put(Kept, made);
                 lock (writing) { read = DateTime.MinValue; wasLong = -1; }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Any other sys.md (the other side's copy, or a loose one from before the split) ended the same way. Its switch is
@@ -953,7 +953,7 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
-                string had = CapriDesktop.Notes.ReadAll(path);
+                string had = DesktopNeon.Notes.ReadAll(path);
                 string made = Ended(had, keyIfMissing, null);
                 if (made == had) return false;
                 Notes.Put(path, made);
@@ -961,7 +961,7 @@ namespace CapriDesktop
                     lock (writing) { read = DateTime.MinValue; wasLong = -1; }
                 return true;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
         }
 
         private static string EulaBanner { get { return Banners[Banners.GetLength(0) - 1, 0]; } }
@@ -1014,7 +1014,7 @@ namespace CapriDesktop
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return text;
                 string key = null, cleanup = null;
-                foreach (string row in Rows(CapriDesktop.Notes.ReadAll(path)))
+                foreach (string row in Rows(DesktopNeon.Notes.ReadAll(path)))
                 {
                     if (IsSenpaiKey(row) && key == null) key = Answered(row);
                     else if (cleanup == null && Regex.IsMatch(row, @"^[ \t]*" + Regex.Escape(CleanupKey) + @"[ \t]*:", RegexOptions.IgnoreCase)) cleanup = row.Trim();
@@ -1022,7 +1022,7 @@ namespace CapriDesktop
                 if (key != null && key.Length > SenpaiKey.Length + 2) text = Regex.Replace(text, @"(?mi)^[ \t]*" + Regex.Escape(SenpaiKey) + @"[ \t]*:[^\r\n]*", key.Replace("$", "$$"));
                 if (cleanup != null) text = Regex.Replace(text, @"(?mi)^[ \t]*" + Regex.Escape(CleanupKey) + @"[ \t]*:[^\r\n]*", cleanup.Replace("$", "$$"));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return text;
         }
 
@@ -1056,7 +1056,7 @@ namespace CapriDesktop
             {
                 Kept = keptWas;
                 ForgetRead();
-                try { File.Delete(file); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { File.Delete(file); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif
@@ -1101,13 +1101,13 @@ namespace CapriDesktop
                 string side = Path.GetDirectoryName(here), settings = side == null ? null : Path.GetDirectoryName(side);
                 if (settings == null || !string.Equals(Path.GetFileName(settings), Personalities.SettingsName, StringComparison.OrdinalIgnoreCase)) return;
                 string key = null;
-                foreach (string row in Rows(CapriDesktop.Notes.ReadAll(Kept)))
+                foreach (string row in Rows(DesktopNeon.Notes.ReadAll(Kept)))
                     if (IsSenpaiKey(row)) key = Answered(row);
                 if (key != null && key.Length <= SenpaiKey.Length + 2) key = null;
                 foreach (string other in new[] { Path.Combine(settings, FileName), Path.Combine(settings, Personalities.PlainName, FileName), Path.Combine(settings, Personalities.SenpaiName, FileName) })
                     if (!string.Equals(Path.GetFullPath(other), here, StringComparison.OrdinalIgnoreCase)) EnsureEnd(other, key);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static int Put(List<string> made, string at, int after, Dictionary<string, List<string>> want, List<string> heads)
@@ -1129,7 +1129,7 @@ namespace CapriDesktop
                 if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) Directory.CreateDirectory(folder);
                 Notes.Put(Kept, Text);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Her start-up intro, sys.md's section before Toggles > Intros. The intro mods ask for each as "intro_<name>".
@@ -1164,7 +1164,7 @@ namespace CapriDesktop
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
                 string[] picked = IntrosIn(path);
                 if (picked == null) return null;
-                string text = CapriDesktop.Notes.ReadAll(path);
+                string text = DesktopNeon.Notes.ReadAll(path);
                 string newline = text.Contains("\r\n") ? "\r\n" : "\n";
                 List<string> rows = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
                 int head = rows.FindIndex(row => row.Trim().StartsWith("#", StringComparison.Ordinal) && string.Equals(row.Trim().TrimStart('#').Trim(), IntroHeading, StringComparison.OrdinalIgnoreCase));
@@ -1178,7 +1178,7 @@ namespace CapriDesktop
                 lock (writing) { read = DateTime.MinValue; wasLong = -1; }
                 return picked;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
         }
 
         // The intros a sys.md from before switched on, in the order written; null when it has no intro section.
@@ -1189,7 +1189,7 @@ namespace CapriDesktop
             try
             {
                 bool inside = false;
-                foreach (string raw in CapriDesktop.Notes.ReadLines(path))
+                foreach (string raw in DesktopNeon.Notes.ReadLines(path))
                 {
                     string one = (raw ?? "").Trim();
                     if (one.StartsWith("#", StringComparison.Ordinal))
@@ -1210,7 +1210,7 @@ namespace CapriDesktop
                     if (found != null && !on.Contains(found)) on.Add(found);
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return had ? on.ToArray() : null;
         }
 

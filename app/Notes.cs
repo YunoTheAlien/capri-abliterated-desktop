@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Keeps the "> " notes at the top of her files matching the build, without touching a line the person wrote, so a
     // file from an older build never keeps stale instructions.
@@ -15,7 +15,7 @@ namespace CapriDesktop
         internal static void Failed(string what, Exception bad)
         {
             try { Brain.Log("files", -1, what + " could not finish: " + bad.GetType().Name + ": " + bad.Message); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Replaces every "> " note in the file with the ones the build ships, section by section. Anything that is
@@ -33,7 +33,7 @@ namespace CapriDesktop
                 if (!about.Exists) return;
                 lock (stocked) stocked[path] = about.LastWriteTimeUtc.Ticks + ":" + about.Length;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // What was last written into one of her files, by hash, kept beside them so an untouched file can be
@@ -379,7 +379,7 @@ namespace CapriDesktop
             {
                 if (File.Exists(path) && ReadAll(path) == text) return;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             Overwrite(path, text);
         }
 
@@ -435,7 +435,7 @@ namespace CapriDesktop
                 string code = LangCopies.Knows(path) ? LangCopies.Code() : null;
                 if (code != null) LangCopies.Lay(path, code);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Sections where a ">" line is data rather than a note and survives a refresh. Check-ins are here because a ">"
@@ -496,7 +496,7 @@ namespace CapriDesktop
                 Put(path, string.Join(newline, rows));
                 return true;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
         }
 
         // The old marks moved over in every kind of file of hers: shared ones, both sides, packs; switched-off options, a
@@ -580,7 +580,7 @@ namespace CapriDesktop
             {
                 Translate = translateWas;
                 MenuName = menuWas;
-                try { File.Delete(path); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { File.Delete(path); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif
@@ -609,7 +609,7 @@ namespace CapriDesktop
                     if (Remark(file)) written++;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return written;
         }
 
@@ -642,7 +642,7 @@ namespace CapriDesktop
                 string part = parts[at], end = "";
                 while (part.EndsWith(".", StringComparison.Ordinal) && !Regex.IsMatch(part, @"\.\w+\.$")) { end = "." + end; part = part.Substring(0, part.Length - 1); }
                 string shown = null;
-                if (name != null) try { shown = name(part); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                if (name != null) try { shown = name(part); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 parts[at] = (string.IsNullOrEmpty(shown) ? part : shown) + end;
             }
             return string.Join(" > ", parts);
@@ -657,7 +657,7 @@ namespace CapriDesktop
             List<string> menus = new List<string>();
             string masked = MenuPath.Replace(text, delegate(Match found) { menus.Add(found.Value); return "{" + (menus.Count - 1) + "}"; });
             string said = null;
-            try { said = translate(masked); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { said = translate(masked); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (string.IsNullOrEmpty(said)) return text;
             for (int at = 0; at < menus.Count; at++)
             {
@@ -740,7 +740,7 @@ namespace CapriDesktop
                 Shipped(path, wanted);
                 return true;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
         }
 
         internal static string Plain(string text) { return (text ?? "").TrimStart((char)0xFEFF).Replace("\r\n", "\n").TrimEnd(); }

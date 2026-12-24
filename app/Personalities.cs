@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her temperaments in personalSettings\personalities\: one folder per side of the switch, each a whole copy of
     // every pack, read one at a time. Each personality carries its own reaction lines; a missing or broken set falls
@@ -46,11 +46,11 @@ namespace CapriDesktop
                 {
                     string theirs = null;
                     try { theirs = Legacy.Modern(SenpaiFor(named)); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     if (!string.IsNullOrEmpty(theirs)) found.Add(theirs);
                 }
             try { found.AddRange(Dynamics.Shipped()); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return found;
         }
 
@@ -61,7 +61,7 @@ namespace CapriDesktop
             List<string> texts = new List<string>();
             for (int pack = 0; pack < Packs.GetLength(0); pack++) texts.Add(Packs[pack, 1]);
             try { texts.AddRange(Dynamics.Shipped()); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             List<string> found = new List<string>();
             foreach (string text in texts)
             {
@@ -89,7 +89,7 @@ namespace CapriDesktop
                 Directory.Move(was, now);
                 Tucked.Away(now);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Every pack file she has, plain ones first. Used by the passes that tidy or check each file in turn.
@@ -102,7 +102,7 @@ namespace CapriDesktop
                 // Every file, not every .md: her senpai ones are numbered and have no type at all. Backups are
                 // left out, since a .bak is a copy of a pack rather than one of them.
                 try { foreach (string file in Directory.GetFiles(folder)) if (Notes.IsPack(file)) found.Add(file); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             return found;
         }
@@ -364,7 +364,7 @@ namespace CapriDesktop
         internal static string Under
         {
             // A personality with no lines of its own reads the one its state borrows (Tilt.Borrowed).
-            get { return HeldPlain ? Stock : Chosen == Dynamic ? (Dynamics.Under ?? Stock) : CapriDesktop.Tilt.Borrowed(Chosen) ?? Chosen; }
+            get { return HeldPlain ? Stock : Chosen == Dynamic ? (Dynamics.Under ?? Stock) : DesktopNeon.Tilt.Borrowed(Chosen) ?? Chosen; }
         }
 
         // For her checks: while one runs she is her own character with no attitude on top, so a mood that rolls or
@@ -411,9 +411,9 @@ namespace CapriDesktop
                 }
                 // A mood that has just rolled on this personality: a blend for the pair can be asked for.
                 Action<string, string> moodOn = MoodOn;
-                if (moodOn != null) try { moodOn(Under, named); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                if (moodOn != null) try { moodOn(Under, named); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Where she goes when one thing keeps happening: "petted over 20: Bratty" means twenty net points of petting
@@ -506,7 +506,7 @@ namespace CapriDesktop
                         found.Add(named);
                     }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 // Stock and Dynamic stay at the top; the rest are offered gentlest first.
                 if (found.Count > 2)
                 {
@@ -629,7 +629,7 @@ namespace CapriDesktop
                     if (senpai != null) return senpai;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return path;
         }
 
@@ -734,7 +734,7 @@ namespace CapriDesktop
                 }
             }
             // On the other side, the names that go with what her set pulled in, when her role gives (the chain's step 7).
-            if (Brain.SenpaiLive) { try { foreach (string one in OwnSet.Calls(Under ?? Chosen)) if (!found.Contains(one)) found.Add(one); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+            if (Brain.SenpaiLive) { try { foreach (string one in OwnSet.Calls(Under ?? Chosen)) if (!found.Contains(one)) found.Add(one); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
             // "you" in a list is never one of them: as a name it read "Good you." (Them.IsYou); the rest of the list stays.
             for (int at = found.Count - 1; at >= 0; at--)
                 if (string.IsNullOrWhiteSpace(found[at]) || found[at].TrimStart().StartsWith(">", StringComparison.Ordinal) || Them.IsYou(found[at])) found.RemoveAt(at);
@@ -769,7 +769,7 @@ namespace CapriDesktop
             if (blended != null && active.Length > 0)
             {
                 string[] blend = null;
-                try { blend = blended(under, active, set); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { blend = blended(under, active, set); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (blend != null && blend.Length > 0) { moodWritten = true; return Sayings.Named(Filled(blend), "blend " + under + " when " + active + ": " + set); }
             }
             // No blend: the mood's own lines and their personality's share one pool, the mood's coming up as often as
@@ -791,7 +791,7 @@ namespace CapriDesktop
                     string[] mine = pool;
                     pool = grown(under, active, set, pool);
                     // Grown under her: another model passes only the ones with none of her words.
-                    if (pool != null && !ReferenceEquals(pool, mine) && !Brain.CapriWorn)
+                    if (pool != null && !ReferenceEquals(pool, mine) && !Brain.NeonWorn)
                     {
                         HashSet<string> kept = new HashSet<string>(mine ?? new string[0], StringComparer.OrdinalIgnoreCase);
                         pool = Array.FindAll(pool, row => kept.Contains(row ?? "") || !Moments.HersOnly.IsMatch(row ?? ""));
@@ -805,7 +805,7 @@ namespace CapriDesktop
                         if (added.Count > 0) Sayings.Named(added.ToArray(), Sayings.GrownLead + under + " when " + active + ": " + set);
                     }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return pool;
         }
 
@@ -1313,7 +1313,7 @@ namespace CapriDesktop
                     if (rule.Into == Stock || (path != null && File.Exists(path))) return rule;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             finally { Chosen = was; }
             return null;
         }
@@ -1330,7 +1330,7 @@ namespace CapriDesktop
                 Fresh();
                 lock (gate) foreach (Drift rule in drifts) if (!into.Contains(rule.Into) && !string.Equals(rule.Into, who, StringComparison.OrdinalIgnoreCase)) into.Add(rule.Into);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             finally { Chosen = was; }
             return into;
         }
@@ -1363,7 +1363,7 @@ namespace CapriDesktop
                     if (rule.Into == Stock || (path != null && File.Exists(path))) return rule.Into;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             finally { Chosen = was; }
             return Main;
         }
@@ -1390,7 +1390,7 @@ namespace CapriDesktop
                 {
                     level = Dynamics.SpecialInterestDrift;
                     if (level < 0) level = 2;
-                    if (Nudge != null) { try { level += Nudge(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                    if (Nudge != null) { try { level += Nudge(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 }
                 else if (SpecialInterestOverride >= 0) level = SpecialInterestOverride;
                 else
@@ -1486,7 +1486,7 @@ namespace CapriDesktop
                 if (!held.TryGetValue(parts[1], out theirs))
                 {
                     try { theirs = modded == null ? new HashSet<string>() : modded(path, parts[1]); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); theirs = new HashSet<string>(); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); theirs = new HashSet<string>(); }
                     held[parts[1]] = theirs;
                 }
                 if (theirs.Contains(key)) continue;
@@ -1625,7 +1625,7 @@ namespace CapriDesktop
                     wasSenpaiLive = live;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // "## When you throw her" opens a set; the plain lines under it are what she says. Anything quoted with "> " is
@@ -2524,7 +2524,7 @@ namespace CapriDesktop
             System.Reflection.Assembly own = typeof(Personalities).Assembly;
             foreach (string name in own.GetManifestResourceNames())
             {
-                if (!name.StartsWith("Capri.Lines.", StringComparison.Ordinal)) continue;
+                if (!name.StartsWith("Neon.Lines.", StringComparison.Ordinal)) continue;
                 string text;
                 using (StreamReader reader = new StreamReader(own.GetManifestResourceStream(name))) text = reader.ReadToEnd();
                 carried.Add(text.Substring(2, text.IndexOf('\n') - 2).Trim());
@@ -2586,7 +2586,7 @@ namespace CapriDesktop
                 List<string> carried = new List<string>();
                 System.Reflection.Assembly own = typeof(Personalities).Assembly;
                 foreach (string name in own.GetManifestResourceNames())
-                    if (name.StartsWith("Capri.Lines.", StringComparison.Ordinal))
+                    if (name.StartsWith("Neon.Lines.", StringComparison.Ordinal))
                         using (StreamReader reader = new StreamReader(own.GetManifestResourceStream(name))) carried.Add(reader.ReadToEnd());
                 LayLibrary(Plain, Folder, carried);
             }
@@ -2598,7 +2598,7 @@ namespace CapriDesktop
         {
             if (string.IsNullOrEmpty(side) || string.IsNullOrEmpty(noteIn) || !Directory.Exists(Path.Combine(side, LibraryName))) return false;
             string noted = Path.Combine(noteIn, AddedNote);
-            try { return File.Exists(noted) && Array.IndexOf(Notes.ReadLines(noted), "library|" + CapriDesktop.Companion.Built) >= 0; }
+            try { return File.Exists(noted) && Array.IndexOf(Notes.ReadLines(noted), "library|" + DesktopNeon.Companion.Built) >= 0; }
             catch (IOException) { return false; }
         }
 
@@ -2606,7 +2606,7 @@ namespace CapriDesktop
         {
             string folder = string.IsNullOrEmpty(side) ? null : Path.Combine(side, LibraryName);
             if (folder == null || carried.Count == 0) return;
-            string noted = Path.Combine(noteIn, AddedNote), version = "library|" + CapriDesktop.Companion.Built;
+            string noted = Path.Combine(noteIn, AddedNote), version = "library|" + DesktopNeon.Companion.Built;
             try
             {
                 List<string> done = File.Exists(noted) ? new List<string>(Notes.ReadLines(noted)) : new List<string>();
@@ -2626,7 +2626,7 @@ namespace CapriDesktop
                 done.Add(version);
                 File.WriteAllLines(noted, done.ToArray());
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static string Sum(string text)
@@ -2654,7 +2654,7 @@ namespace CapriDesktop
             string noted = Path.Combine(noteIn, AddedNote);
             HashSet<string> done;
             try { done = new HashSet<string>(File.Exists(noted) ? Notes.ReadLines(noted) : new string[0], StringComparer.Ordinal); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return; }
             bool any = false;
             Dictionary<string, List<int>> byPack = new Dictionary<string, List<int>>(StringComparer.Ordinal);
             for (int at = 0; at < Added.GetLength(0); at++)
@@ -2709,11 +2709,11 @@ namespace CapriDesktop
                     }
                     if (changed) Notes.WriteAll(file, string.Join(nl, rows.ToArray()));
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             if (!any) return;
             try { File.WriteAllLines(noted, new List<string>(done).ToArray()); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static string[] Shipped(string named)
@@ -2774,7 +2774,7 @@ namespace CapriDesktop
                 string plain, half;
                 Split(string.Join("\n", shipped), out plain, out half);
                 try { half = Legacy.Modern(SenpaiFor(named)) ?? half; }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 string whole = "\n" + Whole(plain, half).Replace("\r\n", "\n") + "\n";
                 if (whole.IndexOf(OtherSpelling, StringComparison.OrdinalIgnoreCase) >= 0) return named + " on the second side spells it " + OtherSpelling;
                 // Lines match past their voice cue: the second side may give a line a cue of its own.
@@ -2808,7 +2808,7 @@ namespace CapriDesktop
                 // As she reads it, its settings from the side's stock under the file: they no longer sit in the .md.
                 if (path != null && File.Exists(path)) text = FileSlots.ReadText(path);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (text == null)
                 for (int pack = 0; pack < Packs.GetLength(0); pack++)
                     if (string.Equals(Packs[pack, 0], named, StringComparison.OrdinalIgnoreCase)) text = Packs[pack, 1];
@@ -2875,7 +2875,7 @@ namespace CapriDesktop
                 }
                 Lint.Sweep(found, "her packs", false);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Packs from before the split are cut in two into censored\ and senpai\, the original kept as a .bak beside
@@ -2945,7 +2945,7 @@ namespace CapriDesktop
                     // What the senpai half carries now that a half written by an earlier build did not.
                     string shipped = null;
                     try { if (SenpaiFor != null) shipped = Legacy.Modern(SenpaiFor(named)); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     whole = Whole(whole, Untagged(shipped));
                     if (half != null) File.Copy(target, target + ".bak", true);
                     Notes.WriteAll(target, Lines(whole));
@@ -2954,7 +2954,7 @@ namespace CapriDesktop
                 }
                 if (any) File.WriteAllLines(noted, new List<string>(done).ToArray());
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Writes the built-in personalities once, so there is something to read and change rather than a blank folder.
@@ -2988,7 +2988,7 @@ namespace CapriDesktop
                     if (SenpaiFor != null)
                     {
                         try { senpaiText = Legacy.Modern(SenpaiFor(named)) ?? senpaiText; }
-                        catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     }
                     Keep(PlainPathOf(named), plainText, named);
                     if (senpaiOn) Keep(SenpaiPathOf(named), Whole(plainText, senpaiText), named);
@@ -3008,7 +3008,7 @@ namespace CapriDesktop
                         asked++;
                         string theirs = null;
                         try { theirs = Legacy.Modern(SenpaiFor(named)); }
-                        catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                         if (string.IsNullOrEmpty(theirs)) { blank++; continue; }
                         hadText++;
                         string plainHalf, senpaiHalf;
@@ -3024,7 +3024,7 @@ namespace CapriDesktop
                 AddLines();
                 LintPacks();
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // The second folder, off disk when the switch is off. Her packs and her moods each have one.
@@ -3063,7 +3063,7 @@ namespace CapriDesktop
                 if (Renew.Replace(file, text)) return;
                 Renew.Adopt(file, text);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Where they used to live: personalSettings\personalities is the folder now, and this is its parent's
@@ -3106,7 +3106,7 @@ namespace CapriDesktop
         {
             if (RenamedFor == null) return;
             try { RenamedFor(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static string Written(string named)

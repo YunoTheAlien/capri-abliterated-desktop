@@ -7,8 +7,8 @@
 namespace softcam {
 
 
-const char NamedMutexName[] = "Capri Camera/NamedMutex";
-const char SharedMemoryName[] = "Capri Camera/SharedMemory";
+const char NamedMutexName[] = "DesktopNeon Camera/NamedMutex";
+const char SharedMemoryName[] = "DesktopNeon Camera/SharedMemory";
 const uint8_t ProtocolVersion = 2;
 
 

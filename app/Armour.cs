@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The Night City armour finish (picture 3452): brushed metal on the title bar, the section bands and the window's edge,
     // with a sheen on keys. Paint only; nothing moves. Its colours are Night City's, toned to the picked look.
@@ -180,8 +180,9 @@ namespace CapriDesktop
 
         // How far down the title bar's plate reaches, at 100%. Its face is tall enough that the title's keys, 20 to 42, sit inside it.
         internal const int HeaderTall = 52;
-        // The title plate's top and bottom, at 100%: down to just above a settings group's plate at 52.
-        private const float HeaderPlateTop = 12, HeaderPlateBottom = 52;
+        // The title plate's top and bottom, at 100%: its face one row gap under the top rail and over TOOLS and a
+        // settings group's plate.
+        private const float HeaderPlateTop = 18, HeaderPlateBottom = 56;
 
         private static void Corner(Graphics g, float w, float h, bool right, bool bottom)
         {
@@ -291,7 +292,7 @@ namespace CapriDesktop
             string key = name + "|" + (trim.HasValue ? trim.Value.ToArgb().ToString() : "-");
             Bitmap made;
             if (parts.TryGetValue(key, out made)) return made;
-            using (System.IO.Stream from = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.Armour." + name + ".png"))
+            using (System.IO.Stream from = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.Armour." + name + ".png"))
             {
                 if (from == null) return null;
                 using (Bitmap read = new Bitmap(from)) made = Recolour(read, trim);

@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // personalSettings\settings.json: every setting of hers in one plain file by file and section, plus her Mainframe
     // settings, to export and import; never a line, key or anything sealed. Written off her window's thread two minutes
@@ -124,7 +124,7 @@ namespace CapriDesktop
         // The sections of a pack or mood that hold settings rather than lines, with or without the switch-on mark.
         private static bool PackSettings(string heading)
         {
-            string bare = heading.Replace(CapriDesktop.LineFile.SenpaiMark, "").Trim();
+            string bare = heading.Replace(DesktopNeon.LineFile.SenpaiMark, "").Trim();
             foreach (string one in new[] { Personalities.LikesHeading, Personalities.WordsHeading, Personalities.DriftHeading, Personalities.ReactsHeading, Personalities.SwitchHeading, Personalities.NeedsHeading })
                 if (string.Equals(bare, one, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
@@ -299,8 +299,8 @@ namespace CapriDesktop
                         int row = Find(rows, settings, section.Key, one.Key);
                         // A section that lost its switch-on mark: an older pack's "What she likes (overdrive)" is the plain
                         // heading in the new one.
-                        if (row < 0 && section.Key.EndsWith(CapriDesktop.LineFile.SenpaiMark, StringComparison.OrdinalIgnoreCase))
-                            row = Find(rows, settings, section.Key.Substring(0, section.Key.Length - CapriDesktop.LineFile.SenpaiMark.Length).Trim(), one.Key);
+                        if (row < 0 && section.Key.EndsWith(DesktopNeon.LineFile.SenpaiMark, StringComparison.OrdinalIgnoreCase))
+                            row = Find(rows, settings, section.Key.Substring(0, section.Key.Length - DesktopNeon.LineFile.SenpaiMark.Length).Trim(), one.Key);
                         // A setting whose section was renamed or moved: the one place in the file that has that name.
                         if (row < 0) row = Only(rows, settings, one.Key);
                         if (row < 0 && Moves(one.Key)) { moved.Add(new[] { file.Key, one.Key, one.Value }); continue; }
@@ -479,7 +479,7 @@ namespace CapriDesktop
                 Dump old = new Dump { Files = new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(StringComparer.OrdinalIgnoreCase) };
                 old.Files["twitch.md"] = new Dictionary<string, Dictionary<string, string>> { { "My channel", new Dictionary<string, string> { { "channel", "sam_streams" } } } };
                 old.Files[Plain + "/sys.md"] = new Dictionary<string, Dictionary<string, string>> { { "Her quiet", new Dictionary<string, string> { { "quiet time", "300" } } } };
-                old.Files["personalities/" + Plain + "/Caregiver"] = new Dictionary<string, Dictionary<string, string>> { { "How she reacts" + CapriDesktop.LineFile.SenpaiMark, new Dictionary<string, string> { { "flirt", "4" } } }, { "Old heading", new Dictionary<string, string> { { "cringe", "33" } } } };
+                old.Files["personalities/" + Plain + "/Caregiver"] = new Dictionary<string, Dictionary<string, string>> { { "How she reacts" + DesktopNeon.LineFile.SenpaiMark, new Dictionary<string, string> { { "flirt", "4" } } }, { "Old heading", new Dictionary<string, string> { { "cringe", "33" } } } };
                 File.WriteAllText(pack, packStock);
                 int setOld;
                 // An old quiet time is a setting that left its file: it goes to her settings, not into a line.

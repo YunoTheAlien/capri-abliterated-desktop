@@ -8,7 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Twenty-two everyday asks run on her real brain code, a pretend PC answering every tool, so nothing moves.
     // Scripted, a stand-in Ollama plays each ideal answer to check the checks; live, a local model answers and each

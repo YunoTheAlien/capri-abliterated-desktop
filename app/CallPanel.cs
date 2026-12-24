@@ -9,7 +9,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class CallView
     {
@@ -397,7 +397,7 @@ namespace CapriDesktop
         private string drawn;
         private static readonly float[] bars = { 10, 18, 25, 17, 22, 12 };
 
-        internal CallPill(Bitmap face, Func<CallView> read, float scale = 0) : base("Capri call pill")
+        internal CallPill(Bitmap face, Func<CallView> read, float scale = 0) : base("DesktopNeon call pill")
         {
             this.face = face;
             this.read = read;
@@ -725,7 +725,7 @@ namespace CapriDesktop
             BackColor = Neon.Ground;
             ForeColor = Neon.White;
             DoubleBuffered = true;
-            using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.Chip.ico")) if (source != null) Icon = new Icon(source);
+            using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.Chip.ico")) if (source != null) Icon = new Icon(source);
             tips = new CallTips(this, s);
             hide = Press(5, 30, 24);
             mic = Press(1, 46, 46);

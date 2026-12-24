@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // Exact clipping of filled paths by a convex polygon.
     //

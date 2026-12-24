@@ -44,7 +44,7 @@ This repository holds the Windows app only.
 
 - **Match the code around you.** No code comments, plain names, and the same layout as the file you're in.
 - **`app/` is C# 5.** It's built with the `csc.exe` that ships with Windows, so no `$"..."` strings, `?.`, `nameof` or `=>` members.
-- **Add a smoke check** for anything new she does. Look for `checks.Add("PASS ...")` in `app/Capri.cs`.
+- **Add a smoke check** for anything new she does. Look for `checks.Add("PASS ...")` in `app/DesktopNeon.cs`.
 - **Her look is strict.** Changes to her art or face need Lachy's OK first.
 - **No new network calls or tracking** without asking. API keys stay encrypted on the user's PC.
 - **Ask before risky actions.** Anything that sends, posts, buys or deletes must go through her ask step, unless the user asked for that exact thing.

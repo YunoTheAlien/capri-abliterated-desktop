@@ -1,11 +1,11 @@
 // capri-mod: 1
 // id: tamagotchi
 // name: Tamagotchi
-// version: 1.3.2
+// version: 1.3.3
 // author: Yuno
 // description: Her pet game: points she earns buy food and gifts, and she remembers what you gave her.
 // permissions: pet, mood
-// requires: api 10
+// requires: api 38
 // kind: app
 // section: fun
 
@@ -14,11 +14,11 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
-using CapriDesktop;
+using DesktopNeon;
 
 // Points, prices, gifts and what she remembers of them. She keeps feeding and hunger; this asks her for both through
 // capri.Pet, and its switches are in its Toggles row.
-public class Tamagotchi : ICapriMod, ICapriPet
+public class Tamagotchi : INeonMod, INeonPet
 {
     // A point a minute while she runs, to 999: about 420 on a working day open, so 999 takes two or three of those.
     private const int Most = 999;
@@ -36,16 +36,16 @@ public class Tamagotchi : ICapriMod, ICapriPet
 
     private static readonly Color Gold = Color.FromArgb(242, 201, 76);
 
-    private ICapriHost capri;
+    private INeonHost neonApp;
     private Color gold = Gold;
     private readonly Random chance = new Random();
-    private readonly List<ICapriMenuItem> giftItems = new List<ICapriMenuItem>();
+    private readonly List<INeonMenuItem> giftItems = new List<INeonMenuItem>();
 
-    public void Start(ICapriHost host)
+    public void Start(INeonHost host)
     {
-        capri = host;
+        neonApp = host;
         gold = host.Ui.Colour("Points", Gold);
-        host.Ui.ColoursChanged += delegate { gold = capri.Ui.Colour("Points", Gold); };
+        host.Ui.ColoursChanged += delegate { gold = neonApp.Ui.Colour("Points", Gold); };
         host.Timers.Every(PointSeconds, Earn);
         host.Timers.Every(1800, Remember);
         host.Ui.MenuOpening += Priced;
@@ -61,14 +61,14 @@ public class Tamagotchi : ICapriMod, ICapriPet
 
     // ---------- Its parts, each with its own switch ----------
 
-    private bool PointsOn { get { return !capri.Store.Flag("no points", false); } }
-    private bool GiftsOn { get { return !capri.Store.Flag("no gifts", false); } }
-    public bool Feeding { get { return !capri.Store.Flag("no feeding", false); } }
+    private bool PointsOn { get { return !neonApp.Store.Flag("no points", false); } }
+    private bool GiftsOn { get { return !neonApp.Store.Flag("no gifts", false); } }
+    public bool Feeding { get { return !neonApp.Store.Flag("no feeding", false); } }
 
     private int Points
     {
-        get { return Math.Max(0, Math.Min(Most, (int)capri.Store.Number("points", 0))); }
-        set { capri.Store.Set("points", (double)Math.Max(0, Math.Min(Most, value))); }
+        get { return Math.Max(0, Math.Min(Most, (int)neonApp.Store.Number("points", 0))); }
+        set { neonApp.Store.Set("points", (double)Math.Max(0, Math.Min(Most, value))); }
     }
 
     // ---------- What her menu asks ----------
@@ -102,7 +102,7 @@ public class Tamagotchi : ICapriMod, ICapriPet
     {
         string[] needs = { "energy", "fullness", "stimulation", "social", "comfort", "cleanliness" };
         double sum = 0;
-        foreach (string need in needs) sum += capri.Pet.Stat(need);
+        foreach (string need in needs) sum += neonApp.Pet.Stat(need);
         return sum / needs.Length;
     }
 
@@ -123,7 +123,7 @@ public class Tamagotchi : ICapriMod, ICapriPet
     private void Wash()
     {
         if (!Spend(WashCost)) return;
-        capri.Acts.Did("wash");
+        neonApp.Acts.Did("wash");
     }
 
     // ---------- Gifts ----------
@@ -131,12 +131,12 @@ public class Tamagotchi : ICapriMod, ICapriPet
     // Give gift in her Tamagotchi menu while gifts are on; she puts this window's item at the bottom herself.
     private void Lay()
     {
-        ICapriMenu menu = capri.Pet.Menu;
+        INeonMenu menu = neonApp.Pet.Menu;
         menu.Clear();
         giftItems.Clear();
         if (!GiftsOn) return;
         menu.Add("Wash her", Wash);
-        ICapriMenu gifts = menu.AddMenu("Give gift");
+        INeonMenu gifts = menu.AddMenu("Give gift");
         for (int i = 0; i < GiftActs.Length; i++)
         {
             int at = i;
@@ -163,18 +163,18 @@ public class Tamagotchi : ICapriMod, ICapriPet
         if (!GiftsOn || !Spend(GiftCosts[at])) return;
         string act = GiftActs[at];
         Counted(act, Count(act) + 1);
-        capri.Store.Set("gift given at", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
-        capri.Acts.Did(act);
-        bool liked = capri.Acts.Worth(act) > 0;
-        string line = capri.Acts.Line(act, liked);
-        capri.Log(act + " | " + (string.IsNullOrEmpty(line) ? "no line" : "\"" + line + "\"") + " | given " + Count(act));
-        if (!string.IsNullOrEmpty(line)) capri.Say(line);
+        neonApp.Store.Set("gift given at", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
+        neonApp.Acts.Did(act);
+        bool liked = neonApp.Acts.Worth(act) > 0;
+        string line = neonApp.Acts.Line(act, liked);
+        neonApp.Log(act + " | " + (string.IsNullOrEmpty(line) ? "no line" : "\"" + line + "\"") + " | given " + Count(act));
+        if (!string.IsNullOrEmpty(line)) neonApp.Say(line);
     }
 
     // What she has been given, as "trinket:2;flowers:1".
     private int Count(string act)
     {
-        foreach (string part in capri.Store.Get("gifts", "").Split(';'))
+        foreach (string part in neonApp.Store.Get("gifts", "").Split(';'))
         {
             int colon = part.IndexOf(':'), much;
             if (colon > 0 && part.Substring(0, colon) == act && int.TryParse(part.Substring(colon + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out much)) return much;
@@ -190,7 +190,7 @@ public class Tamagotchi : ICapriMod, ICapriPet
             int have = one == act ? much : Count(one);
             if (have > 0) kept.Add(one + ":" + have.ToString(CultureInfo.InvariantCulture));
         }
-        capri.Store.Set("gifts", string.Join(";", kept.ToArray()));
+        neonApp.Store.Set("gifts", string.Join(";", kept.ToArray()));
     }
 
     // Her favourite of what she has been given: the one she likes most, then the one given most; never one she doesn't
@@ -202,7 +202,7 @@ public class Tamagotchi : ICapriMod, ICapriPet
         {
             int count = Count(GiftActs[i]);
             if (count == 0) continue;
-            int worth = capri.Acts.Worth(GiftActs[i]);
+            int worth = neonApp.Acts.Worth(GiftActs[i]);
             if (worth <= 0) continue;
             if (worth > bestWorth || worth == bestWorth && count > bestCount) { best = i; bestWorth = worth; bestCount = count; }
         }
@@ -215,22 +215,22 @@ public class Tamagotchi : ICapriMod, ICapriPet
         if (!GiftsOn || chance.Next(12) != 0) return;
         int favourite = Favourite();
         if (favourite < 0 || HoursSince("gift given at") < 6 || HoursSince("gift remembered at") < 24) return;
-        string line = capri.Acts.Pool("gift remembered");
+        string line = neonApp.Acts.Pool("gift remembered");
         if (string.IsNullOrEmpty(line)) return;
-        capri.Store.Set("gift remembered at", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
-        capri.Say(line.Replace("%gift%", GiftSaid[favourite]));
+        neonApp.Store.Set("gift remembered at", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
+        neonApp.Say(line.Replace("%gift%", GiftSaid[favourite]));
     }
 
     private double HoursSince(string key)
     {
         long ticks;
-        if (!long.TryParse(capri.Store.Get(key, ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out ticks) || ticks <= 0) return double.MaxValue;
+        if (!long.TryParse(neonApp.Store.Get(key, ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out ticks) || ticks <= 0) return double.MaxValue;
         return (DateTime.UtcNow - new DateTime(ticks, DateTimeKind.Utc)).TotalHours;
     }
 
     // A part's switch in its Toggles row, over the key the part reads.
     private void Part(string name, bool on, string key)
     {
-        capri.Toggles.Add(name, on, delegate(bool now) { capri.Store.Set(key, !now); Lay(); });
+        neonApp.Toggles.Add(name, on, delegate(bool now) { neonApp.Store.Set(key, !now); Lay(); });
     }
 }

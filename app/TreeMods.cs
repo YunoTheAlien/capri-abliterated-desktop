@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Tree mods: a .capri-tree file, a panel and its rows as plain lines (PanelTree.cs), no code. Its header is comment
     // lines like a code mod's: "// capri-tree: 1", then id, name, author, version and description.

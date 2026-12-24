@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What a Twitch chatter said to her in the last five minutes, a few turns per name, so a back and forth reads as
     // one. Held in memory only, apart from her transcripts, memories and the chat she has with them.

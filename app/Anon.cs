@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What every request she sends calls itself: a common browser, so none names her, her version or her home page.
     internal static class Anon
@@ -151,7 +151,7 @@ namespace CapriDesktop
 }
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {

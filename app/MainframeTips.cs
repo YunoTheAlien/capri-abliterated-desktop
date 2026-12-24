@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
@@ -105,9 +105,44 @@ namespace CapriDesktop
             if (name != null) { hint.Label = name; hints[name] = hint; }
             hint.Topic = topic;
             hint.Title = title ?? (control.Text.Length > 0 ? control.Text : topic.Name);
+            // While she starts, a tip's words are fitted later, a few at a time once she is up: fitted here, the
+            // Mainframe's 377 tips held her start up by a second.
+            if (Boot.Running) { hint.Text = null; DescribeLater(hint); return; }
             using (Font ink = HintCard.Ink(Unit()))
                 hint.Text = HintCard.Brief(HintFacts(hint), ink, Math.Max(1, Scaled(332)), 6);
             DescribeHint(hint);
+        }
+
+        private readonly Queue<SettingHint> undescribed = new Queue<SettingHint>();
+
+        // Tips whose words are still to be fitted, for the shots run to see they all were.
+        internal int TipsWaiting { get { int waiting = 0; foreach (SettingHint hint in hintRows) if (hint.Text == null && hint.Topic != null) waiting++; return waiting; } }
+        private Clock.Ticker describing;
+
+        private void DescribeLater(SettingHint hint)
+        {
+            undescribed.Enqueue(hint);
+            if (describing != null) return;
+            describing = new Clock.Ticker("tips fitted") { Interval = 40 };
+            describing.Tick += delegate
+            {
+                if (Boot.Running) return;
+                for (int done = 0; done < 8 && undescribed.Count > 0; done++) HintText(undescribed.Dequeue());
+                if (undescribed.Count > 0) return;
+                describing.Dispose();
+                describing = null;
+            };
+            describing.Start();
+        }
+
+        // A tip's words, fitted now if they are still waiting.
+        private string HintText(SettingHint hint)
+        {
+            if (hint.Text != null || hint.Topic == null) return hint.Text;
+            using (Font ink = HintCard.Ink(Unit()))
+                hint.Text = HintCard.Brief(HintFacts(hint), ink, Math.Max(1, Scaled(332)), 6);
+            DescribeHint(hint);
+            return hint.Text;
         }
 
         private void WatchHint(Control control, SettingHint hint)
@@ -213,6 +248,7 @@ namespace CapriDesktop
             Explain(custom, "Custom model name", "Mainframe.cs", null, "Custom model name");
             Explain(resourcesKey, "Resources", "MainframeSystem.cs", null, "Resources");
             Explain(abliterated, "Abliterated updates");
+            Explain(onlineFallback, "Online fallback", "Mainframe.cs", null, "Online fallback");
             Explain(localFallback, "Local fallback", "Mainframe.cs", null, "Local fallback");
             Explain(fallbackRefresh, "Fallback list", "Mainframe.cs", FindHintLabel("Fallback list"), "Fallback list");
             Explain(fallbackBrain, "Fallback brain", "Mainframe.cs", FindHintLabel("Fallback brain"), "Fallback brain");
@@ -268,6 +304,12 @@ namespace CapriDesktop
 
         private void DescribeHints()
         {
+            // At the first layout while she starts, refitted after she is up like the rest.
+            if (Boot.Running)
+            {
+                foreach (SettingHint hint in hintRows) if (hint.Topic != null) { hint.Text = null; DescribeLater(hint); }
+                return;
+            }
             using (Font ink = HintCard.Ink(Unit()))
                 foreach (SettingHint hint in hintRows)
                 {

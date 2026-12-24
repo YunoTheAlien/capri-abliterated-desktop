@@ -10,7 +10,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Pictures from AI Horde for a mod (Brain.Picture, API 16): one at a time, keyless and anonymous, safe for all ages, only
     // while her free brains are on. Only the words asked go out. Horde sends WebP, opened by her own decoder.
@@ -42,17 +42,17 @@ namespace CapriDesktop
                 DateTime until = DateTime.UtcNow.AddMinutes(10);
                 while (DateTime.UtcNow < until)
                 {
-                    CapriDesktop.AskPace.Sleep(CapriDesktop.AskPace.CheckWait());
+                    DesktopNeon.AskPace.Sleep(DesktopNeon.AskPace.CheckWait());
                     // Switched off while it waits (No AI, or the free brains): it stops looking.
-                    if (CapriDesktop.Brain.Off || !Keyless.On()) return null;
+                    if (DesktopNeon.Brain.Off || !Keyless.On()) return null;
                     string check = Call("GET", "/generate/check/" + id.Groups[1].Value, null) ?? "";
                     if (Regex.IsMatch(check, "\"faulted\"\\s*:\\s*true")) return null;
                     if (Regex.IsMatch(check, "\"done\"\\s*:\\s*true")) break;
                 }
                 // Done: its picture fetched a moment later, not the instant it is ready.
-                CapriDesktop.AskPace.Readied(Api);
-                CapriDesktop.AskPace.Before(Api, true);
-                if (CapriDesktop.Brain.Off || !Keyless.On()) return null;
+                DesktopNeon.AskPace.Readied(Api);
+                DesktopNeon.AskPace.Before(Api, true);
+                if (DesktopNeon.Brain.Off || !Keyless.On()) return null;
                 string status = Call("GET", "/generate/status/" + id.Groups[1].Value, null) ?? "";
                 Match img = Regex.Match(status, "\"img\"\\s*:\\s*\"([A-Za-z0-9+/=]{100,})\"");
                 if (!img.Success) return null;
@@ -68,13 +68,13 @@ namespace CapriDesktop
                 request.Method = method;
                 request.Timeout = request.ReadWriteTimeout = 60000;
                 request.AllowAutoRedirect = false;
-                request.UserAgent = CapriDesktop.Anon.Agent;
+                request.UserAgent = DesktopNeon.Anon.Agent;
                 request.Headers["apikey"] = "0000000000";
                 // AI Horde asks each app to name itself: a made-up name, kept through a burst of asks and new at least hourly, so nothing ties her asks together.
-                request.Headers["Client-Agent"] = CapriDesktop.Anon.Client();
-                if (method == "POST") CapriDesktop.AskPace.Before(Api);
+                request.Headers["Client-Agent"] = DesktopNeon.Anon.Client();
+                if (method == "POST") DesktopNeon.AskPace.Before(Api);
                 // Switched off while it waited (No AI, or the free brains): nothing goes out.
-                if (CapriDesktop.Brain.Off || !Keyless.On()) return null;
+                if (DesktopNeon.Brain.Off || !Keyless.On()) return null;
                 if (body != null)
                 {
                     request.ContentType = "application/json";
@@ -105,7 +105,7 @@ namespace CapriDesktop
     // laid beside it once and loaded only when its bytes are the ones she was built with.
     internal static class Webp
     {
-        private const string Resource = "Capri.Webp.webpdecoder.dll";
+        private const string Resource = "Neon.Webp.webpdecoder.dll";
         // The decoder's SHA-256 as ci/build-webp.cmd makes it (it builds the same bytes each time).
         internal const string Pinned = "817d09035fb547b9fd852371c4db44f1f0810ef23853280f1a4ce5ad1715623b";
         private static bool tried, loaded;

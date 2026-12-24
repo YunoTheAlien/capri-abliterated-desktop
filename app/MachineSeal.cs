@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her saved keys, sealed to this PC rather than to this Windows install: AES under a key worked out from the
     // motherboard's serial (else the BIOS UUID, else an id of her own), so a Windows reinstall keeps them.

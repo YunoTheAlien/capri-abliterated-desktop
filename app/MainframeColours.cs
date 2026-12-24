@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Custom colours' zones, presets and the last colours picked. Presets and last used are kept as text in her preferences
     // so settings.json carries them; the colours in use are kept beside them, and a preset is a copy of them to switch back to.
@@ -74,16 +74,16 @@ namespace CapriDesktop
 
         // Her own art's colours, Hair to Body, as "capri:<slot>": set on the skin she shows, its stock when cleared. The
         // Mainframe hands in how to read and set them.
-        internal const string CapriMark = "capri:";
+        internal const string NeonMark = "capri:";
         internal static Func<int, string> ArtNow = delegate { return null; };
         internal static Func<int, string, string> ArtSet = delegate { return "Her art isn't ready."; };
 
-        internal static string CapriKey(int slot) { return CapriMark + slot; }
+        internal static string NeonKey(int slot) { return NeonMark + slot; }
 
         internal static bool Capri(string key, out int slot)
         {
             slot = -1;
-            return key != null && key.StartsWith(CapriMark, StringComparison.Ordinal) && int.TryParse(key.Substring(CapriMark.Length), out slot) && slot >= 0 && slot < ArtColors.Slots;
+            return key != null && key.StartsWith(NeonMark, StringComparison.Ordinal) && int.TryParse(key.Substring(NeonMark.Length), out slot) && slot >= 0 && slot < ArtColors.Slots;
         }
 
         // A part's own name, for the colour picked: the first part drawn in it, or an add-on colour's own name.
@@ -142,7 +142,7 @@ namespace CapriDesktop
             string id, name;
             int slot;
             if (Capri(key, out slot)) return ArtSet(slot, colour.HasValue ? "#" + colour.Value.R.ToString("X2") + colour.Value.G.ToString("X2") + colour.Value.B.ToString("X2") : null) == null;
-            if (!Addon(key, out id, out name)) return CapriDesktop.Layout.Set(key, colour);
+            if (!Addon(key, out id, out name)) return DesktopNeon.Layout.Set(key, colour);
             Dictionary<string, Color?> one = new Dictionary<string, Color?>();
             one[name] = colour;
             return AddonColours.Set(id, one);
@@ -344,7 +344,7 @@ namespace CapriDesktop
         // Her art's colours for the CAPRI fold, read from and set on My Colors.
         private void WireArt()
         {
-            ColourPresets.ArtNow = delegate(int slot) { return capri.ModList.ColoursNow[slot]; };
+            ColourPresets.ArtNow = delegate(int slot) { return neonApp.ModList.ColoursNow[slot]; };
             ColourPresets.ArtSet = SetArtColour;
         }
 
@@ -354,11 +354,11 @@ namespace CapriDesktop
         {
             try
             {
-                string[] now = capri.ModList.ColoursNow;
+                string[] now = neonApp.ModList.ColoursNow;
                 now[slot] = colour;
                 // None left set is no My Colors at all, as Reset colors leaves it.
-                if (Array.TrueForAll(now, one => one == null)) capri.ModList.ResetColours();
-                else capri.ModList.SetColour(slot, colour);
+                if (Array.TrueForAll(now, one => one == null)) neonApp.ModList.ResetColours();
+                else neonApp.ModList.SetColour(slot, colour);
                 FillMods();
                 string name = ArtColors.Names[slot].ToLowerInvariant();
                 ModSays(colour == null ? "Her " + name + " is back to its stock colour." : "Her " + name + " changed. Saved as My Colors, so you can share it.", false);
@@ -380,11 +380,11 @@ namespace CapriDesktop
         // Null when it all went right, else what didn't, with the size.
         internal string ColoursAt(float zoomAt, string picture)
         {
-            Func<List<string>> loadWas = CapriDesktop.Layout.Load, addonsLoadWas = AddonColours.Load;
-            Action<List<string>> storeWas = CapriDesktop.Layout.Store, addonsStoreWas = AddonColours.Store;
+            Func<List<string>> loadWas = DesktopNeon.Layout.Load, addonsLoadWas = AddonColours.Load;
+            Action<List<string>> storeWas = DesktopNeon.Layout.Store, addonsStoreWas = AddonColours.Store;
             List<string> rows = new List<string>(), addonRows = new List<string>();
-            string presetsWas = capri.ColourPresetsSaved, pickedWas = capri.ColourPresetPicked, recentWas = capri.ColourRecentSaved;
-            string[] artWas = capri.ModList.ColoursNow;
+            string presetsWas = neonApp.ColourPresetsSaved, pickedWas = neonApp.ColourPresetPicked, recentWas = neonApp.ColourRecentSaved;
+            string[] artWas = neonApp.ModList.ColoursNow;
             Func<string, string> folderWas = AddonColours.FolderOf;
             Func<List<KeyValuePair<string, string>>> installedWas = AddonColours.Installed;
             string addons = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "capri-addons-" + Guid.NewGuid().ToString("N"));
@@ -398,16 +398,16 @@ namespace CapriDesktop
                 AddonColours.Forget();
                 AddonColours.Declare("tint-test", "Glow", Color.FromArgb(200, 30, 60));
                 WireArt();
-                capri.ModList.ResetColours();
-                CapriDesktop.Layout.Load = delegate { return rows; };
-                CapriDesktop.Layout.Store = delegate(List<string> made) { rows = made; };
-                CapriDesktop.Layout.Forget();
-                CapriDesktop.Layout.Fresh();
-                capri.RepaintColours();
-                capri.SaveColours(null, null, null);
+                neonApp.ModList.ResetColours();
+                DesktopNeon.Layout.Load = delegate { return rows; };
+                DesktopNeon.Layout.Store = delegate(List<string> made) { rows = made; };
+                DesktopNeon.Layout.Forget();
+                DesktopNeon.Layout.Fresh();
+                neonApp.RepaintColours();
+                neonApp.SaveColours(null, null, null);
                 Color amber = Color.FromArgb(200, 140, 20);
-                if (!CapriDesktop.Layout.Set("amber", amber)) return "Setting a custom colour failed.";
-                capri.RepaintColours();
+                if (!DesktopNeon.Layout.Set("amber", amber)) return "Setting a custom colour failed.";
+                neonApp.RepaintColours();
                 using (ColourSheet drawn = new ColourSheet(this, zoomAt))
                 {
                     drawn.Show(this);
@@ -421,25 +421,25 @@ namespace CapriDesktop
             }
             finally
             {
-                CapriDesktop.Layout.Load = loadWas;
-                CapriDesktop.Layout.Store = storeWas;
+                DesktopNeon.Layout.Load = loadWas;
+                DesktopNeon.Layout.Store = storeWas;
                 AddonColours.Load = addonsLoadWas;
                 AddonColours.Store = addonsStoreWas;
-                CapriDesktop.Layout.Forget();
-                CapriDesktop.Layout.Fresh();
-                capri.RepaintColours();
-                capri.SaveColours(presetsWas, pickedWas, recentWas);
+                DesktopNeon.Layout.Forget();
+                DesktopNeon.Layout.Fresh();
+                neonApp.RepaintColours();
+                neonApp.SaveColours(presetsWas, pickedWas, recentWas);
                 AddonColours.FolderOf = folderWas;
                 AddonColours.Installed = installedWas;
                 AddonColours.Forget();
                 try
                 {
-                    capri.ModList.ResetColours();
-                    for (int i = 0; i < artWas.Length; i++) if (artWas[i] != null) capri.ModList.SetColour(i, artWas[i]);
+                    neonApp.ModList.ResetColours();
+                    for (int i = 0; i < artWas.Length; i++) if (artWas[i] != null) neonApp.ModList.SetColour(i, artWas[i]);
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 FillMods();
-                try { if (System.IO.Directory.Exists(addons)) System.IO.Directory.Delete(addons, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { if (System.IO.Directory.Exists(addons)) System.IO.Directory.Delete(addons, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 
@@ -617,7 +617,7 @@ namespace CapriDesktop
             {
                 if (!dropper.Picking) return;
                 try { picker.Preview.Colour = ReadPixel(screen); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
 
             internal void DropperTake(Point screen)
@@ -629,7 +629,7 @@ namespace CapriDesktop
                 dropper.Picking = false;
                 if (veil != null) { veil.Hide(); Update(); System.Threading.Thread.Sleep(60); }
                 try { colour = Color.FromArgb(255, ReadPixel(screen)); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); dropper.Picking = true; DropperCancel(); return; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); dropper.Picking = true; DropperCancel(); return; }
                 DropperEnd();
                 picker.Show(colour);
                 Commit(colour, true);
@@ -824,30 +824,30 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 FormClosed += delegate { noticeTimer.Stop(); };
                 Disposed += delegate { Neon.Repainted -= repainted; noticeTimer.Dispose(); presetMenu.Dispose(); };
                 LoadSaved();
-                open.Add(CapriZone);
+                open.Add(NeonZone);
                 FillZones();
-                Choose(ColourPresets.CapriKey(0));
+                Choose(ColourPresets.NeonKey(0));
                 ResumeLayout(false);
             }
 
             // Their presets and last used, or Preset 1 holding the colours they have now with 2 and 3 left as hers.
             private void LoadSaved()
             {
-                presets = ColourPresets.Read(Frame.capri.ColourPresetsSaved);
-                picker.Recent = ColourPresets.ReadRecent(Frame.capri.ColourRecentSaved);
+                presets = ColourPresets.Read(Frame.neonApp.ColourPresetsSaved);
+                picker.Recent = ColourPresets.ReadRecent(Frame.neonApp.ColourRecentSaved);
                 if (presets.Count == 0)
                 {
                     presets.Add(new KeyValuePair<string, Dictionary<string, Color>>(ColourPresets.Stock[0], ColourPresets.Current()));
                     for (int i = 1; i < ColourPresets.Stock.Length; i++) presets.Add(new KeyValuePair<string, Dictionary<string, Color>>(ColourPresets.Stock[i], new Dictionary<string, Color>(StringComparer.OrdinalIgnoreCase)));
                 }
-                picked = Frame.capri.ColourPresetPicked;
+                picked = Frame.neonApp.ColourPresetPicked;
                 if (picked == null || ColourPresets.Find(presets, picked) < 0) picked = presets[0].Key;
                 presetKey.Text = picked;
                 Save();
                 picker.ShowRecent();
             }
 
-            private void Save() { Frame.capri.SaveColours(ColourPresets.Write(presets), picked, ColourPresets.WriteRecent(picker.Recent)); }
+            private void Save() { Frame.neonApp.SaveColours(ColourPresets.Write(presets), picked, ColourPresets.WriteRecent(picker.Recent)); }
 
             protected override void Says(string text, bool problem)
             {
@@ -876,17 +876,17 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 zones.AutoScrollPosition = Point.Empty;
                 int y = 0;
                 // Her own art first: the colours of the skin she shows, each back to that skin's stock when reset.
-                bool capriShown = open.Contains(CapriZone);
-                FoldHead capriHead = new FoldHead { Text = CapriZone.ToUpperInvariant(), Font = Type(10f * Zoom, true), Bounds = new Rectangle(0, Z(y), Z(ListWide), Z(27)), Open = capriShown };
-                capriHead.AccessibleName = Brain.HerName + ", her own colours, " + (capriShown ? "open" : "folded");
-                capriHead.Click += delegate { if (!open.Remove(CapriZone)) open.Add(CapriZone); FillZones(); };
+                bool neonShown = open.Contains(NeonZone);
+                FoldHead capriHead = new FoldHead { Text = NeonZone.ToUpperInvariant(), Font = Type(10f * Zoom, true), Bounds = new Rectangle(0, Z(y), Z(ListWide), Z(27)), Open = neonShown };
+                capriHead.AccessibleName = Brain.HerName + ", her own colours, " + (neonShown ? "open" : "folded");
+                capriHead.Click += delegate { if (!open.Remove(NeonZone)) open.Add(NeonZone); FillZones(); };
                 zones.Controls.Add(capriHead);
                 y += 31;
-                if (capriShown)
+                if (neonShown)
                 {
                     for (int slot = 0; slot < ArtColors.Slots; slot++)
                     {
-                        string colour = ColourPresets.CapriKey(slot);
+                        string colour = ColourPresets.NeonKey(slot);
                         Row row = new Row(ArtColors.Names[slot], colour, null) { Font = Type(9.5f * Zoom), Bounds = new Rectangle(Z(6), Z(y), Z(ListWide - 6), Z(26)), Chosen = colour == selected };
                         row.Click += delegate { Choose(colour); };
                         row.SwatchClicked += delegate { SwatchTaken(colour); };
@@ -1007,13 +1007,13 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
             {
                 if (selected == null) { Says("Click a part on the left first.", true); return; }
                 if (!ColourPresets.SetOne(selected, null)) { Says("Couldn't put that back.", true); return; }
-                Frame.capri.RepaintColours();
+                Frame.neonApp.RepaintColours();
                 Keep();
                 Says(ColourPresets.NameOf(selected) + " is back to its stock colour.", false);
                 Choose(selected);
             }
 
-            internal const string CapriZone = "Capri";
+            internal const string NeonZone = "Capri";
 
             // Set on the part selected and kept in the preset picked, and every window of hers repainted from it. Through the
             // picker or the box it goes to the front of the last used; from the last used it stays where it is.
@@ -1028,7 +1028,7 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 Color was = ColourPresets.ShownOf(selected);
                 if (!typing && colour.A == 255 && was.A < 255) colour = Color.FromArgb(was.A, colour);
                 if (!ColourPresets.SetOne(selected, colour)) { Says("Couldn't save that colour.", true); return; }
-                Frame.capri.RepaintColours();
+                Frame.neonApp.RepaintColours();
                 if (toRecent) ColourPresets.Push(picker.Recent, colour);
                 Keep();
                 Says(ColourPresets.NameOf(selected) + " is " + ColourPresets.Hex(colour) + ".", false);
@@ -1071,7 +1071,7 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 Dictionary<string, Color> held = presets[at].Value;
                 Dictionary<string, Color?> all = new Dictionary<string, Color?>(StringComparer.OrdinalIgnoreCase);
                 foreach (string one in Neon.Names) { Color colour; all[one] = held.TryGetValue(one, out colour) ? colour : (Color?)null; }
-                if (!CapriDesktop.Layout.Set(all)) { Says("Couldn't save the colours.", true); return; }
+                if (!DesktopNeon.Layout.Set(all)) { Says("Couldn't save the colours.", true); return; }
                 foreach (KeyValuePair<string, string> mod in AddonColours.Trees())
                 {
                     Dictionary<string, Color?> theirs = new Dictionary<string, Color?>(StringComparer.Ordinal);
@@ -1083,7 +1083,7 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                     }
                     if (theirs.Count > 0) AddonColours.Set(mod.Key, theirs);
                 }
-                Frame.capri.RepaintColours();
+                Frame.neonApp.RepaintColours();
                 picked = presets[at].Key;
                 presetKey.Text = picked;
                 Save();
@@ -1305,8 +1305,8 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
             // A part put back to her colour, for the checks.
             private void PutBack()
             {
-                CapriDesktop.Layout.Set(selected, null);
-                Frame.capri.RepaintColours();
+                DesktopNeon.Layout.Set(selected, null);
+                Frame.neonApp.RepaintColours();
                 Keep();
                 Choose(selected);
             }
@@ -1337,7 +1337,7 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 if (picture != null) Picture(picture);
                 if (presets.Count != 3 || presets[0].Key != "Preset 1" || !presets[0].Value.ContainsKey("amber") || presets[0].Value["amber"].ToArgb() != amber.ToArgb() || presets[1].Value.Count != 0 || presets[2].Value.Count != 0 || picked != "Preset 1")
                     return "Preset 1 didn't take the colours set, or Presets 2 and 3 weren't left as hers: " + ColourPresets.Write(presets);
-                if (selected != ColourPresets.CapriKey(0) || Snapshot.IndexOf("Hair", StringComparison.Ordinal) < 0 || Snapshot.IndexOf("Bubble outline", StringComparison.Ordinal) >= 0 || !(zones.Controls[0] is FoldHead) || zones.Controls[0].Text != "CAPRI")
+                if (selected != ColourPresets.NeonKey(0) || Snapshot.IndexOf("Hair", StringComparison.Ordinal) < 0 || Snapshot.IndexOf("Bubble outline", StringComparison.Ordinal) >= 0 || !(zones.Controls[0] is FoldHead) || zones.Controls[0].Text != "CAPRI")
                     return "It didn't open on the CAPRI fold at the top with Hair selected: " + Snapshot;
                 foreach (string zone in ColourPresets.Zones) open.Add(zone);
                 FillZones();
@@ -1396,7 +1396,7 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 // the last one set; an add-on's colour back to its own.
                 for (int slot = 0; slot < ArtColors.Slots; slot++)
                 {
-                    string art = ColourPresets.CapriKey(slot);
+                    string art = ColourPresets.NeonKey(slot);
                     Choose(art);
                     hexBox.Box.Text = "#20" + (40 + slot * 10) + "60";
                     SetHex();
@@ -1406,13 +1406,13 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 if (picture != null) Picture(picture.Replace(".png", "-capri.png"));
                 for (int slot = 0; slot < ArtColors.Slots; slot++)
                 {
-                    string art = ColourPresets.CapriKey(slot);
+                    string art = ColourPresets.NeonKey(slot);
                     Choose(art);
                     BackToHers();
                     string artBack = Off(art, null);
                     if (artBack != null) return "Reset selected colour didn't put her " + ArtColors.Names[slot] + " back to its stock: " + artBack;
                 }
-                if (Array.Exists(Frame.capri.ModList.ColoursNow, one => one != null)) return "Her art colours were all reset, yet My Colors still holds some.";
+                if (Array.Exists(Frame.neonApp.ModList.ColoursNow, one => one != null)) return "Her art colours were all reset, yet My Colors still holds some.";
                 string tint = ColourPresets.AddonKey("tint-test", "Glow");
                 Choose(tint);
                 hexBox.Box.Text = "#336699";
@@ -1511,13 +1511,13 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 int lookWas = Frame.frameColours.Value, other = lookWas == 1 ? 2 : 1;
                 try
                 {
-                    Frame.capri.SetMainframeColours(other);
+                    Frame.neonApp.SetMainframeColours(other);
                     int band = Array.IndexOf(Neon.Names, "band");
                     if (Neon.Shown("ground").ToArgb() != slate.ToArgb() || BackColor.ToArgb() != slate.ToArgb()) return "A new look didn't keep Panel background as they set it: " + BackColor;
                     if (Neon.Shown("band").ToArgb() != Neon.LookColours(other)[band].ToArgb()) return "A new look didn't show under the colours they left as hers.";
                     if (pickedName.Text != "Panel background" || picker.Colour.ToArgb() != slate.ToArgb()) return "The picker didn't follow the new look: " + pickedName.Text;
                 }
-                finally { Frame.capri.SetMainframeColours(lookWas); }
+                finally { Frame.neonApp.SetMainframeColours(lookWas); }
                 PutBack();
                 picker.Recent.Clear();
 
@@ -1527,7 +1527,7 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 Commit(picker.Colour, true);
                 wrong = Off("hot", green);
                 if (wrong != null || picker.Recent.Count != 1 || picker.Recent[0].ToArgb() != green.ToArgb()) return "The picker didn't set hot and put it in last used: " + (wrong ?? ColourPresets.WriteRecent(picker.Recent));
-                if (CapriDesktop.Layout.Row("hot") != "#12c85a") return "hot didn't reach her settings.";
+                if (DesktopNeon.Layout.Row("hot") != "#12c85a") return "hot didn't reach her settings.";
                 Choose("cyan");
                 Typed("#ff2040");
                 wrong = Off("cyan", red);
@@ -1542,7 +1542,7 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 Choose("cyan");
                 PutBack();
                 wrong = Off("cyan", null);
-                if (wrong != null || CapriDesktop.Layout.Row("cyan") != null) return "Putting it back didn't put cyan back: " + wrong;
+                if (wrong != null || DesktopNeon.Layout.Row("cyan") != null) return "Putting it back didn't put cyan back: " + wrong;
 
                 // An add-on's colours: under a fold-down of its own below her zones, kept in its own rows apart from hers.
                 string glow = ColourPresets.AddonKey("tint-test", "Glow");
@@ -1574,7 +1574,7 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 }
                 if (pickedName.Text != "Glow (the mod's own)" || picker.Colour.ToArgb() != Neon.Tone(200, 30, 60).ToArgb()) return "An add-on colour didn't show as the mod's own: " + pickedName.Text;
                 Typed("#123456");
-                string layoutText = string.Join(", ", CapriDesktop.Layout.Load().ToArray()), addonText = string.Join(" | ", AddonColours.Load().ToArray());
+                string layoutText = string.Join(", ", DesktopNeon.Layout.Load().ToArray()), addonText = string.Join(" | ", AddonColours.Load().ToArray());
                 Color? glowSet = AddonColours.TheirOwn("tint-test", "Glow");
                 if (!glowSet.HasValue || glowSet.Value.ToArgb() != Color.FromArgb(0x12, 0x34, 0x56).ToArgb() || layoutText.IndexOf("#123456", StringComparison.Ordinal) >= 0 || addonText.IndexOf("tint-test\tGlow\t#123456\t#c81e3c", StringComparison.Ordinal) < 0)
                     return "An add-on colour wasn't kept in its own rows apart from hers: " + addonText;
@@ -1640,10 +1640,10 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 }
                 finally { AddonColours.Installed = installed; }
                 PickPreset("Preset 4");
-                string saved = Frame.capri.ColourPresetsSaved ?? "";
-                if (Frame.capri.ColourPresetPicked != "Preset 4" || saved.IndexOf("Preset 4=", StringComparison.Ordinal) < 0 || saved.IndexOf("hot:#0000ff", StringComparison.Ordinal) < 0
-                    || ColourPresets.ReadRecent(Frame.capri.ColourRecentSaved).Count != ColourPresets.Recent)
-                    return "The presets and last used weren't saved in her preferences: " + saved + " / " + Frame.capri.ColourRecentSaved;
+                string saved = Frame.neonApp.ColourPresetsSaved ?? "";
+                if (Frame.neonApp.ColourPresetPicked != "Preset 4" || saved.IndexOf("Preset 4=", StringComparison.Ordinal) < 0 || saved.IndexOf("hot:#0000ff", StringComparison.Ordinal) < 0
+                    || ColourPresets.ReadRecent(Frame.neonApp.ColourRecentSaved).Count != ColourPresets.Recent)
+                    return "The presets and last used weren't saved in her preferences: " + saved + " / " + Frame.neonApp.ColourRecentSaved;
                 ShowPresets();
                 int items = presetMenu.Items.Count;
                 presetMenu.Close();
@@ -1807,12 +1807,14 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 DrawBand(graphics, new RectangleF(0, 0, Width, Height), s);
                 int right = Width;
                 foreach (KeyValuePair<Rectangle, string> label in Labels) right = Math.Min(right, label.Key.Left);
-                Rectangle title = new Rectangle((int)(14 * s), 0, Math.Max(1, right - (int)(44 * s)), Height);
+                // The plate's dark field sits above its middle (its lower rim is the deeper one): words and mark centre on the field.
+                float field = Armour.On && Armour.HasParts ? s + 0.42f * (Height - 2 * s) : Height / 2f;
+                Rectangle title = new Rectangle((int)(14 * s), (int)Math.Round(field - Height / 2f), Math.Max(1, right - (int)(44 * s)), Height);
                 CutWords.Draw(graphics, this, Text, Font, title, White, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-                int words = TextRenderer.MeasureText(graphics, Text, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
                 foreach (KeyValuePair<Rectangle, string> label in Labels)
                     TextRenderer.DrawText(graphics, label.Value, Font8, label.Key, Faint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-                FoldMark(graphics, title.Left + Math.Min(words, title.Width) + 6 * s, Height / 2f, s, Cyan, Open);
+                // The fold mark at the band's right end, clear of its notch, or left of the band's column names.
+                FoldMark(graphics, (Labels.Count > 0 ? right - 18 * s : Width - 36 * s), field - (Open ? 0.25f * s : 0), s, Cyan, Open);
                 if (Focused && ShowFocusCues) FocusMark(graphics, new RectangleF(0, 0, Width, Height), s, 0, 0, 0);
             }
 

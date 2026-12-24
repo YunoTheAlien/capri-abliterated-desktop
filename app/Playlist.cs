@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her playlist from folders on this PC, in playlist.json: readable by hand, UTF-8 with no BOM. Folders first, then
     // added songs, then removed ones; removing only lists a path and never touches the file.
@@ -84,7 +84,7 @@ namespace CapriDesktop
         {
             string plain = (file ?? "").Trim().Trim('"').Replace('/', '\\');
             while (plain.EndsWith("\\", StringComparison.Ordinal)) plain = plain.Substring(0, plain.Length - 1);
-            try { plain = Path.GetFullPath(plain); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { plain = Path.GetFullPath(plain); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return plain.ToLowerInvariant();
         }
 
@@ -103,7 +103,7 @@ namespace CapriDesktop
         {
             string want = (file ?? "").Trim().Trim('"');
             if (want.Length == 0) return false;
-            try { want = Path.GetFullPath(want); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { want = Path.GetFullPath(want); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             lock (gate)
             {
                 bool held = false;
@@ -201,7 +201,7 @@ namespace CapriDesktop
                 // No byte order mark, ever: her own reader refuses one, and track names need the rest of UTF-8 intact.
                 File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static void Lines(StringBuilder text, string name, List<string> items, bool comma)
@@ -306,7 +306,7 @@ namespace CapriDesktop
         {
             EngineTune made;
             try { made = EngineTune.Play(file, Loudness); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
             lock (gate) engine = made;
             // It opens asynchronously too, so a file it can't read says so through Failed a moment later.
             for (int waited = 0; waited < 40 && !made.Failed; waited++)
@@ -340,7 +340,7 @@ namespace CapriDesktop
                 });
                 spinner.IsBackground = true;
                 spinner.SetApartmentState(System.Threading.ApartmentState.STA);
-                spinner.Name = "Capri playlist";
+                spinner.Name = "DesktopNeon playlist";
                 spinner.Start();
                 up.WaitOne(5000);
                 return loop != null && player != null;
@@ -351,7 +351,7 @@ namespace CapriDesktop
         {
             if (!Ready()) return;
             try { loop.Invoke(what); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static bool Start(string file)
@@ -363,7 +363,7 @@ namespace CapriDesktop
             if (EngineTune.PlayerMissing()) return EngineStart(file);
             if (!Ready()) return false;
             double want = Loudness;
-            OnLoop(delegate { try { player.Volume = want; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } });
+            OnLoop(delegate { try { player.Volume = want; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } });
             bool opened = false;
             OnLoop(delegate
             {
@@ -429,7 +429,7 @@ namespace CapriDesktop
         {
             EngineTune own = Engine;
             if (own != null) { own.Seek(seconds); return; }
-            OnLoop(delegate { try { player.Position = TimeSpan.FromSeconds(seconds); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } });
+            OnLoop(delegate { try { player.Position = TimeSpan.FromSeconds(seconds); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } });
         }
 
         internal static void Stop()
@@ -441,7 +441,7 @@ namespace CapriDesktop
                 OnLoop(delegate
                 {
                     try { player.Stop(); player.Close(); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 });
             lock (gate) { playing = null; paused = false; }
             ended = false;
@@ -460,7 +460,7 @@ namespace CapriDesktop
                 lock (gate) loud = want;
                 EngineTune own = Engine;
                 if (own != null) { own.Volume = want; return; }
-                OnLoop(delegate { try { player.Volume = want; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } });
+                OnLoop(delegate { try { player.Volume = want; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } });
             }
         }
 
@@ -470,14 +470,14 @@ namespace CapriDesktop
         {
             EngineTune own = Engine;
             if (own != null) { own.Pause(); lock (gate) paused = true; return; }
-            OnLoop(delegate { try { player.Pause(); lock (gate) paused = true; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } });
+            OnLoop(delegate { try { player.Pause(); lock (gate) paused = true; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } });
         }
 
         internal static void Resume()
         {
             EngineTune own = Engine;
             if (own != null) { own.Resume(); lock (gate) paused = false; return; }
-            OnLoop(delegate { try { player.Play(); lock (gate) paused = false; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } });
+            OnLoop(delegate { try { player.Play(); lock (gate) paused = false; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } });
         }
 
         private static bool Finished { get { EngineTune own = Engine; return own != null ? own.Ended : ended; } }
@@ -491,7 +491,7 @@ namespace CapriDesktop
         {
             EngineTune own = Engine;
             if (own != null) { own.Pause(); return; }
-            OnLoop(delegate { try { player.Pause(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } });
+            OnLoop(delegate { try { player.Pause(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } });
         }
 #endif
 
@@ -539,7 +539,7 @@ namespace CapriDesktop
                 });
                 spinner.IsBackground = true;
                 spinner.SetApartmentState(System.Threading.ApartmentState.STA);
-                spinner.Name = "Capri mod sounds";
+                spinner.Name = "DesktopNeon mod sounds";
                 spinner.Start();
                 up.WaitOne(5000);
                 return loop != null;
@@ -558,7 +558,7 @@ namespace CapriDesktop
             {
                 EngineTune one;
                 try { one = EngineTune.Play(file, volume); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
                 lock (gate) engines.Add(one);
                 one.Done += delegate { lock (gate) engines.Remove(one); one.Dispose(); };
                 // One that was over before Done was listened for.
@@ -573,7 +573,7 @@ namespace CapriDesktop
                     try
                     {
                         System.Windows.Media.MediaPlayer one = new System.Windows.Media.MediaPlayer();
-                        EventHandler done = delegate { try { one.Close(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } lock (gate) playing.Remove(one); };
+                        EventHandler done = delegate { try { one.Close(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } lock (gate) playing.Remove(one); };
                         one.MediaEnded += done;
                         one.MediaFailed += delegate { done(null, EventArgs.Empty); };
                         lock (gate) playing.Add(one);
@@ -581,7 +581,7 @@ namespace CapriDesktop
                         one.Open(new Uri(file));
                         one.Play();
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }));
                 return true;
             }

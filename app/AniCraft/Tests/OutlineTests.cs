@@ -5,12 +5,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace CapriDesktop.AniCraft.Tests
+namespace DesktopNeon.AniCraft.Tests
 {
-    using CapriDesktop.AniCraft.Geom;
-    using LineCap = CapriDesktop.AniCraft.Geom.Outline.LineCap;
-    using LineJoin = CapriDesktop.AniCraft.Geom.Outline.LineJoin;
-    using StrokeShape = CapriDesktop.AniCraft.Geom.Outline.StrokeShape;
+    using DesktopNeon.AniCraft.Geom;
+    using LineCap = DesktopNeon.AniCraft.Geom.Outline.LineCap;
+    using LineJoin = DesktopNeon.AniCraft.Geom.Outline.LineJoin;
+    using StrokeShape = DesktopNeon.AniCraft.Geom.Outline.StrokeShape;
 
     // Outlines of strokes and offsets of fills (ADR 0109), against areas known in closed form and
     // against the distance to the path.

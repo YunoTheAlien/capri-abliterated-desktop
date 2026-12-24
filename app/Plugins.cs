@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.CSharp;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One tool a plug-in's server offers, as her brain is shown it: its own name inside the plug-in, and the exposed name
     // her one plugin tool picks it by.
@@ -126,7 +126,7 @@ namespace CapriDesktop
             {
                 PluginInfo one = plugin;
                 if (now) { ListNow(one); continue; }
-                Thread work = new Thread(delegate() { ListNow(one); }) { IsBackground = true, Name = "Capri plug-in tools " + one.Id };
+                Thread work = new Thread(delegate() { ListNow(one); }) { IsBackground = true, Name = "DesktopNeon plug-in tools " + one.Id };
                 work.Start();
             }
             Changed();
@@ -351,7 +351,7 @@ namespace CapriDesktop
 
         internal static int Running { get { lock (gate) { int alive = 0; foreach (McpLink server in running.Values) if (server.Alive) alive++; return alive; } } }
 
-        // Capri's own servers by name, made when a plug-in of hers first needs one.
+        // DesktopNeon's own servers by name, made when a plug-in of hers first needs one.
         internal static readonly Dictionary<string, Func<McpBuiltIn>> BuiltIns = new Dictionary<string, Func<McpBuiltIn>>(StringComparer.Ordinal);
 
         static Plugins()
@@ -414,7 +414,7 @@ namespace CapriDesktop
                 {
                     Func<McpBuiltIn> make;
                     lock (gate) BuiltIns.TryGetValue(spec.BuiltIn, out make);
-                    if (make == null) throw new McpException("Capri doesn't have a built-in " + spec.BuiltIn + " yet.");
+                    if (make == null) throw new McpException("DesktopNeon doesn't have a built-in " + spec.BuiltIn + " yet.");
                     made = make();
                 }
                 else
@@ -606,7 +606,7 @@ namespace CapriDesktop
                 Dictionary<string, object> args = Arguments(tool, text, out problem);
                 if (problem != null) { outcome = "refused"; reason = "arguments"; return problem; }
                 string floor = PluginFloor.Refuses(args);
-                if (floor != null) { outcome = "refused"; reason = floor; return "Couldn't use " + tool.Title + ": " + floor + ", so Capri stopped it."; }
+                if (floor != null) { outcome = "refused"; reason = floor; return "Couldn't use " + tool.Title + ": " + floor + ", so DesktopNeon stopped it."; }
                 SameCall mine = null;
                 string repeat = tool.ReadOnly ? null : Claim(plugin.Id, tool.Tool + " " + PluginJson.Write(Sorted(args)), Security.Resuming, out mine);
                 if (repeat != null)
@@ -741,7 +741,7 @@ namespace CapriDesktop
                 if (done != null) done(LockedOut);
                 return;
             }
-            Thread work = new Thread(delegate() { SigningIn(plugin, done); }) { IsBackground = true, Name = "Capri plug-in sign-in " + plugin.Id };
+            Thread work = new Thread(delegate() { SigningIn(plugin, done); }) { IsBackground = true, Name = "DesktopNeon plug-in sign-in " + plugin.Id };
             work.Start();
         }
 
@@ -771,7 +771,7 @@ namespace CapriDesktop
         private static void Relist(PluginInfo plugin)
         {
             lock (gate) if (!listing.Add(plugin.Id)) return;
-            Thread work = new Thread(delegate() { ListNow(plugin); }) { IsBackground = true, Name = "Capri plug-in tools " + plugin.Id };
+            Thread work = new Thread(delegate() { ListNow(plugin); }) { IsBackground = true, Name = "DesktopNeon plug-in tools " + plugin.Id };
             work.Start();
         }
 

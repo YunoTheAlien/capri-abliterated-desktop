@@ -6,7 +6,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her scan as she lands: a dim cyan ring out across every screen, a grid fading behind it over half a second. One
     // click-through window a screen, each keeping one picture and drawing it again in place.

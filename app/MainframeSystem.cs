@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
@@ -136,9 +136,9 @@ namespace CapriDesktop
             internal double Ours { get { return ours; } }
             internal double Theirs { get { return theirs; } }
 
-            internal void Show(double capri, double rest)
+            internal void Show(double neonApp, double rest)
             {
-                ours = Math.Max(0, Math.Min(100, capri));
+                ours = Math.Max(0, Math.Min(100, neonApp));
                 theirs = Math.Max(0, Math.Min(100 - ours, rest));
                 Invalidate();
             }
@@ -148,9 +148,9 @@ namespace CapriDesktop
                 Graphics graphics = e.Graphics;
                 using (Brush fill = new SolidBrush(Well)) graphics.FillRectangle(fill, ClientRectangle);
                 float inner = Math.Max(0, Width - 2);
-                float capri = (float)(inner * ours / 100), rest = (float)(inner * theirs / 100);
-                if (capri > 0) using (Brush fill = new SolidBrush(Cyan)) graphics.FillRectangle(fill, 1, 1, Math.Max(1, capri), Height - 2);
-                if (rest > 0) using (Brush fill = new SolidBrush(Rose)) graphics.FillRectangle(fill, 1 + capri, 1, rest, Height - 2);
+                float neonApp = (float)(inner * ours / 100), rest = (float)(inner * theirs / 100);
+                if (neonApp > 0) using (Brush fill = new SolidBrush(Cyan)) graphics.FillRectangle(fill, 1, 1, Math.Max(1, neonApp), Height - 2);
+                if (rest > 0) using (Brush fill = new SolidBrush(Rose)) graphics.FillRectangle(fill, 1 + neonApp, 1, rest, Height - 2);
                 using (Pen rim = new Pen(WellEdge)) graphics.DrawRectangle(rim, 0, 0, Width - 1, Height - 1);
             }
         }
@@ -163,7 +163,7 @@ namespace CapriDesktop
             private readonly UseBar[] bars = new UseBar[3];
             private readonly Label[] amounts = new Label[3];
             private readonly Label[][] mine = new Label[Mine][], theirs = new Label[Theirs][];
-            private readonly Label summary, capriTotal, othersTotal, gpuNote, clockNote;
+            private readonly Label summary, neonTotal, othersTotal, gpuNote, clockNote;
             // Her clock's lines whole on hover, the Trimmed line cut short with "..." included.
             private readonly ToolTip clockTips;
             private readonly Slider brainVram;
@@ -196,8 +196,8 @@ namespace CapriDesktop
                 brainVram.Font = Type(9.5f * zoom);
                 brainVram.Bounds = Box(196, 181, 160, 22);
                 brainVram.AccessibleName = "Brain VRAM: the most graphics card memory her built-in brain or Ollama takes. The rest runs in RAM";
-                brainVram.Value = Math.Max(0, Array.IndexOf(Brain.GpuLimits, Frame.capri.GpuLimit));
-                brainVram.Changed += delegate { Frame.capri.SetGpuLimit(Brain.GpuLimits[brainVram.Value]); };
+                brainVram.Value = Math.Max(0, Array.IndexOf(Brain.GpuLimits, Frame.neonApp.GpuLimit));
+                brainVram.Changed += delegate { Frame.neonApp.SetGpuLimit(Brain.GpuLimits[brainVram.Value]); };
                 Controls.Add(brainVram);
                 clockNote = Words("", 28, 208, 328, 30, Small(), Faint);
                 ((Note)clockNote).Hovers = true;
@@ -205,8 +205,8 @@ namespace CapriDesktop
                 Disposed += delegate { clockTips.Dispose(); };
                 Font band = Type(10f * zoom, true);
                 Heading(this, "CAPRI >", new Point(Z(28), Z(250)), band, White, 342);
-                capriTotal = Words("", 150, 249, 206, 18, Small(), Cyan);
-                capriTotal.TextAlign = ContentAlignment.MiddleRight;
+                neonTotal = Words("", 150, 249, 206, 18, Small(), Cyan);
+                neonTotal.TextAlign = ContentAlignment.MiddleRight;
                 string[] heads = { "CPU", "RAM", "GPU", "VRAM" };
                 for (int c = 0; c < heads.Length; c++)
                 {
@@ -245,7 +245,7 @@ namespace CapriDesktop
             private void Sample()
             {
                 if (Interlocked.CompareExchange(ref sampling, 1, 0) != 0) return;
-                int brain = Frame.capri.BrainServerId;
+                int brain = Frame.neonApp.BrainServerId;
                 bool first = shown == null;
                 Run(delegate
                 {
@@ -267,16 +267,16 @@ namespace CapriDesktop
                 shown = view;
                 if (view.VramTotal <= 0) view.VramTotal = Math.Max(0, vram);
                 if (view.GpuName == null) view.GpuName = gpuName;
-                bars[0].Show(view.CapriCpu, Math.Max(0, view.Cpu - view.CapriCpu));
+                bars[0].Show(view.NeonCpu, Math.Max(0, view.Cpu - view.NeonCpu));
                 amounts[0].Text = UseView.Percent(view.Cpu);
                 double total = view.RamTotal > 0 ? view.RamTotal : 1;
-                double capriRam = 100.0 * view.CapriTotal.Ram / total;
-                bars[1].Show(capriRam, Math.Max(0, 100.0 * view.RamUsed / total - capriRam));
+                double neonRam = 100.0 * view.NeonTotal.Ram / total;
+                bars[1].Show(neonRam, Math.Max(0, 100.0 * view.RamUsed / total - neonRam));
                 amounts[1].Text = view.RamTotal > 0 ? UseView.Of(view.RamUsed, view.RamTotal) : "-";
                 if (view.Gpu >= 0)
                 {
-                    double capriGpu = Math.Min(view.Gpu, Math.Max(0, view.CapriTotal.Gpu));
-                    bars[2].Show(capriGpu, view.Gpu - capriGpu);
+                    double neonGpu = Math.Min(view.Gpu, Math.Max(0, view.NeonTotal.Gpu));
+                    bars[2].Show(neonGpu, view.Gpu - neonGpu);
                     amounts[2].Text = UseView.Percent(view.Gpu) + (view.VramUsed >= 0 && view.VramTotal > 0 ? " · " + UseView.Of(view.VramUsed, view.VramTotal) : "");
                 }
                 else
@@ -285,12 +285,12 @@ namespace CapriDesktop
                     amounts[2].Text = "-";
                 }
                 gpuNote.Text = view.Gpu >= 0 ? "Cyan is DesktopNeon, red is everything else" + (string.IsNullOrEmpty(view.GpuName) ? "" : " · " + Shorter(view.GpuName)) : "Cyan is DesktopNeon, red is everything else · Windows didn't share GPU use";
-                capriTotal.Text = Totals(view.CapriTotal);
+                neonTotal.Text = Totals(view.NeonTotal);
                 othersTotal.Text = Totals(view.OthersTotal);
                 Put(mine, view.Capri);
                 Put(theirs, view.Others);
                 summary.Text = Summary(view);
-                string clock = ClockWords(Frame.capri.LoadTrimmed);
+                string clock = ClockWords(Frame.neonApp.LoadTrimmed);
                 if (clockNote.Text != clock) { clockNote.Text = clock; clockTips.SetToolTip(clockNote, clock); }
             }
 
@@ -328,15 +328,15 @@ namespace CapriDesktop
             internal static string Summary(UseView view)
             {
                 if (view.RamTotal <= 0) return "";
-                double ram = 100.0 * view.CapriTotal.Ram / view.RamTotal;
+                double ram = 100.0 * view.NeonTotal.Ram / view.RamTotal;
                 string most = view.Others.Count > 0 ? view.Others[0].Name : null;
-                return "DesktopNeon uses " + UseView.Percent(view.CapriCpu) + " of your CPU and " + UseView.Percent(ram) + " of your RAM." + (most == null ? "" : " Using the most: " + most + ".");
+                return "DesktopNeon uses " + UseView.Percent(view.NeonCpu) + " of your CPU and " + UseView.Percent(ram) + " of your RAM." + (most == null ? "" : " Using the most: " + most + ".");
             }
 
             internal string Shows(UseView view)
             {
                 if (amounts[0].Text != UseView.Percent(view.Cpu)) return "CPU says " + amounts[0].Text;
-                if (view.Capri.Count > 0 && !mine[0][0].Text.StartsWith(view.Capri[0].Name, StringComparison.Ordinal)) return "Capri's first row says " + mine[0][0].Text;
+                if (view.Capri.Count > 0 && !mine[0][0].Text.StartsWith(view.Capri[0].Name, StringComparison.Ordinal)) return "DesktopNeon's first row says " + mine[0][0].Text;
                 if (view.Others.Count > 0 && !theirs[0][0].Text.StartsWith(view.Others[0].Name, StringComparison.Ordinal)) return "the first other program says " + theirs[0][0].Text;
                 foreach (UseBar bar in bars) if (bar.Ours + bar.Theirs > 100.01) return "a bar runs past full";
                 if (summary.Text.Length == 0) return "no summary";

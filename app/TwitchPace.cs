@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her chattiness with Twitch chat: every 20 s, or her pick of 10 s to a minute, she takes one line that came in, one
     // calling her first, to answer or read; the rest pass. Read all chat aloud reads every message in order.

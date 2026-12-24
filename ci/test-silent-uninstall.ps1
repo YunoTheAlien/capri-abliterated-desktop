@@ -1,6 +1,6 @@
 param([Parameter(Mandatory=$true)][string]$Setup)
 
-# Removes the Capri that test-silent-install.ps1 put in this disposable profile, with no window, the way a package
+# Removes the DesktopNeon that test-silent-install.ps1 put in this disposable profile, with no window, the way a package
 # manager does. It only runs in a throwaway profile, with CAPRI_DISPOSABLE_USER=1.
 $ErrorActionPreference = 'Stop'
 if ($env:CAPRI_DISPOSABLE_USER -ne '1') { throw 'Set CAPRI_DISPOSABLE_USER=1 in a disposable Windows profile.' }

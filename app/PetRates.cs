@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -13,23 +13,23 @@ namespace CapriDesktop
             internal static readonly string[] Needs = { "Energy", "Fullness", "Stimulation", "Social", "Comfort", "Cleanliness" };
             internal const int Most = 10;
 
-            internal static ToolStripMenuItem Row(Companion capri, string title)
+            internal static ToolStripMenuItem Row(Companion neonApp, string title)
             {
                 ToolStripMenuItem row = new ToolStripMenuItem(title) { Tag = Mainframe.OpensTag, Name = Mainframe.SideRow };
                 for (int need = 0; need < Needs.Length; need++)
                     for (int rate = 1; rate <= Most; rate++)
                     {
                         int which = need, times = rate;
-                        ToolStripMenuItem step = new ToolStripMenuItem(rate + "x") { Tag = Mainframe.StepTag + Needs[need] + ":" + (rate - 1), Checked = capri.PetRate(need) == rate, ToolTipText = "Increases gain rates by multiplier" };
-                        step.Click += delegate { capri.SetPetRate(which, times); Tick(row, capri); };
+                        ToolStripMenuItem step = new ToolStripMenuItem(rate + "x") { Tag = Mainframe.StepTag + Needs[need] + ":" + (rate - 1), Checked = neonApp.PetRate(need) == rate, ToolTipText = "Increases gain rates by multiplier" };
+                        step.Click += delegate { neonApp.SetPetRate(which, times); Tick(row, neonApp); };
                         row.DropDownItems.Add(step);
                     }
-                row.DropDownOpening += delegate { Tick(row, capri); };
+                row.DropDownOpening += delegate { Tick(row, neonApp); };
                 return row;
             }
 
             // Each step ticked where her settings have it.
-            private static void Tick(ToolStripMenuItem row, Companion capri)
+            private static void Tick(ToolStripMenuItem row, Companion neonApp)
             {
                 foreach (ToolStripItem one in row.DropDownItems)
                 {
@@ -38,7 +38,7 @@ namespace CapriDesktop
                     if (tag == null || !tag.StartsWith(Mainframe.StepTag, StringComparison.Ordinal)) continue;
                     string[] parts = tag.Substring(Mainframe.StepTag.Length).Split(':');
                     int need = Array.IndexOf(Needs, parts[0]), at;
-                    if (need >= 0 && parts.Length == 2 && int.TryParse(parts[1], out at)) step.Checked = capri.PetRate(need) == at + 1;
+                    if (need >= 0 && parts.Length == 2 && int.TryParse(parts[1], out at)) step.Checked = neonApp.PetRate(need) == at + 1;
                 }
             }
         }

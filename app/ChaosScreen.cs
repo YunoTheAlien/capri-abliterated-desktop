@@ -7,7 +7,7 @@ using System.Drawing.Text;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her crash is a five-second Windows blue screen with a quick way out and no changes to the PC (Lachy), with her
     // asleep on its first line. Her stop code is the tell; owning up, she glitches and her ":(" turns to ":)".
@@ -38,7 +38,7 @@ namespace CapriDesktop
         internal Func<bool> EscDown = delegate { return (Native.GetAsyncKeyState(0x1B) & 0x8000) != 0; };
 
         // She sleeps in rest, glitches once in glitch when she owns up, then talks in talk: her lying clips.
-        internal ChaosScreen(Rectangle area, Stopwatch time, bool motion, Func<bool> fullScreen, Clip rest, Clip glitch, Clip talk) : base("Capri fake crash")
+        internal ChaosScreen(Rectangle area, Stopwatch time, bool motion, Func<bool> fullScreen, Clip rest, Clip glitch, Clip talk) : base("DesktopNeon fake crash")
         {
             room = area;
             clock = time;
@@ -418,7 +418,7 @@ namespace CapriDesktop
                 Array.Sort(names, StringComparer.Ordinal);
                 foreach (string name in names)
                 {
-                    if (!name.StartsWith("Capri.DoorArt.", StringComparison.Ordinal) || !name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!name.StartsWith("Neon.DoorArt.", StringComparison.Ordinal) || !name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;
                     using (Stream from = own.GetManifestResourceStream(name))
                     using (Bitmap read = new Bitmap(from)) found.Add(new Bitmap(read));
                 }

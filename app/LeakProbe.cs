@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -363,7 +363,7 @@ namespace CapriDesktop
                 foreach (System.Reflection.FieldInfo field in kind.GetFields(all | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly))
                 {
                     if (field.IsLiteral) continue;
-                    try { count(kind.FullName.Replace("CapriDesktop.", "") + "." + field.Name, field.GetValue(null)); } catch (Exception) { }
+                    try { count(kind.FullName.Replace("DesktopNeon.", "") + "." + field.Name, field.GetValue(null)); } catch (Exception) { }
                 }
             }
             return counts;

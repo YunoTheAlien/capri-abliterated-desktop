@@ -5,9 +5,9 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 #endif
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
-    // Her look, shared by Capri and her installer: the Mainframe's ground with a wine glow, big clipped corners with a
+    // Her look, shared by DesktopNeon and her installer: the Mainframe's ground with a wine glow, big clipped corners with a
     // red rim and hot strokes, rose titles and Bahnschrift. The Mainframe, menus, type box, installer and notices draw
     // from here.
     internal static class Neon
@@ -161,9 +161,9 @@ namespace CapriDesktop
             foreach (Control window in Windows(also))
             {
                 try { Recolour(window, was, to, done); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 try { window.Invalidate(true); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             painted = to;
             Told();
@@ -183,7 +183,7 @@ namespace CapriDesktop
         private static void Told()
         {
             try { if (Repainted != null) Repainted(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 #endif
         private static int shade;

@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // When they were away from the PC, and whether that was sleep or work: a spell with no keyboard or mouse input is
     // time away. Short ones are ignored; seven hours or more is asked about, not guessed. Nothing here is sent
@@ -51,7 +51,7 @@ namespace CapriDesktop
         // True while they are at the PC now.
         internal static bool Here
         {
-            get { long idle = 0; try { idle = Idle(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } return idle < AwayMinutes * 60000; }
+            get { long idle = 0; try { idle = Idle(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } return idle < AwayMinutes * 60000; }
         }
 
         // Called on her tick. Cheap: it looks at one number, and only writes a file when something changed.
@@ -304,7 +304,7 @@ namespace CapriDesktop
                 }
                 while (spells.Count > Keeps) spells.RemoveAt(0);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static void Write(DateTime now)
@@ -328,7 +328,7 @@ namespace CapriDesktop
                 if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) Directory.CreateDirectory(folder);
                 File.WriteAllText(Kept, made.ToString(), new UTF8Encoding(false));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // For her checks: everything back to how it starts, with no file behind it.

@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The language learner, under TOOLS > Learning, on her Budget window's parts: lists down the left under her
     // headings, framed boards on the right, Cards, Places and Adventure as its tabs.

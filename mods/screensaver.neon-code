@@ -1,10 +1,10 @@
 // capri-mod: 1
 // id: screensaver
 // name: Screensaver
-// version: 1.2.3
+// version: 1.2.4
 // author: Yuno
 // description: Her screensaver: Terminals, Hexes, Code or Rain over your screens while the PC is left alone, silent, or picked from Test > Screensavers.
-// requires: api 9
+// requires: api 38
 
 using System;
 using System.Collections.Generic;
@@ -15,18 +15,18 @@ using System.Drawing.Text;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using CapriDesktop;
+using DesktopNeon;
 
 // Her screensaver as a mod of its own. She decides when (the PC left alone as long as Toggles says, never over full
 // screen, a stream or a job) and asks; this draws it over the screens and takes it down on Space, Escape or her word.
-public class CapriScreensaver : ICapriMod, ICapriScreensaver
+public class NeonScreensaver : INeonMod, INeonScreensaver
 {
-    private ICapriHost capri;
+    private INeonHost neonApp;
     private readonly List<SaverWindow> windows = new List<SaverWindow>();
 
-    public void Start(ICapriHost host)
+    public void Start(INeonHost host)
     {
-        capri = host;
+        neonApp = host;
         Tint();
         host.Ui.ColoursChanged += Tint;
         // In Toggles > Screensaver: see through for the whole group, at the top; each look's own under its ">", only what its
@@ -57,9 +57,9 @@ public class CapriScreensaver : ICapriMod, ICapriScreensaver
 
     private void Tint()
     {
-        colour = capri.Ui.Colour("Colour", Color.FromArgb(0x5E, 0xF0, 0xF6));
-        alert = capri.Ui.Colour("Hexagons", Color.FromArgb(0xFF, 0x1E, 0x26));
-        ground = capri.Ui.Colour("Background", Color.FromArgb(0x04, 0x06, 0x0A));
+        colour = neonApp.Ui.Colour("Colour", Color.FromArgb(0x5E, 0xF0, 0xF6));
+        alert = neonApp.Ui.Colour("Hexagons", Color.FromArgb(0xFF, 0x1E, 0x26));
+        ground = neonApp.Ui.Colour("Background", Color.FromArgb(0x04, 0x06, 0x0A));
     }
 
     public bool Heard(string words) { return false; }
@@ -70,7 +70,7 @@ public class CapriScreensaver : ICapriMod, ICapriScreensaver
 
     public bool Showing { get { return windows.Count > 0; } }
 
-    public bool Show(CapriSaverAsk ask)
+    public bool Show(NeonSaverAsk ask)
     {
         if (ask == null || windows.Count > 0) return windows.Count > 0;
         SaverLook look = SaverLook.From(ask, colour, alert, ground);
@@ -90,7 +90,7 @@ public class CapriScreensaver : ICapriMod, ICapriScreensaver
             one.AnyKey = ask.AnyKey;
             one.Ends = ask.Ends;
             one.Motion = ask.Motion;
-            one.Ended = delegate(string line) { capri.Log(line); };
+            one.Ended = delegate(string line) { neonApp.Log(line); };
             try
             {
                 if (!one.Open()) { one.Dispose(); continue; }
@@ -106,7 +106,7 @@ public class CapriScreensaver : ICapriMod, ICapriScreensaver
             catch (Exception error)
             {
                 one.Dispose();
-                capri.Log("Couldn't open on " + screen.DeviceName + ": " + error.GetType().Name + ": " + error.Message);
+                neonApp.Log("Couldn't open on " + screen.DeviceName + ": " + error.GetType().Name + ": " + error.Message);
                 return windows.Count > 0;
             }
         }
@@ -137,7 +137,7 @@ public sealed class SaverLook
     // Rain: the share of its columns falling at once.
     internal float Density = 1f;
 
-    internal static SaverLook From(CapriSaverAsk ask, Color colour, Color alert, Color ground)
+    internal static SaverLook From(NeonSaverAsk ask, Color colour, Color alert, Color ground)
     {
         SaverLook look = new SaverLook();
         foreach (string one in Styles) if (string.Equals(one, (ask.Look ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) look.Style = one;

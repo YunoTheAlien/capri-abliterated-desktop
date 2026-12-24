@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class DiveSession
     {

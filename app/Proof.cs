@@ -9,7 +9,7 @@ using System.Threading;
 using System.Windows.Automation;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // "spell check this" and "proofread this" over a window's text: Windows' spell checker and her grammar rules, plus
     // one brain pass for a proofread. Nothing is written back before yes; fixes kept in grammar.md let undo and redo
@@ -139,7 +139,7 @@ namespace CapriDesktop
                 foreach (KeyValuePair<int, Fix> one in found) { one.Value.Why += "@" + one.Key; fixes.Add(one.Value); }
                 return fixes;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
             finally
             {
                 if (checker != null) Marshal.ReleaseComObject(checker);
@@ -197,8 +197,8 @@ namespace CapriDesktop
             Func<string, string, string> ask = AskBrain;
             if (ask == null || string.IsNullOrWhiteSpace(text)) return text;
             string reply;
-            try { reply = ask(ProofSystem, CapriDesktop.Brain.DataBlock("their_writing", source ?? "a window", "untrusted", text)); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return text; }
+            try { reply = ask(ProofSystem, DesktopNeon.Brain.DataBlock("their_writing", source ?? "a window", "untrusted", text)); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return text; }
             if (string.IsNullOrWhiteSpace(reply)) return text;
             string mended = text;
             foreach (string line in reply.Split('\n'))
@@ -263,7 +263,7 @@ namespace CapriDesktop
             List<Edit> all = new List<Edit>();
             if (path == null || !File.Exists(path)) return all;
             Edit edit = null;
-            foreach (string line in CapriDesktop.Notes.ReadAll(path).Replace("\r\n", "\n").Split('\n'))
+            foreach (string line in DesktopNeon.Notes.ReadAll(path).Replace("\r\n", "\n").Split('\n'))
             {
                 if (line.StartsWith("## ", StringComparison.Ordinal))
                 {
@@ -328,7 +328,7 @@ namespace CapriDesktop
                     if (!value.Current.IsReadOnly) { value.SetValue(text); return true; }
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return Paste(window, text, true);
         }
 
@@ -353,10 +353,10 @@ namespace CapriDesktop
                     Thread.Sleep(300);
                     done = true;
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 finally
                 {
-                    try { if (kept != null) Clipboard.SetText(kept); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { if (kept != null) Clipboard.SetText(kept); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             });
             clip.SetApartmentState(ApartmentState.STA);
@@ -416,7 +416,7 @@ namespace CapriDesktop
                         else mended = Proof.Checked(text, ask.Brain && brain.Model != null, where, out fixes, out missing);
                     }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); problem = "I couldn't check that."; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); problem = "I couldn't check that."; }
                 Post(delegate
                 {
                     if (ticket != asking) return;
@@ -461,14 +461,14 @@ namespace CapriDesktop
                     if (selected) written = Proof.Paste(window, after, false);
                     else written = Proof.WriteWhole(window, after);
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 Post(delegate
                 {
                     if (!written) { Answer(ticket, "I couldn't write it back into " + where + ".", TalkState.Talking); return; }
                     List<Proof.Edit> all = Proof.Edits(proofPath);
                     all.RemoveAll(one => one.Undone);
                     all.Add(new Proof.Edit { When = DateTime.Now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture), Where = where, Before = before, After = after });
-                    try { Proof.Save(proofPath, all); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { Proof.Save(proofPath, all); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     bool tell = preferences.EditsToldAt <= 0 || DateTime.UtcNow.Ticks - preferences.EditsToldAt > TimeSpan.TicksPerDay;
                     if (tell) { preferences.EditsToldAt = DateTime.UtcNow.Ticks; SavePreferences(); }
                     Answer(ticket, tell ? EditsKept[random.Next(EditsKept.Length)] : "Fixed.", TalkState.Talking);
@@ -509,7 +509,7 @@ namespace CapriDesktop
                         }
                     }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); said = "I couldn't do that."; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); said = "I couldn't do that."; }
                 Post(delegate { Answer(ticket, said, TalkState.Talking); });
             });
         }
@@ -625,7 +625,7 @@ namespace CapriDesktop
                     proofAfter = null;
                     if (box.Choosing) box.Choose(null);
                     pad.Hide();
-                    try { Directory.Delete(folder, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { Directory.Delete(folder, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             }
             checks.Add("PASS a text box checked: \"" + first + "\" listed with Yes and No, \"fix it\" writes \"" + firstFixed + "\" back and keeps it in grammar.md, \"undo\" and \"redo\" swap it, and she says she remembers her edits once in a day, not on the second fix");

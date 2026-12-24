@@ -6,7 +6,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The gallery: every window and page of hers as it stands, at 100% and 150%, named by page, so a later build can be
     // laid beside it and a look that went backwards shows (ci/gallery.ps1 keeps them in _Check/old and _Check/new).
@@ -293,14 +293,14 @@ namespace CapriDesktop
             ShowMods(false);
             ShowSetupPage(false);
             ShowSettings(false);
-            foreach (KeyValuePair<string, string> section in capri.Sections)
+            foreach (KeyValuePair<string, string> section in neonApp.Sections)
             {
-                capri.ToolSection = section.Key;
+                neonApp.ToolSection = section.Key;
                 toolFirst = 0;
                 FillTools();
                 page("front-" + section.Key);
             }
-            capri.ToolSection = capri.Sections[0].Key;
+            neonApp.ToolSection = neonApp.Sections[0].Key;
             FillTools();
             UpdateNote("Restart to update to DesktopNeon 9.9.999. Use her tray menu.", false);
             page("front-update");
@@ -330,9 +330,9 @@ namespace CapriDesktop
             ShowMods(false);
             // Toggles: General open as it opens, then each fold open alone, and Cognition engine' side.
             // The Sec: folds are made as Toggles opens; made first here, so the first scale lists them too.
-            capri.SectionsChanged();
+            neonApp.SectionsChanged();
             List<string> folds = new List<string>();
-            foreach (ToolStripItem one in capri.TogglesMenu.DropDownItems)
+            foreach (ToolStripItem one in neonApp.TogglesMenu.DropDownItems)
             {
                 ToolStripMenuItem fold = one as ToolStripMenuItem;
                 if (fold != null && fold.HasDropDownItems && !Equals(fold.Tag, GeneralTag)) folds.Add(fold.Text);
@@ -397,7 +397,7 @@ namespace CapriDesktop
             });
             Companion.Pictured(said, "streaming" + at, delegate
             {
-                using (StreamingSheet sheet = new StreamingSheet(this, SheetZoom(StreamingSheet.Wide, StreamingSheet.Tall), capri.StreamMenu, null))
+                using (StreamingSheet sheet = new StreamingSheet(this, SheetZoom(StreamingSheet.Wide, StreamingSheet.Tall), neonApp.StreamMenu, null))
                 {
                     sheet.StartPosition = FormStartPosition.Manual;
                     sheet.Location = Location;

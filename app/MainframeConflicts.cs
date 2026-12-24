@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Conflicts: her collections, their mods' order, and who wins each part they share.
     internal sealed partial class Mainframe
@@ -99,11 +99,11 @@ namespace CapriDesktop
                 collections.Width = Z(LeftWide);
                 collections.Picked += delegate { Place(); };
                 collections.Renaming += Rename;
-                collections.Removing += delegate(string name) { Frame.capri.RemoveCollection(name); Fill(); };
+                collections.Removing += delegate(string name) { Frame.neonApp.RemoveCollection(name); Fill(); };
                 Controls.Add(collections);
-                copyKey = Make("Copy", 28, 300, 80, 26, delegate { string made = Frame.capri.CopyCollection(collections.PickedName); collections.PickedName = made; Fill(); });
+                copyKey = Make("Copy", 28, 300, 80, 26, delegate { string made = Frame.neonApp.CopyCollection(collections.PickedName); collections.PickedName = made; Fill(); });
                 copyKey.AccessibleName = "Copy the picked collection";
-                useKey = Make("Use", 118, 300, 80, 26, delegate { Frame.capri.UseCollection(collections.PickedName); Fill(); });
+                useKey = Make("Use", 118, 300, 80, 26, delegate { Frame.neonApp.UseCollection(collections.PickedName); Fill(); });
                 useKey.AccessibleName = "Use the picked collection";
 
                 orderHeading = Words("ORDER", RightLeft + 4, 64, 180, 20, Type(10f * Zoom, true), Hot);
@@ -112,7 +112,7 @@ namespace CapriDesktop
                 order = new OrderList(Zoom) { Font = Font, Location = new Point(Z(RightLeft), Z(84)) };
                 order.Width = Z(RightWide);
                 order.Picked += delegate(string id) { pickedMod = id; FillClashes(); };
-                order.Moved += delegate(List<string> ids) { Frame.capri.SetCollectionOrder(Frame.capri.CollectionInUse, ids); Fill(); };
+                order.Moved += delegate(List<string> ids) { Frame.neonApp.SetCollectionOrder(Frame.neonApp.CollectionInUse, ids); Fill(); };
                 Controls.Add(order);
                 clashHeading = Words("CLASHES", RightLeft + 4, 260, 180, 20, Type(10f * Zoom, true), Hot);
                 clashFor = Words("", RightLeft + 200, 260, RightWide - 200, 20, Small(), Cyan);
@@ -137,7 +137,7 @@ namespace CapriDesktop
                 ResumeLayout(false);
             }
 
-            private Companion Capri { get { return Frame.capri; } }
+            private Companion Capri { get { return Frame.neonApp; } }
 
             internal void Fill()
             {

@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class WindowsIdentity
     {

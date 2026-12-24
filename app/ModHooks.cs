@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -57,16 +57,16 @@ namespace CapriDesktop
             catch (InvalidOperationException) { return default(T); }
         }
 
-        private CapriMessage ModMessage(string text, string source)
+        private NeonMessage ModMessage(string text, string source)
         {
-            return new CapriMessage { Text = text, Original = text, Source = source, At = DateTime.Now };
+            return new NeonMessage { Text = text, Original = text, Source = source, At = DateTime.Now };
         }
 
         // What they said, after every mod's Sending: changed, or null if a mod took it.
         private string ModsSending(string text)
         {
             if (!ModsListen(host => host.sending != null)) return text;
-            CapriMessage message = ModMessage(text, modSendDepth > 0 ? "mod" : "you");
+            NeonMessage message = ModMessage(text, modSendDepth > 0 ? "mod" : "you");
             foreach (ModHost host in LiveHosts())
             {
                 if (host.sending == null) continue;
@@ -82,7 +82,7 @@ namespace CapriDesktop
         {
             modsTold++;
             if (!ModsListen(host => host.replying != null)) return said;
-            CapriMessage message = ModMessage(said, source);
+            NeonMessage message = ModMessage(said, source);
             ModsFire(delegate(ModHost host) { if (host.replying != null) host.replying(message); });
             string changed = (message.Text ?? "").Trim();
             return changed.Length == 0 ? said : changed;
@@ -95,7 +95,7 @@ namespace CapriDesktop
         {
             modsTold++;
             if (!ModsListen(host => host.replied != null)) return;
-            CapriMessage message = ModMessage(said, source);
+            NeonMessage message = ModMessage(said, source);
             ModsFire(delegate(ModHost host) { if (host.replied != null) host.replied(message); });
         }
 
@@ -104,7 +104,7 @@ namespace CapriDesktop
         {
             modsTold++;
             if (words.Length == 0 || !ModsListen(host => host.speaking != null)) return words;
-            CapriMessage message = ModMessage(words, "speech");
+            NeonMessage message = ModMessage(words, "speech");
             ModsFire(delegate(ModHost host) { if (host.speaking != null) host.speaking(message); });
             if (message.Cancel) return "";
             string changed = (message.Text ?? "").Trim();
@@ -154,7 +154,7 @@ namespace CapriDesktop
             Rectangle body = BodyOnScreen(anchor, Body);
             body.Offset(-anchor.X, -anchor.Y);
             Point head = Head();
-            CapriFrame frame = new CapriFrame { Graphics = graphics, Window = new Rectangle(0, 0, Width, Height), Body = body, Head = new Point(head.X - anchor.X, head.Y - anchor.Y), FacingLeft = facingLeft, Animation = shown.Title, Frame = cell, Size = preferences.Size };
+            NeonFrame frame = new NeonFrame { Graphics = graphics, Window = new Rectangle(0, 0, Width, Height), Body = body, Head = new Point(head.X - anchor.X, head.Y - anchor.Y), FacingLeft = facingLeft, Animation = shown.Title, Frame = cell, Size = preferences.Size };
             ModsFire(delegate(ModHost host)
             {
                 if (host.drawing == null) return;
@@ -251,7 +251,7 @@ namespace CapriDesktop
         {
             if (!ModsListen(host => host.toolUsing != null)) return null;
             ToolArguments a = args ?? new ToolArguments();
-            CapriToolCall call = new CapriToolCall { Tool = tool, Doing = Security.Asking(tool, a), Name = a.Name, Action = a.Action, Text = a.Text ?? a.Task ?? a.Song ?? a.Site ?? a.Search };
+            NeonToolCall call = new NeonToolCall { Tool = tool, Doing = Security.Asking(tool, a), Name = a.Name, Action = a.Action, Text = a.Text ?? a.Task ?? a.Song ?? a.Site ?? a.Search };
             return WithinTime(delegate
             {
                 foreach (ModHost host in LiveHosts())
@@ -744,22 +744,22 @@ namespace CapriDesktop
             {
                 string file = Path.Combine(output, id + Mods.CodeExtension);
                 File.WriteAllText(file, "// capri-mod: 1\n// id: " + id + "\n// name: " + id + "\n// version: 1\n// author: Smoke\n// description: A test.\n" + (permissions == null ? "" : "// permissions: " + permissions + "\n")
-                    + "using System; using System.IO; using System.Drawing; using System.Windows.Forms; using CapriDesktop;\n" + body);
+                    + "using System; using System.IO; using System.Drawing; using System.Windows.Forms; using DesktopNeon;\n" + body);
                 return file;
             };
             try
             {
                 mods.Clear();
-                if (mainframe.ImportMod(write("telepathy", "chat, telepathy", "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }")) || mainframe.ModStatusText.IndexOf("isn't a permission", StringComparison.Ordinal) < 0)
+                if (mainframe.ImportMod(write("telepathy", "chat, telepathy", "public class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }")) || mainframe.ModStatusText.IndexOf("isn't a permission", StringComparison.Ordinal) < 0)
                     throw new Exception("A code mod asking for a permission that doesn't exist was let in: " + mainframe.ModStatusText);
-                if (mainframe.ImportMod(write("sneaky", null, "public class M : ICapriMod { public void Start(ICapriHost h) { h.Chat.Sending += delegate(CapriMessage m) { }; } public bool Heard(string w) { return false; } public void Stop() { } }"))
+                if (mainframe.ImportMod(write("sneaky", null, "public class M : INeonMod { public void Start(INeonHost h) { h.Chat.Sending += delegate(NeonMessage m) { }; } public bool Heard(string w) { return false; } public void Stop() { } }"))
                     || mods.Running != 0 || mainframe.ModStatusText.IndexOf("didn't ask for the chat permission", StringComparison.Ordinal) < 0 || LiveHosts().Length != 0)
                     throw new Exception("A code mod used a hook it didn't ask for: " + mainframe.ModStatusText);
                 mods.Clear();
                 checks.Add("PASS mod hooks: a permission that doesn't exist is refused, and a hook the mod didn't ask for stops it starting and says which");
-                string body = "public class M : ICapriMod { ICapriHost c;\n"
+                string body = "public class M : INeonMod { INeonHost c;\n"
                     + "void Mark(string name, string text) { File.WriteAllText(Path.Combine(c.Folder, name), text); }\n"
-                    + "public void Start(ICapriHost h) { c = h; Mark(\"api\", h.Api + \" \" + h.Has(\"chat\") + \" \" + h.Has(\"screen\"));\n"
+                    + "public void Start(INeonHost h) { c = h; Mark(\"api\", h.Api + \" \" + h.Has(\"chat\") + \" \" + h.Has(\"screen\"));\n"
                     + "h.Chat.Sending += m => { if (m.Text == \"hook ping\") { m.Cancel = true; c.Say(\"hook pong\"); } else if (m.Text == \"swap me\") m.Text = \"swapped\"; };\n"
                     + "h.Chat.Replying += m => { if (m.Text == \"replying test\") m.Text = \"replying test!\"; };\n"
                     + "h.Chat.Replied += m => { if (m.Text == \"hook pong\") Mark(\"replied\", m.Source); };\n"
@@ -844,9 +844,9 @@ namespace CapriDesktop
         private void CheckModMenus(List<string> checks, Func<string, string, string, string> write, Func<Func<bool>, bool> until)
         {
             Mods mods = ModList;
-            string body = "public class M : ICapriMod { ICapriHost c; ICapriMenuItem tick, off; int opened;\n"
+            string body = "public class M : INeonMod { INeonHost c; INeonMenuItem tick, off; int opened;\n"
                 + "void Mark(string name, string text) { File.WriteAllText(Path.Combine(c.Folder, name), text); }\n"
-                + "public void Start(ICapriHost h) { c = h; ICapriMenu m = h.Ui.AddMenu(\"Menu test\");\n"
+                + "public void Start(INeonHost h) { c = h; INeonMenu m = h.Ui.AddMenu(\"Menu test\");\n"
                 + "m.Add(\"Run\", () => Mark(\"run\", \"x\")); m.AddLine();\n"
                 + "tick = m.AddCheck(\"Tick\", false, on => Mark(\"tick\", on + \" \" + tick.Checked));\n"
                 + "m.Add(\"Gone\", null).Remove(); off = m.Add(\"Off\", () => Mark(\"off\", \"x\")); off.Enabled = false;\n"
@@ -889,9 +889,9 @@ namespace CapriDesktop
         private void CheckModControls(List<string> checks, Func<string, string, string, string> write, Func<Func<bool>, bool> until)
         {
             Mods mods = ModList;
-            string body = "public class M : ICapriMod { ICapriHost c;\n"
+            string body = "public class M : INeonMod { INeonHost c;\n"
                 + "void Mark(string name, string text) { File.WriteAllText(Path.Combine(c.Folder, name), text); }\n"
-                + "public void Start(ICapriHost h) { c = h;\n"
+                + "public void Start(INeonHost h) { c = h;\n"
                 + "h.Mainframe.AddPanel(\"Switch test\", \"right\", 3, () => { Control s = h.Ui.Switch(\"Glow test\", true, on => Mark(\"switch\", on.ToString())); Mark(\"switched\", s.GetType().Name + \" \" + s.Width + \" \" + ((CheckBox)s).Checked); return s; });\n"
                 + "h.Mainframe.AddPanel(\"Button test\", \"right\", 4, () => { Control b = h.Ui.Button(\"Press test\", () => { Mark(\"button\", \"x\"); throw new InvalidOperationException(\"button threw\"); }); Mark(\"buttoned\", b.GetType().Name); return b; }); }\n"
                 + "public bool Heard(string w) { return false; } public void Stop() { } }";
@@ -923,10 +923,10 @@ namespace CapriDesktop
         private void CheckModColours(List<string> checks, Func<string, string, string, string> write, Func<Func<bool>, bool> until)
         {
             Mods mods = ModList;
-            string body = "public class M : ICapriMod { ICapriHost c;\n"
+            string body = "public class M : INeonMod { INeonHost c;\n"
                 + "void Mark(string name, string text) { File.WriteAllText(Path.Combine(c.Folder, name), text); }\n"
                 + "void Ask() { Color a = c.Ui.Colour(\"Beam\", Color.FromArgb(10, 200, 120)); Mark(\"beam\", a.R + \",\" + a.G + \",\" + a.B); }\n"
-                + "public void Start(ICapriHost h) { c = h; Ask(); h.Ui.Colour(\"Edge: line, | = #\", Color.Red); h.Ui.ColoursChanged += () => { Ask(); Mark(\"told\", \"yes\"); }; }\n"
+                + "public void Start(INeonHost h) { c = h; Ask(); h.Ui.Colour(\"Edge: line, | = #\", Color.Red); h.Ui.ColoursChanged += () => { Ask(); Mark(\"told\", \"yes\"); }; }\n"
                 + "public bool Heard(string w) { return false; } public void Stop() { } }";
             string file = write("tinted", null, body);
             ModFile read = Mods.ReadCode(File.ReadAllText(file));
@@ -970,8 +970,8 @@ namespace CapriDesktop
         private void CheckModScale(List<string> checks, Func<string, string, string, string> write, Func<Func<bool>, bool> until)
         {
             Mods mods = ModList;
-            string body = "public class M : ICapriMod { ICapriHost c;\n"
-                + "public void Start(ICapriHost h) { c = h; h.Ui.DrawScale = 2f; h.Ui.BubbleOpacity = 0.1f;\n"
+            string body = "public class M : INeonMod { INeonHost c;\n"
+                + "public void Start(INeonHost h) { c = h; h.Ui.DrawScale = 2f; h.Ui.BubbleOpacity = 0.1f;\n"
                 + "h.Ui.AddMenuItem(\"Small\", () => c.Ui.DrawScale = 0.5f); h.Ui.AddMenuItem(\"Some\", () => c.Ui.DrawScale = 1.1f);\n"
                 + "h.Ui.AddMenuItem(\"Game\", () => File.WriteAllText(Path.Combine(c.Folder, \"game\"), c.System.GameInFront.ToString())); }\n"
                 + "public bool Heard(string w) { return false; } public void Stop() { } }";
@@ -1050,12 +1050,12 @@ namespace CapriDesktop
         private void CheckNewerHooksNow(List<string> checks, Func<string, string, string, string> write, Func<Func<bool>, bool> until)
         {
             Mods mods = ModList;
-            string body = "public class M : ICapriMod { ICapriHost c;\n"
+            string body = "public class M : INeonMod { INeonHost c;\n"
                 + "void Mark(string name, string text) { File.WriteAllText(Path.Combine(c.Folder, name), text); }\n"
                 + "static byte[] Wav() { int n = 800; MemoryStream m = new MemoryStream(); BinaryWriter w = new BinaryWriter(m);\n"
                 + "w.Write(System.Text.Encoding.ASCII.GetBytes(\"RIFF\")); w.Write(36 + n * 2); w.Write(System.Text.Encoding.ASCII.GetBytes(\"WAVEfmt \")); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(8000); w.Write(16000); w.Write((short)2); w.Write((short)16);\n"
                 + "w.Write(System.Text.Encoding.ASCII.GetBytes(\"data\")); w.Write(n * 2); for (int i = 0; i < n; i++) w.Write((short)(Math.Sin(i * 0.3) * 8000)); w.Flush(); return m.ToArray(); }\n"
-                + "public void Start(ICapriHost h) { c = h;\n"
+                + "public void Start(INeonHost h) { c = h;\n"
                 + "h.Brain.AddTool(\"hook_echo\", \"Says back what it's given.\", \"words to say back\", t => \"echo: \" + t);\n"
                 + "h.Chat.ToolUsing += call => { if (call.Tool == \"animate\" && call.Name == \"grin\") { call.Cancel = true; call.Reason = \"No grinning today.\"; } };\n"
                 + "h.Chat.Sending += m => { if (m.Text == \"send yes\") { m.Cancel = true; c.Chat.Send(\"yes\"); } else if (m.Text == \"yes\" && m.Source == \"mod\") Mark(\"modyes\", \"x\"); };\n"
@@ -1156,13 +1156,13 @@ namespace CapriDesktop
             if (mark("locked") != "x") throw new Exception("A mod didn't hear the PC lock.");
             if (!until(() => mainframe.ModPageTitle == "Hook page")) throw new Exception("A mod's page didn't open.");
             checks.Add("PASS mod hooks: hotkeys run and refuse keys they type with, system events and the battery read, a WAV plays, her screen reads, and a mod's page opens");
-            if (!mainframe.ImportMod(write("hooks-friend", "skins\n// requires: api 3, hooks3", "public class M : ICapriMod { public void Start(ICapriHost h) { h.Mods.Send(\"hello\", \"from friend\"); } public bool Heard(string w) { return false; } public void Stop() { } }")))
+            if (!mainframe.ImportMod(write("hooks-friend", "skins\n// requires: api 3, hooks3", "public class M : INeonMod { public void Start(INeonHost h) { h.Mods.Send(\"hello\", \"from friend\"); } public bool Heard(string w) { return false; } public void Stop() { } }")))
                 throw new Exception("A mod that requires a running mod was refused: " + mainframe.ModStatusText);
             if (!until(() => mark("got") == "hooks-friend hello from friend")) throw new Exception("A mod's message didn't reach another mod: " + mark("got"));
-            if (mainframe.ImportMod(write("needy", "skins\n// requires: api 99", "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }"))
-                || mainframe.ModStatusText.IndexOf("needs a newer Capri", StringComparison.Ordinal) < 0)
+            if (mainframe.ImportMod(write("needy", "skins\n// requires: api 99", "public class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }"))
+                || mainframe.ModStatusText.IndexOf("needs a newer DesktopNeon", StringComparison.Ordinal) < 0)
                 throw new Exception("A mod written for a newer API was let in: " + mainframe.ModStatusText);
-            if (mainframe.ImportMod(write("needy-two", "skins\n// requires: not-installed", "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }"))
+            if (mainframe.ImportMod(write("needy-two", "skins\n// requires: not-installed", "public class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }"))
                 || mainframe.ModStatusText.IndexOf("needs not-installed installed and on first", StringComparison.Ordinal) < 0 || ModRunningNow("needy-two"))
                 throw new Exception("A mod that needs a mod that isn't there started: " + mainframe.ModStatusText);
             checks.Add("PASS mod hooks: mods message each other, and // requires: refuses a newer API or a missing mod");
@@ -1177,7 +1177,7 @@ namespace CapriDesktop
 
         // A wait counts on its mod's While working row, so it stretches, pauses or keeps its pace while a work app is in
         // front; At(time) is wall-clock, like a reminder, and is left alone.
-        private sealed class ModTimer : ICapriTimer
+        private sealed class ModTimer : INeonTimer
         {
             private readonly ModHost host;
             private readonly Action run;
@@ -1264,11 +1264,11 @@ namespace CapriDesktop
             internal Func<string, string> Run;
         }
 
-        private sealed partial class ModHost : ICapriHost, IDisposable, ICapriChat, ICapriMemory, ICapriUi, ICapriMainframe, ICapriScreen, ICapriVoice, ICapriTimers, ICapriPersonality, ICapriSettings, ICapriSkins, ICapriBody, ICapriBrain,
-            ICapriSystem, ICapriMods, ICapriKeys, ICapriSounds, ICapriMusic
+        private sealed partial class ModHost : INeonHost, IDisposable, INeonChat, INeonMemory, INeonUi, INeonMainframe, INeonScreen, INeonVoice, INeonTimers, INeonPersonality, INeonSettings, INeonSkins, INeonBody, INeonBrain,
+            INeonSystem, INeonMods, INeonKeys, INeonSounds, INeonMusic
         {
             private const int MostTools = 8, MostContexts = 5;
-            private readonly Companion capri;
+            private readonly Companion neonApp;
             private readonly string id, name;
             private readonly HashSet<string> allowed;
             private readonly List<ModTimer> timers = new List<ModTimer>();
@@ -1276,13 +1276,13 @@ namespace CapriDesktop
             internal readonly List<ToolStripMenuItem> menuItems = new List<ToolStripMenuItem>();
             internal readonly Dictionary<string, ModTool> tools = new Dictionary<string, ModTool>();
             internal readonly List<Func<string>> contexts = new List<Func<string>>();
-            internal Action<CapriMessage> sending, replying, replied, speaking;
+            internal Action<NeonMessage> sending, replying, replied, speaking;
             internal Action<string, string> toolUsed;
-            internal Action<CapriToolCall> toolUsing;
+            internal Action<NeonToolCall> toolUsing;
             internal Action<string, bool> heard;
             internal Action<string> started, stateChanged;
             internal Action<Bitmap> looked;
-            internal Action<CapriFrame> drawing;
+            internal Action<NeonFrame> drawing;
             internal Action finished, opened, closed, changed, clicked, patted, dragged;
             internal Action away, back, locked, unlocked, sleeping, woke, newDay;
             internal Action<Point> dropped;
@@ -1297,7 +1297,7 @@ namespace CapriDesktop
 
             internal ModHost(Companion owner, string modId)
             {
-                capri = owner;
+                neonApp = owner;
                 id = modId;
                 Mod mod = owner.ModList.All.Find(each => each.File.Id == modId);
                 name = mod == null ? modId : mod.File.Name;
@@ -1306,7 +1306,7 @@ namespace CapriDesktop
                 owner.AddModHost(this);
             }
 
-            internal Companion Capri { get { return capri; } }
+            internal Companion Capri { get { return neonApp; } }
             internal string Id { get { return id; } }
             internal string Name { get { return name; } }
             internal bool Closed { get { return over; } }
@@ -1321,12 +1321,12 @@ namespace CapriDesktop
             {
                 Exception inner = error is System.Reflection.TargetInvocationException && error.InnerException != null ? error.InnerException : error;
                 Brain.Log("mod " + id, -1, inner.ToString());
-                if (ModGuard.Threw(id)) capri.ModKeptFailing(id);
+                if (ModGuard.Threw(id)) neonApp.ModKeptFailing(id);
             }
 
             private void Need(string permission)
             {
-                if (!allowed.Contains(permission)) throw new CapriPermissionException(name + " didn't ask for the " + permission + " permission. Add it to the mod's // permissions: line.");
+                if (!allowed.Contains(permission)) throw new NeonPermissionException(name + " didn't ask for the " + permission + " permission. Add it to the mod's // permissions: line.");
             }
 
             // Stopped, turned off or removed: its timers, menu items, notes, options and drawing go with it.
@@ -1341,9 +1341,9 @@ namespace CapriDesktop
                 notes.Clear();
                 menuItems.Clear();
                 optionsMake = null;
-                capri.OnWindow(delegate { contexts.Clear(); });
-                capri.OnWindow(delegate { if (capri.mainframe.IsDisposed) return; capri.mainframe.RemoveModPanels(id); capri.mainframe.DropModTiles(id); capri.mainframe.CloseModWeb(id); });
-                capri.OnWindow(delegate { capri.DropModHost(this); });
+                neonApp.OnWindow(delegate { contexts.Clear(); });
+                neonApp.OnWindow(delegate { if (neonApp.mainframe.IsDisposed) return; neonApp.mainframe.RemoveModPanels(id); neonApp.mainframe.DropModTiles(id); neonApp.mainframe.CloseModWeb(id); });
+                neonApp.OnWindow(delegate { neonApp.DropModHost(this); });
                 if (treeChanged != null) { AddonColours.Changed -= treeChanged; Neon.Repainted -= repainted; }
                 coloursChanged = null;
                 senpaiChanged = null;
@@ -1355,22 +1355,22 @@ namespace CapriDesktop
             {
                 get
                 {
-                    string home = Path.Combine(capri.ModList.HomeOf(id), id + "-data");
+                    string home = Path.Combine(neonApp.ModList.HomeOf(id), id + "-data");
                     Directory.CreateDirectory(home);
                     return home;
                 }
             }
 
             public int Api { get { return Mods.Api; } }
-            public string CapriVersion { get { return Companion.Built; } }
-            string ICapriHost.Name { get { return CapriDesktop.Brain.HerName; } }
+            public string NeonVersion { get { return Companion.Built; } }
+            string INeonHost.Name { get { return DesktopNeon.Brain.HerName; } }
             public bool Has(string permission) { return allowed.Contains(permission); }
 
             public void Say(string line)
             {
                 string said = Clean(line, LongestModLine);
                 if (said.Length == 0 || over) return;
-                capri.Post(delegate { capri.WhenIntroLets(id, delegate { capri.Remark("(mod)", said); }); });
+                neonApp.Post(delegate { neonApp.WhenIntroLets(id, delegate { neonApp.Remark("(mod)", said); }); });
             }
 
             private static string Clean(string text, int longest)
@@ -1384,7 +1384,7 @@ namespace CapriDesktop
             public Bitmap Art(string art)
             {
                 if (art == null || !Regex.IsMatch(art, "^[a-z_]+$")) return null;
-                return LoadArt("Capri.Sprite." + art + ".png");
+                return LoadArt("Neon.Sprite." + art + ".png");
             }
 
             public void Sound(string sound)
@@ -1401,81 +1401,81 @@ namespace CapriDesktop
 
             public void PlayIntro()
             {
-                capri.Post(delegate
+                neonApp.Post(delegate
                 {
-                    ICapriIntro intro = capri.ModList.IntroOf(id) ?? capri.ModList.Intro;
-                    if (intro != null && capri.introScreen == null) capri.IntroLikeStart(intro);
+                    INeonIntro intro = neonApp.ModList.IntroOf(id) ?? neonApp.ModList.Intro;
+                    if (intro != null && neonApp.introScreen == null) neonApp.IntroLikeStart(intro);
                 });
             }
 
-            ICapriChat ICapriHost.Chat { get { return this; } }
-            ICapriMemory ICapriHost.Memory { get { return this; } }
-            ICapriUi ICapriHost.Ui { get { return this; } }
-            ICapriMainframe ICapriHost.Mainframe { get { return this; } }
-            ICapriScreen ICapriHost.Screen { get { return this; } }
-            ICapriVoice ICapriHost.Voice { get { return this; } }
-            ICapriTimers ICapriHost.Timers { get { return this; } }
-            ICapriPersonality ICapriHost.Personality { get { return this; } }
-            ICapriSettings ICapriHost.Settings { get { return this; } }
-            ICapriSkins ICapriHost.Skins { get { return this; } }
-            ICapriBody ICapriHost.Her { get { return this; } }
-            ICapriBrain ICapriHost.Brain { get { return this; } }
-            ICapriStore ICapriHost.Store { get { return store; } }
-            ICapriSystem ICapriHost.System { get { return this; } }
-            ICapriMods ICapriHost.Mods { get { return this; } }
-            ICapriKeys ICapriHost.Keys { get { return this; } }
-            ICapriSounds ICapriHost.Sounds { get { return this; } }
+            INeonChat INeonHost.Chat { get { return this; } }
+            INeonMemory INeonHost.Memory { get { return this; } }
+            INeonUi INeonHost.Ui { get { return this; } }
+            INeonMainframe INeonHost.Mainframe { get { return this; } }
+            INeonScreen INeonHost.Screen { get { return this; } }
+            INeonVoice INeonHost.Voice { get { return this; } }
+            INeonTimers INeonHost.Timers { get { return this; } }
+            INeonPersonality INeonHost.Personality { get { return this; } }
+            INeonSettings INeonHost.Settings { get { return this; } }
+            INeonSkins INeonHost.Skins { get { return this; } }
+            INeonBody INeonHost.Her { get { return this; } }
+            INeonBrain INeonHost.Brain { get { return this; } }
+            INeonStore INeonHost.Store { get { return store; } }
+            INeonSystem INeonHost.System { get { return this; } }
+            INeonMods INeonHost.Mods { get { return this; } }
+            INeonKeys INeonHost.Keys { get { return this; } }
+            INeonSounds INeonHost.Sounds { get { return this; } }
 
-            event Action<CapriMessage> ICapriChat.Sending { add { Need("chat"); sending += value; } remove { sending -= value; } }
-            event Action<CapriMessage> ICapriChat.Replying { add { Need("chat"); replying += value; } remove { replying -= value; } }
-            event Action<CapriMessage> ICapriChat.Replied { add { Need("chat"); replied += value; } remove { replied -= value; } }
-            event Action<string, string> ICapriChat.ToolUsed { add { Need("tools"); toolUsed += value; } remove { toolUsed -= value; } }
-            event Action<CapriToolCall> ICapriChat.ToolUsing { add { Need("tools"); toolUsing += value; } remove { toolUsing -= value; } }
+            event Action<NeonMessage> INeonChat.Sending { add { Need("chat"); sending += value; } remove { sending -= value; } }
+            event Action<NeonMessage> INeonChat.Replying { add { Need("chat"); replying += value; } remove { replying -= value; } }
+            event Action<NeonMessage> INeonChat.Replied { add { Need("chat"); replied += value; } remove { replied -= value; } }
+            event Action<string, string> INeonChat.ToolUsed { add { Need("tools"); toolUsed += value; } remove { toolUsed -= value; } }
+            event Action<NeonToolCall> INeonChat.ToolUsing { add { Need("tools"); toolUsing += value; } remove { toolUsing -= value; } }
 
-            void ICapriChat.AddContext(Func<string> context)
+            void INeonChat.AddContext(Func<string> context)
             {
                 Need("chat");
                 if (context == null) throw new ArgumentNullException("context");
                 if (contexts.Count >= MostContexts) throw new InvalidOperationException("A mod can add up to " + MostContexts + " contexts.");
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     if (over || contexts.Contains(context) || contexts.Count >= MostContexts) return;
                     contexts.Add(context);
-                    capri.modContextAt = -10;
+                    neonApp.modContextAt = -10;
                 });
             }
 
-            void ICapriChat.ClearContext()
+            void INeonChat.ClearContext()
             {
                 Need("chat");
-                capri.OnWindow(delegate { contexts.Clear(); capri.modContextAt = -10; });
+                neonApp.OnWindow(delegate { contexts.Clear(); neonApp.modContextAt = -10; });
             }
-            string ICapriChat.LastHeard { get { Need("chat"); return capri.FromWindow(() => capri.heard ?? ""); } }
-            string ICapriChat.LastReply { get { Need("chat"); return capri.FromWindow(() => capri.reply ?? ""); } }
-            bool ICapriChat.Busy { get { return capri.FromWindow(() => capri.talkState != TalkState.Off || capri.job != null); } }
+            string INeonChat.LastHeard { get { Need("chat"); return neonApp.FromWindow(() => neonApp.heard ?? ""); } }
+            string INeonChat.LastReply { get { Need("chat"); return neonApp.FromWindow(() => neonApp.reply ?? ""); } }
+            bool INeonChat.Busy { get { return neonApp.FromWindow(() => neonApp.talkState != TalkState.Off || neonApp.job != null); } }
 
-            void ICapriChat.Send(string text)
+            void INeonChat.Send(string text)
             {
                 Need("chat");
                 string said = Clean(text, 4000);
                 if (said.Length == 0 || over) return;
-                capri.Post(delegate
+                neonApp.Post(delegate
                 {
-                    capri.modSendDepth++;
-                    try { capri.Hear(said); }
-                    finally { capri.modSendDepth--; }
+                    neonApp.modSendDepth++;
+                    try { neonApp.Hear(said); }
+                    finally { neonApp.modSendDepth--; }
                 });
             }
 
-            bool ICapriChat.Start(string about)
+            bool INeonChat.Start(string about)
             {
                 Need("chat");
                 string asked = Clean(about, LongestModLine);
                 if (asked.Length == 0 || over) return false;
-                return capri.FromWindow(() => capri.ModTalk(asked));
+                return neonApp.FromWindow(() => neonApp.ModTalk(asked));
             }
 
-            string[] ICapriChat.Days()
+            string[] INeonChat.Days()
             {
                 Need("transcripts");
                 string folder = Brain.TranscriptPath;
@@ -1491,7 +1491,7 @@ namespace CapriDesktop
                 return days.ToArray();
             }
 
-            string ICapriChat.Transcript(DateTime day)
+            string INeonChat.Transcript(DateTime day)
             {
                 Need("transcripts");
                 string folder = Brain.TranscriptPath;
@@ -1502,7 +1502,7 @@ namespace CapriDesktop
                 catch (UnauthorizedAccessException) { return ""; }
             }
 
-            string[] ICapriMemory.Notes
+            string[] INeonMemory.Notes
             {
                 get
                 {
@@ -1523,9 +1523,9 @@ namespace CapriDesktop
                 catch (IOException) { throw new InvalidOperationException("Her notes have no folder yet."); }
             }
 
-            string ICapriMemory.Remember(string fact) { Need("memory"); return Brain.Note(fact); }
-            string ICapriMemory.Forget(string about) { Need("memory"); return Brain.Unnote(about); }
-            void ICapriMemory.Set(string label, string value)
+            string INeonMemory.Remember(string fact) { Need("memory"); return Brain.Note(fact); }
+            string INeonMemory.Forget(string about) { Need("memory"); return Brain.Unnote(about); }
+            void INeonMemory.Set(string label, string value)
             {
                 Need("memory");
                 string clean = Clean(label, 40).Trim(':', '-', ' ');
@@ -1534,7 +1534,7 @@ namespace CapriDesktop
                 if (problem != null) throw new InvalidOperationException(problem);
             }
 
-            bool ICapriMemory.Update(string oldText, string newText)
+            bool INeonMemory.Update(string oldText, string newText)
             {
                 Need("memory");
                 string was = (oldText ?? "").Trim(), now = Regex.Replace((newText ?? "").Trim(), @"\s+", " ");
@@ -1552,9 +1552,9 @@ namespace CapriDesktop
                 return false;
             }
 
-            string ICapriMemory.Memories { get { Need("memory"); return Note(true).Text; } }
+            string INeonMemory.Memories { get { Need("memory"); return Note(true).Text; } }
 
-            bool ICapriMemory.WriteMemories(string text)
+            bool INeonMemory.WriteMemories(string text)
             {
                 Need("memory");
                 string body = (text ?? "").Replace("\r\n", "\n");
@@ -1563,14 +1563,14 @@ namespace CapriDesktop
                 return Note(true).Save(body.EndsWith("\n", StringComparison.Ordinal) ? body : body + "\n") == null;
             }
 
-            event Action<CapriFrame> ICapriUi.Drawing { add { drawing += value; capri.OnWindow(capri.Redraw); } remove { drawing -= value; capri.OnWindow(capri.Redraw); } }
-            void ICapriUi.Redraw() { if (!over) capri.OnWindow(capri.Redraw); }
+            event Action<NeonFrame> INeonUi.Drawing { add { drawing += value; neonApp.OnWindow(neonApp.Redraw); } remove { drawing -= value; neonApp.OnWindow(neonApp.Redraw); } }
+            void INeonUi.Redraw() { if (!over) neonApp.OnWindow(neonApp.Redraw); }
 
-            void ICapriUi.AddMenuItem(string text, Action clicked)
+            void INeonUi.AddMenuItem(string text, Action clicked)
             {
                 string label = Clean(text, 60);
                 if (label.Length == 0 || clicked == null || over) return;
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     if (over) return;
                     ToolStripMenuItem item = new ToolStripMenuItem(label, null, delegate
@@ -1579,33 +1579,33 @@ namespace CapriDesktop
                         catch (Exception error) { Failed(error); }
                     });
                     menuItems.Add(item);
-                    capri.FillModMenu();
+                    neonApp.FillModMenu();
                 });
             }
 
             internal const float MostDrawScale = 1.15f;
             internal volatile float drawScale = 1f;
 
-            float ICapriUi.DrawScale
+            float INeonUi.DrawScale
             {
                 get { return drawScale; }
                 set { drawScale = float.IsNaN(value) ? 1f : Math.Max(1f, Math.Min(MostDrawScale, value)); }
             }
 
-            Control ICapriUi.Switch(string text, bool on, Action<bool> changed)
+            Control INeonUi.Switch(string text, bool on, Action<bool> changed)
             {
                 string label = Clean(text, 60);
-                return capri.FromWindow(() => capri.mainframe.ModSwitch(label, on, changed, Failed));
+                return neonApp.FromWindow(() => neonApp.mainframe.ModSwitch(label, on, changed, Failed));
             }
 
-            Color ICapriUi.Colour(string name, Color usual) { return AddonColours.Declare(id, name, usual); }
+            Color INeonUi.Colour(string name, Color usual) { return AddonColours.Declare(id, name, usual); }
 
             // Told on the window's thread when one of this mod's colours is set, or her palette or look changes.
             internal Action coloursChanged;
             private Action<string> treeChanged;
             private Action repainted;
 
-            event Action ICapriUi.ColoursChanged
+            event Action INeonUi.ColoursChanged
             {
                 add
                 {
@@ -1622,7 +1622,7 @@ namespace CapriDesktop
             private void TellColours()
             {
                 if (over || coloursChanged == null) return;
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     Action told = coloursChanged;
                     if (over || told == null) return;
@@ -1631,113 +1631,113 @@ namespace CapriDesktop
                 });
             }
 
-            Control ICapriUi.Button(string text, Action clicked)
+            Control INeonUi.Button(string text, Action clicked)
             {
                 string label = Clean(text, 60);
-                return capri.FromWindow(() => capri.mainframe.ModButton(label, clicked, Failed));
+                return neonApp.FromWindow(() => neonApp.mainframe.ModButton(label, clicked, Failed));
             }
 
-            Control ICapriUi.Drawers(string[] names, Image[] pictures, Func<int, Control> contents)
+            Control INeonUi.Drawers(string[] names, Image[] pictures, Func<int, Control> contents)
             {
                 if (names == null || contents == null) throw new ArgumentNullException(names == null ? "names" : "contents");
                 string[] shown = new string[Math.Min(8, names.Length)];
                 for (int i = 0; i < shown.Length; i++) shown[i] = Clean(names[i], 30);
-                return capri.FromWindow(() => capri.mainframe.ModDrawers(shown, pictures, contents, Failed));
+                return neonApp.FromWindow(() => neonApp.mainframe.ModDrawers(shown, pictures, contents, Failed));
             }
 
-            Control ICapriUi.PictureKeys(string[] names, Image[] pictures, Action<int> picked)
+            Control INeonUi.PictureKeys(string[] names, Image[] pictures, Action<int> picked)
             {
                 if (names == null || picked == null) throw new ArgumentNullException(names == null ? "names" : "picked");
                 string[] shown = new string[Math.Min(8, names.Length)];
                 for (int i = 0; i < shown.Length; i++) shown[i] = Clean(names[i], 30);
-                return capri.FromWindow(() => capri.mainframe.ModPictureKeys(shown, pictures, picked, Failed));
+                return neonApp.FromWindow(() => neonApp.mainframe.ModPictureKeys(shown, pictures, picked, Failed));
             }
 
-            Control ICapriUi.Tabs(string[] names, int picked, Action<int> chosen)
+            Control INeonUi.Tabs(string[] names, int picked, Action<int> chosen)
             {
                 if (names == null) throw new ArgumentNullException("names");
                 string[] shown = new string[Math.Min(8, names.Length)];
                 for (int i = 0; i < shown.Length; i++) shown[i] = Clean(names[i], 30);
-                return capri.FromWindow(() => capri.mainframe.ModTabs(shown, picked, chosen, Failed));
+                return neonApp.FromWindow(() => neonApp.mainframe.ModTabs(shown, picked, chosen, Failed));
             }
 
-            Control ICapriUi.TextArea(string text, bool readOnly, Action<string> changed)
+            Control INeonUi.TextArea(string text, bool readOnly, Action<string> changed)
             {
-                return capri.FromWindow(() => capri.mainframe.ModTextArea(text, readOnly, changed, Failed));
+                return neonApp.FromWindow(() => neonApp.mainframe.ModTextArea(text, readOnly, changed, Failed));
             }
 
-            Control ICapriUi.Field(string cue, Action<string> changed)
+            Control INeonUi.Field(string cue, Action<string> changed)
             {
                 string shown = Clean(cue ?? "", 60);
-                return capri.FromWindow(() => capri.mainframe.ModField(shown, changed, Failed));
+                return neonApp.FromWindow(() => neonApp.mainframe.ModField(shown, changed, Failed));
             }
 
-            void ICapriUi.Amount(string cue, int most, Action<int> given)
+            void INeonUi.Amount(string cue, int most, Action<int> given)
             {
                 string shown = Clean(cue ?? "", 30);
-                capri.OnWindow(delegate { if (!over) capri.mainframe.ModAmount(shown, most, delegate(int amount) { if (!over && given != null) given(amount); }, Failed); });
+                neonApp.OnWindow(delegate { if (!over) neonApp.mainframe.ModAmount(shown, most, delegate(int amount) { if (!over && given != null) given(amount); }, Failed); });
             }
 
-            Control ICapriUi.List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked) { return ((ICapriUi)this).List(items, ticks, on, clicked, null); }
+            Control INeonUi.List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked) { return ((INeonUi)this).List(items, ticks, on, clicked, null); }
 
-            Control ICapriUi.List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked, Func<int, Image> marks)
+            Control INeonUi.List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked, Func<int, Image> marks)
             {
                 if (items == null) throw new ArgumentNullException("items");
-                Func<CapriRow[]> rows = delegate
+                Func<NeonRow[]> rows = delegate
                 {
                     string[] shown = items() ?? new string[0];
-                    CapriRow[] made = new CapriRow[shown.Length];
-                    for (int i = 0; i < shown.Length; i++) made[i] = string.IsNullOrEmpty(shown[i]) ? null : new CapriRow { Text = shown[i], Mark = marks == null ? null : marks(i) };
+                    NeonRow[] made = new NeonRow[shown.Length];
+                    for (int i = 0; i < shown.Length; i++) made[i] = string.IsNullOrEmpty(shown[i]) ? null : new NeonRow { Text = shown[i], Mark = marks == null ? null : marks(i) };
                     return made;
                 };
-                return capri.FromWindow(() => capri.mainframe.ModList(rows, ticks, on, clicked, Mainframe.RowOne, Failed));
+                return neonApp.FromWindow(() => neonApp.mainframe.ModList(rows, ticks, on, clicked, Mainframe.RowOne, Failed));
             }
 
-            int ICapriUi.RowOne { get { return Mainframe.RowOne; } }
+            int INeonUi.RowOne { get { return Mainframe.RowOne; } }
 
-            int ICapriUi.RowTwo { get { return Mainframe.RowTwo; } }
+            int INeonUi.RowTwo { get { return Mainframe.RowTwo; } }
 
-            Control ICapriUi.List(Func<CapriRow[]> rows, bool ticks, Func<int, bool> on, Action<int> clicked, int high)
+            Control INeonUi.List(Func<NeonRow[]> rows, bool ticks, Func<int, bool> on, Action<int> clicked, int high)
             {
                 if (rows == null) throw new ArgumentNullException("rows");
                 int tall = Math.Max(22, Math.Min(60, high));
-                return capri.FromWindow(() => capri.mainframe.ModList(rows, ticks, on, clicked, tall, Failed));
+                return neonApp.FromWindow(() => neonApp.mainframe.ModList(rows, ticks, on, clicked, tall, Failed));
             }
 
             internal const float LeastBubbleOpacity = 0.3f;
             internal volatile float bubbleOpacity = 1f;
 
-            float ICapriUi.BubbleOpacity
+            float INeonUi.BubbleOpacity
             {
                 get { return bubbleOpacity; }
                 set
                 {
                     bubbleOpacity = float.IsNaN(value) ? 1f : Math.Max(LeastBubbleOpacity, Math.Min(1f, value));
-                    if (!over) capri.OnWindow(capri.FadeBubble);
+                    if (!over) neonApp.OnWindow(neonApp.FadeBubble);
                 }
             }
 
             internal Action menuOpening;
-            event Action ICapriUi.MenuOpening { add { menuOpening += value; capri.OnWindow(capri.HookModMenuOpening); } remove { menuOpening -= value; } }
+            event Action INeonUi.MenuOpening { add { menuOpening += value; neonApp.OnWindow(neonApp.HookModMenuOpening); } remove { menuOpening -= value; } }
 
-            ICapriMenu ICapriUi.AddMenu(string text)
+            INeonMenu INeonUi.AddMenu(string text)
             {
                 string label = Clean(text, 60);
                 if (label.Length == 0) label = name;
                 ModMenu made = new ModMenu(this, label);
                 if (over) return made;
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     if (over) return;
                     menuItems.Add(made.Item);
-                    capri.LikeMenu(made.Item);
-                    capri.FillModMenu();
+                    neonApp.LikeMenu(made.Item);
+                    neonApp.FillModMenu();
                 });
                 return made;
             }
 
             // A mod's own submenu under Mods. Every change waits for her window's thread; a click that throws goes to Failed.
-            private sealed class ModMenu : ICapriMenu
+            private sealed class ModMenu : INeonMenu
             {
                 private const int MostItems = 30;
                 private readonly ModHost host;
@@ -1765,7 +1765,7 @@ namespace CapriDesktop
 
                 private bool Room() { return !host.over && System.Threading.Interlocked.Increment(ref count) <= MostItems; }
 
-                public ICapriMenuItem Add(string text, Action clicked)
+                public INeonMenuItem Add(string text, Action clicked)
                 {
                     ModMenuItem made = new ModMenuItem(host, Clean(text, 60));
                     if (!Room()) return made;
@@ -1775,11 +1775,11 @@ namespace CapriDesktop
                         try { clicked(); }
                         catch (Exception error) { host.Failed(error); }
                     };
-                    host.capri.OnWindow(delegate { if (!host.over) Put(made.Item); });
+                    host.neonApp.OnWindow(delegate { if (!host.over) Put(made.Item); });
                     return made;
                 }
 
-                public ICapriMenuItem AddCheck(string text, bool on, Action<bool> changed)
+                public INeonMenuItem AddCheck(string text, bool on, Action<bool> changed)
                 {
                     ModMenuItem made = new ModMenuItem(host, Clean(text, 60));
                     made.on = on;
@@ -1793,26 +1793,26 @@ namespace CapriDesktop
                         try { changed(made.on); }
                         catch (Exception error) { host.Failed(error); }
                     };
-                    host.capri.OnWindow(delegate { if (!host.over) Put(made.Item); });
+                    host.neonApp.OnWindow(delegate { if (!host.over) Put(made.Item); });
                     return made;
                 }
 
                 public void AddLine()
                 {
                     if (!Room()) return;
-                    host.capri.OnWindow(delegate { if (!host.over) Put(new ToolStripSeparator()); });
+                    host.neonApp.OnWindow(delegate { if (!host.over) Put(new ToolStripSeparator()); });
                 }
 
                 // A list inside this one: dressed as her own the moment it is made, so it opens where her menus open.
-                public ICapriMenu AddMenu(string text)
+                public INeonMenu AddMenu(string text)
                 {
                     string label = Clean(text, 60);
                     ModMenu made = new ModMenu(host, label.Length == 0 ? "Menu" : label, Inside.Nested);
                     if (!Room()) return made;
-                    host.capri.OnWindow(delegate
+                    host.neonApp.OnWindow(delegate
                     {
                         if (host.over) return;
-                        host.capri.LikeMenu(made.Item);
+                        host.neonApp.LikeMenu(made.Item);
                         Put(made.Item);
                     });
                     return made;
@@ -1821,7 +1821,7 @@ namespace CapriDesktop
                 public void Clear()
                 {
                     System.Threading.Interlocked.Exchange(ref count, 0);
-                    host.capri.OnWindow(delegate
+                    host.neonApp.OnWindow(delegate
                     {
                         // Her own Tamagotchi menu keeps what she put there; only the mod's goes.
                         if (inside != Inside.Hers) Item.DropDownItems.Clear();
@@ -1833,24 +1833,24 @@ namespace CapriDesktop
                 public void Remove()
                 {
                     if (inside == Inside.Hers) { Clear(); return; }
-                    host.capri.OnWindow(delegate
+                    host.neonApp.OnWindow(delegate
                     {
                         if (inside == Inside.Nested) { if (Item.Owner != null) Item.Owner.Items.Remove(Item); return; }
                         host.menuItems.Remove(Item);
-                        host.capri.FillModMenu();
+                        host.neonApp.FillModMenu();
                     });
                 }
 
                 private void Put(ToolStripItem item)
                 {
-                    int at = inside == Inside.Hers ? host.capri.PetItemsAt : -1;
+                    int at = inside == Inside.Hers ? host.neonApp.PetItemsAt : -1;
                     if (at >= 0) Item.DropDownItems.Insert(at, item);
                     else Item.DropDownItems.Add(item);
                     put.Add(item);
                 }
             }
 
-            private sealed class ModMenuItem : ICapriMenuItem
+            private sealed class ModMenuItem : INeonMenuItem
             {
                 private readonly ModHost host;
                 internal readonly ToolStripMenuItem Item;
@@ -1873,20 +1873,20 @@ namespace CapriDesktop
                         string label = Clean(value, 60);
                         if (label.Length == 0) return;
                         text = label;
-                        host.capri.OnWindow(delegate { Item.Text = label; });
+                        host.neonApp.OnWindow(delegate { Item.Text = label; });
                     }
                 }
 
                 public bool Checked
                 {
                     get { return on; }
-                    set { on = value; host.capri.OnWindow(delegate { Item.Checked = value; }); }
+                    set { on = value; host.neonApp.OnWindow(delegate { Item.Checked = value; }); }
                 }
 
                 public bool Enabled
                 {
                     get { return enabled; }
-                    set { enabled = value; host.capri.OnWindow(delegate { Item.Enabled = value; }); }
+                    set { enabled = value; host.neonApp.OnWindow(delegate { Item.Enabled = value; }); }
                 }
 
                 private string note = "";
@@ -1900,77 +1900,77 @@ namespace CapriDesktop
                     {
                         string said = Clean(value, 20);
                         note = said;
-                        host.capri.OnWindow(delegate { Item.ShortcutKeyDisplayString = said.Length == 0 ? null : said; Item.ShowShortcutKeys = said.Length > 0; });
+                        host.neonApp.OnWindow(delegate { Item.ShortcutKeyDisplayString = said.Length == 0 ? null : said; Item.ShowShortcutKeys = said.Length > 0; });
                     }
                 }
 
                 public Color Colour
                 {
                     get { return colour; }
-                    set { colour = value; host.capri.OnWindow(delegate { Item.ForeColor = value; }); }
+                    set { colour = value; host.neonApp.OnWindow(delegate { Item.ForeColor = value; }); }
                 }
 
                 public void Remove()
                 {
-                    host.capri.OnWindow(delegate { if (Item.Owner != null) Item.Owner.Items.Remove(Item); });
+                    host.neonApp.OnWindow(delegate { if (Item.Owner != null) Item.Owner.Items.Remove(Item); });
                 }
             }
 
-            void ICapriUi.SetOptions(string title, Func<Control> make)
+            void INeonUi.SetOptions(string title, Func<Control> make)
             {
                 optionsTitle = Clean(string.IsNullOrWhiteSpace(title) ? name : title, 60);
                 optionsMake = make;
-                capri.OnWindow(delegate { capri.mainframe.ModsChanged(); });
+                neonApp.OnWindow(delegate { neonApp.mainframe.ModsChanged(); });
             }
 
-            void ICapriUi.Bubble(string text)
+            void INeonUi.Bubble(string text)
             {
                 string said = Clean(text, LongestModLine);
                 if (said.Length == 0 || over) return;
-                capri.Post(delegate { capri.Remark("(mod)", said, true); });
+                neonApp.Post(delegate { neonApp.Remark("(mod)", said, true); });
             }
 
-            Form ICapriUi.Window { get { return capri; } }
+            Form INeonUi.Window { get { return neonApp; } }
 
-            event Action ICapriMainframe.Opened { add { opened += value; } remove { opened -= value; } }
-            event Action ICapriMainframe.Closed { add { closed += value; } remove { closed -= value; } }
-            bool ICapriMainframe.Open { get { return capri.mainframeOpen; } }
-            void ICapriMainframe.Show() { capri.OnWindow(capri.mainframe.Restore); }
-            void ICapriMainframe.Hide() { capri.OnWindow(capri.mainframe.Hide); }
-            void ICapriMainframe.ShowSettings() { capri.OnWindow(delegate { capri.mainframe.Restore(); capri.mainframe.ShowSettings(true); }); }
-            void ICapriMainframe.ShowMods() { capri.OnWindow(delegate { capri.mainframe.Restore(); capri.mainframe.ShowMods(true); }); }
+            event Action INeonMainframe.Opened { add { opened += value; } remove { opened -= value; } }
+            event Action INeonMainframe.Closed { add { closed += value; } remove { closed -= value; } }
+            bool INeonMainframe.Open { get { return neonApp.mainframeOpen; } }
+            void INeonMainframe.Show() { neonApp.OnWindow(neonApp.mainframe.Restore); }
+            void INeonMainframe.Hide() { neonApp.OnWindow(neonApp.mainframe.Hide); }
+            void INeonMainframe.ShowSettings() { neonApp.OnWindow(delegate { neonApp.mainframe.Restore(); neonApp.mainframe.ShowSettings(true); }); }
+            void INeonMainframe.ShowMods() { neonApp.OnWindow(delegate { neonApp.mainframe.Restore(); neonApp.mainframe.ShowMods(true); }); }
 
             // A page of the mod's own beside her Mainframe, made fresh each time it opens, and closed when the mod stops.
-            void ICapriMainframe.AddTile(string name, string icon, Action open)
+            void INeonMainframe.AddTile(string name, string icon, Action open)
             {
                 if (open == null) throw new ArgumentNullException("open");
                 string named = Clean(string.IsNullOrWhiteSpace(name) ? this.name : name, 30);
-                capri.OnWindow(delegate { if (!over) capri.mainframe.AddModTile(id, named, (icon ?? "plugin").Trim().ToLowerInvariant(), delegate { try { open(); } catch (Exception error) { Failed(error); } }); });
+                neonApp.OnWindow(delegate { if (!over) neonApp.mainframe.AddModTile(id, named, (icon ?? "plugin").Trim().ToLowerInvariant(), delegate { try { open(); } catch (Exception error) { Failed(error); } }); });
             }
 
-            void ICapriMainframe.ShowPage(string title, Func<Control> make) { ((ICapriMainframe)this).ShowPage(title, make, null); }
+            void INeonMainframe.ShowPage(string title, Func<Control> make) { ((INeonMainframe)this).ShowPage(title, make, null); }
 
-            void ICapriMainframe.ShowPage(string title, Func<Control> make, string group)
+            void INeonMainframe.ShowPage(string title, Func<Control> make, string group)
             {
                 if (make == null) throw new ArgumentNullException("make");
                 string sized = string.IsNullOrWhiteSpace(group) ? null : Clean(group, 30);
                 string heading = Clean(string.IsNullOrWhiteSpace(title) ? name : title, 60);
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     if (over) return;
                     Control made;
                     try { made = make(); }
                     catch (Exception error) { Failed(error); return; }
                     if (made == null) return;
-                    capri.mainframe.Restore();
-                    capri.mainframe.OpenModPage(id, heading, made, Again(make), sized);
+                    neonApp.mainframe.Restore();
+                    neonApp.mainframe.OpenModPage(id, heading, made, Again(make), sized);
                 });
             }
 
-            void ICapriMainframe.ShowJoined(string side, Func<Control> make, int most)
+            void INeonMainframe.ShowJoined(string side, Func<Control> make, int most)
             {
                 string where = string.Equals((side ?? "").Trim(), "below", StringComparison.OrdinalIgnoreCase) ? "below" : "right";
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     if (over) return;
                     Control made = null;
@@ -1979,7 +1979,7 @@ namespace CapriDesktop
                         try { made = make(); }
                         catch (Exception error) { Failed(error); return; }
                     }
-                    capri.mainframe.ShowJoined(id, where, made, most, make == null ? null : Again(make));
+                    neonApp.mainframe.ShowJoined(id, where, made, most, make == null ? null : Again(make));
                 });
             }
 
@@ -1994,63 +1994,63 @@ namespace CapriDesktop
                 };
             }
 
-            void ICapriMainframe.AddPanel(string title, string column, int slot, Func<Control> make, bool simple)
+            void INeonMainframe.AddPanel(string title, string column, int slot, Func<Control> make, bool simple)
             {
                 if (make == null) throw new ArgumentNullException("make");
                 string heading = Clean(string.IsNullOrWhiteSpace(title) ? name : title, 40);
                 int side = string.Equals((column ?? "").Trim(), "left", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     if (over) return;
                     Control made;
                     try { made = make(); }
                     catch (Exception error) { Failed(error); return; }
-                    capri.mainframe.AddModPanel(id, heading, side, slot, made);
+                    neonApp.mainframe.AddModPanel(id, heading, side, slot, made);
                 });
             }
 
-            void ICapriMainframe.AddPanel(string title, string column, int slot, Func<Control> make, bool simple, string group)
+            void INeonMainframe.AddPanel(string title, string column, int slot, Func<Control> make, bool simple, string group)
             {
                 if (make == null) throw new ArgumentNullException("make");
-                if (string.IsNullOrWhiteSpace(group)) { ((ICapriMainframe)this).AddPanel(title, column, slot, make, simple); return; }
+                if (string.IsNullOrWhiteSpace(group)) { ((INeonMainframe)this).AddPanel(title, column, slot, make, simple); return; }
                 string heading = Clean(string.IsNullOrWhiteSpace(title) ? name : title, 40), shared = Clean(group, 40);
                 int side = string.Equals((column ?? "").Trim(), "left", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     if (over) return;
                     Control made;
                     try { made = make(); }
                     catch (Exception error) { Failed(error); return; }
-                    capri.mainframe.AddGroupPart(id, shared, heading, side, slot, made);
+                    neonApp.mainframe.AddGroupPart(id, shared, heading, side, slot, made);
                 });
             }
 
-            void ICapriMainframe.ClosePage() { capri.OnWindow(delegate { capri.mainframe.CloseModPage(id); }); }
-            Form ICapriMainframe.Window { get { return capri.mainframe; } }
+            void INeonMainframe.ClosePage() { neonApp.OnWindow(delegate { neonApp.mainframe.CloseModPage(id); }); }
+            Form INeonMainframe.Window { get { return neonApp.mainframe; } }
 
-            event Action<Bitmap> ICapriScreen.Looked { add { Need("screen"); looked += value; } remove { looked -= value; } }
-            Bitmap ICapriScreen.Capture() { Need("screen"); return capri.FromWindow(() => capri.CaptureScreen()); }
-            Bitmap ICapriScreen.Capture(Rectangle area) { Need("screen"); return capri.FromWindow(() => capri.CaptureScreen(area)); }
+            event Action<Bitmap> INeonScreen.Looked { add { Need("screen"); looked += value; } remove { looked -= value; } }
+            Bitmap INeonScreen.Capture() { Need("screen"); return neonApp.FromWindow(() => neonApp.CaptureScreen()); }
+            Bitmap INeonScreen.Capture(Rectangle area) { Need("screen"); return neonApp.FromWindow(() => neonApp.CaptureScreen(area)); }
 
-            event Action<CapriMessage> ICapriVoice.Speaking { add { Need("voice"); speaking += value; } remove { speaking -= value; } }
-            event Action<string> ICapriVoice.Started { add { Need("voice"); started += value; } remove { started -= value; } }
-            event Action ICapriVoice.Finished { add { Need("voice"); finished += value; } remove { finished -= value; } }
-            event Action<string, bool> ICapriVoice.Heard { add { Need("voice"); heard += value; } remove { heard -= value; } }
-            bool ICapriVoice.Talking { get { return capri.FromWindow(() => capri.voice.Busy || capri.clock.Elapsed.TotalSeconds < capri.voiceUntil); } }
-            void ICapriVoice.Speak(string text) { Say(text); }
-            void ICapriVoice.Stop() { capri.OnWindow(delegate { capri.StopAloud(); capri.CloseTalk(); }); }
-            void ICapriVoice.ReadAloud(string text)
+            event Action<NeonMessage> INeonVoice.Speaking { add { Need("voice"); speaking += value; } remove { speaking -= value; } }
+            event Action<string> INeonVoice.Started { add { Need("voice"); started += value; } remove { started -= value; } }
+            event Action INeonVoice.Finished { add { Need("voice"); finished += value; } remove { finished -= value; } }
+            event Action<string, bool> INeonVoice.Heard { add { Need("voice"); heard += value; } remove { heard -= value; } }
+            bool INeonVoice.Talking { get { return neonApp.FromWindow(() => neonApp.voice.Busy || neonApp.clock.Elapsed.TotalSeconds < neonApp.voiceUntil); } }
+            void INeonVoice.Speak(string text) { Say(text); }
+            void INeonVoice.Stop() { neonApp.OnWindow(delegate { neonApp.StopAloud(); neonApp.CloseTalk(); }); }
+            void INeonVoice.ReadAloud(string text)
             {
                 string read = Clean(text, 200000);
                 if (read.Length == 0 || over) return;
-                capri.OnWindow(delegate { ownReading = capri.ReadAloudFor(read); });
+                neonApp.OnWindow(delegate { ownReading = neonApp.ReadAloudFor(read); });
             }
 
             // Its own reading aloud, the last it started, ended only while still going. API 29.
             private int ownReading = -1;
 
-            void ICapriVoice.StopReading() { capri.OnWindow(delegate { capri.StopReadingFor(ownReading); }); }
-            bool ICapriVoice.Reading { get { return capri.FromWindow(() => capri.ReadingNow(ownReading)); } }
+            void INeonVoice.StopReading() { neonApp.OnWindow(delegate { neonApp.StopReadingFor(ownReading); }); }
+            bool INeonVoice.Reading { get { return neonApp.FromWindow(() => neonApp.ReadingNow(ownReading)); } }
 
 #if CHECKS
             // For a check: every timer of the mod's that repeats this often, run once now.
@@ -2062,7 +2062,7 @@ namespace CapriDesktop
             }
 #endif
 
-            private ICapriTimer Keep(ModTimer timer)
+            private INeonTimer Keep(ModTimer timer)
             {
                 lock (timers)
                 {
@@ -2075,17 +2075,17 @@ namespace CapriDesktop
             // A mod's first timer that waits puts it in While working's list, Extend to start.
             private void Listed()
             {
-                if (Working.AddMod(id)) capri.OnWindow(delegate { capri.SaveWorkHolds(); if (capri.mainframe != null) capri.mainframe.RefreshWorkApps(); });
+                if (Working.AddMod(id)) neonApp.OnWindow(delegate { neonApp.SaveWorkHolds(); if (neonApp.mainframe != null) neonApp.mainframe.RefreshWorkApps(); });
             }
 
-            ICapriTimer ICapriTimers.After(double seconds, Action run)
+            INeonTimer INeonTimers.After(double seconds, Action run)
             {
                 if (run == null) throw new ArgumentNullException("run");
                 Listed();
                 return Keep(new ModTimer(this, run, Math.Max(0, seconds), 0, DateTime.MinValue));
             }
 
-            ICapriTimer ICapriTimers.Every(double seconds, Action run)
+            INeonTimer INeonTimers.Every(double seconds, Action run)
             {
                 if (run == null) throw new ArgumentNullException("run");
                 double gap = Math.Max(0.1, seconds);
@@ -2093,43 +2093,43 @@ namespace CapriDesktop
                 return Keep(new ModTimer(this, run, gap, gap, DateTime.MinValue));
             }
 
-            ICapriTimer ICapriTimers.At(DateTime when, Action run)
+            INeonTimer INeonTimers.At(DateTime when, Action run)
             {
                 if (run == null) throw new ArgumentNullException("run");
                 return Keep(new ModTimer(this, run, Math.Max(0, (when - DateTime.Now).TotalSeconds), 0, when));
             }
 
-            string[] ICapriPersonality.Notes { get { Need("personality"); return notes.ToArray(); } }
+            string[] INeonPersonality.Notes { get { Need("personality"); return notes.ToArray(); } }
 
-            string ICapriPersonality.Who { get { Need("personality"); return CapriDesktop.Brain.WhoSheIs; } }
+            string INeonPersonality.Who { get { Need("personality"); return DesktopNeon.Brain.WhoSheIs; } }
 
-            bool ICapriPersonality.Senpai { get { Need("personality"); return CapriDesktop.Brain.SenpaiLive; } }
+            bool INeonPersonality.Senpai { get { Need("personality"); return DesktopNeon.Brain.SenpaiLive; } }
 
-            bool ICapriPersonality.SenpaiEver { get { Need("personality"); return capri.SenpaiEver; } }
-            bool ICapriPersonality.SenpaiCleaned { get { Need("personality"); return capri.SidesCleaned; } }
+            bool INeonPersonality.SenpaiEver { get { Need("personality"); return neonApp.SenpaiEver; } }
+            bool INeonPersonality.SenpaiCleaned { get { Need("personality"); return neonApp.SidesCleaned; } }
 
-            string ICapriPersonality.SenpaiFolder { get { Need("personality"); return Path.Combine(((ICapriHost)this).Folder, Personalities.SenpaiName); } }
+            string INeonPersonality.SenpaiFolder { get { Need("personality"); return Path.Combine(((INeonHost)this).Folder, Personalities.SenpaiName); } }
 
             internal Action senpaiChanged;
 
-            event Action ICapriPersonality.SenpaiChanged { add { Need("personality"); senpaiChanged += value; } remove { senpaiChanged -= value; } }
+            event Action INeonPersonality.SenpaiChanged { add { Need("personality"); senpaiChanged += value; } remove { senpaiChanged -= value; } }
 
-            string[] ICapriPersonality.Topics { get { Need("personality"); return capri.FromWindow(() => (string[])(CapriDesktop.Topics.Saved(CapriDesktop.Topics.Shared) ?? new string[0]).Clone()); } }
+            string[] INeonPersonality.Topics { get { Need("personality"); return neonApp.FromWindow(() => (string[])(DesktopNeon.Topics.Saved(DesktopNeon.Topics.Shared) ?? new string[0]).Clone()); } }
 
-            int[] ICapriPersonality.LifeDpi(string topic)
+            int[] INeonPersonality.LifeDpi(string topic)
             {
                 Need("personality");
                 string named = LifeTopic(topic);
                 if (named == null) return null;
-                return capri.FromWindow(() => CapriDesktop.Dpi.Of(named));
+                return neonApp.FromWindow(() => DesktopNeon.Dpi.Of(named));
             }
 
-            void ICapriPersonality.DidTopic(string topic)
+            void INeonPersonality.DidTopic(string topic)
             {
                 Need("personality");
                 string named = LifeTopic(topic);
                 if (named == null) return;
-                CapriDesktop.Fields.Did(CapriDesktop.Fields.Topic, CapriDesktop.Topics.Shared, named, 0);
+                DesktopNeon.Fields.Did(DesktopNeon.Fields.Topic, DesktopNeon.Topics.Shared, named, 0);
             }
 
             // A mod's topic made safe for her files: one line, no separators, at most 60 letters; null when nothing is left.
@@ -2140,62 +2140,62 @@ namespace CapriDesktop
                 return named.Length == 0 ? null : named;
             }
 
-            int[] ICapriPersonality.Dpi(string topic)
+            int[] INeonPersonality.Dpi(string topic)
             {
                 Need("personality");
                 if (string.IsNullOrEmpty(topic)) return null;
-                return capri.FromWindow(() =>
+                return neonApp.FromWindow(() =>
                 {
-                    string[] hers = CapriDesktop.Topics.Saved(CapriDesktop.Topics.Shared) ?? new string[0];
-                    return Array.Exists(hers, one => string.Equals(one, topic.Trim(), StringComparison.OrdinalIgnoreCase)) ? CapriDesktop.Dpi.Of(topic.Trim()) : null;
+                    string[] hers = DesktopNeon.Topics.Saved(DesktopNeon.Topics.Shared) ?? new string[0];
+                    return Array.Exists(hers, one => string.Equals(one, topic.Trim(), StringComparison.OrdinalIgnoreCase)) ? DesktopNeon.Dpi.Of(topic.Trim()) : null;
                 });
             }
 
-            void ICapriPersonality.Add(string note)
+            void INeonPersonality.Add(string note)
             {
                 Need("personality");
                 string text = Regex.Replace(Clean(note, LongestModNote), @"\s+", " ");
                 if (text.Length == 0 || over) return;
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     if (over || notes.Contains(text)) return;
                     if (notes.Count >= MostModNotes) notes.RemoveAt(0);
                     notes.Add(text);
-                    capri.ShowModNotes();
+                    neonApp.ShowModNotes();
                 });
             }
 
-            void ICapriPersonality.Remove(string note)
+            void INeonPersonality.Remove(string note)
             {
                 Need("personality");
                 string text = Regex.Replace(Clean(note, LongestModNote), @"\s+", " ");
-                capri.OnWindow(delegate { if (notes.Remove(text)) capri.ShowModNotes(); });
+                neonApp.OnWindow(delegate { if (notes.Remove(text)) neonApp.ShowModNotes(); });
             }
 
-            void ICapriPersonality.Clear()
+            void INeonPersonality.Clear()
             {
                 Need("personality");
-                capri.OnWindow(delegate { notes.Clear(); capri.ShowModNotes(); });
+                neonApp.OnWindow(delegate { notes.Clear(); neonApp.ShowModNotes(); });
             }
 
-            string ICapriPersonality.Nickname
+            string INeonPersonality.Nickname
             {
-                get { Need("personality"); return capri.Nickname; }
-                set { Need("personality"); string typed = Clean(value, 40); capri.OnWindow(delegate { capri.CallThem(typed); }); }
+                get { Need("personality"); return neonApp.Nickname; }
+                set { Need("personality"); string typed = Clean(value, 40); neonApp.OnWindow(delegate { neonApp.CallThem(typed); }); }
             }
 
-            event Action ICapriSettings.Changed
+            event Action INeonSettings.Changed
             {
                 add
                 {
                     Need("settings");
                     changed += value;
-                    capri.OnWindow(delegate { if (capri.modSettings == null) capri.modSettings = capri.ModSettingsNow(); });
+                    neonApp.OnWindow(delegate { if (neonApp.modSettings == null) neonApp.modSettings = neonApp.ModSettingsNow(); });
                 }
                 remove { changed -= value; }
             }
 
-            string[] ICapriSettings.Switches
+            string[] INeonSettings.Switches
             {
                 get
                 {
@@ -2206,7 +2206,7 @@ namespace CapriDesktop
                 }
             }
 
-            string[] ICapriSettings.Sliders
+            string[] INeonSettings.Sliders
             {
                 get
                 {
@@ -2217,16 +2217,16 @@ namespace CapriDesktop
                 }
             }
 
-            bool? ICapriSettings.IsOn(string setting) { Need("settings"); return capri.FromWindow(() => capri.SettingOn(setting ?? "")); }
+            bool? INeonSettings.IsOn(string setting) { Need("settings"); return neonApp.FromWindow(() => neonApp.SettingOn(setting ?? "")); }
 
-            bool ICapriSettings.Turn(string setting, bool on)
+            bool INeonSettings.Turn(string setting, bool on)
             {
                 Need("settings");
                 if (!IsSwitch(setting)) return false;
-                return capri.FromWindow(() =>
+                return neonApp.FromWindow(() =>
                 {
-                    capri.SetSetting(setting, on);
-                    return capri.SettingOn(setting) == on;
+                    neonApp.SetSetting(setting, on);
+                    return neonApp.SettingOn(setting) == on;
                 });
             }
 
@@ -2236,151 +2236,151 @@ namespace CapriDesktop
                 return false;
             }
 
-            int ICapriSettings.Level(string setting) { Need("settings"); return capri.FromWindow(() => capri.LevelOf(setting ?? "")); }
+            int INeonSettings.Level(string setting) { Need("settings"); return neonApp.FromWindow(() => neonApp.LevelOf(setting ?? "")); }
 
-            string[] ICapriSettings.Steps(string setting)
+            string[] INeonSettings.Steps(string setting)
             {
                 Need("settings");
                 string[] steps = Hands.StepsOf(setting ?? "");
                 return steps == null ? new string[0] : (string[])steps.Clone();
             }
 
-            bool ICapriSettings.SetLevel(string setting, int step)
+            bool INeonSettings.SetLevel(string setting, int step)
             {
                 Need("settings");
                 string[] steps = Hands.StepsOf(setting ?? "");
                 if (steps == null) return false;
                 int want = Math.Max(0, Math.Min(steps.Length - 1, step));
-                return capri.FromWindow(() =>
+                return neonApp.FromWindow(() =>
                 {
-                    capri.SetLevel(setting, want);
-                    return capri.LevelOf(setting) == want;
+                    neonApp.SetLevel(setting, want);
+                    return neonApp.LevelOf(setting) == want;
                 });
             }
 
-            int ICapriSettings.Size
+            int INeonSettings.Size
             {
-                get { Need("settings"); return capri.preferences.Size; }
-                set { Need("settings"); int size = value; capri.OnWindow(delegate { capri.SetCharacterSize(size); }); }
+                get { Need("settings"); return neonApp.preferences.Size; }
+                set { Need("settings"); int size = value; neonApp.OnWindow(delegate { neonApp.SetCharacterSize(size); }); }
             }
 
             private Mod SkinMod(string skin)
             {
-                return capri.ModList.All.Find(mod => mod.Skin && mod.File.Id == skin);
+                return neonApp.ModList.All.Find(mod => mod.Skin && mod.File.Id == skin);
             }
 
-            string[] ICapriSkins.Installed
+            string[] INeonSkins.Installed
             {
                 get
                 {
                     Need("skins");
-                    return capri.FromWindow(() => capri.ModList.All.FindAll(mod => mod.Skin).ConvertAll(mod => mod.File.Id).ToArray());
+                    return neonApp.FromWindow(() => neonApp.ModList.All.FindAll(mod => mod.Skin).ConvertAll(mod => mod.File.Id).ToArray());
                 }
             }
 
-            string ICapriSkins.Current
+            string INeonSkins.Current
             {
                 get
                 {
                     Need("skins");
-                    return capri.FromWindow(() => { string worn = capri.ModList.ModelNow(); return worn == Mods.OwnModel ? null : worn; });
+                    return neonApp.FromWindow(() => { string worn = neonApp.ModList.ModelNow(); return worn == Mods.OwnModel ? null : worn; });
                 }
             }
 
-            string[] ICapriSkins.Accessories
+            string[] INeonSkins.Accessories
             {
                 get
                 {
                     Need("skins");
-                    return capri.FromWindow(() => capri.ModList.All.FindAll(mod => mod.Skin && mod.On && mod.File.Accessory).ConvertAll(mod => mod.File.Id).ToArray());
+                    return neonApp.FromWindow(() => neonApp.ModList.All.FindAll(mod => mod.Skin && mod.On && mod.File.Accessory).ConvertAll(mod => mod.File.Id).ToArray());
                 }
             }
 
-            bool ICapriSkins.IsAccessory(string skin)
+            bool INeonSkins.IsAccessory(string skin)
             {
                 Need("skins");
-                return capri.FromWindow(() => { Mod found = SkinMod(skin); return found != null && found.File.Accessory; });
+                return neonApp.FromWindow(() => { Mod found = SkinMod(skin); return found != null && found.File.Accessory; });
             }
 
             // A skin's id puts it on in place of the one she has on; null takes her skin off. Accessories stay as they are.
-            bool ICapriSkins.Use(string skin)
+            bool INeonSkins.Use(string skin)
             {
                 Need("skins");
-                return capri.FromWindow(() =>
+                return neonApp.FromWindow(() =>
                 {
                     if (skin == null)
                     {
-                        capri.ModList.Wear(null);
-                        capri.mainframe.ModsChanged();
+                        neonApp.ModList.Wear(null);
+                        neonApp.mainframe.ModsChanged();
                         return true;
                     }
                     Mod found = SkinMod(skin);
                     if (found == null || found.File.Accessory) return false;
                     // Offered first if it wasn't, then worn.
-                    if (!found.On) capri.ModList.Set(found, true, null);
-                    bool worn = capri.ModList.Wear(found.File.Id);
-                    capri.mainframe.ModsChanged();
+                    if (!found.On) neonApp.ModList.Set(found, true, null);
+                    bool worn = neonApp.ModList.Wear(found.File.Id);
+                    neonApp.mainframe.ModsChanged();
                     return worn;
                 });
             }
 
-            bool ICapriSkins.Equip(string skin, bool on)
+            bool INeonSkins.Equip(string skin, bool on)
             {
                 Need("skins");
-                return capri.FromWindow(() =>
+                return neonApp.FromWindow(() =>
                 {
                     Mod found = SkinMod(skin);
                     if (found == null) return false;
                     // Her pack, the last model in, refused off: false, as any switch that didn't take.
-                    try { if (found.On != on) capri.ModList.Set(found, on, null); }
+                    try { if (found.On != on) neonApp.ModList.Set(found, on, null); }
                     catch (ModException) { }
-                    capri.mainframe.ModsChanged();
+                    neonApp.mainframe.ModsChanged();
                     return found.On == on;
                 });
             }
 
-            event Action<string> ICapriBody.StateChanged { add { stateChanged += value; } remove { stateChanged -= value; } }
-            event Action ICapriBody.Clicked { add { clicked += value; } remove { clicked -= value; } }
-            event Action ICapriBody.Patted { add { patted += value; } remove { patted -= value; } }
-            Rectangle ICapriBody.Bounds { get { return capri.FromWindow(() => capri.BodyOnScreen(capri.anchor, capri.Body)); } }
-            Point ICapriBody.Head { get { return capri.FromWindow(() => capri.Head()); } }
-            int ICapriBody.Size { get { return capri.preferences.Size; } }
-            string ICapriBody.State { get { return capri.FromWindow(() => capri.ModState()); } }
-            string ICapriBody.Animation { get { return capri.FromWindow(() => capri.clip.Title); } }
-            string ICapriBody.Animate(string animation) { return over ? "" : capri.FromWindow(() => capri.Animate(animation ?? "")); }
-            event Action ICapriBody.Dragged { add { dragged += value; } remove { dragged -= value; } }
-            event Action<Point> ICapriBody.Dropped { add { dropped += value; } remove { dropped -= value; } }
-            bool ICapriBody.Dragging { get { return capri.FromWindow(() => capri.dragging); } }
-            Rectangle ICapriBody.Screen { get { return capri.FromWindow(() => Screen.FromPoint(capri.Hip()).WorkingArea); } }
+            event Action<string> INeonBody.StateChanged { add { stateChanged += value; } remove { stateChanged -= value; } }
+            event Action INeonBody.Clicked { add { clicked += value; } remove { clicked -= value; } }
+            event Action INeonBody.Patted { add { patted += value; } remove { patted -= value; } }
+            Rectangle INeonBody.Bounds { get { return neonApp.FromWindow(() => neonApp.BodyOnScreen(neonApp.anchor, neonApp.Body)); } }
+            Point INeonBody.Head { get { return neonApp.FromWindow(() => neonApp.Head()); } }
+            int INeonBody.Size { get { return neonApp.preferences.Size; } }
+            string INeonBody.State { get { return neonApp.FromWindow(() => neonApp.ModState()); } }
+            string INeonBody.Animation { get { return neonApp.FromWindow(() => neonApp.clip.Title); } }
+            string INeonBody.Animate(string animation) { return over ? "" : neonApp.FromWindow(() => neonApp.Animate(animation ?? "")); }
+            event Action INeonBody.Dragged { add { dragged += value; } remove { dragged -= value; } }
+            event Action<Point> INeonBody.Dropped { add { dropped += value; } remove { dropped -= value; } }
+            bool INeonBody.Dragging { get { return neonApp.FromWindow(() => neonApp.dragging); } }
+            Rectangle INeonBody.Screen { get { return neonApp.FromWindow(() => Screen.FromPoint(neonApp.Hip()).WorkingArea); } }
 
             // She glitches over with her hip on the point, kept on its screen, and drops onto whatever's under her.
-            void ICapriBody.MoveTo(Point hip) { if (!over) capri.OnWindow(delegate { capri.Teleport(hip); }); }
+            void INeonBody.MoveTo(Point hip) { if (!over) neonApp.OnWindow(delegate { neonApp.Teleport(hip); }); }
 
             // Her move_yourself moves that only move her, by the same names her brain uses.
             private static readonly string[] Moves = { "come_here", "other_screen", "sit", "stand_up", "lie_down", "sit_up", "walk_around", "wander", "hang", "ride_cursor", "hop_off", "hide", "show" };
 
-            string ICapriBody.Move(string action)
+            string INeonBody.Move(string action)
             {
                 string move = (action ?? "").Trim().ToLowerInvariant().Replace(' ', '_');
                 if (Array.IndexOf(Moves, move) < 0) return "A mod can move her with " + string.Join(", ", Moves) + ".";
-                return over ? "" : capri.FromWindow(() => capri.MoveSelf(move, null));
+                return over ? "" : neonApp.FromWindow(() => neonApp.MoveSelf(move, null));
             }
 
-            string ICapriBody.SitOn(string window)
+            string INeonBody.SitOn(string window)
             {
                 string named = Clean(window, 80);
                 if (named.Length == 0) return "Which window?";
-                return over ? "" : capri.FromWindow(() => capri.MoveSelf("sit_on", named));
+                return over ? "" : neonApp.FromWindow(() => neonApp.MoveSelf("sit_on", named));
             }
 
-            Dictionary<string, string> ICapriBody.Colours
+            Dictionary<string, string> INeonBody.Colours
             {
-                get { return capri.FromWindow(() => { using (Bitmap look = capri.LookNow()) return Companion.PartColours(look); }); }
+                get { return neonApp.FromWindow(() => { using (Bitmap look = neonApp.LookNow()) return Companion.PartColours(look); }); }
             }
 
-            bool ICapriBrain.Ready { get { Need("brain"); return capri.brain.Model != null; } }
+            bool INeonBrain.Ready { get { Need("brain"); return neonApp.brain.Model != null; } }
 
-            void ICapriBrain.Ask(string instructions, string question, Action<string> answered)
+            void INeonBrain.Ask(string instructions, string question, Action<string> answered)
             {
                 Need("brain");
                 string system = Clean(instructions, 4000), asked = Clean(question, 8000);
@@ -2388,10 +2388,10 @@ namespace CapriDesktop
                 ThreadPool.QueueUserWorkItem(delegate
                 {
                     string said = null;
-                    try { said = capri.brain.Quick(system.Length == 0 ? "You answer briefly and plainly." : system, asked, 600); }
+                    try { said = neonApp.brain.Quick(system.Length == 0 ? "You answer briefly and plainly." : system, asked, 600); }
                     catch (Exception error) { Brain.Log("mod " + id, -1, "Her brain didn't answer: " + error.Message); }
                     if (answered == null) return;
-                    capri.Post(delegate
+                    neonApp.Post(delegate
                     {
                         if (over) return;
                         try { answered(said); }
@@ -2400,16 +2400,16 @@ namespace CapriDesktop
                 });
             }
 
-            string ICapriBrain.Proofread(string text) { Need("brain"); return CapriDesktop.Grammar.Mend(text ?? "", true); }
+            string INeonBrain.Proofread(string text) { Need("brain"); return DesktopNeon.Grammar.Mend(text ?? "", true); }
 
-            string ICapriBrain.Skill(string id)
+            string INeonBrain.Skill(string id)
             {
                 Need("brain");
                 Mod found = Array.Find(Mods.HerSkills(), one => string.Equals(one.File.Id, id, StringComparison.OrdinalIgnoreCase));
                 return found == null ? null : found.File.Know;
             }
 
-            void ICapriBrain.News(Action<string[]> got)
+            void INeonBrain.News(Action<string[]> got)
             {
                 Need("brain");
                 if (got == null || over) return;
@@ -2417,9 +2417,9 @@ namespace CapriDesktop
                 {
                     string[] headlines = new string[0];
                     // A check run reads only its stand-in news, never the live feeds.
-                    try { if (CapriDesktop.Keyless.On()) headlines = !capri.Testing ? Headlines() : NewsStandIn != null ? NewsStandIn() : new string[0]; }
+                    try { if (DesktopNeon.Keyless.On()) headlines = !neonApp.Testing ? Headlines() : NewsStandIn != null ? NewsStandIn() : new string[0]; }
                     catch (Exception error) { Brain.Log("mod " + id, -1, "The news didn't come in: " + error.Message); }
-                    capri.Post(delegate
+                    neonApp.Post(delegate
                     {
                         if (over) return;
                         try { got(headlines); }
@@ -2428,7 +2428,7 @@ namespace CapriDesktop
                 });
             }
 
-            void ICapriBrain.LookAt(string picture, string question, Action<string> got)
+            void INeonBrain.LookAt(string picture, string question, Action<string> got)
             {
                 Need("brain");
                 string asked = Clean(question, 2000);
@@ -2450,14 +2450,14 @@ namespace CapriDesktop
                         }
                     }
                     catch (Exception error) { Brain.Log("mod " + id, -1, "Its picture couldn't be read: " + error.Message); }
-                if (png == null) { Brain.Log("mod " + id, -1, "A picture outside its own folder wasn't looked at."); capri.Post(delegate { if (!over) try { got(null); } catch (Exception error) { Failed(error); } }); return; }
+                if (png == null) { Brain.Log("mod " + id, -1, "A picture outside its own folder wasn't looked at."); neonApp.Post(delegate { if (!over) try { got(null); } catch (Exception error) { Failed(error); } }); return; }
                 ThreadPool.QueueUserWorkItem(delegate
                 {
                     string said = null, who;
                     // A check run sees only through its stand-in.
-                    try { if (!capri.Testing || CapriDesktop.Keyless.SeeWith != CapriDesktop.Keyless.SeeLive) said = CapriDesktop.Keyless.See(asked, png, out who); }
+                    try { if (!neonApp.Testing || DesktopNeon.Keyless.SeeWith != DesktopNeon.Keyless.SeeLive) said = DesktopNeon.Keyless.See(asked, png, out who); }
                     catch (Exception error) { Brain.Log("mod " + id, -1, "Her picture wasn't looked at: " + error.Message); }
-                    capri.Post(delegate
+                    neonApp.Post(delegate
                     {
                         if (over) return;
                         try { got(said); }
@@ -2466,7 +2466,7 @@ namespace CapriDesktop
                 });
             }
 
-            void ICapriBrain.Videos(string words, Action<string[]> got)
+            void INeonBrain.Videos(string words, Action<string[]> got)
             {
                 Need("brain");
                 string asked = Clean(words, 200);
@@ -2475,9 +2475,9 @@ namespace CapriDesktop
                 {
                     string[] found = new string[0];
                     // A check run reads only its stand-in pages.
-                    try { if (CapriDesktop.Keyless.On() && (!capri.Testing || CapriDesktop.LessonVideos.StandIn != null)) found = CapriDesktop.LessonVideos.Find(asked); }
+                    try { if (DesktopNeon.Keyless.On() && (!neonApp.Testing || DesktopNeon.LessonVideos.StandIn != null)) found = DesktopNeon.LessonVideos.Find(asked); }
                     catch (Exception error) { Brain.Log("mod " + id, -1, "No videos came for " + asked + ": " + error.Message); }
-                    capri.Post(delegate
+                    neonApp.Post(delegate
                     {
                         if (over) return;
                         try { got(found); }
@@ -2508,7 +2508,7 @@ namespace CapriDesktop
             {
                 System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;
                 System.Net.HttpWebRequest request = NetPolicy.Open(NetPolicy.Web, url);
-                request.UserAgent = CapriDesktop.Anon.Agent;
+                request.UserAgent = DesktopNeon.Anon.Agent;
                 request.Timeout = request.ReadWriteTimeout = 20000;
                 using (System.Net.WebResponse response = request.GetResponse())
                 using (Stream body = response.GetResponseStream())
@@ -2573,16 +2573,16 @@ namespace CapriDesktop
             }
 
             // Check runs count them on, so a mod that pauses without them is still checked, unless a check turns them off.
-            bool ICapriBrain.FreeOn { get { Need("brain"); return !capri.CheckFreeOff && (capri.BetterConversationsOn || capri.Testing); } }
+            bool INeonBrain.FreeOn { get { Need("brain"); return !neonApp.CheckFreeOff && (neonApp.BetterConversationsOn || neonApp.Testing); } }
 
-            void ICapriBrain.AskFreeOn(string why)
+            void INeonBrain.AskFreeOn(string why)
             {
                 Need("brain");
                 string because = Clean(why, 300);
-                capri.Post(delegate { if (!over) capri.AskForFreeBrains(name ?? id, because); });
+                neonApp.Post(delegate { if (!over) neonApp.AskForFreeBrains(name ?? id, because); });
             }
 
-            void ICapriBrain.Picture(string words, Action<Image> got)
+            void INeonBrain.Picture(string words, Action<Image> got)
             {
                 Need("brain");
                 string asked = Clean(words, 600);
@@ -2591,10 +2591,10 @@ namespace CapriDesktop
                 {
                     Bitmap made = null;
                     // A check run draws only through its stand-in.
-                    try { if (!capri.Testing || CapriDesktop.HordePictures.StandIn != null) made = CapriDesktop.HordePictures.Make(asked); }
+                    try { if (!neonApp.Testing || DesktopNeon.HordePictures.StandIn != null) made = DesktopNeon.HordePictures.Make(asked); }
                     catch (Exception error) { Brain.Log("mod " + id, -1, "Her picture didn't come: " + error.Message); }
                     if (got == null) { if (made != null) made.Dispose(); return; }
-                    capri.Post(delegate
+                    neonApp.Post(delegate
                     {
                         if (over) { if (made != null) made.Dispose(); return; }
                         try { got(made); }
@@ -2603,17 +2603,17 @@ namespace CapriDesktop
                 });
             }
 
-            void ICapriBrain.AskFree(string instructions, string question, Action<string> answered)
+            void INeonBrain.AskFree(string instructions, string question, Action<string> answered)
             {
-                ((ICapriBrain)this).AskFreeTold(instructions, question, answered == null ? null : (Action<string, string, long>)delegate(string said, string who, long ms) { answered(said); });
+                ((INeonBrain)this).AskFreeTold(instructions, question, answered == null ? null : (Action<string, string, long>)delegate(string said, string who, long ms) { answered(said); });
             }
 
-            void ICapriBrain.AskFreeBesides(string instructions, string question, string besides, Action<string, string, long> answered)
+            void INeonBrain.AskFreeBesides(string instructions, string question, string besides, Action<string, string, long> answered)
             {
                 AskFree(instructions, question, Clean(besides, 80), answered);
             }
 
-            void ICapriBrain.AskOwn(string instructions, string question, Action<string> answered)
+            void INeonBrain.AskOwn(string instructions, string question, Action<string> answered)
             {
                 Need("brain");
                 string system = Clean(instructions, 4000), asked = Clean(question, 8000);
@@ -2621,11 +2621,11 @@ namespace CapriDesktop
                 ThreadPool.QueueUserWorkItem(delegate
                 {
                     string said = null;
-                    Func<string, string, string> own = CapriDesktop.Keyless.OwnBrain;
+                    Func<string, string, string> own = DesktopNeon.Keyless.OwnBrain;
                     try { if (own != null) said = own(system.Length == 0 ? "You answer briefly and plainly." : system, asked); }
                     catch (Exception error) { Brain.Log("mod " + id, -1, "Her own brain didn't answer: " + error.Message); }
-                    if (!CapriDesktop.Keyless.Plain(said)) said = null;
-                    capri.Post(delegate
+                    if (!DesktopNeon.Keyless.Plain(said)) said = null;
+                    neonApp.Post(delegate
                     {
                         if (over || answered == null) return;
                         try { answered(said); }
@@ -2634,7 +2634,7 @@ namespace CapriDesktop
                 });
             }
 
-            void ICapriBrain.AskFreeTold(string instructions, string question, Action<string, string, long> answered)
+            void INeonBrain.AskFreeTold(string instructions, string question, Action<string, string, long> answered)
             {
                 AskFree(instructions, question, null, answered);
             }
@@ -2649,11 +2649,11 @@ namespace CapriDesktop
                     string said = null;
                     string who = null;
                     System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
-                    try { said = CapriDesktop.Keyless.AskWith(system.Length == 0 ? "You answer briefly and plainly." : system, asked, out who, null, besides); }
+                    try { said = DesktopNeon.Keyless.AskWith(system.Length == 0 ? "You answer briefly and plainly." : system, asked, out who, null, besides); }
                     catch (Exception error) { Brain.Log("mod " + id, -1, "Her brain didn't answer: " + error.Message); }
                     long ms = took.ElapsedMilliseconds;
                     if (answered == null) return;
-                    capri.Post(delegate
+                    neonApp.Post(delegate
                     {
                         if (over) return;
                         try { answered(said, who, ms); }
@@ -2664,7 +2664,7 @@ namespace CapriDesktop
 
             // A tool her brain can pick by itself, like her own: its name, what it does and what text it takes, for her brain to
             // read, and what runs with that text. What it gives back goes to her brain as the tool's result.
-            bool ICapriBrain.AddTool(string tool, string description, string takes, Func<string, string> run)
+            bool INeonBrain.AddTool(string tool, string description, string takes, Func<string, string> run)
             {
                 Need("tools");
                 string named = (tool ?? "").Trim().ToLowerInvariant().Replace(' ', '_').Replace('-', '_');
@@ -2673,7 +2673,7 @@ namespace CapriDesktop
                 string about = Regex.Replace(Clean(description, 300), @"\s+", " "), text = Regex.Replace(Clean(takes, 150), @"\s+", " ");
                 if (about.Length == 0) throw new ArgumentException("A mod tool needs a description of what it does, for her brain to read.");
                 if (over) return false;
-                foreach (ModHost other in capri.LiveHosts())
+                foreach (ModHost other in neonApp.LiveHosts())
                     if (other != this) lock (other.tools) if (other.tools.ContainsKey(named)) return false;
                 lock (tools)
                 {
@@ -2683,55 +2683,55 @@ namespace CapriDesktop
                 return true;
             }
 
-            void ICapriBrain.RemoveTool(string tool)
+            void INeonBrain.RemoveTool(string tool)
             {
                 Need("tools");
                 string named = (tool ?? "").Trim().ToLowerInvariant().Replace(' ', '_').Replace('-', '_');
                 lock (tools) tools.Remove(named);
             }
 
-            string[] ICapriBrain.Tools { get { lock (tools) return new List<string>(tools.Keys).ToArray(); } }
+            string[] INeonBrain.Tools { get { lock (tools) return new List<string>(tools.Keys).ToArray(); } }
 
-            event Action ICapriSystem.Away { add { Need("system"); away += value; } remove { away -= value; } }
-            event Action ICapriSystem.Back { add { Need("system"); back += value; } remove { back -= value; } }
-            event Action ICapriSystem.Locked { add { Need("system"); locked += value; } remove { locked -= value; } }
-            event Action ICapriSystem.Unlocked { add { Need("system"); unlocked += value; } remove { unlocked -= value; } }
-            event Action ICapriSystem.Sleeping { add { Need("system"); sleeping += value; } remove { sleeping -= value; } }
-            event Action ICapriSystem.Woke { add { Need("system"); woke += value; } remove { woke -= value; } }
-            event Action ICapriSystem.NewDay { add { Need("system"); newDay += value; } remove { newDay -= value; } }
-            event Action<int, bool> ICapriSystem.BatteryChanged { add { Need("system"); batteryChanged += value; } remove { batteryChanged -= value; } }
-            TimeSpan ICapriSystem.IdleFor { get { Need("system"); return TimeSpan.FromMilliseconds(Native.IdleMilliseconds()); } }
-            double ICapriSystem.Busy { get { Need("system"); return capri.PcBusy; } }
+            event Action INeonSystem.Away { add { Need("system"); away += value; } remove { away -= value; } }
+            event Action INeonSystem.Back { add { Need("system"); back += value; } remove { back -= value; } }
+            event Action INeonSystem.Locked { add { Need("system"); locked += value; } remove { locked -= value; } }
+            event Action INeonSystem.Unlocked { add { Need("system"); unlocked += value; } remove { unlocked -= value; } }
+            event Action INeonSystem.Sleeping { add { Need("system"); sleeping += value; } remove { sleeping -= value; } }
+            event Action INeonSystem.Woke { add { Need("system"); woke += value; } remove { woke -= value; } }
+            event Action INeonSystem.NewDay { add { Need("system"); newDay += value; } remove { newDay -= value; } }
+            event Action<int, bool> INeonSystem.BatteryChanged { add { Need("system"); batteryChanged += value; } remove { batteryChanged -= value; } }
+            TimeSpan INeonSystem.IdleFor { get { Need("system"); return TimeSpan.FromMilliseconds(Native.IdleMilliseconds()); } }
+            double INeonSystem.Busy { get { Need("system"); return neonApp.PcBusy; } }
 
-            double ICapriSystem.AwayMinutes
+            double INeonSystem.AwayMinutes
             {
                 get { Need("system"); return awayAfter; }
                 set { Need("system"); awayAfter = Math.Max(0.5, Math.Min(24 * 60, value)); }
             }
 
-            bool ICapriSystem.IsAway { get { Need("system"); return Native.IdleMilliseconds() >= awayAfter * 60000; } }
-            int ICapriSystem.Battery { get { Need("system"); bool charging; return BatteryNow(out charging); } }
-            bool ICapriSystem.Charging { get { Need("system"); bool charging; BatteryNow(out charging); return charging; } }
-            bool ICapriSystem.GameInFront { get { Need("system"); return capri.gameAhead; } }
+            bool INeonSystem.IsAway { get { Need("system"); return Native.IdleMilliseconds() >= awayAfter * 60000; } }
+            int INeonSystem.Battery { get { Need("system"); bool charging; return BatteryNow(out charging); } }
+            bool INeonSystem.Charging { get { Need("system"); bool charging; BatteryNow(out charging); return charging; } }
+            bool INeonSystem.GameInFront { get { Need("system"); return neonApp.gameAhead; } }
 
-            string ICapriMods.Id { get { return id; } }
+            string INeonMods.Id { get { return id; } }
 
-            string[] ICapriMods.Running
+            string[] INeonMods.Running
             {
                 get
                 {
                     List<string> ids = new List<string>();
-                    foreach (ModHost host in capri.LiveHosts()) if (!ids.Contains(host.Id)) ids.Add(host.Id);
+                    foreach (ModHost host in neonApp.LiveHosts()) if (!ids.Contains(host.Id)) ids.Add(host.Id);
                     return ids.ToArray();
                 }
             }
 
-            bool ICapriMods.IsRunning(string other) { return capri.ModRunningNow(other); }
-            void ICapriMods.Send(string topic, string data) { if (!over) capri.ModsMessage(this, null, Clean(topic, 100), data); }
-            void ICapriMods.SendTo(string other, string topic, string data) { if (!over && other != null) capri.ModsMessage(this, other, Clean(topic, 100), data); }
-            event Action<string, string, string> ICapriMods.Received { add { received += value; } remove { received -= value; } }
+            bool INeonMods.IsRunning(string other) { return neonApp.ModRunningNow(other); }
+            void INeonMods.Send(string topic, string data) { if (!over) neonApp.ModsMessage(this, null, Clean(topic, 100), data); }
+            void INeonMods.SendTo(string other, string topic, string data) { if (!over && other != null) neonApp.ModsMessage(this, other, Clean(topic, 100), data); }
+            event Action<string, string, string> INeonMods.Received { add { received += value; } remove { received -= value; } }
 
-            bool ICapriKeys.Hotkey(string keys, Action pressed)
+            bool INeonKeys.Hotkey(string keys, Action pressed)
             {
                 Need("hotkeys");
                 if (pressed == null) throw new ArgumentNullException("pressed");
@@ -2739,12 +2739,12 @@ namespace CapriDesktop
                 string named = ReadKeys(keys, out mods, out vk);
                 if (named == null) throw new ArgumentException("\"" + keys + "\" isn't a shortcut a mod can take. Use Ctrl, Alt or Win with a key, like Ctrl+Alt+F, or an F key.");
                 if (over) return false;
-                return capri.FromWindow(() =>
+                return neonApp.FromWindow(() =>
                 {
-                    ((ICapriKeys)this).Remove(named);
-                    int key = capri.nextModKey++;
-                    if (!capri.IsHandleCreated || !Native.RegisterHotKey(capri.Handle, key, mods | 0x4000, vk)) return false;
-                    capri.modKeys[key] = new KeyValuePair<ModHost, Action>(this, pressed);
+                    ((INeonKeys)this).Remove(named);
+                    int key = neonApp.nextModKey++;
+                    if (!neonApp.IsHandleCreated || !Native.RegisterHotKey(neonApp.Handle, key, mods | 0x4000, vk)) return false;
+                    neonApp.modKeys[key] = new KeyValuePair<ModHost, Action>(this, pressed);
                     keyNames[key] = named;
                     return true;
                 });
@@ -2752,20 +2752,20 @@ namespace CapriDesktop
 
             private readonly Dictionary<int, string> keyNames = new Dictionary<int, string>();
 
-            void ICapriKeys.Remove(string keys)
+            void INeonKeys.Remove(string keys)
             {
                 Need("hotkeys");
                 int mods, vk;
                 string named = ReadKeys(keys, out mods, out vk);
                 if (named == null) return;
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     foreach (int key in new List<int>(keyNames.Keys))
                     {
                         if (keyNames[key] != named) continue;
                         keyNames.Remove(key);
-                        capri.modKeys.Remove(key);
-                        if (capri.IsHandleCreated) Native.UnregisterHotKey(capri.Handle, key);
+                        neonApp.modKeys.Remove(key);
+                        if (neonApp.IsHandleCreated) Native.UnregisterHotKey(neonApp.Handle, key);
                     }
                 });
             }
@@ -2778,11 +2778,11 @@ namespace CapriDesktop
                 return -1;
             }
 
-            bool ICapriSounds.Play(string file) { return ((ICapriSounds)this).Play(file, 1); }
+            bool INeonSounds.Play(string file) { return ((INeonSounds)this).Play(file, 1); }
 
             // A sound file, from the mod's folder when the path isn't a whole one, at her own sound volume times this
             // one. A WAV goes through her own mixer; anything else Windows plays goes through ModTunes.
-            bool ICapriSounds.Play(string file, double volume)
+            bool INeonSounds.Play(string file, double volume)
             {
                 if (string.IsNullOrWhiteSpace(file) || over) return false;
                 string path;
@@ -2792,16 +2792,16 @@ namespace CapriDesktop
                 {
                     if (!File.Exists(path) || Sfx.Level <= 0) return false;
                     double level = Math.Min(Math.Max(0, Math.Min(1, volume)) * Sfx.Level / 100.0, Math.Pow(10, (LoudestBelowFull - SpeakersDecibels()) / 20));
-                    if (!capri.HeldForIntro(id)) return ModTunes.Play(path, level);
-                    capri.Post(delegate { capri.WhenIntroLets(id, delegate { ModTunes.Play(path, level); }); });
+                    if (!neonApp.HeldForIntro(id)) return ModTunes.Play(path, level);
+                    neonApp.Post(delegate { neonApp.WhenIntroLets(id, delegate { ModTunes.Play(path, level); }); });
                     return true;
                 }
                 short[] samples = ModSound.ReadWave(path, volume);
                 if (samples == null) return false;
                 Capped(samples);
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
-                    capri.WhenIntroLets(id, delegate
+                    neonApp.WhenIntroLets(id, delegate
                     {
                         Action<short[]> output = Sfx.Out;
                         if (output != null && Sfx.Level > 0 && !over) output(samples);
@@ -2835,7 +2835,7 @@ namespace CapriDesktop
                 for (int i = 0; i < samples.Length; i++) samples[i] = (short)Math.Round(samples[i] * scale);
             }
 
-            void ICapriSounds.Cue(string cue) { capri.Post(delegate { capri.WhenIntroLets(id, delegate { Sound(cue); }); }); }
+            void INeonSounds.Cue(string cue) { neonApp.Post(delegate { neonApp.WhenIntroLets(id, delegate { Sound(cue); }); }); }
         }
     }
 }

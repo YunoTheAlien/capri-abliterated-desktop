@@ -9,7 +9,7 @@ using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // "Playing Capri" on their Discord profile, through the Rich Presence pipe the Discord app opens on this PC.
     // No login and no bot: when Discord isn't running there's no pipe, and she tries again later.

@@ -4,7 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What a tree's reaches lead to, resolved once when it is read: her switches and sliders through her settings tool,
     // a mod's own values in its Toggles store, and her commands from one named table.
@@ -155,7 +155,7 @@ namespace CapriDesktop
         private Dictionary<string, Action> TreeCommands()
         {
             Dictionary<string, Action> table = new Dictionary<string, Action>(StringComparer.OrdinalIgnoreCase);
-            table["preview voice"] = delegate { Hands.Do("capri_settings", new ToolArguments { Action = "preview_voice" }); };
+            table["preview voice"] = delegate { Hands.Do("neon_settings", new ToolArguments { Action = "preview_voice" }); };
             table["refresh providers"] = delegate { if (mainframe != null) mainframe.TreeRefresh(); };
             return table;
         }

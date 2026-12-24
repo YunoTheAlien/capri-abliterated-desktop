@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // An audio device her mic mix uses: their mic, or the virtual cable's input, VB-CABLE's or Steam's.
     internal sealed class MixDevice
@@ -395,7 +395,7 @@ namespace CapriDesktop
             if (worker != null) return;
             stopping = false;
             Current = this;
-            worker = new Thread(Run) { IsBackground = true, Name = "Capri mic mix" };
+            worker = new Thread(Run) { IsBackground = true, Name = "DesktopNeon mic mix" };
             worker.SetApartmentState(ApartmentState.MTA);
             worker.Priority = ThreadPriority.Highest;
             worker.Start();
@@ -429,7 +429,7 @@ namespace CapriDesktop
             IntPtr boosted = IntPtr.Zero;
             int task = 0;
             try { boosted = AvSetMmThreadCharacteristics("Pro Audio", ref task); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             try
             {
                 while (!stopping)
@@ -445,7 +445,7 @@ namespace CapriDesktop
             finally
             {
                 Close();
-                if (boosted != IntPtr.Zero) try { AvRevertMmThreadCharacteristics(boosted); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                if (boosted != IntPtr.Zero) try { AvRevertMmThreadCharacteristics(boosted); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 
@@ -647,7 +647,7 @@ namespace CapriDesktop
             micDevice = null;
             micRate = null;
             handles = null;
-            if (closing != null) try { closing.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            if (closing != null) try { closing.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private void CloseCable()
@@ -659,7 +659,7 @@ namespace CapriDesktop
             cableDevice = null;
             handles = null;
             lock (gate) { foreach (Lane lane in lanes) lane.Clear(); lanes.Clear(); }
-            if (closing != null) try { closing.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            if (closing != null) try { closing.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private void Close()
@@ -807,7 +807,7 @@ namespace CapriDesktop
                     next = notes.Dequeue();
                 }
                 try { Brain.Log("mic mix", -1, next); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 
@@ -1274,7 +1274,7 @@ namespace CapriDesktop
 
         internal static void Release(object com)
         {
-            if (com != null && Marshal.IsComObject(com)) try { Marshal.ReleaseComObject(com); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            if (com != null && Marshal.IsComObject(com)) try { Marshal.ReleaseComObject(com); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
     }
 
@@ -1344,7 +1344,7 @@ namespace CapriDesktop
 
         public void Dispose()
         {
-            try { if (client != null) client.Stop(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { if (client != null) client.Stop(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             Wasapi.Release(capture);
             Wasapi.Release(client);
             Wasapi.Release(device);
@@ -1425,7 +1425,7 @@ namespace CapriDesktop
 
         public void Dispose()
         {
-            try { if (client != null) client.Stop(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { if (client != null) client.Stop(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             Wasapi.Release(render);
             Wasapi.Release(client);
             Wasapi.Release(device);
@@ -1496,7 +1496,7 @@ namespace CapriDesktop
                         if (session == null || session.GetState(out state) != 0 || state != 1 || session.GetProcessId(out pid) != 0 || pid == 0) continue;
                         using (Process program = Process.GetProcessById(pid)) if (!names.Contains(program.ProcessName)) names.Add(program.ProcessName);
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     finally { Wasapi.Release(control); }
                 }
                 return names;

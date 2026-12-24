@@ -2,9 +2,9 @@
   "format": 1,
   "id": "legacy-names",
   "name": "Legacy Names",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Capri",
-  "description": "Carries her mods and lists named for Capri over to their DesktopNeon names. Off or taken out, nothing more is carried.",
+  "description": "Carries her mods, lists and mod code named for Capri over to their DesktopNeon names. Off or taken out, nothing more is carried.",
   "renames": [
     "capri-screensaver > screensaver",
     "capri-tamagotchi > tamagotchi",

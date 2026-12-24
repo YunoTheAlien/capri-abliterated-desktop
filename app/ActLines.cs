@@ -1,6 +1,6 @@
 using System;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What she says when they do something to her: picked up, kissed, patted, a high five, fed, a treat, thrown, dizzy, a
     // sorry. Her lines live here, in reactions.md, where they can be read, changed and grown, not in her code (D-012).

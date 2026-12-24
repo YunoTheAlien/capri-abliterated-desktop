@@ -6,7 +6,7 @@ using System.Threading;
 using Windows.Foundation;
 using Windows.Media.SpeechRecognition;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal abstract class Dictation : IDisposable
     {
@@ -265,8 +265,8 @@ namespace CapriDesktop
             if (current == null) return true;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                try { current.ContinuousRecognitionSession.CancelAsync().AsTask().Wait(3000); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-                try { current.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { current.ContinuousRecognitionSession.CancelAsync().AsTask().Wait(3000); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+                try { current.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             });
             return true;
         }

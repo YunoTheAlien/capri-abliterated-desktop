@@ -4,7 +4,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // Unions of flattened polygons (ADR 0110).
     //

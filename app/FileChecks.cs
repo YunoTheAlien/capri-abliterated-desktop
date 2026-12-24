@@ -9,7 +9,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -92,11 +92,11 @@ namespace CapriDesktop
             if (actual != stock) wrong.Add("her pack's personality.md isn't her stock one");
             string packLore = PackEntry(carried, "lore.md");
             if (string.IsNullOrEmpty(packLore)) wrong.Add("her pack carries no lore.md");
-            if (Array.IndexOf(typeof(Mods).Assembly.GetManifestResourceNames(), "Capri.Lore.md.gz") >= 0) wrong.Add("the exe still carries a copy of her stories of its own");
+            if (Array.IndexOf(typeof(Mods).Assembly.GetManifestResourceNames(), "Neon.Lore.md.gz") >= 0 || Array.IndexOf(typeof(Mods).Assembly.GetManifestResourceNames(), "Capri.Lore.md.gz") >= 0) wrong.Add("the exe still carries a copy of her stories of its own");
             string data = Path.Combine(output, "capri-pack"), skinWas = SkinFolder, pathWas = Brain.PersonalityPath;
             string keptWas = Lore.Kept, lorePackWas = Lore.PackPath, markWas = Lore.PackMarked;
             string[] layersWas = SkinAccessories;
-            bool wornWas = Brain.CapriWorn;
+            bool wornWas = Brain.NeonWorn;
             Mods running = ModList;
             try
             {
@@ -133,7 +133,7 @@ namespace CapriDesktop
                 list.SkinChanged = Reskinned;
                 SkinFolder = null;
                 WearPersonality();
-                if (!Brain.CapriWorn) wrong.Add("her pack worn didn't keep her slang");
+                if (!Brain.NeonWorn) wrong.Add("her pack worn didn't keep her slang");
                 if (Brain.PersonalityPath != ownPersonality) wrong.Add("her pack worn didn't keep her own personality.md");
                 // Off or removed with no other model: hers stays on, with the error, on the Mods page too.
                 foreach (Action take in new Action[] { delegate { list.Set(list.HerPack, false, null); }, delegate { list.Remove(list.HerPack); } })
@@ -141,7 +141,7 @@ namespace CapriDesktop
                     string said = null;
                     try { take(); }
                     catch (ModException refused) { said = refused.Message; }
-                    if (said != Mods.NoOtherModel || list.HerPack == null || !list.HerPack.On || !Brain.CapriWorn) wrong.Add("her pack taken away with no other model: " + (said ?? "no error"));
+                    if (said != Mods.NoOtherModel || list.HerPack == null || !list.HerPack.On || !Brain.NeonWorn) wrong.Add("her pack taken away with no other model: " + (said ?? "no error"));
                 }
                 Func<Mod, bool> dataWas = mainframe.DataAsk;
                 mainframe.DataAsk = delegate { return false; };
@@ -171,17 +171,17 @@ namespace CapriDesktop
                 };
                 list.Import(modelPack("standin"), delegate { return true; });
                 list.Set(list.HerPack, false, null);
-                if (list.ModelNow() != "standin" || list.HerPackWorn || Brain.CapriWorn) wrong.Add("her pack off with another model in: worn " + list.ModelNow() + ", slang " + Brain.CapriWorn);
+                if (list.ModelNow() != "standin" || list.HerPackWorn || Brain.NeonWorn) wrong.Add("her pack off with another model in: worn " + list.ModelNow() + ", slang " + Brain.NeonWorn);
                 list.Set(list.HerPack, true, null);
                 list.Wear(null);
-                if (!list.HerPackWorn || !Brain.CapriWorn) wrong.Add("her pack on and worn again didn't bring her slang back");
+                if (!list.HerPackWorn || !Brain.NeonWorn) wrong.Add("her pack on and worn again didn't bring her slang back");
                 list.Remove(list.HerPack);
-                if (list.HerPack != null || list.ModelNow() != "standin" || Brain.CapriWorn) wrong.Add("her pack removed with another model in: worn " + list.ModelNow() + ", slang " + Brain.CapriWorn);
+                if (list.HerPack != null || list.ModelNow() != "standin" || Brain.NeonWorn) wrong.Add("her pack removed with another model in: worn " + list.ModelNow() + ", slang " + Brain.NeonWorn);
                 list.LayHerPack();
                 if (list.HerPack != null) wrong.Add("her pack removed was laid in again at the same version");
                 // The last model removed with hers gone: hers laid in again, on and worn, with the error.
                 string took = refusal(delegate { list.Remove(model("standin")); });
-                if (took != Mods.NoOtherModel || model("standin") != null || list.HerPack == null || !list.HerPackWorn || !Brain.CapriWorn) wrong.Add("the last model removed with hers gone: " + (took ?? "no error") + ", worn " + list.ModelNow() + ", slang " + Brain.CapriWorn);
+                if (took != Mods.NoOtherModel || model("standin") != null || list.HerPack == null || !list.HerPackWorn || !Brain.NeonWorn) wrong.Add("the last model removed with hers gone: " + (took ?? "no error") + ", worn " + list.ModelNow() + ", slang " + Brain.NeonWorn);
                 // Another model going off or out takes the rule too: one on first, then one installed and off, the last worn first.
                 list.Import(modelPack("standin"), delegate { return true; });
                 list.Import(modelPack("second"), delegate { return true; });
@@ -190,15 +190,15 @@ namespace CapriDesktop
                 list.Set(list.HerPack, false, null);
                 list.Set(model("second"), false, null);
                 took = refusal(delegate { list.Set(model("standin"), false, null); });
-                if (took != null || list.ModelNow() != "second" || !model("second").On || Brain.CapriWorn) wrong.Add("the worn model off with two installed and off: " + (took ?? "") + " worn " + list.ModelNow() + ", slang " + Brain.CapriWorn);
+                if (took != null || list.ModelNow() != "second" || !model("second").On || Brain.NeonWorn) wrong.Add("the worn model off with two installed and off: " + (took ?? "") + " worn " + list.ModelNow() + ", slang " + Brain.NeonWorn);
                 list.Remove(model("standin"));
                 took = refusal(delegate { list.Set(model("second"), false, null); });
-                if (took != null || list.HerPack == null || !list.HerPack.On || !list.HerPackWorn || !Brain.CapriWorn) wrong.Add("the last model on off with hers installed: " + (took ?? "") + " worn " + list.ModelNow() + ", slang " + Brain.CapriWorn);
+                if (took != null || list.HerPack == null || !list.HerPack.On || !list.HerPackWorn || !Brain.NeonWorn) wrong.Add("the last model on off with hers installed: " + (took ?? "") + " worn " + list.ModelNow() + ", slang " + Brain.NeonWorn);
                 list.Set(model("second"), true, null);
                 list.Wear("second");
                 list.Remove(list.HerPack);
                 took = refusal(delegate { list.Set(model("second"), false, null); });
-                if (took != Mods.LastModelOn || model("second").On || list.HerPack == null || !list.HerPackWorn || !Brain.CapriWorn) wrong.Add("the last model off with hers gone: " + (took ?? "no error") + ", worn " + list.ModelNow() + ", slang " + Brain.CapriWorn);
+                if (took != Mods.LastModelOn || model("second").On || list.HerPack == null || !list.HerPackWorn || !Brain.NeonWorn) wrong.Add("the last model off with hers gone: " + (took ?? "no error") + ", worn " + list.ModelNow() + ", slang " + Brain.NeonWorn);
                 // Hers removed and another installed but off with none on (as an older build could leave it): on start the
                 // installed one goes on and is worn, and hers stays out.
                 list.Set(model("second"), true, null);
@@ -231,7 +231,7 @@ namespace CapriDesktop
                 list.Wear(null);
                 bool once = !list.HerPackWorn && !list.HerPackWorn;
                 if (!once || list.ClashLogs - clashes != 1) wrong.Add("a pack under her id from elsewhere: hers " + !once + ", logged " + (list.ClashLogs - clashes) + " times");
-                if (Brain.CapriWorn) wrong.Add("a pack under her id from elsewhere kept her slang");
+                if (Brain.NeonWorn) wrong.Add("a pack under her id from elsewhere kept her slang");
                 File.Delete(Path.Combine(data, "mods", "capri-pack.txt"));
                 list.LayHerPack();
                 if (!list.HerPackWorn || list.HerPack.File.Version == "9.0.0") wrong.Add("her own pack didn't take the place of one under her id from elsewhere");
@@ -256,7 +256,7 @@ namespace CapriDesktop
                     list.LayHerPack();
                     if (list.HerPack != null) wrong.Add("her pack pulled was laid in again");
                     took = refusal(delegate { list.Remove(model("last")); });
-                    if (took != Mods.NoneCanTakeOver || model("last") != null || list.HerPack != null || list.ModelNow() != Mods.OwnModel || Brain.CapriWorn)
+                    if (took != Mods.NoneCanTakeOver || model("last") != null || list.HerPack != null || list.ModelNow() != Mods.OwnModel || Brain.NeonWorn)
                         wrong.Add("the last model removed with hers pulled: " + (took ?? "no error") + ", worn " + list.ModelNow() + ", hers in " + (list.HerPack != null));
                 }
                 finally { ModsOff.Pulled(new Dictionary<string, string>()); }
@@ -393,7 +393,7 @@ namespace CapriDesktop
                 if (running != null) running.Refit();
                 WearPersonality();
                 Brain.PersonalityPath = pathWas;
-                Brain.CapriWorn = wornWas;
+                Brain.NeonWorn = wornWas;
             }
             if (wrong.Count > 0) throw new Exception("Her own pack: " + string.Join("; ", wrong.ToArray()));
             checks.Add("PASS her own pack: carried whole with no copy of her stories beside it, laid and worn as hers over an install from before, an earlier build's copy laid over, her folder kept honest, off or removed with no other model refused, another model taking her place, a stranger under her id logged once and replaced, her stories laid once with their edits kept");
@@ -406,7 +406,7 @@ namespace CapriDesktop
 
         private static byte[] HerPackArt(string name)
         {
-            using (Stream art = typeof(Mods).Assembly.GetManifestResourceStream("Capri.Sprite." + name + ".png"))
+            using (Stream art = typeof(Mods).Assembly.GetManifestResourceStream("Neon.Sprite." + name + ".png"))
             using (MemoryStream copy = new MemoryStream()) { art.CopyTo(copy); return copy.ToArray(); }
         }
 
@@ -938,7 +938,7 @@ namespace CapriDesktop
             foreach (string heading in moments) foreach (string line in Moments.Lines(heading) ?? new string[0]) raw.Add(line.Trim());
             foreach (KeyValuePair<string, string[]> pool in LineFile.Parsed(Moments.Defaults)) foreach (string line in pool.Value) raw.Add(line.Trim());
             List<string> careTexts = new List<string> { CareLines.Defaults };
-            try { if (careLines != null && File.Exists(careLines.Kept)) careTexts.Add(File.ReadAllText(careLines.Kept)); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { if (careLines != null && File.Exists(careLines.Kept)) careTexts.Add(File.ReadAllText(careLines.Kept)); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             foreach (string text in careTexts)
                 foreach (string row in text.Replace("\r\n", "\n").Split('\n'))
                     if (row.Trim().StartsWith("- ", StringComparison.Ordinal)) raw.Add(row.Trim().Substring(2).Trim());
@@ -952,7 +952,7 @@ namespace CapriDesktop
                     File.WriteAllText(Sayings.Kept, linesWas + "\n\n## " + Sayings.InContextPrefix + "she wants attention\n\n" + testMeme + "\n");
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             HashSet<string> memes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string meme in new[] { "she wants attention", "you ignore her", "she wants a pat", "she is hungry", "it is bedtime", "you come back" })
                 foreach (string line in Sayings.Pool(Sayings.InContextPrefix + meme) ?? new string[0]) { raw.Add(line.Trim()); memes.Add(line.Trim()); }
@@ -997,7 +997,7 @@ namespace CapriDesktop
                 unsay();
                 Sayings.Rested("sys:funny", 0);
             };
-            Action putLinesBack = delegate { try { if (linesWas != null) File.WriteAllText(Sayings.Kept, linesWas); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } };
+            Action putLinesBack = delegate { try { if (linesWas != null) File.WriteAllText(Sayings.Kept, linesWas); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } };
             HashSet<string> saidHers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try
             {
@@ -1010,7 +1010,7 @@ namespace CapriDesktop
                 Personalities.HeldPlain = true;
                 SkinFolder = standin;
                 WearPersonality();
-                if (Brain.CapriWorn) wrong.Add("the stand-in pack worn counted as Capri");
+                if (Brain.NeonWorn) wrong.Add("the stand-in pack worn counted as Capri");
                 // Her lines as another model would say them, slang taken out, so a reworded one of hers is still found.
                 HashSet<string> hers = new HashSet<string>(raw, StringComparer.OrdinalIgnoreCase);
                 foreach (string line in raw) hers.Add(Them.Fill(line).Trim());
@@ -1089,7 +1089,7 @@ namespace CapriDesktop
                 putBack();
             }
             // 3. Capri worn: hers, never a plain one.
-            if (!Brain.CapriWorn) wrong.Add("Capri was not worn again after the stand-in");
+            if (!Brain.NeonWorn) wrong.Add("Capri was not worn again after the stand-in");
             for (int time = 0; time < 20; time++)
                 foreach (string line in new[] { AskLine(), AnsweredLine(true, false), AnsweredLine(false, false), AnsweredLine(true, true), AnsweredLine(false, true), CareCheck(Care.Names[time % Care.Names.Length]) })
                 {

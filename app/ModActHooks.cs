@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // API 6: a code mod's acts and act maths, its slots and its own switches in Toggles. Everything it adds goes when
     // it stops.
@@ -35,7 +35,7 @@ namespace CapriDesktop
             {
                 string file = System.IO.Path.Combine(output, id + Mods.CodeExtension);
                 System.IO.File.WriteAllText(file, "// capri-mod: 1\n// id: " + id + "\n// name: " + id + "\n// version: 1\n// author: Smoke\n// description: A test.\n// requires: api 6\n"
-                    + (permissions == null ? "" : "// permissions: " + permissions + "\n") + "using System; using System.IO; using CapriDesktop;\n" + body);
+                    + (permissions == null ? "" : "// permissions: " + permissions + "\n") + "using System; using System.IO; using DesktopNeon;\n" + body);
                 return file;
             };
             Func<Func<bool>, bool> until = delegate(Func<bool> done)
@@ -51,9 +51,9 @@ namespace CapriDesktop
                 // Counted with her Sec: folds made, as the Toggles window makes them.
                 SectionsChanged();
                 int togglesWas = togglesMenu.DropDownItems.Count;
-                string body = "public class M : ICapriMod { ICapriHost c;\n"
+                string body = "public class M : INeonMod { INeonHost c;\n"
                     + "void Mark(string n, string t) { File.WriteAllText(Path.Combine(c.Folder, n), t); }\n"
-                    + "public void Start(ICapriHost h) { c = h;\n"
+                    + "public void Start(INeonHost h) { c = h;\n"
                     + "h.Acts.Define(\"coffee\", \"food\", 2);\n"
                     + "h.Mood.Add(\"Owl warmth\", \"petted\", 1);\n"
                     + "h.Mood.Multiply(\"Half throws\", \"thrown\", 0.5);\n"
@@ -97,7 +97,7 @@ namespace CapriDesktop
                     && Sayings.Pool("openers warm").Length == openersWas.Length && togglesMenu.DropDownItems.Count == togglesWas;
                 if (!until(() => !mainframe.HasInlineOptions("act-hooks"))) throw new Exception("Settings kept the stopped mod");
                 if (!gone) throw new Exception("Removing an API 6 mod left its act, terms, slot or switch behind.");
-                if (mainframe.ImportMod(write("act-nope", null, "public class M : ICapriMod { public void Start(ICapriHost h) { h.Mood.Add(\"x\", \"petted\", 1); } public bool Heard(string w) { return false; } public void Stop() { } }"))
+                if (mainframe.ImportMod(write("act-nope", null, "public class M : INeonMod { public void Start(INeonHost h) { h.Mood.Add(\"x\", \"petted\", 1); } public bool Heard(string w) { return false; } public void Stop() { } }"))
                     && mainframe.ModStatusText.IndexOf("mood permission", StringComparison.Ordinal) < 0)
                     throw new Exception("A mod used the act maths without the mood permission: " + mainframe.ModStatusText);
                 checks.Add("PASS API 6: removing the mod takes its act, terms, slot and switch with it, and the act maths needs the mood permission");
@@ -228,7 +228,7 @@ namespace CapriDesktop
         }
 #endif
 
-        private sealed partial class ModHost : ICapriActs, ICapriMood, ICapriSlots, ICapriToggles
+        private sealed partial class ModHost : INeonActs, INeonMood, INeonSlots, INeonToggles
         {
             internal Action<string, int> acted;
             private readonly List<ToolStripItem> toggles = new List<ToolStripItem>();
@@ -238,55 +238,55 @@ namespace CapriDesktop
             private bool optionsPending;
             private void OptionsChanged()
             {
-                if (optionsPending || capri.mainframe == null || capri.mainframe.IsDisposed) return;
+                if (optionsPending || neonApp.mainframe == null || neonApp.mainframe.IsDisposed) return;
                 optionsPending = true;
-                capri.Post(delegate
+                neonApp.Post(delegate
                 {
                     optionsPending = false;
-                    if (over || capri.mainframe == null || capri.mainframe.IsDisposed) return;
-                    capri.mainframe.SetModOptions(id, name, ToggleRows, Draws ? capri.saverMenu : null);
+                    if (over || neonApp.mainframe == null || neonApp.mainframe.IsDisposed) return;
+                    neonApp.mainframe.SetModOptions(id, name, ToggleRows, Draws ? neonApp.saverMenu : null);
                 });
             }
             private readonly List<string> slotsHeld = new List<string>();
 
-            ICapriActs ICapriHost.Acts { get { return this; } }
-            ICapriMood ICapriHost.Mood { get { return this; } }
-            ICapriSlots ICapriHost.Slots { get { return this; } }
-            ICapriToggles ICapriHost.Toggles { get { return this; } }
+            INeonActs INeonHost.Acts { get { return this; } }
+            INeonMood INeonHost.Mood { get { return this; } }
+            INeonSlots INeonHost.Slots { get { return this; } }
+            INeonToggles INeonHost.Toggles { get { return this; } }
 
-            void ICapriActs.Define(string act, string kind, int like) { Need("mood"); CapriDesktop.Acts.Define(id, act, kind, like); }
+            void INeonActs.Define(string act, string kind, int like) { Need("mood"); DesktopNeon.Acts.Define(id, act, kind, like); }
 
-            void ICapriActs.Did(string act)
+            void INeonActs.Did(string act)
             {
                 Need("mood");
-                if (CapriDesktop.Acts.Find(act) == null) throw new ArgumentException(act + " isn't one of her acts.");
-                capri.OnWindow(delegate { if (over) return; capri.Did(act); capri.PetGave(act); });
+                if (DesktopNeon.Acts.Find(act) == null) throw new ArgumentException(act + " isn't one of her acts.");
+                neonApp.OnWindow(delegate { if (over) return; neonApp.Did(act); neonApp.PetGave(act); });
             }
 
-            event Action<string, int> ICapriActs.Happened { add { Need("mood"); acted += value; } remove { acted -= value; } }
+            event Action<string, int> INeonActs.Happened { add { Need("mood"); acted += value; } remove { acted -= value; } }
 
-            string[] ICapriActs.List { get { Need("mood"); return CapriDesktop.Acts.Names(); } }
+            string[] INeonActs.List { get { Need("mood"); return DesktopNeon.Acts.Names(); } }
 
-            void ICapriMood.Add(string term, string act, int value) { Need("mood"); CapriDesktop.Acts.Term(id, term, act, value, 1); }
+            void INeonMood.Add(string term, string act, int value) { Need("mood"); DesktopNeon.Acts.Term(id, term, act, value, 1); }
 
-            void ICapriMood.Multiply(string term, string act, double value) { Need("mood"); CapriDesktop.Acts.Term(id, term, act, 0, value); }
+            void INeonMood.Multiply(string term, string act, double value) { Need("mood"); DesktopNeon.Acts.Term(id, term, act, 0, value); }
 
-            void ICapriMood.Add(string term, string act, int value, string[] who) { Need("mood"); CapriDesktop.Acts.Term(id, term, act, value, 1, who); }
+            void INeonMood.Add(string term, string act, int value, string[] who) { Need("mood"); DesktopNeon.Acts.Term(id, term, act, value, 1, who); }
 
-            void ICapriMood.Multiply(string term, string act, double value, string[] who) { Need("mood"); CapriDesktop.Acts.Term(id, term, act, 0, value, who); }
+            void INeonMood.Multiply(string term, string act, double value, string[] who) { Need("mood"); DesktopNeon.Acts.Term(id, term, act, 0, value, who); }
 
-            void ICapriMood.Remove(string term) { Need("mood"); CapriDesktop.Acts.Unterm(id, term); }
+            void INeonMood.Remove(string term) { Need("mood"); DesktopNeon.Acts.Unterm(id, term); }
 
-            int ICapriMood.Warmth { get { Need("mood"); return CapriDesktop.Mood.Warmth; } }
-            int ICapriMood.Upset { get { Need("mood"); return CapriDesktop.Mood.Upset; } }
-            int ICapriMood.Willing { get { Need("mood"); return CapriDesktop.Mood.Willing; } }
-            string[] ICapriMood.Moments { get { Need("mood"); return DayWithYou.Moments; } }
-            string ICapriMood.Today { get { Need("mood"); return Personalities.Attitude ?? ""; } }
+            int INeonMood.Warmth { get { Need("mood"); return DesktopNeon.Mood.Warmth; } }
+            int INeonMood.Upset { get { Need("mood"); return DesktopNeon.Mood.Upset; } }
+            int INeonMood.Willing { get { Need("mood"); return DesktopNeon.Mood.Willing; } }
+            string[] INeonMood.Moments { get { Need("mood"); return DayWithYou.Moments; } }
+            string INeonMood.Today { get { Need("mood"); return Personalities.Attitude ?? ""; } }
 
-            string ICapriMood.Personality { get { Need("mood"); return Personalities.Chosen ?? ""; } }
+            string INeonMood.Personality { get { Need("mood"); return Personalities.Chosen ?? ""; } }
 
             // Held the way a pack holds it: on its Mods row and through the conflict box. False when it isn't a slot.
-            bool ICapriSlots.Override(string slot, string text)
+            bool INeonSlots.Override(string slot, string text)
             {
                 Need("slots");
                 string named = (slot ?? "").Trim();
@@ -294,7 +294,7 @@ namespace CapriDesktop
                 if (named.Length == 0 || !FileSlots.Knows(at < 0 ? named : named.Substring(0, at))) return false;
                 if ((text ?? "").Length > Mods.LongestOverride) throw new ArgumentException("An override is " + Mods.LongestOverride + " characters at most.");
                 string said = text ?? "";
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     Mod mine = Mine();
                     if (over || mine == null) return;
@@ -308,11 +308,11 @@ namespace CapriDesktop
                 return true;
             }
 
-            void ICapriSlots.Release(string slot)
+            void INeonSlots.Release(string slot)
             {
                 Need("slots");
                 string named = (slot ?? "").Trim();
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     Mod mine = Mine();
                     if (mine == null || mine.File.Overrides == null) return;
@@ -324,25 +324,25 @@ namespace CapriDesktop
                 });
             }
 
-            string ICapriSlots.Holder(string slot) { Need("slots"); return FileSlots.Holder((slot ?? "").Trim()); }
+            string INeonSlots.Holder(string slot) { Need("slots"); return FileSlots.Holder((slot ?? "").Trim()); }
 
-            void ICapriToggles.Add(string label, bool on, Action<bool> changed) { Switch(null, label, on, changed); }
+            void INeonToggles.Add(string label, bool on, Action<bool> changed) { Switch(null, label, on, changed); }
 
-            void ICapriToggles.Add(string item, string label, bool on, Action<bool> changed) { Switch(item, label, on, changed); }
+            void INeonToggles.Add(string item, string label, bool on, Action<bool> changed) { Switch(item, label, on, changed); }
 
-            void ICapriToggles.Set(string label, bool on)
+            void INeonToggles.Set(string label, bool on)
             {
                 string named = Clean(label, 40);
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     ToolStripMenuItem row = toggles.Find(one => one is ToolStripMenuItem && one.Text == named) as ToolStripMenuItem;
                     if (row != null && row.Checked != on) row.PerformClick();
                 });
             }
 
-            void ICapriToggles.AddSlider(string label, string[] steps, int at, Action<int> changed) { Slider(null, label, steps, at, changed); }
+            void INeonToggles.AddSlider(string label, string[] steps, int at, Action<int> changed) { Slider(null, label, steps, at, changed); }
 
-            void ICapriToggles.AddSlider(string item, string label, string[] steps, int at, Action<int> changed) { Slider(item, label, steps, at, changed); }
+            void INeonToggles.AddSlider(string item, string label, string[] steps, int at, Action<int> changed) { Slider(item, label, steps, at, changed); }
 
             // A switch: with no item, one of the mod's own rows in its group (an item later settings can belong to); with an
             // item, a setting in that item's side area.
@@ -350,17 +350,17 @@ namespace CapriDesktop
             {
                 string named = Clean(label, 40), under = item == null ? null : Clean(item, 40);
                 if (named.Length == 0 || changed == null) throw new ArgumentException("A switch needs a name and what to do.");
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     ToolStripItemCollection into = Into(under, false);
                     if (into == null) return;
-                    string saved = capri.ModToggle(id, under, named);
+                    string saved = neonApp.ModToggle(id, under, named);
                     bool now = saved == null ? on : saved == "on";
                     ToolStripMenuItem row = new ToolStripMenuItem(named) { Checked = now, ToolTipText = name };
                     row.Click += delegate
                     {
                         row.Checked = !row.Checked;
-                        capri.SetModToggle(id, under, named, row.Checked ? "on" : "off");
+                        neonApp.SetModToggle(id, under, named, row.Checked ? "on" : "off");
                         try { changed(row.Checked); } catch (Exception error) { Failed(error); }
                     };
                     into.Add(row);
@@ -378,12 +378,12 @@ namespace CapriDesktop
                 List<string> kept = new List<string>();
                 if (steps != null) foreach (string step in steps) { string one = Clean(step, 24); if (one.Length > 0) kept.Add(one); }
                 if (named.Length == 0 || changed == null || kept.Count < 2 || kept.Count > 21) throw new ArgumentException("A slider needs a name, two to 21 steps and what to do.");
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     ToolStripItemCollection into = Into(under, true);
                     if (into == null) return;
                     int start = Math.Max(0, Math.Min(kept.Count - 1, at));
-                    string saved = capri.ModToggle(id, under, named);
+                    string saved = neonApp.ModToggle(id, under, named);
                     int now = saved != null && kept.IndexOf(saved) >= 0 ? kept.IndexOf(saved) : start;
                     // Above the group's items, after any setting for the whole group already there.
                     int place = under == null ? Wide(into) : into.Count;
@@ -395,7 +395,7 @@ namespace CapriDesktop
                         one.Click += delegate
                         {
                             foreach (ToolStripMenuItem each in items) each.Checked = each == one;
-                            capri.SetModToggle(id, under, named, kept[step]);
+                            neonApp.SetModToggle(id, under, named, kept[step]);
                             try { changed(step); } catch (Exception error) { Failed(error); }
                         };
                         items.Add(one);
@@ -442,16 +442,16 @@ namespace CapriDesktop
 
             private ToolStripMenuItem Group()
             {
-                if (over || capri.togglesMenu == null) return null;
-                if (Draws && capri.saverMenu != null) return capri.saverMenu;
-                if (Introduces && capri.introsMenu != null) return capri.introsMenu;
-                ToolStripMenuItem titled = capri.FoldTitled(joining);
+                if (over || neonApp.togglesMenu == null) return null;
+                if (Draws && neonApp.saverMenu != null) return neonApp.saverMenu;
+                if (Introduces && neonApp.introsMenu != null) return neonApp.introsMenu;
+                ToolStripMenuItem titled = neonApp.FoldTitled(joining);
                 if (titled != null) return titled;
                 if (fold != null) return fold;
                 Mod mine = Mine();
                 fold = new ToolStripMenuItem(mine != null && !string.IsNullOrEmpty(mine.File.Name) ? mine.File.Name : name) { Tag = Mainframe.GroupTag };
                 toggles.Add(fold);
-                capri.ModFold(id, fold, joining);
+                neonApp.ModFold(id, fold, joining);
                 return fold;
             }
 
@@ -460,33 +460,33 @@ namespace CapriDesktop
             // The group or section a mod asked to join by its title, before its first switch. API 10.
             private string joining;
 
-            void ICapriToggles.Join(string title)
+            void INeonToggles.Join(string title)
             {
                 if (fold != null) throw new InvalidOperationException("Join before adding a switch: its switches are already in a group of their own.");
                 joining = Clean(title ?? "", 40);
             }
 
-            private Mod Mine() { return capri.ModList == null ? null : capri.ModList.All.Find(mod => mod.File.Id == id); }
+            private Mod Mine() { return neonApp.ModList == null ? null : neonApp.ModList.All.Find(mod => mod.File.Id == id); }
 
             // Her packs laid again with this mod's slots, asking about any it now shares.
             private void Relaid(bool ask)
             {
-                capri.ModList.Reapply();
-                if (capri.mainframe == null) return;
-                capri.mainframe.FillMods();
-                if (ask) capri.mainframe.AskConflicts();
+                neonApp.ModList.Reapply();
+                if (neonApp.mainframe == null) return;
+                neonApp.mainframe.FillMods();
+                if (ask) neonApp.mainframe.AskConflicts();
             }
 
             // Its acts, terms, slots and switches, gone as it stops.
             private void LetGo()
             {
-                CapriDesktop.Acts.DropMod(id);
+                DesktopNeon.Acts.DropMod(id);
                 acted = null;
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
                     foreach (ToolStripItem one in toggles) { ToolStrip held = one.Owner; if (held != null) held.Items.Remove(one); one.Dispose(); }
                     toggles.Clear();
-                    if (fold != null) capri.ModFold(id, null);
+                    if (fold != null) neonApp.ModFold(id, null);
                     fold = null;
                     Mod mine = Mine();
                     if (mine != null && slotsHeld.Count > 0 && mine.File.Overrides != null)

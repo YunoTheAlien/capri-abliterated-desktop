@@ -5,7 +5,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her memory window: what she keeps about them, line by line, to edit, forget, add or undo, and "Forget everything
     // about me". It opens only me.md, memories.md and her game notes; undo lasts while she runs.
@@ -185,7 +185,7 @@ namespace CapriDesktop
 
             internal MemorySheet(Mainframe owner, float zoom) : base(owner, zoom, "Her memory", "HER MEMORY", Wide, Tall)
             {
-                Parts(MemoryParts, 0, delegate(int part) { Frame.ShowMemoryPart(part, this); }, "Clear memory", delegate { Frame.capri.ClearMemoryAsked(); });
+                Parts(MemoryParts, 0, delegate(int part) { Frame.ShowMemoryPart(part, this); }, "Clear memory", delegate { Frame.neonApp.ClearMemoryAsked(); });
                 Words("Kept on this PC.", 28, 52, 704, 18, Small(), Faint);
                 adding = new Entry { Bounds = Box(28, 78, 500, 26), Cue = "Something she should remember" };
                 adding.Box.AccessibleName = "Something she should remember about you";
@@ -515,7 +515,7 @@ namespace CapriDesktop
                 Brain.MemoryPath = aboutWas;
                 Brain.MemoriesPath = chatsWas;
                 GameNotes.Folder = gamesWas;
-                try { Directory.Delete(folder, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { Directory.Delete(folder, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif

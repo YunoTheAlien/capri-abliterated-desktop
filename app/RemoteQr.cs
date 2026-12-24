@@ -19,7 +19,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class RemoteQr
     {

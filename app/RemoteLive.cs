@@ -10,9 +10,9 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
-    // DesktopNeon Remote's screen view and call inside Capri: her monitors and captures (FrameGrab), Auto's monitor, her ears
+    // DesktopNeon Remote's screen view and call inside DesktopNeon: her monitors and captures (FrameGrab), Auto's monitor, her ears
     // and voice for a call, and a PC badge while a phone watches or calls. RemoteConnect starts it, RemoteDisconnect
     // ends it.
     internal sealed partial class Companion
@@ -86,7 +86,7 @@ namespace CapriDesktop
             remoteEarsWarm = calling;
             LocalEars own = OwnCallEars();
             if (testing) return;
-            if (calling) { if (own != null) ThreadPool.QueueUserWorkItem(delegate { try { own.Warm(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }); }
+            if (calling) { if (own != null) ThreadPool.QueueUserWorkItem(delegate { try { own.Warm(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }); }
             else if (!chatting) EarsModel(false);
         }
 
@@ -95,14 +95,14 @@ namespace CapriDesktop
             RemoteCall call = remoteCall;
             // Her voice's own thread: nothing here may stop her talking.
             try { if (call != null && call.Any) call.Voice(samples, rate); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private void RemoteVoiceHushed()
         {
             RemoteCall call = remoteCall;
             try { if (call != null) call.Hush(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private void RemoteLiveChanged() { Post(RemoteBadgeShow); }
@@ -613,7 +613,7 @@ namespace CapriDesktop
                 foreach (RemoteMonitor monitor in RemoteDesktop.List()) if (monitor.Bounds.Contains(middle)) found = monitor.Id;
                 remoteLooking = found;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private sealed class RemoteDesktop : RemoteScreenSource
@@ -850,7 +850,7 @@ namespace CapriDesktop
             base.OnHandleCreated(e);
             // WDA_EXCLUDEFROMCAPTURE (Windows 10 2004 on): not in the phone's frames, nor his stream. Older Windows shows it.
             try { SetWindowDisplayAffinity(Handle, 0x11); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal void Put(string lead, string who, Rectangle area)

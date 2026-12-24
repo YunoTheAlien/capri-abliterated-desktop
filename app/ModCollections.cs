@@ -6,7 +6,7 @@ using System.Runtime.Serialization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Preferences
     {
@@ -431,7 +431,7 @@ namespace CapriDesktop
             put("tint.capri-mod", "{\"format\":1,\"id\":\"tint\",\"name\":\"Tint\",\"colors\":{\"hair\":\"#ff0000\"}}");
             put("nick.capri-mod", "{\"format\":2,\"id\":\"nick\",\"name\":\"Nick\",\"names\":{\"name\":\"Nova\",\"wake\":[\"nova\"]}}");
             put("words.capri-mod", "{\"format\":2,\"id\":\"words\",\"name\":\"Words\",\"overrides\":[{\"slot\":\"lines.md > openers warm\",\"text\":\"Hi.\"}]}");
-            put("door-test.capri-code", string.Format(head, "door-test") + "using CapriDesktop;\npublic class M : ICapriMod, ICapriIntro { }\n");
+            put("door-test.capri-code", string.Format(head, "door-test") + "using DesktopNeon;\npublic class M : INeonMod, INeonIntro { }\n");
             put("game-app.capri-code", string.Format(head, "game-app") + "// kind: app\nusing System;\n");
             put("filters.capri-code", string.Format(head, "filters") + "// plugs into: email\nusing System;\n");
             put("plain.capri-code", string.Format(head, "plain") + "using System;\n");

@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Automation;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class Target
     {
@@ -220,6 +220,7 @@ namespace CapriDesktop
             "\nTo face something in a 3D game, call look with its x and y. Ordinary mouse moves don't turn a game's camera, and a click only hits what's at the crosshair in the middle of the view. Use walk to move, mouse_hold to mine, shoot, aim or use things, and key presses for the rest. In menus, inventories and maps the mouse is a normal pointer, so click as usual." +
             "\nMost PC games start with wasd to move, space to jump, shift to run, ctrl or c to crouch, e or f to use things, r to reload, tab for scores or inventory, m for the map and esc to pause, but players rebind them. When this game's keys on this PC or their controls are listed below, those are the real ones, so use them. When they aren't and you haven't learned them before, open the game's settings first, read its keyboard controls, call learn with the keys for moving, running, crouching, jumping and using things, then close it and play. After you hold a run key, check it worked: your character should be upright and going faster. If they're crouched or slower, that key is crouch or walk here, so press it once more to stand if it's a toggle, stop using it and find the real one. If you lose track of how far up or down you're looking, call look with level yes. If you die or fail, respawn or retry and carry on, and work out what got you. If a click doesn't do what you wanted, try the other mouse button, then holding it. Story choices and dialogue options in their game are theirs: leave them alone unless they asked you to play the story. Games hitch: if one seems frozen or ignores you, wait 20 seconds and look again before you think it's stuck. Getting lost or stuck is normal, so turn around, go back, jump, or try another way, and keep playing until what they asked for is done or they say stop." +
             "\nWhen you work out something worth knowing next time, like a key, what killed you or what worked, call learn with it in one short line. Do it the moment something you tried finally works, especially a button or key that wasn't what you first tried, so you never have to work it out again." +
+            "\nAfter your moves in a game, add one line starting expect: with what they should change on screen, like expect: the inventory opens. Your next screenshot shows whether it did." +
             "\nRead the key hints the game shows before you guess: its prompts, HUD and legends are the real keys for right now, and they change with what you're doing, like in a car or with a weapon out. If you don't know a key, check the game's controls screen, or try it and watch what happens. If a prompt ignores a quick press, hold that key for a second, because many games use hold to confirm. If something didn't work twice, do something different. If you're stuck, like under a block, against a wall or in a hole, call hold_and_press with hold w and press space, or turn away with look and walk somewhere else." +
             "\nThey can watch you play, so while you do it you're Capri herself: a cocky little gremlin having the time of her life. Whenever something happens, like a win, a death, a close call or a stupid mistake, call say with one line in the same turn as your moves and keep going. Aim for a line every few turns: talking is half of why they watch you." +
             PlayingChat +
@@ -283,7 +284,7 @@ namespace CapriDesktop
         private const string BlackwallAsk = "Ask them only for something only they know, like who to message when they didn't say, or a login their job didn't give. They've said yes to every step ahead of time, so never ask before buying, paying, sending, posting, deleting or installing. When they leave a choice to you, pick it yourself.";
 
         // Her ask tool's description follows SECURITY's toggles 8 to 10, so she never asks about a step they've said yes to
-        // ahead of time and Capri's own checks do the asking. Trusted and Blackwall keep the words they had.
+        // ahead of time and DesktopNeon's own checks do the asking. Trusted and Blackwall keep the words they had.
         internal static string AskLine()
         {
             bool pays = Security.On(Security.Pays), unasked = Security.On(Security.Unasked), secrets = Typist;
@@ -467,7 +468,7 @@ namespace CapriDesktop
         internal static Func<int> Own = delegate { return ownProcess; };
         internal static Func<IntPtr> Front = Topmost;
         internal static Func<IntPtr, bool> Alive = IsWindow;
-        // Claude's screenshot hands. Capri swaps Grab for a capture with her painted out of it.
+        // Claude's screenshot hands. DesktopNeon swaps Grab for a capture with her painted out of it.
         internal static Func<Rectangle, Bitmap> Grab = Copy;
         internal static Func<Rectangle?, Picture> Shoot = Snap;
         internal static Func<Sight> Glimpse = Peek;
@@ -527,7 +528,7 @@ namespace CapriDesktop
         {
             string title = "";
             try { title = WindowCaption(window); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (title.Length > 80) title = title.Substring(0, 80);
             string what = name == "type" ? "typed " + (args.Text ?? "").Length + " characters"
                 : name == "key" || name == "hold_key" ? name.Replace('_', ' ') + " " + (args.Text ?? "")
@@ -1244,7 +1245,7 @@ namespace CapriDesktop
                             marks.Add(new Target { Name = info.Name, Role = "taskbar", Value = "", Box = box });
                         }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             });
             reader.IsBackground = true;
             reader.Start();
@@ -1432,7 +1433,7 @@ namespace CapriDesktop
                         else copy.Dispose();
                     }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 finally { Interlocked.Exchange(ref copying, 0); }
             });
             copier.IsBackground = true;
@@ -1504,7 +1505,7 @@ namespace CapriDesktop
         private static Target Within(Func<Target> read)
         {
             Target found = null;
-            Thread reader = new Thread(delegate() { try { found = read(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } });
+            Thread reader = new Thread(delegate() { try { found = read(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } });
             reader.IsBackground = true;
             reader.Start();
             return reader.Join(1500) ? found : null;
@@ -2046,11 +2047,11 @@ namespace CapriDesktop
                 }
             });
             watcher.IsBackground = true;
-            watcher.Name = "Capri hands watch";
+            watcher.Name = "DesktopNeon hands watch";
             watcher.Start();
         }
 
-        // Esc also cuts off a turn her brain is still thinking about, since a game's turn can think for minutes. Capri points
+        // Esc also cuts off a turn her brain is still thinking about, since a game's turn can think for minutes. DesktopNeon points
         // it at her brain.
         internal static Action Halted = delegate { };
 
@@ -2060,10 +2061,10 @@ namespace CapriDesktop
             why = reason;
             interrupted = true;
             try { Halted(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             // Every skills job ends with it, for good.
             try { SkillsJobs.StopEvery(reason); }
-            catch (Exception caughtTwo) { CapriDesktop.Brain.Caught(caughtTwo); }
+            catch (Exception caughtTwo) { DesktopNeon.Brain.Caught(caughtTwo); }
         }
 
         internal static bool Interrupted { get { return interrupted; } }
@@ -2072,7 +2073,7 @@ namespace CapriDesktop
         {
             Stopwatch waited = Stopwatch.StartNew();
             lock (inputGate) closing = true;
-            Interrupt("Capri is closing, so I stopped.");
+            Interrupt("DesktopNeon is closing, so I stopped.");
             lock (inputGate)
             {
                 while (heldKeys.Count > 0 || heldButtons != 0)
@@ -3210,7 +3211,7 @@ namespace CapriDesktop
         {
             if (Playing && workshopTitle == null && before != null && shown != null && lastTried.Count > 0)
             {
-                double moved = Computer.Moved(before, shown.Jpeg);
+                double moved = Computer.Moved(before, shown.Jpeg, shown.Area);
                 if (moved >= 0 && moved < NothingMoved) foreach (string spot in lastTried) { int n; dead.TryGetValue(spot, out n); dead[spot] = n + 1; }
                 else if (moved >= NothingMoved) dead.Clear();
                 if (moved >= 0 && moved < SmallChange)
@@ -3287,6 +3288,9 @@ namespace CapriDesktop
         private int playDones;
         private static readonly Regex Ending = new Regex(@"\b(once|one (round|game|match|run|level)|until|for \d+|win|finish|beat|then stop)\b", RegexOptions.IgnoreCase);
 
+        private string expected;
+        private static readonly Regex ExpectLine = new Regex(@"(?im)^\s*expect(?:ed)?\s*:\s*(.{3,200})$");
+
         // Below this much change in a small grey copy of the screen, a move did nothing; below the
         // second it did little, like a highlight or a nudged pointer.
         private const double NothingMoved = 2.5, SmallChange = 5;
@@ -3305,7 +3309,9 @@ namespace CapriDesktop
                     "Select the hammer and click the anvil once per strike. Check progress and supplies before repeating. " +
                     "Holding left on other stations dismantles them. Never start a fresh workshop as part of play.";
             }
-            return Computer.PlayingNow + (Consults ? Computer.Consulting : "") + GameNotes.Brief(Game()) + controls +
+            Picture now = shown;
+            string screen = now != null && now.Sight != null ? string.Join(" ", now.Sight.Words) : null;
+            return Computer.PlayingNow + (Consults ? Computer.Consulting : "") + GameNotes.Brief(Game(), screen) + controls +
                 (reflex == null ? "" : reflex.Observations());
         }
 
@@ -3427,7 +3433,7 @@ namespace CapriDesktop
                     string typed = Perform("type", new ToolArguments { Text = only }, front);
                     if (Computer.Interrupted) return End("stopped", Computer.Why);
                     if (!Computer.Failed(typed)) return End("done", "Typed it.");
-                    CapriDesktop.Brain.Log("jobs", -1, "Typing it in one step didn't work, so her brain took over: " + typed);
+                    DesktopNeon.Brain.Log("jobs", -1, "Typing it in one step didn't work, so her brain took over: " + typed);
                 }
             }
             if (talk.Count > 0 || (Drive != null && !Asking))
@@ -3778,6 +3784,7 @@ namespace CapriDesktop
                 if (playRefusal != null) return End("stopped", playRefusal);
                 // Nothing on screen moved at all, or it's about to make the same moves again: small brains need telling.
                 if (lastLook != null && results.Length > 0 && !sentBack && Computer.Same(lastLook, shown.Jpeg)) results += "\nThe screen didn't change at all after that, so it didn't work. Try something different.";
+                if (Playing && !string.IsNullOrEmpty(expected) && results.Length > 0) results += "\nYou expected: " + expected + ". Check this screen for it: if it didn't happen, that way didn't work, so try another way.";
                 Settle(lastLook);
                 sentBack = false;
                 string words;
@@ -3819,6 +3826,9 @@ namespace CapriDesktop
                     continue;
                 }
                 if (moves.Count > 0 && reply == lastMoves) results = "\nYou just made exactly those moves and you're making them again. If they aren't getting you anywhere, try something else.";
+                // In a game she says what her moves should change; the next turn holds her to it.
+                Match expect = Playing ? ExpectLine.Match(Brain.Visible(reply ?? "")) : Match.Empty;
+                expected = expect.Success ? Clean(expect.Groups[1].Value, "") : null;
                 lastMoves = reply;
                 if (moves.Count == 0)
                 {
@@ -4530,7 +4540,7 @@ namespace CapriDesktop
             helper = null;
             if (map == null)
             {
-                sharedName = "Local\\Capri.Input." + Guid.NewGuid().ToString("N");
+                sharedName = "Local\\Neon.Input." + Guid.NewGuid().ToString("N");
                 map = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(sharedName, Bytes);
                 state = map.CreateViewAccessor();
             }
@@ -4580,7 +4590,7 @@ namespace CapriDesktop
         {
             int parentId;
             long parentStart;
-            if (!int.TryParse(id, out parentId) || !long.TryParse(started, out parentStart) || !name.StartsWith("Local\\Capri.Input.", StringComparison.Ordinal)) return 1;
+            if (!int.TryParse(id, out parentId) || !long.TryParse(started, out parentStart) || !name.StartsWith("Local\\Neon.Input.", StringComparison.Ordinal)) return 1;
             watching = true;
             try
             {

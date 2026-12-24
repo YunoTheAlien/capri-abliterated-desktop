@@ -6,7 +6,7 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
@@ -235,8 +235,8 @@ namespace CapriDesktop
             System.Globalization.CultureInfo plain = System.Globalization.CultureInfo.InvariantCulture;
             string lag = dragLagCount == 0 ? "no lag read" : "the Mainframe " + (dragLagSum / dragLagCount).ToString("0", plain) + " px behind the mouse on average, " + dragLagMost.ToString("0", plain) + " px at most";
             // Three lines: her log keeps 300 characters of each.
-            Brain.Log("mainframe", -1, "Dragged " + seconds.ToString("0.0", plain) + " s, " + DragMoves + " moves, she " + (capri.RidesMainframe ? "on it" : "not on it") + "; " + lag
-                + "; Windows' timer " + dragTimerAt.ToString("0.0", plain) + " to " + TimerStep().ToString("0.0", plain) + " ms; her " + capri.DrawState
+            Brain.Log("mainframe", -1, "Dragged " + seconds.ToString("0.0", plain) + " s, " + DragMoves + " moves, she " + (neonApp.RidesMainframe ? "on it" : "not on it") + "; " + lag
+                + "; Windows' timer " + dragTimerAt.ToString("0.0", plain) + " to " + TimerStep().ToString("0.0", plain) + " ms; her " + neonApp.DrawState
                 + ", the Mainframe " + ((ReadWindowStyle(Handle, ExtendedStyle) & 0x8) != 0 ? "always on top" : "not always on top") + ".");
             Brain.Log("mainframe", -1, "That drag's steps: " + DragSteps.Said() + ".");
             Brain.Log("mainframe", -1, "That drag: her window's work " + ran + "; the Mainframe's own messages " + DragMessagesSaid() + ".");
@@ -793,7 +793,7 @@ namespace CapriDesktop
         internal void CheckBandWhileSliding(List<string> checks)
         {
             bool pagedWas = paged, topWas = TopMost;
-            int sizeWas = capri.MainframeSize;
+            int sizeWas = neonApp.MainframeSize;
             FormWindowState stateWas = WindowState;
             // Where it sits when not minimised: a minimised window reports itself far off every screen.
             Point placeWas = WindowState == FormWindowState.Normal ? Location : RestoreBounds.Location;

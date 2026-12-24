@@ -5,14 +5,14 @@ using System.Text.RegularExpressions;
 using System.IO.Compression;
 using System.Text;
 #if CROSS
-using Companion = CapriDesktop.Pet;
+using Companion = DesktopNeon.Pet;
 using Size = Avalonia.PixelSize;
 #else
 using System.Drawing;
 using System.Drawing.Imaging;
 #endif
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mods
     {
@@ -33,7 +33,7 @@ namespace CapriDesktop
         internal const string LegacyTip = "Incase it broke your mod, soz!";
         // Legacy stand's art is her own strip from 0.8.5, in those same old cells. Skins are read first: a skin's idle_legacy.png
         // for Legacy stand, so one skin can carry both stands, then its idle.png, which wins over hers either way.
-        internal static string StandArt(string name, bool legacy) { return legacy && name == "Capri.Sprite.idle.png" ? "Capri.Sprite.idle_legacy.png" : name; }
+        internal static string StandArt(string name, bool legacy) { return legacy && name == "Neon.Sprite.idle.png" ? "Neon.Sprite.idle_legacy.png" : name; }
 
         // His frames (Lachy, 0.9.7): a skin's strip can be any whole number of her cells wide, up to 240, at its own fps up to
         // 60; her mouth, idle mouth, form and click keep her counts.
@@ -60,7 +60,8 @@ namespace CapriDesktop
         internal static string StripOf(string name)
         {
             string strip = name ?? "";
-            if (strip.StartsWith("Capri.Sprite.", StringComparison.Ordinal)) strip = strip.Substring("Capri.Sprite.".Length);
+            if (strip.StartsWith("Neon.Sprite.", StringComparison.Ordinal)) strip = strip.Substring("Neon.Sprite.".Length);
+            else if (strip.StartsWith("Capri.Sprite.", StringComparison.Ordinal)) strip = strip.Substring("Capri.Sprite.".Length);
             if (strip.EndsWith(".png", StringComparison.Ordinal)) strip = strip.Substring(0, strip.Length - 4);
             if (strip.EndsWith("_flipped", StringComparison.Ordinal)) strip = strip.Substring(0, strip.Length - "_flipped".Length);
             return strip;
@@ -141,7 +142,7 @@ namespace CapriDesktop
             try
             {
                 int own = OwnFramesOf("idle");
-                Size idle = Companion.ArtSize("Capri.Sprite.idle.png");
+                Size idle = Companion.ArtSize("Neon.Sprite.idle.png");
                 if (own <= 0 || idle.Width <= 0) throw new Exception("her idle strip's own count wasn't known: " + own);
                 int cell = idle.Width / own;
                 if (FramesIn("idle", idle.Width, idle.Height, idle.Width, idle.Height) != own) wrong.Add("her own size didn't read as her count");
@@ -151,12 +152,12 @@ namespace CapriDesktop
                 if (FramesIn("idle", cell * 8 + 1, idle.Height, idle.Width, idle.Height) != 0) wrong.Add("a strip off her cell was taken");
                 if (FramesIn("idle", cell * 8, idle.Height + 1, idle.Width, idle.Height) != 0) wrong.Add("a strip of another height was taken");
                 int mouth = OwnFramesOf("mouth");
-                Size mouthSize = Companion.ArtSize("Capri.Sprite.mouth.png");
+                Size mouthSize = Companion.ArtSize("Neon.Sprite.mouth.png");
                 if (mouth > 0 && mouthSize.Width > 0 && FramesIn("mouth", mouthSize.Width / mouth * (mouth + 1), mouthSize.Height, mouthSize.Width, mouthSize.Height) != 0) wrong.Add("her mouth took another count");
                 ModFile under = new ModFile { Frames = new[] { new ModFrames { Strip = "idle", Fps = 12 }, new ModFrames { Strip = "walk", Fps = 20 } } };
                 ModFile top = new ModFile { Frames = new[] { new ModFrames { Strip = "idle", Fps = 30 }, new ModFrames { Strip = "perch", Fps = 61 } } };
                 Retime(new List<Mod> { new Mod { File = under }, new Mod { File = top } });
-                if (RateOf("idle") != 30 || RateOf("Capri.Sprite.walk.png") != 20 || RateOf("perch") != 0) wrong.Add("speeds read as idle " + RateOf("idle") + ", walk " + RateOf("walk") + ", perch " + RateOf("perch"));
+                if (RateOf("idle") != 30 || RateOf("Neon.Sprite.walk.png") != 20 || RateOf("perch") != 0) wrong.Add("speeds read as idle " + RateOf("idle") + ", walk " + RateOf("walk") + ", perch " + RateOf("perch"));
                 // Holds: a worn skin's, one a frame, counted in her idle's ticks; its third frame held three ticks, then on, round
                 // each pass; a wrong count of them isn't used.
                 Clip idleClip = System.Array.Find(Clip.Every(), one => one.Title == "idle");
@@ -186,7 +187,7 @@ namespace CapriDesktop
                 // chain, is refused.
                 ModFile alike = ReadSkin("{\"format\":1,\"id\":\"alike\",\"name\":\"Alike\",\"same\":{\"laydown_talk\":\"laydown\"}}");
                 Retime(new List<Mod> { new Mod { File = alike } });
-                if (SameAs("laydown_talk") != "laydown" || SameAs("Capri.Sprite.laydown_talk_flipped.png") != "laydown" || SameAs("laydown") != null) wrong.Add("same didn't read: " + SameAs("laydown_talk"));
+                if (SameAs("laydown_talk") != "laydown" || SameAs("Neon.Sprite.laydown_talk_flipped.png") != "laydown" || SameAs("laydown") != null) wrong.Add("same didn't read: " + SameAs("laydown_talk"));
                 foreach (string bad in new[] { "{\"laydown_talk\":\"nothing\"}", "{\"laydown_talk\":\"laydown\",\"laydown\":\"idle\"}", "{\"idle\":\"../x\"}" })
                 {
                     try { ReadSkin("{\"format\":1,\"id\":\"alike\",\"name\":\"Alike\",\"same\":" + bad + "}"); wrong.Add("same took " + bad); }
@@ -214,7 +215,7 @@ namespace CapriDesktop
             get
             {
                 if (moveCell.Width > 0) return moveCell;
-                Size own = Companion.ArtSize("Capri.Sprite.idle.png");
+                Size own = Companion.ArtSize("Neon.Sprite.idle.png");
                 int frames = OwnFramesOf("idle");
                 moveCell = new Size(own.Width / (frames > 0 ? frames : 60), own.Height);
                 return moveCell;
@@ -223,7 +224,7 @@ namespace CapriDesktop
 
         internal static bool OwnMove(string name)
         {
-            return Array.IndexOf(OwnMoveNames, name) >= 0 || Companion.HasArt("Capri.Sprite." + name + ".png") || Companion.HasArt("Capri.Sprite." + name);
+            return Array.IndexOf(OwnMoveNames, name) >= 0 || Companion.HasArt("Neon.Sprite." + name + ".png") || Companion.HasArt("Neon.Sprite." + name);
         }
 
         internal static string MoveNameTrouble(string name)
@@ -286,7 +287,7 @@ namespace CapriDesktop
             Size cell = MoveCell;
             if (seated)
             {
-                Size perch = Companion.ArtSize("Capri.Sprite.perch.png");
+                Size perch = Companion.ArtSize("Neon.Sprite.perch.png");
                 int perchFrames = OwnFramesOf("perch");
                 cell = new Size(perch.Width / (perchFrames > 0 ? perchFrames : 60), perch.Height);
             }
@@ -515,7 +516,7 @@ namespace CapriDesktop
                 foreach (ModFrames frames in read.Frames)
                 {
                     string strip = frames == null ? null : frames.Strip;
-                    if (string.IsNullOrEmpty(strip) || strip.IndexOfAny(new[] { '/', '\\', ':', '.' }) >= 0 || !Companion.HasArt("Capri.Sprite." + strip + ".png")) throw new ModException("\"" + strip + "\" in frames isn't one of her sprite strips.");
+                    if (string.IsNullOrEmpty(strip) || strip.IndexOfAny(new[] { '/', '\\', ':', '.' }) >= 0 || !Companion.HasArt("Neon.Sprite." + strip + ".png")) throw new ModException("\"" + strip + "\" in frames isn't one of her sprite strips.");
                     if (Array.IndexOf(FixedFrames, StripOf(strip)) >= 0) throw new ModException("\"" + strip + "\" keeps her own speed.");
                     if (frames.Fps < 1 || frames.Fps > FastestFps) throw new ModException("\"" + strip + "\" needs a speed from 1 to " + FastestFps + " frames a second.");
                     frames.Strip = StripOf(strip);
@@ -526,7 +527,7 @@ namespace CapriDesktop
             {
                 if (read.Same.Count > MostEntries) throw new ModException("A model pack can draw up to " + MostEntries + " strips from another.");
                 Dictionary<string, string> same = new Dictionary<string, string>(StringComparer.Ordinal);
-                Func<string, bool> strip = one => !string.IsNullOrEmpty(one) && one.IndexOfAny(new[] { '/', '\\', ':', '.' }) < 0 && Companion.HasArt("Capri.Sprite." + StripOf(one) + ".png");
+                Func<string, bool> strip = one => !string.IsNullOrEmpty(one) && one.IndexOfAny(new[] { '/', '\\', ':', '.' }) < 0 && Companion.HasArt("Neon.Sprite." + StripOf(one) + ".png");
                 foreach (KeyValuePair<string, string> one in read.Same)
                 {
                     if (!strip(one.Key) || !strip(one.Value)) throw new ModException("\"" + one.Key + "\": \"" + one.Value + "\" in same isn't two of her sprite strips.");
@@ -636,9 +637,9 @@ namespace CapriDesktop
                             continue;
                         }
                         // A wearables pack never carries a strip of hers; anything else it has that her version doesn't use is asked about.
-                        if (wear && !isDetails && name.EndsWith(".png", StringComparison.Ordinal) && Companion.HasArt("Capri.Sprite." + name)) throw new ModException("\"" + name + "\" can't be in a wearables pack: it holds skin.json, wear.json and its wear- pictures.");
+                        if (wear && !isDetails && name.EndsWith(".png", StringComparison.Ordinal) && Companion.HasArt("Neon.Sprite." + name)) throw new ModException("\"" + name + "\" can't be in a wearables pack: it holds skin.json, wear.json and its wear- pictures.");
                         if (wear && !isDetails) { total += Aside(entry, into, unknown, total); continue; }
-                        if (!isDetails && !(name.EndsWith(".png", StringComparison.Ordinal) && Companion.HasArt("Capri.Sprite." + name)))
+                        if (!isDetails && !(name.EndsWith(".png", StringComparison.Ordinal) && Companion.HasArt("Neon.Sprite." + name)))
                         {
                             // A move's own strip (his moves, Lachy 0.9.7), checked once skin.json has said which it is.
                             if (MoveFile.IsMatch(name)) { moving.Add(entry); continue; }
@@ -768,7 +769,7 @@ namespace CapriDesktop
             byte[] mark = { 137, 80, 78, 71, 13, 10, 26, 10 };
             for (int i = 0; i < mark.Length; i++) if (head[i] != mark[i]) throw new ModException("\"" + name + "\" isn't a PNG.");
             int width = head[16] << 24 | head[17] << 16 | head[18] << 8 | head[19], height = head[20] << 24 | head[21] << 16 | head[22] << 8 | head[23];
-            Size own = Companion.ArtSize("Capri.Sprite." + name), wanted = new Size(width, height);
+            Size own = Companion.ArtSize("Neon.Sprite." + name), wanted = new Size(width, height);
             bool old = name == "idle.png" && width == OldIdleWide && height == OldIdleHigh;
             if (!old && FramesIn(name, width, height, own.Width, own.Height) == 0) throw new ModException(Misfit(name, width, height, own));
 #if CROSS
@@ -875,7 +876,7 @@ namespace CapriDesktop
         internal const string OwnModel = "capri";
 
         // Her own model pack, as every model pack is a mod: carried in the exe for now and laid in, or a newer one.
-        internal const string HerPackResource = "Capri.Skin.capri.neon-skin";
+        internal const string HerPackResource = "Neon.Skin.capri.neon-skin";
         private const string HerPackFile = "capri-pack.txt";
 
         private static bool Hers(Mod mod) { return mod != null && mod.Skin && !mod.File.Accessory && string.Equals(mod.File.Id, OwnModel, StringComparison.OrdinalIgnoreCase); }
@@ -1543,7 +1544,7 @@ namespace CapriDesktop
 
         private static readonly System.Reflection.Assembly Assembly2 = System.Reflection.Assembly.GetExecutingAssembly();
 
-        private const string SpriteLead = "Capri.Sprite.";
+        private const string SpriteLead = "Neon.Sprite.";
 
         // Her skin's picture for name, or null to use her own, not yet coloured.
         private static Bitmap SkinArt(string name)
@@ -1805,7 +1806,7 @@ namespace CapriDesktop
         // A move's own strip from its skin, finished as her art is (his moves, Lachy 0.9.7).
         internal static Bitmap MoveArt(string file, string name)
         {
-            using (Bitmap read = SkinPicture(file, "Capri.Sprite." + name + ".png"))
+            using (Bitmap read = SkinPicture(file, "Neon.Sprite." + name + ".png"))
                 return read == null ? null : Finished(read);
         }
 
@@ -1946,7 +1947,7 @@ namespace CapriDesktop
                 string heldOff = null;
                 if (pulledIn != null) { try { mods.Set(pulledIn, true, null); } catch (ModException error) { heldOff = error.Message; } }
                 if (pulledIn == null || pulledIn.On || heldOff == null || heldOff.IndexOf(ModsOff.Breaks, StringComparison.Ordinal) < 0 || !mods.Problems.Exists(one => one.Contains(ModsOff.Breaks)))
-                    throw new Exception("A mod that stays off on this Capri wasn't held off: " + (pulledIn == null ? "not read" : "on " + pulledIn.On) + ", turning it on said " + (heldOff ?? "nothing"));
+                    throw new Exception("A mod that stays off on this DesktopNeon wasn't held off: " + (pulledIn == null ? "not read" : "on " + pulledIn.On) + ", turning it on said " + (heldOff ?? "nothing"));
                 List<ModListing> offered = new List<ModListing> { new ModListing { Folder = "better-toolbar-capri", FileName = "better-toolbar-capri.capri-code" }, new ModListing { Folder = "cat-ears", FileName = "cat-ears.capri-skin" } };
                 offered.RemoveAll(listing => ModsOff.Why(Path.GetFileNameWithoutExtension(listing.FileName)) != null);
                 if (offered.Count != 1 || offered[0].Folder != "cat-ears") throw new Exception("The directory still offered a mod that stays off.");
@@ -2011,7 +2012,7 @@ namespace CapriDesktop
                 string patched = Path.Combine(output, "skin-patch" + Mods.SkinExtension);
                 if (File.Exists(patched)) File.Delete(patched);
                 using (ZipArchive zip = ZipFile.Open(patched, ZipArchiveMode.Create))
-                using (Stream own = Assembly2.GetManifestResourceStream("Capri.Sprite.idle.png"))
+                using (Stream own = Assembly2.GetManifestResourceStream("Neon.Sprite.idle.png"))
                 using (Bitmap art = new Bitmap(own))
                 using (Bitmap copy = new Bitmap(art.Width, art.Height, PixelFormat.Format32bppArgb))
                 using (MemoryStream made = new MemoryStream())
@@ -2263,7 +2264,7 @@ namespace CapriDesktop
                 using (MemoryStream saved = new MemoryStream(Encoding.UTF8.GetBytes("{}"))) older = (Preferences)new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Preferences)).ReadObject(saved);
                 if (new Preferences().LegacyStand || older.LegacyStand || LegacyStand || mainframe.LegacyStandShown || LegacyArt) throw new Exception("Legacy stand didn't start off.");
                 if (idle.Old || dance.Old || idle.Count != 60 || idle.Fps != 24 || idle.ShiftX != IdleShiftX || !idle.HasFlipped) throw new Exception("With Legacy stand off she wasn't on her new stand.");
-                using (Stream strip = Assembly2.GetManifestResourceStream("Capri.Sprite.idle_legacy.png"))
+                using (Stream strip = Assembly2.GetManifestResourceStream("Neon.Sprite.idle_legacy.png"))
                 using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
                     if (strip == null || BitConverter.ToString(sha.ComputeHash(strip)).Replace("-", "").ToLowerInvariant() != LegacySha) throw new Exception("Legacy stand's strip isn't 0.8.5's, byte for byte.");
                 if (mainframe.LegacyStandTip != "Incase it broke your mod, soz!" || mainframe.LegacyStandTip != Mods.LegacyTip) throw new Exception("Legacy stand's tip isn't his line: " + mainframe.LegacyStandTip);
@@ -2339,11 +2340,11 @@ namespace CapriDesktop
                 if (Blinks(false) != idleBlink || Blinks(true) != idleBlinkGlitch) throw new Exception("Legacy stand off didn't bring her new blink back.");
                 checks.Add("PASS legacy stand: its row swaps her live to 16 cells at 8 fps in 0.8.5's place, mirrored facing left, with the old blink, mouth and pace, and back to 60 at 24 fps, saving each way and coming back after a restart, in " + swapOn + " ms on and " + swap.ElapsedMilliseconds + " ms off");
 
-                string turned = Hands.Do("capri_settings", new ToolArguments { Action = "on", Name = "legacy_stand" });
+                string turned = Hands.Do("neon_settings", new ToolArguments { Action = "on", Name = "legacy_stand" });
                 if (turned != "Turned Legacy stand on." || !LegacyStand || !mainframe.LegacyStandShown || idle.Count != 16) throw new Exception("Her settings tool didn't turn Legacy stand on: " + turned);
-                string again = Hands.Do("capri_settings", new ToolArguments { Action = "on", Name = "legacy_stand" });
-                string listed = Hands.Do("capri_settings", new ToolArguments { Action = "list", Name = "legacy_stand" });
-                turned = Hands.Do("capri_settings", new ToolArguments { Action = "off", Name = "legacy_stand" });
+                string again = Hands.Do("neon_settings", new ToolArguments { Action = "on", Name = "legacy_stand" });
+                string listed = Hands.Do("neon_settings", new ToolArguments { Action = "list", Name = "legacy_stand" });
+                turned = Hands.Do("neon_settings", new ToolArguments { Action = "off", Name = "legacy_stand" });
                 if (turned != "Turned Legacy stand off." || LegacyStand || mainframe.LegacyStandShown || idle.Count != 60 || again != "Legacy stand was already on." || listed.IndexOf("Legacy stand on", StringComparison.Ordinal) < 0)
                     throw new Exception("Her settings tool didn't read or turn Legacy stand off: " + turned + " / " + again + " / " + listed);
                 if (!SelfKnow.Matching("how do I get your old stand back?").StartsWith("Legacy stand:", StringComparison.Ordinal)) throw new Exception("Her help didn't find Legacy stand from plain words.");
@@ -2401,7 +2402,7 @@ namespace CapriDesktop
                     mods.Remove(worn);
                     worn = null;
                     if (!idle.Old || idle.Strip.GetPixel(10, 10).A != 0) throw new Exception("Taking a skin off lost Legacy stand.");
-                    worn = wear("legacy-new", Companion.ArtSize("Capri.Sprite.idle.png").Width, Color.FromArgb(255, 20, 40, 220));
+                    worn = wear("legacy-new", Companion.ArtSize("Neon.Sprite.idle.png").Width, Color.FromArgb(255, 20, 40, 220));
                     skinned = idle.Strip.GetPixel(10, 10);
                     if (worn == null || idle.Old || idle.Count != 60 || idle.Fps != 24 || skinned.B != 220 || !LegacyStand) throw new Exception("Legacy stand went over a skin's own new idle: " + idle.Count + ", " + skinned);
                     mods.Remove(worn);
@@ -2415,7 +2416,7 @@ namespace CapriDesktop
                     {
                         Put(zip, "skin.json", Encoding.UTF8.GetBytes("{\"format\":1,\"id\":\"legacy-both\",\"name\":\"legacy-both\"}"));
                         foreach (string strip in new[] { "idle.png", "idle_legacy.png" })
-                            using (Bitmap art = new Bitmap(strip == "idle.png" ? Companion.ArtSize("Capri.Sprite.idle.png").Width : Mods.OldIdleWide, Mods.OldIdleHigh, PixelFormat.Format32bppArgb))
+                            using (Bitmap art = new Bitmap(strip == "idle.png" ? Companion.ArtSize("Neon.Sprite.idle.png").Width : Mods.OldIdleWide, Mods.OldIdleHigh, PixelFormat.Format32bppArgb))
                             using (MemoryStream made = new MemoryStream())
                             {
                                 using (Graphics paper = Graphics.FromImage(art)) paper.Clear(strip == "idle.png" ? Color.FromArgb(255, 20, 40, 220) : Color.FromArgb(255, 10, 200, 90));
@@ -2519,7 +2520,7 @@ namespace CapriDesktop
                 int listed = 0;
                 foreach (string name in Assembly2.GetManifestResourceNames())
                 {
-                    if (!name.StartsWith("Capri.Sprite.", StringComparison.Ordinal)) continue;
+                    if (!name.StartsWith("Neon.Sprite.", StringComparison.Ordinal)) continue;
                     listed++;
                     foreach (string kind in Chunks(name))
                         if (kind != "IHDR" && kind != "PLTE" && kind != "tRNS" && kind != "IDAT" && kind != "IEND") dirty.Add(name + " " + kind);

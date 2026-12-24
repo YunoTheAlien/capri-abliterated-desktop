@@ -13,7 +13,7 @@ using Windows.Globalization;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class ReadWord
     {
@@ -47,7 +47,7 @@ namespace CapriDesktop
                 OcrEngine preferred = OcrEngine.TryCreateFromUserProfileLanguages();
                 if (preferred != null) return preferred;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             try { return OcrEngine.TryCreateFromLanguage(new Language("en-US")); }
             catch (Exception) { return null; }
         });
@@ -130,11 +130,11 @@ namespace CapriDesktop
                         finally
                         {
                             try { heldImage.Dispose(); heldOperation.Close(); }
-                            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                             finally { gate.Release(); }
                         }
                     }, TaskScheduler.Default);
-                    try { heldOperation.Cancel(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { heldOperation.Cancel(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     return empty;
                 }
                 double angle = (reading.Result.TextAngle ?? 0) * Math.PI / 180;
@@ -168,7 +168,7 @@ namespace CapriDesktop
             finally
             {
                 try { if (image != null) image.Dispose(); if (operation != null) operation.Close(); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 finally { if (entered) gate.Release(); }
             }
         }

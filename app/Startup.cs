@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal static class SetupFiles
     {
@@ -154,7 +154,7 @@ namespace CapriDesktop
         {
             if (string.IsNullOrEmpty(folder)) return false;
             folder = Path.GetFullPath(folder).TrimEnd('\\');
-            return CapriSetup.Program.Marked(folder);
+            return NeonSetup.Program.Marked(folder);
         }
 
         internal static void Patiently(Action remove)
@@ -215,7 +215,7 @@ namespace CapriDesktop
         private static bool LinkStarts(string link, string exe)
         {
             if (!File.Exists(link)) return false;
-            try { return Starts(CapriSetup.Program.LinkTarget(link), exe); }
+            try { return Starts(NeonSetup.Program.LinkTarget(link), exe); }
             catch (Exception) { return false; }
         }
 
@@ -229,7 +229,7 @@ namespace CapriDesktop
                 using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(FolderApprovedKey, true))
                     if (approved != null) approved.DeleteValue(LinkName, false);
                 string link = Link;
-                if (on) return CapriSetup.Program.Shortcut(link, Path.GetFullPath(exe)) == null;
+                if (on) return NeonSetup.Program.Shortcut(link, Path.GetFullPath(exe)) == null;
                 if (File.Exists(link)) File.Delete(link);
                 return true;
             }
@@ -262,7 +262,7 @@ namespace CapriDesktop
                 if (LinkStarts(OldLink, exe))
                 {
                     bool linkOn = Approved(FolderApprovedKey, OldLinkName);
-                    if (CapriSetup.Program.Shortcut(Link, Path.GetFullPath(exe)) != null) return;
+                    if (NeonSetup.Program.Shortcut(Link, Path.GetFullPath(exe)) != null) return;
                     DropOldLink();
                     if (!linkOn)
                         using (RegistryKey approved = Registry.CurrentUser.CreateSubKey(FolderApprovedKey))
@@ -273,7 +273,7 @@ namespace CapriDesktop
                     command = run == null ? null : run.GetValue(Name) as string;
                 if (!Starts(command, exe)) return;
                 bool wasOn = Approved(ApprovedKey, Name);
-                if (CapriSetup.Program.Shortcut(Link, Path.GetFullPath(exe)) != null) return;
+                if (NeonSetup.Program.Shortcut(Link, Path.GetFullPath(exe)) != null) return;
                 DropRun();
                 if (!wasOn)
                     using (RegistryKey approved = Registry.CurrentUser.CreateSubKey(FolderApprovedKey))
@@ -284,7 +284,7 @@ namespace CapriDesktop
             catch (IOException) { }
         }
 
-        // Removing a Capri only takes away what starts that Capri, not another copy.
+        // Removing a DesktopNeon only takes away what starts that DesktopNeon, not another copy.
         internal static void Clear(string exe)
         {
             try

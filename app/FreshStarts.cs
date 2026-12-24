@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A new user's first start, again and again: this build on an empty folder, as togithub-bench starts it, has to reach
     // her first frame every time, and two at once on their own folders both do.
@@ -88,7 +88,7 @@ namespace CapriDesktop
             catch (IOException) { return ""; }
         }
 
-        // Ended by its own id, never by name: the PC's own Capri may be running beside it. Only her first frame is wanted, so a
+        // Ended by its own id, never by name: the PC's own DesktopNeon may be running beside it. Only her first frame is wanted, so a
         // bench folder needs nothing saved and she is ended at once, keeping ten starts inside the section's time.
         private static void Close(Process run)
         {

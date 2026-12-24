@@ -7,7 +7,7 @@ using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The language learner's book, in learn.json in her folder: the language, level, XP and streak, and each place's
     // cards with when each comes back. A fight takes the place's due cards one by one as foes.

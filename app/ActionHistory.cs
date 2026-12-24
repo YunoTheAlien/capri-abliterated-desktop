@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Local session only. Keep operation names, never arguments, mail, credentials, filenames or transcripts.
     internal static class ActionHistory
@@ -101,7 +101,7 @@ namespace CapriDesktop
                 }
                 string name = row.Setting;
                 ToolArguments restore = new ToolArguments { Name = name, Action = row.Slider ? "set" : row.Before == 1 ? "on" : "off" };
-                if (Security.Asks("capri_settings", restore)) return "Undo unavailable";
+                if (Security.Asks("neon_settings", restore)) return "Undo unavailable";
                 if (row.Slider)
                 {
                     if (Hands.LevelOf(name) != row.After) return "Setting changed since";
@@ -135,10 +135,10 @@ namespace CapriDesktop
                 Hands.SetSetting = delegate(string name, bool value) { pats = value; return null; };
                 Hands.LevelOf = delegate { return size; };
                 Hands.SetLevel = delegate(string name, int value) { size = value; return null; };
-                Hands.Do("capri_settings", new ToolArguments { Name = "legacy_stand", Action = "on" });
+                Hands.Do("neon_settings", new ToolArguments { Name = "legacy_stand", Action = "on" });
                 int id = sequence;
                 if (!pats || !List(0).Contains("legacy stand on")) throw new Exception("Missing action");
-                Hands.Do("capri_settings", new ToolArguments { Name = "size", Action = "set", Level = "up" });
+                Hands.Do("neon_settings", new ToolArguments { Name = "size", Action = "set", Level = "up" });
                 int second = sequence;
                 if (size != 3 || second == id || !List(second).Contains("legacy stand")) throw new Exception("History order");
                 if (!Undo(id, null).StartsWith("Undid") || pats || size != 3 || Undo(id, null) != "Undo unavailable") throw new Exception("Selective switch undo");

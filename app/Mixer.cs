@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One sound an app has in Windows' volume mixer: its program, its own volume from 0 to 1, whether it's muted, and whether
     // it's playing right now.
@@ -36,7 +36,7 @@ namespace CapriDesktop
                 Guid id = SessionId;
                 if (client.GetService(ref id, out session) >= 0 && session != null) Ducking(session, true);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             finally { Drop(session); }
         }
 
@@ -49,7 +49,7 @@ namespace CapriDesktop
                 session = Session(id, flow);
                 if (session != null) Ducking(session, true);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             finally { Drop(session); }
         }
 
@@ -150,11 +150,11 @@ namespace CapriDesktop
                                 if (meter != null) meter.GetPeakValue(out peak);
                                 each(new AppSound { App = name, Id = id, Level = level, Muted = muted, Playing = state == 1, Peak = peak }, volume);
                             }
-                            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                             finally { Drop(control); }
                         }
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     finally { Drop(sounds); Drop(manager); Drop(speaker); }
                 }
                 return true;
@@ -163,7 +163,7 @@ namespace CapriDesktop
             finally
             {
                 Drop(speakers);
-                if (listed != IntPtr.Zero) { try { Marshal.Release(listed); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                if (listed != IntPtr.Zero) { try { Marshal.Release(listed); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 Drop(devices);
             }
         }
@@ -178,7 +178,7 @@ namespace CapriDesktop
         {
             if (value == null) return;
             try { Marshal.ReleaseComObject(value); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // IMMDeviceCollection.

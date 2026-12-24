@@ -14,13 +14,13 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "Capri fan project"
-            VALUE "FileDescription", "Capri installer"
+            VALUE "CompanyName", "DesktopNeon fan project"
+            VALUE "FileDescription", "DesktopNeon installer"
             VALUE "FileVersion", "1.0.0"
             VALUE "InternalName", "Capri-Setup"
             VALUE "LegalCopyright", "Copyright 2026 Lachy"
             VALUE "OriginalFilename", "Capri-Setup.exe"
-            VALUE "ProductName", "Capri"
+            VALUE "ProductName", "DesktopNeon"
             VALUE "ProductVersion", "1.0.0"
         END
     END

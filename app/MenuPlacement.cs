@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her right-click menu near a screen's edge stays on the screen, its submenus opening left when there isn't room
     // right. Her window comes forward first so a click elsewhere closes it; her Yes and No asks give up after ten
@@ -721,7 +721,7 @@ namespace CapriDesktop
             finally
             {
                 if (menu.Visible) menu.Close();
-                try { if (other != null && !other.HasExited) other.Kill(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { if (other != null && !other.HasExited) other.Kill(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif

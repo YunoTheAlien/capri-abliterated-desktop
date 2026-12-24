@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Ticks reflex brains on a game-time clock of their own, like a render tick. No thread exists until Start, and
     // StopAll ends it; between ticks it sleeps on a signal, never spins.

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // When a language card comes back, as Anki's published SM-2 has it: a new or missed card steps through 1 and 10
     // minutes, then a day; a known one waits its gap times its ease, which a miss lowers and an easy answer raises.

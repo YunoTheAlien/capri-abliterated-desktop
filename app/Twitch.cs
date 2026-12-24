@@ -9,7 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What chat may set off on her screen goes through here: the effect's name, who asked, where from. Each viewer
     // effect keeps a gap of its own on top of the one gap every prank shares; the older pranks keep only the shared one.
@@ -324,7 +324,7 @@ namespace CapriDesktop
                 Notes.Put(path, string.Join(newline, rows.ToArray()));
                 return true;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
         }
         internal const string BotsStock = "nightbot, streamelements, streamlabs, moobot, fossabot, sery_bot", AllowedStock = "mods";
 
@@ -382,7 +382,7 @@ namespace CapriDesktop
                 Notes.Put(path, string.Join(newline, rows.ToArray()));
                 return true;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
         }
 
         private static int Heading(List<string> rows, string heading)
@@ -400,7 +400,7 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
-                string text = CapriDesktop.Notes.ReadAll(path);
+                string text = DesktopNeon.Notes.ReadAll(path);
                 string newline = text.Contains("\r\n") ? "\r\n" : "\n";
                 List<string> rows = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
                 int head = rows.FindIndex(row => row.Trim().StartsWith("#", StringComparison.Ordinal) && Regex.IsMatch(row.Trim().TrimStart('#').Trim(), "^streamer[ _]bully$", RegexOptions.IgnoreCase));
@@ -418,7 +418,7 @@ namespace CapriDesktop
                 Notes.Put(path, string.Join(newline, rows.ToArray()));
                 return words;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
         }
 
         // The timers she ships and the note explaining them, in one place.
@@ -537,7 +537,7 @@ namespace CapriDesktop
                 }
                 if (changed) Notes.Put(path, string.Join(newline, made2.ToArray()));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // What each command example in twitch.md does, for its line in their language.
@@ -946,13 +946,13 @@ namespace CapriDesktop
 
         private void Close()
         {
-            try { if (stream != null) stream.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            try { if (client != null) client.Close(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { if (stream != null) stream.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+            try { if (client != null) client.Close(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             stream = null;
             client = null;
         }
 
-        private void Note(string line) { Action<string> told = noted; if (told != null) try { told(line); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+        private void Note(string line) { Action<string> told = noted; if (told != null) try { told(line); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
 
         // Reconnects with a widening wait. IRC over TLS on 6697 first, the one measured working, and the WebSocket on
         // 443 only for networks that block 6697; once one joins, the other isn't tried that session.
@@ -1076,7 +1076,7 @@ namespace CapriDesktop
             Action<TwitchLine> told = heard;
             if (told == null) return;
             try { told(spoke); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
     }
 
@@ -1103,7 +1103,7 @@ namespace CapriDesktop
                     if (told > 0 && told < DateTime.MaxValue.Ticks) said[parts[0]] = new DateTime(told, DateTimeKind.Utc).ToLocalTime();
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Anyone not seen live for two days is dropped, so the file only holds who is current.
@@ -1127,7 +1127,7 @@ namespace CapriDesktop
                 if (File.Exists(path)) File.Replace(temp, path, null);
                 else File.Move(temp, path);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
 #if CHECKS
@@ -1155,7 +1155,7 @@ namespace CapriDesktop
                 if (liveBack.ContainsKey("gone")) throw new Exception("A channel not seen live for days was kept.");
                 checks.Add("PASS who she saw live on Twitch and when she last said so are kept in twitch-seen.txt, so a restart does not announce everyone again");
             }
-            finally { try { if (Directory.Exists(folder)) Directory.Delete(folder, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+            finally { try { if (Directory.Exists(folder)) Directory.Delete(folder, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
         }
 #endif
     }

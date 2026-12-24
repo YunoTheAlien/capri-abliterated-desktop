@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her capture window drawn through Direct3D 11 with her alpha, so OBS's Game Capture with "Allow Transparency" takes
     // her with nothing behind her, as it does VTube Studio. COM through its vtables, as Frames.cs does.
@@ -191,7 +191,7 @@ namespace CapriDesktop
     }
 }
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {

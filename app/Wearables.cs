@@ -8,7 +8,7 @@ using System.Linq;
 using System.Runtime.Serialization;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What she wears, in slots: items pinned to a body's anchors (anchors.json), each frame, behind her or in front.
     // Put together once as a strip loads, so an outfit costs her no more per tick than a plain skin.
@@ -161,7 +161,7 @@ namespace CapriDesktop
                 ownRead = true;
                 try
                 {
-                    using (Stream carried = typeof(Wear).Assembly.GetManifestResourceStream("Capri.Anchors.json"))
+                    using (Stream carried = typeof(Wear).Assembly.GetManifestResourceStream("Neon.Anchors.json"))
                         if (carried != null) using (StreamReader text = new StreamReader(carried)) ownAnchors = Parse<WearAnchors>(text.ReadToEnd());
                 }
                 catch (Exception caughtOne) { Brain.Caught(caughtOne); }
@@ -196,7 +196,7 @@ namespace CapriDesktop
         }
 
         // Her strip picture with what she wears put on it, or the same picture when nothing applies. name is the resource
-        // name ("Capri.Sprite.idle_flipped.png"); a new picture replaces original, which is then let go.
+        // name ("Neon.Sprite.idle_flipped.png"); a new picture replaces original, which is then let go.
         internal static Bitmap On(Bitmap original, string name, string body, string[] over, int cellWidth)
         {
             if (original == null || cellWidth <= 0 || original.Width % cellWidth != 0) return original;
@@ -311,7 +311,7 @@ namespace CapriDesktop
     }
 }
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -321,7 +321,7 @@ namespace CapriDesktop
         {
             Mods mods = ModList;
             if (mods == null) return null;
-            const string stand = "Capri.Sprite.idle.png";
+            const string stand = "Neon.Sprite.idle.png";
             int frames = Mods.OwnFramesOf(stand);
             if (frames <= 0 || !HasArt(stand)) return null;
             int cell = ArtSize(stand).Width / frames;
@@ -360,7 +360,7 @@ namespace CapriDesktop
 }
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -480,18 +480,18 @@ namespace CapriDesktop
                 File.WriteAllText(Path.Combine(folder, Wear.ListFile), "{\"format\":1,\"items\":[{\"slot\":\"tail\",\"name\":\"Test tail\",\"parts\":[{\"picture\":\"wear-tail.png\",\"anchor\":\"tail\",\"layer\":\"behind\",\"pivot\":[3,3]}]}]}", Encoding.UTF8);
                 using (Bitmap tail = solid(6, 6, Color.Blue)) tail.Save(Path.Combine(folder, "wear-tail.png"), ImageFormat.Png);
                 Bitmap copy = new Bitmap(body);
-                using (Bitmap worn = Wear.On(copy, "Capri.Sprite.idle.png", folder, new string[0], 40))
+                using (Bitmap worn = Wear.On(copy, "Neon.Sprite.idle.png", folder, new string[0], 40))
                 {
                     if (worn == copy || !same(worn.GetPixel(10, 20), Color.Blue) || !same(worn.GetPixel(80 + 30, 20), Color.Blue)) throw new Exception("A skin's wear.json and anchors.json weren't worn on her strip.");
                 }
                 // A _flipped strip takes its own entry when there is one, the plain strip's otherwise.
                 File.WriteAllText(Path.Combine(folder, Wear.AnchorsFile), "{\"format\":1,\"strips\":[{\"strip\":\"idle\",\"points\":[{\"name\":\"tail\",\"at\":[[10,20]]}]},{\"strip\":\"idle_flipped\",\"points\":[{\"name\":\"tail\",\"at\":[[30,20]]}]}]}", Encoding.UTF8);
-                using (Bitmap left = Wear.On(new Bitmap(body), "Capri.Sprite.idle_flipped.png", folder, new string[0], 40))
+                using (Bitmap left = Wear.On(new Bitmap(body), "Neon.Sprite.idle_flipped.png", folder, new string[0], 40))
                     if (!same(left.GetPixel(30, 20), Color.Blue) || left.GetPixel(10, 20).A != 0) throw new Exception("A _flipped strip didn't take its own anchors.");
-                using (Bitmap still = Wear.On(new Bitmap(body), "Capri.Sprite.perch_flipped.png", folder, new string[0], 40))
+                using (Bitmap still = Wear.On(new Bitmap(body), "Neon.Sprite.perch_flipped.png", folder, new string[0], 40))
                     if (still.GetPixel(10, 20).A != 0) throw new Exception("A strip with no anchors of its own or its plain strip's was changed.");
                 Bitmap other = new Bitmap(body);
-                using (Bitmap plain = Wear.On(other, "Capri.Sprite.walk.png", folder, new string[0], 40))
+                using (Bitmap plain = Wear.On(other, "Neon.Sprite.walk.png", folder, new string[0], 40))
                     if (plain != other) throw new Exception("A strip with no anchors was changed.");
                 if (!Mods.WearAllowed("wear-tail.png") || !Mods.WearAllowed(Mods.HouseSheet) || !Mods.WearAllowed("anchors.json") || !Mods.WearAllowed("wear.json") || Mods.WearAllowed("wear-../x.png") || Mods.WearAllowed("wear-Tail.png") || Mods.WearAllowed("notes.txt"))
                     throw new Exception("A skin's wearable file names aren't checked as they should be.");

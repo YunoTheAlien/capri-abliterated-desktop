@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -50,24 +50,24 @@ namespace CapriDesktop
                 use.Sample(id, false);
                 Thread.Sleep(400);
                 UseView view = use.Sample(id, false);
-                UseRow own = view.Capri.Find(delegate(UseRow row) { return row.Name == "Capri"; });
+                UseRow own = view.Capri.Find(delegate(UseRow row) { return row.Name == "DesktopNeon"; });
                 UseRow brainRow = view.Capri.Find(delegate(UseRow row) { return row.Name == "Her brain"; });
                 long ram, total;
                 SystemUse.Memory(out ram, out total);
                 using (Process current = Process.GetCurrentProcess())
                 {
                     if (use.Problem != null) throw new Exception("The process list failed: " + use.Problem);
-                    if (own == null || own != view.Capri[0] || own.Ram < (8L << 20) || own.Ram > current.WorkingSet64 + (64L << 20)) throw new Exception("Capri's own row is wrong: " + (own == null ? "missing" : own.Ram + " bytes beside a working set of " + current.WorkingSet64));
+                    if (own == null || own != view.Capri[0] || own.Ram < (8L << 20) || own.Ram > current.WorkingSet64 + (64L << 20)) throw new Exception("DesktopNeon's own row is wrong: " + (own == null ? "missing" : own.Ram + " bytes beside a working set of " + current.WorkingSet64));
                 }
-                if (brainRow == null || brainRow.Ram <= 0) throw new Exception("Her brain (the fake llama-server) wasn't counted as Capri's: " + string.Join(", ", view.Capri.ConvertAll(delegate(UseRow row) { return row.Name; }).ToArray()));
+                if (brainRow == null || brainRow.Ram <= 0) throw new Exception("Her brain (the fake llama-server) wasn't counted as DesktopNeon's: " + string.Join(", ", view.Capri.ConvertAll(delegate(UseRow row) { return row.Name; }).ToArray()));
                 int mineCounted = 0;
                 foreach (UseRow row in view.Capri) mineCounted += row.Count;
-                if (own.Count != 1 || brainRow.Count != 1 || mineCounted != view.CapriTotal.Count || view.Others.Exists(delegate(UseRow row) { return row.Name == "Her brain"; })) throw new Exception("Capri's parts were counted wrong: " + string.Join(", ", view.Capri.ConvertAll(delegate(UseRow row) { return row.Name + " x" + row.Count; }).ToArray()) + " of " + view.CapriTotal.Count);
+                if (own.Count != 1 || brainRow.Count != 1 || mineCounted != view.NeonTotal.Count || view.Others.Exists(delegate(UseRow row) { return row.Name == "Her brain"; })) throw new Exception("DesktopNeon's parts were counted wrong: " + string.Join(", ", view.Capri.ConvertAll(delegate(UseRow row) { return row.Name + " x" + row.Count; }).ToArray()) + " of " + view.NeonTotal.Count);
                 UseRow host = view.Others.Find(delegate(UseRow row) { return row.Name == "svchost"; });
                 if (host == null || host.Count < 3 || host.Ram <= 0) throw new Exception("Other programs weren't read or grouped by name: svchost " + (host == null ? "missing" : "x" + host.Count));
-                if (view.RamTotal != total || view.RamUsed <= 0 || view.RamUsed > view.RamTotal || view.CapriTotal.Ram < own.Ram + brainRow.Ram || view.OthersTotal.Count < 20) throw new Exception("The totals don't add up: " + view.RamUsed + " of " + view.RamTotal + ", Capri " + view.CapriTotal.Ram + ", " + view.OthersTotal.Count + " other processes");
-                if (view.Cpu < 0 || view.Cpu > 100 || view.CapriCpu > view.Cpu) throw new Exception("CPU use is out of range: " + view.Cpu + " / Capri " + view.CapriCpu);
-                checks.Add("PASS resources: the process list reads every program with its private memory and CPU, groups them by name, counts her brain and other children as Capri's and keeps them out of other programs (" + view.CapriTotal.Count + " Capri, " + view.OthersTotal.Count + " other processes)");
+                if (view.RamTotal != total || view.RamUsed <= 0 || view.RamUsed > view.RamTotal || view.NeonTotal.Ram < own.Ram + brainRow.Ram || view.OthersTotal.Count < 20) throw new Exception("The totals don't add up: " + view.RamUsed + " of " + view.RamTotal + ", Capri " + view.NeonTotal.Ram + ", " + view.OthersTotal.Count + " other processes");
+                if (view.Cpu < 0 || view.Cpu > 100 || view.NeonCpu > view.Cpu) throw new Exception("CPU use is out of range: " + view.Cpu + " / DesktopNeon " + view.NeonCpu);
+                checks.Add("PASS resources: the process list reads every program with its private memory and CPU, groups them by name, counts her brain and other children as DesktopNeon's and keeps them out of other programs (" + view.NeonTotal.Count + " Capri, " + view.OthersTotal.Count + " other processes)");
 
                 UseView graphics = use.Sample(id, true);
                 if (use.Problem == null && graphics.Gpu > 100) throw new Exception("GPU use is over 100%: " + graphics.Gpu);
@@ -103,7 +103,7 @@ namespace CapriDesktop
             if (Mainframe.ResourcesWords(14.2, 9800L << 20, 16L << 30) != "CPU 14% · RAM 9.6/16 GB" || Mainframe.ResourcesWords(-1, 300L << 20, 800L << 20) != "CPU - · RAM 300/800 MB")
                 throw new Exception("The Resources line reads " + Mainframe.ResourcesWords(14.2, 9800L << 20, 16L << 30) + " / " + Mainframe.ResourcesWords(-1, 300L << 20, 800L << 20));
             UseView made = new UseView { Cpu = 37, RamUsed = 12300L << 20, RamTotal = 32L << 30, Gpu = 64, VramUsed = 5300L << 20, VramTotal = 8L << 30, GpuName = "NVIDIA GeForce RTX 4060", GpuKnown = true };
-            made.Capri.Add(new UseRow { Name = "Capri", Cpu = 1.2, Ram = 410L << 20, Gpu = 3, Vram = 120L << 20 });
+            made.Capri.Add(new UseRow { Name = "DesktopNeon", Cpu = 1.2, Ram = 410L << 20, Gpu = 3, Vram = 120L << 20 });
             made.Capri.Add(new UseRow { Name = "Her brain", Cpu = 0.4, Ram = 220L << 20, Gpu = 0, Vram = 3400L << 20 });
             made.Capri.Add(new UseRow { Name = "HD voice", Cpu = 0, Ram = 96L << 20, Gpu = 0, Vram = 1100L << 20 });
             made.Others.Add(new UseRow { Name = "FortniteClient-Win64-Shipping", Cpu = 22.5, Ram = 5100L << 20, Gpu = 58, Vram = 2900L << 20 });
@@ -113,14 +113,14 @@ namespace CapriDesktop
             made.Others.Add(new UseRow { Name = "Spotify", Count = 5, Cpu = 0.5, Ram = 400L << 20, Gpu = 0, Vram = 40L << 20 });
             made.Others.Add(new UseRow { Name = "explorer", Cpu = 0.2, Ram = 150L << 20, Gpu = 0, Vram = 20L << 20 });
             made.Others.Add(new UseRow { Name = "never shown", Cpu = 0, Ram = 1L << 20 });
-            made.CapriTotal.Cpu = 1.6; made.CapriTotal.Ram = 726L << 20; made.CapriTotal.Gpu = 3; made.CapriTotal.Vram = 4620L << 20; made.CapriTotal.Count = 3;
+            made.NeonTotal.Cpu = 1.6; made.NeonTotal.Ram = 726L << 20; made.NeonTotal.Gpu = 3; made.NeonTotal.Vram = 4620L << 20; made.NeonTotal.Count = 3;
             made.OthersTotal.Cpu = 35.4; made.OthersTotal.Ram = 11574L << 20; made.OthersTotal.Gpu = 61; made.OthersTotal.Vram = 3350L << 20; made.OthersTotal.Count = 220;
             foreach (float zoom in new[] { 1f, 1.5f, 2f })
             {
                 string crowded = mainframe.ResourcesSheetAt(zoom, made, Path.Combine(output, "resources-" + (int)(zoom * 100) + ".png"));
                 if (crowded != null) throw new Exception("The Resources panel at " + (int)(zoom * 100) + "%: " + crowded);
             }
-            checks.Add("PASS resources panel: CPU, RAM and GPU bars with Capri's share, her parts and the busiest other programs fit at 100%, 150% and 200% with nothing cut or overlapping");
+            checks.Add("PASS resources panel: CPU, RAM and GPU bars with DesktopNeon's share, her parts and the busiest other programs fit at 100%, 150% and 200% with nothing cut or overlapping");
             // Trimmed for a game's load: its line under her clock, drawn as the panel shows it.
             try
             {

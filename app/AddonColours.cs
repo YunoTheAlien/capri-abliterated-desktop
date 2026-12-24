@@ -4,7 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Colours a mod names through Ui.Colour, kept with her settings apart from her palette; one left as the mod's own
     // follows Mainframe colours. Custom colours lists them under the mod's fold. An old colours.md is carried in once.

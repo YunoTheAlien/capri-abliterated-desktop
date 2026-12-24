@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One of her windows sized to almost nothing while up (seen on a tester's PC: the Mainframe and her mini player at
     // 2 by 2): said once with what did it, from inside the resize, and put back to its own size.
@@ -71,7 +71,7 @@ namespace CapriDesktop
                 Mod mod = ModList.All.Find(each => each.File.Id == modId);
                 if (mod == null || !mod.On) return;
                 string named = mod.File.Name ?? modId;
-                if (!Question.Ask(mainframe != null && mainframe.Visible ? (IWin32Window)mainframe : this, named + " shrank " + window.ToLowerInvariant() + " to almost nothing, so it seemed to vanish. Switch the mod off?", "Capri", "Switch it off", "Keep it")) return;
+                if (!Question.Ask(mainframe != null && mainframe.Visible ? (IWin32Window)mainframe : this, named + " shrank " + window.ToLowerInvariant() + " to almost nothing, so it seemed to vanish. Switch the mod off?", "DesktopNeon", "Switch it off", "Keep it")) return;
                 ModList.SwitchOff(mod, "it shrank " + window.ToLowerInvariant() + " to almost nothing");
                 if (mainframe != null) mainframe.ModsChanged();
             });

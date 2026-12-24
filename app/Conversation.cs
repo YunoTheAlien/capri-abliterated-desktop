@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A back and forth comes first: on when they speak within a minute of her reply, over after three quiet minutes.
     // Meanwhile her own initiatives wait (reminders and timers don't), and each restarts its own wait after, so nothing
@@ -72,7 +72,7 @@ namespace CapriDesktop
                 if (nextGlance >= 0) nextGlance = now + GlanceGap;
                 if (noticed >= 0) noticed = now;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             Brain.Log("conversation", -1, "The back and forth ended: her own lines start their waits again.");
         }
 

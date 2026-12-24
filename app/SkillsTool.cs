@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her brain's reflex tool in a game job: her nodes, this game's reflexes checked and saved, a dry run that never
     // acts, new nodes made of existing ones, and requests for code. All of it is data over the hooks, never code.

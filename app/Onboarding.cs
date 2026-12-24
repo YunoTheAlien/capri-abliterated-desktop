@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // MAKE ME YOURS and FIRST JOB on her setup card: five looks as colour sets for her art, her vibe as her reply length, and
     // the starter jobs (Lachy, 0.9.7).

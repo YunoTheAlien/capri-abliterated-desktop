@@ -7,7 +7,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The animation editor's calls on her planner server: her C# keeps the skin's format and art,
     // the page draws and edits. GET /api/anim/skin and /api/anim/strip so far.
@@ -128,14 +128,14 @@ namespace CapriDesktop
         private Size ArtCell(string name, Bitmap strip)
         {
             Clip hers = Array.Find(Clip.Every(), one => one.Title == name);
-            if (hers != null && hers.Count > 0) return new Size(Math.Max(1, ArtSize("Capri.Sprite." + name + ".png").Width / Math.Max(1, OwnCount(name))), strip.Height);
+            if (hers != null && hers.Count > 0) return new Size(Math.Max(1, ArtSize("Neon.Sprite." + name + ".png").Width / Math.Max(1, OwnCount(name))), strip.Height);
             return Mods.MoveCell;
         }
 
         // Her own art's frame count for a strip of hers.
         private int OwnCount(string name)
         {
-            Size size = ArtSize("Capri.Sprite." + name + ".png");
+            Size size = ArtSize("Neon.Sprite." + name + ".png");
             Clip hers = Array.Find(Clip.Every(), one => one.Title == name);
             return hers == null ? 1 : Math.Max(1, Mods.FramesIn(name, size.Width, size.Height, size.Width, size.Height));
         }
@@ -271,7 +271,7 @@ namespace CapriDesktop
                 {
                     Clip shown = Array.Find(Clip.Every(), one => one.Title == name);
                     byte[] now = StripPng(name);
-                    int count = now != null && now.Length >= 24 ? Mods.FramesIn(name, now[16] << 24 | now[17] << 16 | now[18] << 8 | now[19], now[20] << 24 | now[21] << 16 | now[22] << 8 | now[23], ArtSize("Capri.Sprite." + name + ".png").Width, ArtSize("Capri.Sprite." + name + ".png").Height) : shown.Count;
+                    int count = now != null && now.Length >= 24 ? Mods.FramesIn(name, now[16] << 24 | now[17] << 16 | now[18] << 8 | now[19], now[20] << 24 | now[21] << 16 | now[22] << 8 | now[23], ArtSize("Neon.Sprite." + name + ".png").Width, ArtSize("Neon.Sprite." + name + ".png").Height) : shown.Count;
                     string held = SetHolds(details, name, holdsGiven, count, shown.Fps);
                     if (held != null) return held;
                     SaveDetails(details);
@@ -281,8 +281,8 @@ namespace CapriDesktop
                 if (body == null || body.Length < 24 || body[0] != 137 || body[1] != 80) { animField = "png"; return "That isn't a PNG."; }
                 width = body[16] << 24 | body[17] << 16 | body[18] << 8 | body[19];
                 height = body[20] << 24 | body[21] << 16 | body[22] << 8 | body[23];
-                int frames = hers ? Mods.FramesIn(name, width, height, ArtSize("Capri.Sprite." + name + ".png").Width, ArtSize("Capri.Sprite." + name + ".png").Height) : Mods.MoveFrames(width, height);
-                if (frames == 0) { animField = "frames"; return hers ? Mods.Misfit(name + ".png", width, height, ArtSize("Capri.Sprite." + name + ".png")) : Mods.MoveMisfit(name + ".png", width, height); }
+                int frames = hers ? Mods.FramesIn(name, width, height, ArtSize("Neon.Sprite." + name + ".png").Width, ArtSize("Neon.Sprite." + name + ".png").Height) : Mods.MoveFrames(width, height);
+                if (frames == 0) { animField = "frames"; return hers ? Mods.Misfit(name + ".png", width, height, ArtSize("Neon.Sprite." + name + ".png")) : Mods.MoveMisfit(name + ".png", width, height); }
                 string fps;
                 int rate = 0;
                 if (args.TryGetValue("fps", out fps) && fps.Length > 0 && (!int.TryParse(fps, out rate) || rate < 1 || rate > Mods.FastestFps)) { animField = "fps"; return "A speed from 1 to " + Mods.FastestFps + " frames a second."; }

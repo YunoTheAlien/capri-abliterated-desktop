@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her six needs above MAIN whenever the Tamagotchi pet game is on, each its picture over five boxes, under a divider
     // and a heading with its points; a need clicked opens what fills it. Off, the tiles reach MAIN as before.
@@ -26,14 +26,16 @@ namespace CapriDesktop
             {
                 Func<bool> standIn = RingStripFor;
                 if (standIn != null) return standIn();
-                return capri.Pet != null;
+                // While she loads her pet game hasn't started: the strip shows as it did when last seen.
+                if (Loading && neonApp.Pet == null) return Boot.Kept("pet") == 1;
+                return neonApp.Pet != null;
             }
         }
 
-        private int StripTop { get { return CapriTop - StripRoom; } }
+        private int StripTop { get { return NeonTop - StripRoom; } }
 
         // Where the tiles' room ends: the strip's divider while it shows, else CAPRI.
-        private int ToolsBottom { get { return RingStripShown ? StripTop : CapriTop; } }
+        private int ToolsBottom { get { return RingStripShown ? StripTop : NeonTop; } }
 
         private void BuildRingStrip()
         {
@@ -68,7 +70,7 @@ namespace CapriDesktop
         private void StripHeading()
         {
             if (stripHead == null) return;
-            string points = capri.PetHeading;
+            string points = neonApp.PetHeading;
             string text = points.Length == 0 ? "TAMAGOTCHI" : "TAMAGOTCHI   " + points;
             string mood = StripMood();
             if (stripHead.Text == text && stripHead.RightWords == mood) return;
@@ -101,8 +103,8 @@ namespace CapriDesktop
         private List<ToolStripItem> RingItems(string need, out IDisposable made)
         {
             made = null;
-            if (need != "social") return capri.NeedItems(need);
-            ToolStripMenuItem touch = capri.TouchList();
+            if (need != "social") return neonApp.NeedItems(need);
+            ToolStripMenuItem touch = neonApp.TouchList();
             made = touch;
             List<ToolStripItem> places = new List<ToolStripItem>();
             foreach (ToolStripItem one in touch.DropDownItems) places.Add(one);
@@ -146,6 +148,9 @@ namespace CapriDesktop
         private void FillRingStrip()
         {
             if (stripHead == null) return;
+            // Kept once her mods have started, so a layout early in her start never forgets the strip she had.
+            if (neonApp.Pet != null) Boot.Keep("pet", 1);
+            else if (!Loading && neonApp.ModList != null && neonApp.ModList.CodeSettled) Boot.Keep("pet", 0);
             StripHeading();
             toolTop[stripHead] = StripTop;
             stripHead.Top = Scaled(StripTop);

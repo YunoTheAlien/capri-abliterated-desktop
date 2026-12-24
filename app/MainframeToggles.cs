@@ -6,7 +6,7 @@ using System.Drawing.Drawing2D;
 using System.Reflection;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The Toggles window, under Hologram in CAPRI and on her right-click menu: every switch of hers and of mods in one place,
     // built like Custom colours with a fold per group. Each row runs its switch's own handler, so nothing is doubled up.
@@ -17,8 +17,8 @@ namespace CapriDesktop
         internal void OpenToggles()
         {
             if (toggleSheet != null && !toggleSheet.IsDisposed && toggleSheet.Zoom != zoom) toggleSheet.Close();
-            capri.SectionsChanged();
-            if (toggleSheet == null || toggleSheet.IsDisposed) toggleSheet = new ToggleSheet(this, SheetZoom(ToggleSheet.Wide, ToggleSheet.Tall), capri.TogglesMenu);
+            neonApp.SectionsChanged();
+            if (toggleSheet == null || toggleSheet.IsDisposed) toggleSheet = new ToggleSheet(this, SheetZoom(ToggleSheet.Wide, ToggleSheet.Tall), neonApp.TogglesMenu);
             if (!toggleSheet.Visible) toggleSheet.Show(this);
             toggleSheet.Activate();
         }
@@ -66,7 +66,7 @@ namespace CapriDesktop
                 {
                     string word = prank.Key, named = prank.Value;
                     Words(named, 28, y + 3, StreamAt - 36, 18, Font, Rose);
-                    Toggle[] pair = { Pair(named + ", Stream", StreamAt, y, delegate(bool on) { Frame.capri.SetPrank(word, on); }), Pair(named + ", Mood", MoodAt, y, delegate(bool on) { Frame.capri.SetMoodPrank(word, on); }) };
+                    Toggle[] pair = { Pair(named + ", Stream", StreamAt, y, delegate(bool on) { Frame.neonApp.SetPrank(word, on); }), Pair(named + ", Mood", MoodAt, y, delegate(bool on) { Frame.neonApp.SetMoodPrank(word, on); }) };
                     rows.Add(new KeyValuePair<string, Toggle[]>(word, pair));
                     names.Add(named);
                     y += Step;
@@ -91,8 +91,8 @@ namespace CapriDesktop
                 {
                     foreach (KeyValuePair<string, Toggle[]> row in rows)
                     {
-                        row.Value[0].Checked = Frame.capri.PrankOn(row.Key);
-                        row.Value[1].Checked = Frame.capri.MoodPrankOn(row.Key);
+                        row.Value[0].Checked = Frame.neonApp.PrankOn(row.Key);
+                        row.Value[1].Checked = Frame.neonApp.MoodPrankOn(row.Key);
                     }
                 }
                 finally { syncing = false; }
@@ -139,6 +139,9 @@ namespace CapriDesktop
             toggleSheet.DrawToBitmap(shot, new Rectangle(Point.Empty, shot.Size));
             return shot;
         }
+
+        // Toggles' short row tips, so she can say what a row does when asked.
+        internal static IEnumerable<KeyValuePair<string, string>> ToggleRowTips { get { return ToggleSheet.Tips; } }
 
         internal void PickToggleRow(string text) { if (toggleSheet != null && !toggleSheet.IsDisposed) toggleSheet.PickRow(text); }
 
@@ -234,6 +237,7 @@ namespace CapriDesktop
 
             // Short tips for rows whose words alone are unclear, or whose tip didn't say what the row is; a row with its own
             // more specific tip keeps it.
+            internal static IEnumerable<KeyValuePair<string, string>> Tips { get { return PlainTips; } }
             private static readonly Dictionary<string, string> PlainTips = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 { "Toggles", "This list of switches. Off hides its tile in TOOLS" },
@@ -323,7 +327,7 @@ namespace CapriDesktop
             internal static void Tick(ToolStripMenuItem item)
             {
                 try { if (Opening != null) Opening.Invoke(item, new object[] { EventArgs.Empty }); }
-                catch (TargetInvocationException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (TargetInvocationException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
 
             private void Fill()
@@ -343,11 +347,11 @@ namespace CapriDesktop
                     if (group.Value.Count == 0) continue;
                     string name = group.Key;
                     bool shown = open.Contains(name);
-                    FoldHead head = new FoldHead { Text = name.ToUpperInvariant(), Font = Type(10f * Zoom, true), Bounds = Box(0, y, wide, 27), Open = shown };
+                    FoldHead head = new FoldHead { Text = name.ToUpperInvariant(), Font = Type(10f * Zoom, true), Bounds = Box(0, y, wide, 31), Open = shown };
                     head.AccessibleName = name + (shown ? ", open" : ", folded");
                     head.Click += delegate { if (!open.Remove(name)) open.Add(name); Fill(); };
                     list.Controls.Add(head);
-                    y += 31;
+                    y += 35;
                     if (!shown) continue;
                     // A mod's own switches in a Sec: fold come after its name, as a part does in a shared Settings panel.
                     List<ToolStripMenuItem> inside = new List<ToolStripMenuItem>();
@@ -704,7 +708,7 @@ namespace CapriDesktop
             private int WaitNow()
             {
                 int best = 0;
-                double now = Frame.capri.SaverAfterMinutes, gap = double.MaxValue;
+                double now = Frame.neonApp.SaverAfterMinutes, gap = double.MaxValue;
                 for (int i = 0; i < waitItems.Count; i++)
                 {
                     if (waitItems[i].Checked) return i;

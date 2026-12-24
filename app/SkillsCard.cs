@@ -8,7 +8,7 @@ using System.Threading;
 using Windows.AI.MachineLearning;
 using Windows.Storage.Streams;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her eyes' detector on the card: NanoDet-Plus 416 through the Windows ML built into Windows, the model carried in
     // her own exe. One session for every job, made off her thread when a job's eyes start, let go a while after the last.
@@ -16,7 +16,7 @@ namespace CapriDesktop
     {
         internal const int Size = 416;
         internal const float Cut = 0.35f, Overlap = 0.45f;
-        internal const string Resource = "Capri.Eyes.NanoDet416.onnx";
+        internal const string Resource = "Neon.Eyes.NanoDet416.onnx";
         private static readonly float[] Mean = { 103.53f, 116.28f, 123.675f }, Scale = { 1 / 57.375f, 1 / 57.12f, 1 / 58.395f };
         private static readonly int[] Strides = { 8, 16, 32, 64 };
         internal static readonly string[] Names = { "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat", "traffic light", "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat", "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe", "backpack", "umbrella", "handbag", "tie", "suitcase", "frisbee", "skis", "snowboard", "sports ball", "kite", "baseball bat", "baseball glove", "skateboard", "surfboard", "tennis racket", "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple", "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch", "potted plant", "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote", "keyboard", "cell phone", "microwave", "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase", "scissors", "teddy bear", "hair drier", "toothbrush" };

@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // DesktopNeon Remote (remote/PROTOCOL.md): chatting with her from a phone through a relay that only sees sealed
     // envelopes. The PC's protocol plumbing with no window or brain, so app/RemoteTests runs it alone; the connection

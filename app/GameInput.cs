@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Kernel anti-cheat seen running, by its programs or its drivers, so a quick run of keys never happens under it; and the
     // quick run itself, keys, holds and clicks back to back with her own timing (Lachu).

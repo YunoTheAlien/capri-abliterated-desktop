@@ -7,7 +7,7 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One frame as raw BGRA rows, so a detector in another process can take the same call without GDI on both sides.
     internal sealed class SkillsFrame
@@ -212,7 +212,7 @@ namespace CapriDesktop
                 foreach (ISkillsDetector detector in Detectors.ToArray())
                 {
                     try { List<SkillsSighting> boxes = detector.Find(frame); if (boxes != null) found.AddRange(boxes); }
-                    catch (Exception caught) { CapriDesktop.Brain.Caught(caught); }
+                    catch (Exception caught) { DesktopNeon.Brain.Caught(caught); }
                 }
                 bool freshWords = false;
                 if (Now - readAt >= (Halved ? ReadEvery * 2 : ReadEvery) && Read != null)
@@ -221,7 +221,7 @@ namespace CapriDesktop
                     Stopwatch took = Stopwatch.StartNew();
                     List<SkillsSighting> read = null;
                     try { read = Read(frame); }
-                    catch (Exception caught) { CapriDesktop.Brain.Caught(caught); }
+                    catch (Exception caught) { DesktopNeon.Brain.Caught(caught); }
                     ReadMs = took.Elapsed.TotalMilliseconds;
                     Reads++;
                     if (read != null)

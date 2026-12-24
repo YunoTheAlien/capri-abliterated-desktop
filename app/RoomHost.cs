@@ -8,7 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
 #if !CROSS
     internal sealed class RoomHost : IDisposable
@@ -41,7 +41,7 @@ namespace CapriDesktop
             Fetch = Download;
             try { listener = new TcpListener(IPAddress.Loopback, Port); listener.Start(); }
             catch (SocketException) { listener = new TcpListener(IPAddress.Loopback, 0); listener.Start(); }
-            Thread accept = new Thread(Accept) { IsBackground = true, Name = "Capri Room" };
+            Thread accept = new Thread(Accept) { IsBackground = true, Name = "DesktopNeon Room" };
             accept.Start();
         }
 

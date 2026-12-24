@@ -8,7 +8,7 @@ using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A portable copy of her personal text files. Settings and model packs
     // already have their own transfer paths. Archive names never become paths.
@@ -523,7 +523,7 @@ namespace CapriDesktop
                 if (one != 1 || two != 2 || none != 0) wrong.Add("intro shares " + one + "/" + two + "/" + none);
                 // Its fold: the screensaver mod's look as sliders in Toggles, a step pressed there reaching the mod and her settings.
                 preferences.ModToggles = new List<string>();
-                ICapriScreensaver saver = ModList == null ? null : ModList.Screensaver;
+                INeonScreensaver saver = ModList == null ? null : ModList.Screensaver;
                 if (saver == null) checks.Add("LIMIT the screensaver mod isn't running here, so its sliders in Toggles weren't checked");
                 else
                 {
@@ -608,10 +608,10 @@ namespace CapriDesktop
         }
 #endif
 
-        private sealed class NamedIntros : ICapriMod, ICapriIntroNames
+        private sealed class NamedIntros : INeonMod, INeonIntroNames
         {
             public string[] Intros { get { return new[] { "Hijack", "Shatter", "Wake" }; } }
-            public void Start(ICapriHost capri) { }
+            public void Start(INeonHost neonApp) { }
             public bool Heard(string words) { return false; }
             public void Stop() { }
         }
@@ -859,7 +859,7 @@ namespace CapriDesktop
                 if (last != null && last.Mods != null && last.Mods.Overrides != null)
                     foreach (KeyValuePair<string, string> other in last.Mods.Overrides) if (other.Key != side) kept.Overrides[other.Key] = other.Value;
             }
-            catch (IOException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (IOException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return kept;
         }
 
@@ -891,9 +891,9 @@ namespace CapriDesktop
                         if (mod.On == wanted || (wanted && (mod.Changed || (mod.Hash ?? "") != hash))) continue;
                         if (list.Set(mod, wanted, delegate { return false; }) && mod.On == wanted) put++;
                     }
-                    catch (ModException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-                    catch (IOException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-                    catch (UnauthorizedAccessException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (ModException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+                    catch (IOException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+                    catch (UnauthorizedAccessException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             string text;
             if (kept.Overrides != null && kept.Overrides.TryGetValue(SideNow, out text) && text != null && text != PluginSettings.Snapshot()) { PluginSettings.Restore(text); put++; }
@@ -961,7 +961,7 @@ namespace CapriDesktop
                 else if (!File.Exists(before)) return;
                 AfterIntro(delegate { ImportSettings(before, true); CarriesAgain(); });
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // The update's import puts back her settings from before it, one-time carries' marks and all, so those carries run
@@ -1019,7 +1019,7 @@ namespace CapriDesktop
                 Renew.Begin(null, Built, false);
                 SettingsFile.Folder = folderWas;
                 gatheredSettings = gatheredWas;
-                try { Directory.Delete(root, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { Directory.Delete(root, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif
@@ -1072,7 +1072,7 @@ namespace CapriDesktop
                 // A test run has no one to press OK, so it only logs.
                 if (!SmokeRun.Worker) Notice.Tell(this, told.ToString(), "Settings after the update", true);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal string ExportSettings(string path)
@@ -1156,9 +1156,9 @@ namespace CapriDesktop
                 pick.Title = "Export settings";
                 pick.Filter = "Settings (*.json)|*.json";
                 pick.FileName = SettingsFile.FileName;
-                if (Directory.Exists(capri.SettingsFolder ?? "")) pick.InitialDirectory = capri.SettingsFolder;
+                if (Directory.Exists(neonApp.SettingsFolder ?? "")) pick.InitialDirectory = neonApp.SettingsFolder;
                 if (pick.ShowDialog(this) != DialogResult.OK) return;
-                string said = capri.ExportSettings(pick.FileName);
+                string said = neonApp.ExportSettings(pick.FileName);
                 Notice.Tell(this, said, "Export settings", said.StartsWith("Couldn", StringComparison.Ordinal));
             }
         }
@@ -1169,9 +1169,9 @@ namespace CapriDesktop
             {
                 pick.Title = "Import settings";
                 pick.Filter = "Settings (*.json)|*.json";
-                if (Directory.Exists(capri.SettingsFolder ?? "")) pick.InitialDirectory = capri.SettingsFolder;
+                if (Directory.Exists(neonApp.SettingsFolder ?? "")) pick.InitialDirectory = neonApp.SettingsFolder;
                 if (pick.ShowDialog(this) != DialogResult.OK) return;
-                capri.ImportSettings(pick.FileName);
+                neonApp.ImportSettings(pick.FileName);
                 Sync();
             }
         }

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Stage 1's other pieces for a mod's panel, each made of her own controls: a dropdown, a light pair, rungs and a fold.
     // A value is her setting when the row reaches one of hers, else the mod's own in its Toggles store.

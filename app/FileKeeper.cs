@@ -7,7 +7,7 @@ using System.Runtime.Serialization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     [DataContract]
     internal sealed class FileStep
@@ -134,7 +134,7 @@ namespace CapriDesktop
                 preferences.FileKeeperFolder = folderWas;
                 FileKeeper.Keeps = keepsWas;
                 SavePreferences();
-                try { Directory.Delete(scratch, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { Directory.Delete(scratch, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif

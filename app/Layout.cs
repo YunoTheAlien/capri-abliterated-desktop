@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her interface in colours of their choosing: a named entry overrides that colour of the picked look, and a blank
     // follows the look. Kept with her settings, set only in Custom colours; layout.md, where they used to be, is carried in
@@ -50,7 +50,7 @@ namespace CapriDesktop
                 }
                 if (moved) Tell();
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // One colour set from her Mainframe, or put back to hers with null. False when the name isn't one of hers.
@@ -79,7 +79,7 @@ namespace CapriDesktop
                 Fresh();
                 return true;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
         }
 
         // Her colour by name as she keeps it, or null when it follows the look.
@@ -126,7 +126,7 @@ namespace CapriDesktop
                 SpareFiles.Prune(Kept, Notes.MostSpares);
                 Fresh();
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return carried;
         }
 
@@ -136,7 +136,7 @@ namespace CapriDesktop
         private static void Tell()
         {
             try { if (Changed != null) Changed(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static string Hex(Color colour)

@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Three Ctrl clicks within 1.5 s start a counter run, a reference to Gunpoint: she stays put and takes it, nothing
     // moves her mood, and the count climbs large on the screen with its lines under it, never in her bubble.

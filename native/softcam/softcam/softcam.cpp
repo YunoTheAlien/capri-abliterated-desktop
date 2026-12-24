@@ -15,7 +15,7 @@ namespace {
 
 // Setup data
 
-const wchar_t FILTER_NAME[] = L"Capri Camera";
+const wchar_t FILTER_NAME[] = L"DesktopNeon Camera";
 const GUID &FILTER_CLASSID = CLSID_DShowSoftcam;
 
 const AMOVIESETUP_MEDIATYPE s_pin_types[] =

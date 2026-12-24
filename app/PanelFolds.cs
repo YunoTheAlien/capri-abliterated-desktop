@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
-    // Settings' panels that fold down: switched in Toggles' PAN: MAINFRAME SETTINGS > Folding, per panel or all of them; a
-    // foldable panel's heading folds and unfolds it, and each one's open or closed is kept with her settings.
+    // Settings' panels that fold down, per panel or all of them; a foldable panel's heading folds and unfolds it, kept with
+    // her settings. Being stripped out: PAN: MAINFRAME SETTINGS has left Toggles, so its keys are wired to nothing there.
     internal sealed partial class Companion
     {
         internal const string PanPrefix = "Pan: ";
@@ -41,8 +41,8 @@ namespace CapriDesktop
             if (mainframe != null) mainframe.FoldsChanged();
         }
 
-        // Toggles' PAN: MAINFRAME SETTINGS with its Folding row: its key shows Fold all and a switch per Settings panel, as
-        // the panels stand when it opens.
+        // PAN: MAINFRAME SETTINGS with its Folding row, Fold all and a switch per Settings panel; out of Toggles and being
+        // stripped out, built now only for its checks.
         private const string FoldName = "fold:";
 
         private ToolStripMenuItem PanFold()
@@ -106,7 +106,7 @@ namespace CapriDesktop
             {
                 int pan = togglesMenu.DropDownItems.IndexOf(panFoldMenu), intros = togglesMenu.DropDownItems.IndexOf(introsMenu), lastSec = -1;
                 for (int i = 0; i < togglesMenu.DropDownItems.Count; i++) if (togglesMenu.DropDownItems[i].Text.StartsWith(SecPrefix, StringComparison.Ordinal)) lastSec = i;
-                if (pan < 0 || pan < lastSec || pan > intros) wrong.Add("PAN: MAINFRAME SETTINGS is at " + pan + ", the last Sec: fold at " + lastSec + ", Intros at " + intros);
+                if (pan >= 0) wrong.Add("PAN: MAINFRAME SETTINGS is still in Toggles, at " + pan);
                 ToolStripMenuItem folding = null;
                 foreach (ToolStripItem one in panFoldMenu.DropDownItems) if (one.Text == "Folding") folding = one as ToolStripMenuItem;
                 if (folding == null || folding.Name != Mainframe.SideRow) { wrong.Add("no Folding row whose key shows its switches"); throw new Exception(string.Join("; ", wrong.ToArray())); }
@@ -180,7 +180,7 @@ namespace CapriDesktop
                 foreach (Panel panel in list)
                 {
                     // The pick list shows one group at a time, its sections never folded.
-                    bool can = !GroupsOn && capri.FoldOn(panel.Key), folded = can && capri.FoldedNow(panel.Key);
+                    bool can = !GroupsOn && neonApp.FoldOn(panel.Key), folded = can && neonApp.FoldedNow(panel.Key);
                     if (panel.Head.Foldable != can || panel.Head.Folded != folded)
                     {
                         panel.Head.Foldable = can;
@@ -222,7 +222,7 @@ namespace CapriDesktop
 
         private void ToggleFold(Panel panel)
         {
-            capri.SetFolded(panel.Key, !panel.Folded);
+            neonApp.SetFolded(panel.Key, !panel.Folded);
             ApplyFolds();
             Restack();
         }

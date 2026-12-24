@@ -4,18 +4,18 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
-        // A mod's row of picture keys with a drawer under it (ICapriUi.Drawers): picking a key slides the drawer open with
+        // A mod's row of picture keys with a drawer under it (INeonUi.Drawers): picking a key slides the drawer open with
         // what it holds, picking it again slides it shut, picking another swaps what is in it.
         internal Control ModDrawers(string[] names, Image[] pictures, Func<int, Control> contents, Action<Exception> failed)
         {
             return new Drawers(names, pictures, contents, failed) { Font = Font };
         }
 
-        // The same keys without the drawer (ICapriUi.PictureKeys): a pick lights its key and is told; again, put out, -1.
+        // The same keys without the drawer (INeonUi.PictureKeys): a pick lights its key and is told; again, put out, -1.
         internal Control ModPictureKeys(string[] names, Image[] pictures, Action<int> picked, Action<Exception> failed)
         {
             return new Drawers(names, pictures, null, failed) { Font = Font, KeysOnly = picked };

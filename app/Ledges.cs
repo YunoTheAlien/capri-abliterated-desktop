@@ -6,7 +6,7 @@ using System.Text;
 using System.Windows.Automation;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class Ledge
     {

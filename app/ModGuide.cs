@@ -2,14 +2,14 @@ using System;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // MODDING.md, the modding guide she carries, laid into her mods folder and read in her file editor. Hers to read:
     // it is laid again whenever it differs from the one she carries.
     internal static class ModGuide
     {
         internal const string FileName = "MODDING.md";
-        private const string Resource = "Capri.Modding.md";
+        private const string Resource = "Neon.Modding.md";
         internal static string Kept;
         private static readonly object writing = new object();
 

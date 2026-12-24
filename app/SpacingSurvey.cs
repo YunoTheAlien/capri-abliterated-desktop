@@ -6,7 +6,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A survey of her pages' and windows' spacing, to be looked over by eye: gaps, names off their column, overlaps, text cut
     // or spilling, keys crowding a fold mark, empty tails. Every finding written down and boxed on its picture; nothing fails.
@@ -194,7 +194,7 @@ namespace CapriDesktop
             List<string> folded = new List<string>();
             HashSet<Panel> seen = new HashSet<Panel>();
             foreach (Panel panel in panelOf.Values)
-                if (seen.Add(panel) && panel.Folded) { folded.Add(panel.Key); capri.SetFolded(panel.Key, false); }
+                if (seen.Add(panel) && panel.Folded) { folded.Add(panel.Key); neonApp.SetFolded(panel.Key, false); }
             ApplyFolds();
             Restack();
             return folded;
@@ -202,7 +202,7 @@ namespace CapriDesktop
 
         internal void RefoldPanels(List<string> folded)
         {
-            foreach (string key in folded) capri.SetFolded(key, true);
+            foreach (string key in folded) neonApp.SetFolded(key, true);
             ApplyFolds();
             Restack();
         }
@@ -432,7 +432,7 @@ namespace CapriDesktop
             while (error.InnerException != null) error = error.InnerException;
             List<string> ours = new List<string>();
             foreach (string frame in (error.StackTrace ?? "").Split('\n'))
-                if (frame.Contains("CapriDesktop") && ours.Count < 6) ours.Add(frame.Trim());
+                if (frame.Contains("DesktopNeon") && ours.Count < 6) ours.Add(frame.Trim());
             return error.GetType().Name + " " + error.Message.Replace("\r", " ").Replace("\n", " ") + " | " + string.Join(" < ", ours.ToArray());
         }
 

@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Tamagotchi mode: the pet game inside her Mainframe, in TOOLS' place. She is drawn live in the well, her needs ring down its
     // side, Feed, Gifts, Wash, Touch and Play sit under her. Back, Esc or leaving the page puts her back on the desktop.
@@ -23,7 +23,7 @@ namespace CapriDesktop
         internal bool PetShown { get { return petShown; } }
 
         private int PetWellTop { get { return ToolsTop + 54; } }
-        private int PetTilesTop { get { return CapriTop - 16 - PetTile; } }
+        private int PetTilesTop { get { return NeonTop - 16 - PetTile; } }
 
         private void BuildPet()
         {
@@ -73,11 +73,11 @@ namespace CapriDesktop
         {
             if (on == petShown) return;
             SwipeEnd();
-            if (on && capri.GamingDocked) return;
+            if (on && neonApp.GamingDocked) return;
             if (on && (paged || modded || setuped)) return;
             petShown = on;
             DismissHint();
-            capri.PetDock(on);
+            neonApp.PetDock(on);
             if (!on) petWell.Take(null);
             Place();
             ReachMain();
@@ -90,7 +90,7 @@ namespace CapriDesktop
         internal void FillPet()
         {
             if (petWell == null) return;
-            ICapriPet pet = capri.Pet;
+            INeonPet pet = neonApp.Pet;
             petPoints.Text = pet == null ? "" : pet.Heading;
             if (pet != null) petPoints.ForeColor = pet.HeadingColour;
             foreach (PetRingControl ring in petRings)
@@ -121,7 +121,7 @@ namespace CapriDesktop
         internal string NeedFacts(string need)
         {
             List<string> helps = PetStats.Helps(need);
-            string facts = capri.PetFacts(need);
+            string facts = neonApp.PetFacts(need);
             // Short: the level, the three worth most to her now, and one fact.
             if (helps.Count > 3) helps.RemoveRange(3, helps.Count - 3);
             return PetStats.Level(need) + " of 100" + (PetStats.Low(need) ? ", low" : "") + (helps.Count == 0 ? "" : ". Best: " + string.Join(", ", helps.ToArray())) + (facts.Length == 0 ? "" : ". " + facts);
@@ -186,9 +186,9 @@ namespace CapriDesktop
         {
             ToolTile tile = petTiles[at];
             Point under = new Point(0, tile.Height);
-            if (at == 0 || at == 1) ListFrom(capri.PetList(at == 0 ? "feed" : "gift"), tile, under);
-            else if (at == 2) { foreach (ToolStripItem one in capri.NeedItems("cleanliness")) if (one.Available && one.Enabled) { one.PerformClick(); break; } }
-            else if (at == 3) { ToolStripMenuItem touch = capri.TouchList(); ListOf(touch.DropDownItems, tile, under, touch); }
+            if (at == 0 || at == 1) ListFrom(neonApp.PetList(at == 0 ? "feed" : "gift"), tile, under);
+            else if (at == 2) { foreach (ToolStripItem one in neonApp.NeedItems("cleanliness")) if (one.Available && one.Enabled) { one.PerformClick(); break; } }
+            else if (at == 3) { ToolStripMenuItem touch = neonApp.TouchList(); ListOf(touch.DropDownItems, tile, under, touch); }
             else PetDropped(MiniChoices(), null).Show(tile, under);
         }
 

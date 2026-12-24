@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What one block of Claude's words is.
     internal enum WordKind { Para, Heading, Bullet, Number, Task, Quote, Rule, Code, Table }

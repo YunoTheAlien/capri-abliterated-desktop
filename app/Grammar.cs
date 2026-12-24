@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The last pass over a line she has built, mending what joins break: a capital mid-sentence, doubled punctuation, a
     // space before a comma, "a" before a vowel, a word said twice. Only certain faults, so her voice is never changed.

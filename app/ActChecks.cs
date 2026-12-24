@@ -4,7 +4,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -19,7 +19,7 @@ namespace CapriDesktop
             string chosenWas = Personalities.Chosen, moodWas = Personalities.Attitude;
             bool plainWas = Personalities.HeldPlain;
             long fedWas = preferences.FedAt;
-            ICapriPet petWas = petStandIn;
+            INeonPet petWas = petStandIn;
             double upsetWas = upset;
             Func<string, string[]> lovesWas = Topics.Saved;
             Action<string, string[]> loveSaveWas = Topics.Save;

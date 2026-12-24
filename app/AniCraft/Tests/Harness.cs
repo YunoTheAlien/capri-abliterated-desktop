@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 
-namespace CapriDesktop.AniCraft.Tests
+namespace DesktopNeon.AniCraft.Tests
 {
     // AniCraft's tests as ported (ours): each upstream #[test] a static method marked [Test], run by name; an assert that
     // fails throws with Rust's words for it.
@@ -55,7 +55,7 @@ namespace CapriDesktop.AniCraft.Tests
             foreach (Type type in types)
             {
                 if (type == null) continue;
-                if (type.Namespace != "CapriDesktop.AniCraft.Tests" || !type.Name.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                if (type.Namespace != "DesktopNeon.AniCraft.Tests" || !type.Name.StartsWith(prefix, StringComparison.Ordinal)) continue;
                 foreach (MethodInfo test in type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public))
                 {
                     if (test.GetCustomAttributes(typeof(TestAttribute), false).Length == 0) continue;

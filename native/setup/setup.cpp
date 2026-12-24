@@ -1,4 +1,4 @@
-// DesktopNeon-Setup.exe: takes DesktopNeon.exe and DesktopNeonCore.dll from Capri's latest GitHub release, checks both
+// DesktopNeon-Setup.exe: takes DesktopNeon.exe and DesktopNeonCore.dll from DesktopNeon's latest GitHub release, checks both
 // against that release's SHA256SUMS.txt (and DesktopNeon.exe against its one known hash), and runs her own installer from them, passing
 // its command line on. Built only when its source changes, so its hash holds from release to release as the starter's does.
 #include <windows.h>
@@ -23,7 +23,7 @@ static void Show(const wchar_t* text)
 
 static void Say(const wchar_t* what)
 {
-    if (!quiet) MessageBoxW(window, what, L"Capri couldn't install", MB_OK | MB_ICONERROR);
+    if (!quiet) MessageBoxW(window, what, L"DesktopNeon couldn't install", MB_OK | MB_ICONERROR);
 }
 
 static bool Get(const wchar_t* name, std::vector<char>& body, size_t limit)
@@ -114,11 +114,11 @@ static DWORD WINAPI Work(LPVOID)
 {
     DWORD result = 1;
     std::vector<char> sums, starter, core;
-    Show(L"Getting Capri...");
+    Show(L"Getting DesktopNeon...");
     if (!Get(L"SHA256SUMS.txt", sums, 1 << 20) || !Get(L"DesktopNeon.exe", starter, 16 << 20) || !Get(L"DesktopNeonCore.dll", core, 512u << 20))
-        Say(L"Capri's files couldn't be downloaded. Check your connection, then run this again.");
+        Say(L"DesktopNeon's files couldn't be downloaded. Check your connection, then run this again.");
     else if (Sum(starter) != StarterSha || Sum(starter) != Listed(sums, "DesktopNeon.exe") || Sum(core) != Listed(sums, "DesktopNeonCore.dll"))
-        Say(L"Capri's files didn't match their checksums, so they weren't run. Try again later.");
+        Say(L"DesktopNeon's files didn't match their checksums, so they weren't run. Try again later.");
     else
     {
         wchar_t temp[MAX_PATH];
@@ -126,7 +126,7 @@ static DWORD WINAPI Work(LPVOID)
         std::wstring folder = std::wstring(temp, length) + L"DesktopNeon-Setup-" + std::to_wstring(GetCurrentProcessId());
         CreateDirectoryW(folder.c_str(), nullptr);
         std::wstring setup = folder + L"\\DesktopNeon-Setup.exe", library = folder + L"\\DesktopNeonCore.dll";
-        if (!Write(setup, starter) || !Write(library, core)) Say(L"Capri's files couldn't be saved to your temp folder.");
+        if (!Write(setup, starter) || !Write(library, core)) Say(L"DesktopNeon's files couldn't be saved to your temp folder.");
         else
         {
             // Her installer, with this command line's arguments.
@@ -136,7 +136,7 @@ static DWORD WINAPI Work(LPVOID)
             std::wstring command = L"\"" + setup + L"\"" + given;
             STARTUPINFOW start = { sizeof(start) };
             PROCESS_INFORMATION process = {};
-            if (!CreateProcessW(setup.c_str(), &command[0], nullptr, nullptr, FALSE, 0, nullptr, folder.c_str(), &start, &process)) Say(L"Capri's installer couldn't start.");
+            if (!CreateProcessW(setup.c_str(), &command[0], nullptr, nullptr, FALSE, 0, nullptr, folder.c_str(), &start, &process)) Say(L"DesktopNeon's installer couldn't start.");
             else
             {
                 if (window) ShowWindow(window, SW_HIDE);
@@ -173,7 +173,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR line, int)
         kind.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
         kind.lpszClassName = L"CapriSetup";
         RegisterClassW(&kind);
-        window = CreateWindowExW(0, L"CapriSetup", L"Capri", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT, CW_USEDEFAULT, 360, 120, nullptr, nullptr, instance, nullptr);
+        window = CreateWindowExW(0, L"CapriSetup", L"DesktopNeon", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, CW_USEDEFAULT, CW_USEDEFAULT, 360, 120, nullptr, nullptr, instance, nullptr);
         label = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_CENTER, 10, 28, 324, 24, window, nullptr, instance, nullptr);
         ShowWindow(window, SW_SHOW);
     }

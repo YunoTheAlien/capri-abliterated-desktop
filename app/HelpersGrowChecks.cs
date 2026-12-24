@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -53,7 +53,7 @@ namespace CapriDesktop
                 };
                 System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                 Type kind = pet.GetType();
-                ICapriHost host = (ICapriHost)kind.GetField("capri", hidden).GetValue(pet);
+                INeonHost host = (INeonHost)kind.GetField("neonApp", hidden).GetValue(pet);
                 string file = Path.Combine(host.Folder, "helpers.md");
                 Func<string> list = delegate { return File.Exists(file) ? File.ReadAllText(file) : ""; };
                 Func<bool> busy = delegate { return (bool)kind.GetField("helperAsking", hidden).GetValue(pet); };

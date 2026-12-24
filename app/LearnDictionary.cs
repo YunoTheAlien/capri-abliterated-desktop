@@ -5,7 +5,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // JMdict (EDRDG, CC BY-SA 4.0) for the learner's check: fetched once when turned on, from our files release's pinned copy,
     // kept as a short index; a new card stays only when its word is there with a meaning that fits.

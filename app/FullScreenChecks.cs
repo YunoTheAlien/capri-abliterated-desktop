@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // None of her windows goes full screen on a double-click on its title bar.
     // Each is opened alone on the test screen and sent the double-click as a message; its size and
@@ -26,10 +26,10 @@ namespace CapriDesktop
                 new KeyValuePair<string, Func<Form>>("Voice settings", delegate { return new LayersSheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Mix", delegate { return new MixSheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Custom colours", delegate { return new ColourSheet(this, 1f); }),
-                new KeyValuePair<string, Func<Form>>("Toggles", delegate { return new ToggleSheet(this, 1f, capri.TogglesMenu); }),
+                new KeyValuePair<string, Func<Form>>("Toggles", delegate { return new ToggleSheet(this, 1f, neonApp.TogglesMenu); }),
                 new KeyValuePair<string, Func<Form>>("Pranks", delegate { return new PrankSheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Make a mod", delegate { return new ModHelperSheet(this, 1f); }),
-                new KeyValuePair<string, Func<Form>>("Streaming", delegate { return new StreamingSheet(this, 1f, capri.StreamMenu, null); }),
+                new KeyValuePair<string, Func<Form>>("Streaming", delegate { return new StreamingSheet(this, 1f, neonApp.StreamMenu, null); }),
                 new KeyValuePair<string, Func<Form>>("Her GIFs", delegate { return new GifSheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Her memory", delegate { return new MemorySheet(this, 1f); }),
                 new KeyValuePair<string, Func<Form>>("Mods directory", delegate { return new ModsSheet(this, 1f); }),

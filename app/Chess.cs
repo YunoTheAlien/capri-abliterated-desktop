@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal struct ChessMove
     {

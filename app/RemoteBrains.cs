@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // DesktopNeon Remote and her brains, her side (remote/PROTOCOL.md 8.1): a phone sees and picks her brain and sends a key,
     // saved exactly as her key box saves one. The phone only hears whether a brain has a key.

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Whether the thing in front of them is work: work slows her needs, since it is attention, just not on her. It
     // never makes her needier.

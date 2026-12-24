@@ -9,7 +9,7 @@ using System.Runtime.Serialization.Json;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Preferences
     {
@@ -62,7 +62,7 @@ namespace CapriDesktop
                         chimeSpeaker.Open(Chimes.Rate);
                         chimeSpeaker.Play(sound);
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     finally { Monitor.Exit(chimeGate); }
                 });
             };
@@ -148,7 +148,7 @@ namespace CapriDesktop
             preferences.NoChimes = !preferences.NoChimes;
             ShowChimes();
             // Off stops one still ringing too.
-            if (preferences.NoChimes && chimeSpeaker != null) ThreadPool.QueueUserWorkItem(delegate { lock (chimeGate) { try { chimeSpeaker.Clear(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } } });
+            if (preferences.NoChimes && chimeSpeaker != null) ThreadPool.QueueUserWorkItem(delegate { lock (chimeGate) { try { chimeSpeaker.Clear(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } } });
             SavePreferences();
             mainframe.Sync();
         }
@@ -393,16 +393,16 @@ namespace CapriDesktop
                 SoundSets(checks, played, delegate { now += 2000; }, delegate(double seconds) { ringing = seconds; });
                 checks.Add("PASS SOUNDS in Mainframe: Chimes off silences every chime, greys its rows and saves; Message sent, Heard you and Listening each switch their own chime; Chime volume runs 10% to 100%, saves and sets the chime's level");
 
-                string turned = Hands.Do("capri_settings", new ToolArguments { Action = "off", Name = "chimes" });
+                string turned = Hands.Do("neon_settings", new ToolArguments { Action = "off", Name = "chimes" });
                 bool toolOff = !ChimesOn && !mainframe.ChimesShown && LoadPreferences().NoChimes;
-                string back = Hands.Do("capri_settings", new ToolArguments { Action = "on", Name = "chimes" });
-                string heardLine = Hands.Do("capri_settings", new ToolArguments { Action = "off", Name = "chime_heard" });
+                string back = Hands.Do("neon_settings", new ToolArguments { Action = "on", Name = "chimes" });
+                string heardLine = Hands.Do("neon_settings", new ToolArguments { Action = "off", Name = "chime_heard" });
                 bool toolHeard = !ChimeOn(Chime.Heard) && mainframe.SoundsStatus.Contains("| sent listening |");
-                Hands.Do("capri_settings", new ToolArguments { Action = "on", Name = "chime_heard" });
-                string louder = Hands.Do("capri_settings", new ToolArguments { Action = "set", Name = "chime_volume", Level = "70%" });
+                Hands.Do("neon_settings", new ToolArguments { Action = "on", Name = "chime_heard" });
+                string louder = Hands.Do("neon_settings", new ToolArguments { Action = "set", Name = "chime_volume", Level = "70%" });
                 bool toolLoud = ChimeVolume == 70 && mainframe.SoundsStatus.StartsWith("on | 70% |", StringComparison.Ordinal);
-                string listed = Hands.Do("capri_settings", new ToolArguments { Action = "list" });
-                Hands.Do("capri_settings", new ToolArguments { Action = "set", Name = "chime_volume", Level = "down" });
+                string listed = Hands.Do("neon_settings", new ToolArguments { Action = "list" });
+                Hands.Do("neon_settings", new ToolArguments { Action = "set", Name = "chime_volume", Level = "down" });
                 bool toolDown = ChimeVolume == 60;
                 if (turned != "Turned Chimes off." || !toolOff || back != "Turned Chimes on." || !ChimesOn || heardLine != "Turned Heard you chime off." || !toolHeard || !toolLoud || !toolDown || !listed.Contains("Chimes on") || !listed.Contains("Chime volume: 70%") || !listed.Contains("Listening chime on"))
                     throw new Exception("Her settings tool didn't handle her chimes: " + turned + " / " + back + " / " + heardLine + " / " + louder + " / " + listed);
@@ -533,12 +533,12 @@ namespace CapriDesktop
             mainframe.StepChimeSet(-2);
             if (overlapped || offPreview || offSet != Chimes.Picked[2]) throw new Exception("Sound set played over a ringing chime or with Chimes off: overlapped " + overlapped + ", off " + offPreview);
             // Her settings tool.
-            string shard = Hands.Do("capri_settings", new ToolArguments { Action = "set", Name = "chime_set", Level = "shard" });
+            string shard = Hands.Do("neon_settings", new ToolArguments { Action = "set", Name = "chime_set", Level = "shard" });
             bool toolShard = Chimes.Set == Chimes.Shard && mainframe.ChimeSetShown == "Shard";
-            string crush = Hands.Do("capri_settings", new ToolArguments { Action = "set", Name = "chime_set", Level = "Crush" });
+            string crush = Hands.Do("neon_settings", new ToolArguments { Action = "set", Name = "chime_set", Level = "Crush" });
             bool toolCrush = Chimes.Set == Chimes.Crush;
-            string listed = Hands.Do("capri_settings", new ToolArguments { Action = "list" });
-            Hands.Do("capri_settings", new ToolArguments { Action = "set", Name = "chime_set", Level = "glass" });
+            string listed = Hands.Do("neon_settings", new ToolArguments { Action = "list" });
+            Hands.Do("neon_settings", new ToolArguments { Action = "set", Name = "chime_set", Level = "glass" });
             string help = SelfKnow.Matching("can you use the shard sounds?");
             if (!toolShard || !toolCrush || Chimes.Set != Chimes.Glass || !listed.Contains("Chime sound set: Crush") || SelfKnow.Setting("Mainframe.cs", "Sound set") == null || help == null || !help.Contains("Sound set"))
                 throw new Exception("Her settings tool or help didn't handle Sound set: " + shard + " / " + crush + " / " + help);
@@ -551,7 +551,7 @@ namespace CapriDesktop
 #if CHECKS
         private void SoundsHeard(List<string> checks, List<short[]> played, Action later, Action<long> step)
         {
-            bool listenWas = preferences.ListenCapri, toldWas = preferences.ListenCapriTold, freeToldWas = preferences.FreeChatTold;
+            bool listenWas = preferences.ListenNeon, toldWas = preferences.ListenNeonTold, freeToldWas = preferences.FreeChatTold;
             bool quietWas = preferences.Quiet, silentWas = preferences.Silent, freeChatWas = FreeChatOn;
             int typingWas = preferences.Typing;
             bool? ownWas = ownEarsTest;
@@ -595,8 +595,8 @@ namespace CapriDesktop
                 CloseTalk();
                 job = null;
                 working = null;
-                preferences.ListenCapri = false;
-                preferences.ListenCapriTold = true;
+                preferences.ListenNeon = false;
+                preferences.ListenNeonTold = true;
                 preferences.FreeChatTold = true;
                 preferences.Quiet = preferences.Silent = true;
                 preferences.Typing = 2;
@@ -659,7 +659,7 @@ namespace CapriDesktop
                 CloseTalk();
 
                 // Listen for Capri: the room's chatter stays quiet, and her name chimes.
-                preferences.ListenCapri = true;
+                preferences.ListenNeon = true;
                 CloseNameChat();
                 later();
                 was = count();
@@ -671,7 +671,7 @@ namespace CapriDesktop
                 wait(delegate { return calls == callsWas + 1; }, "Listen for Capri");
                 CloseTalk();
                 CloseNameChat();
-                preferences.ListenCapri = false;
+                preferences.ListenNeon = false;
 
                 // Her ears never take a chime for them: in the room, and over her own voice. Each has its control, the same echo
                 // with no chime playing, which shows her ears were open and what the echo would have done.
@@ -795,8 +795,8 @@ namespace CapriDesktop
                 wakeChecks = wakeChecksWas;
                 StopChat();
                 CloseTalk();
-                preferences.ListenCapri = listenWas;
-                preferences.ListenCapriTold = toldWas;
+                preferences.ListenNeon = listenWas;
+                preferences.ListenNeonTold = toldWas;
                 preferences.FreeChatTold = freeToldWas;
                 preferences.Quiet = quietWas;
                 preferences.Silent = silentWas;
@@ -832,7 +832,7 @@ namespace CapriDesktop
             Func<short[], string> runWas = Hearing.Run;
             Func<string, string> thinkWas = Think;
             Action<short[]> micWas = sendMicTest;
-            bool listenWas = preferences.ListenCapri;
+            bool listenWas = preferences.ListenNeon;
             int setWas = Chimes.Set;
             Agent agentWas = agent;
             bool localWas = local;
@@ -903,7 +903,7 @@ namespace CapriDesktop
                 // Her own ears in free voice chat and with Listen for Capri: a line straight after a chime.
                 foreach (bool name in new[] { false, true })
                 {
-                    preferences.ListenCapri = name;
+                    preferences.ListenNeon = name;
                     words = name ? "capri what's for dinner" : "what's for dinner";
                     foreach (int length in new[] { Long, Short })
                     {
@@ -926,7 +926,7 @@ namespace CapriDesktop
                         table.Add((name ? "Listen for Capri" : "free voice chat") + ", " + (length == Long ? "1.5 s line" : "300 ms word") + " lost " + string.Join(", ", row.ToArray()));
                     }
                 }
-                preferences.ListenCapri = false;
+                preferences.ListenNeon = false;
                 words = "what's for dinner";
 
                 // Hey Capri: her ears have only just opened, and they say it all in one breath.
@@ -1064,7 +1064,7 @@ namespace CapriDesktop
                 sendMicTest = micWas;
                 agent = agentWas;
                 local = localWas;
-                preferences.ListenCapri = listenWas;
+                preferences.ListenNeon = listenWas;
                 Chimes.Set = setWas;
                 link.Dispose();
                 CloseTalk();
@@ -1215,7 +1215,7 @@ namespace CapriDesktop
             chimeVolume.AccessibleName = "How loud her chimes are";
             chimeVolumeName = new Readout(chimeVolume);
             chimeVolumeLabel = Controls[Controls.IndexOf(chimeVolume) - 1];
-            chimeVolume.Released += delegate { if (!syncing) capri.PreviewChime(); };
+            chimeVolume.Released += delegate { if (!syncing) neonApp.PreviewChime(); };
             chimeSent = (Toggle)rows["Message sent"];
             chimeSent.AccessibleName = "Message sent. A soft rising tick when your typed message goes to her";
             chimeHeard = (Toggle)rows["Heard you"];
@@ -1226,15 +1226,15 @@ namespace CapriDesktop
 
         private void SyncSounds()
         {
-            bool on = capri.ChimesOn;
+            bool on = neonApp.ChimesOn;
             chimes.Checked = on;
-            chimeVolume.Value = Math.Max(0, Math.Min(ChimeVolumeNames.Length - 1, capri.ChimeVolume / 10 - 1));
+            chimeVolume.Value = Math.Max(0, Math.Min(ChimeVolumeNames.Length - 1, neonApp.ChimeVolume / 10 - 1));
             chimeVolumeName.Text = ChimeVolumeNames[chimeVolume.Value];
-            chimeSet.Value = Math.Max(0, Array.IndexOf(Chimes.Picked, capri.ChimeSet));
+            chimeSet.Value = Math.Max(0, Array.IndexOf(Chimes.Picked, neonApp.ChimeSet));
             chimeSetName.Text = SetNames()[chimeSet.Value];
-            chimeSent.Checked = capri.ChimeOn(Chime.Sent);
-            chimeHeard.Checked = capri.ChimeOn(Chime.Heard);
-            chimeListening.Checked = capri.ChimeOn(Chime.Listening);
+            chimeSent.Checked = neonApp.ChimeOn(Chime.Sent);
+            chimeHeard.Checked = neonApp.ChimeOn(Chime.Heard);
+            chimeListening.Checked = neonApp.ChimeOn(Chime.Listening);
             chimeSet.Enabled = chimeVolume.Enabled = chimeSent.Enabled = chimeHeard.Enabled = chimeListening.Enabled = on;
             chimeVolumeLabel.ForeColor = chimeSetLabel.ForeColor = on ? Rose : Neon.Tone(112, 94, 104);
         }
@@ -1268,7 +1268,7 @@ namespace CapriDesktop
         // view from HABITS, and the whole page. Each row's place goes into rows, to hold against another build's.
         internal void SnapSettings(int dpi, string name, string folder, List<string> rows)
         {
-            int dpiWas = layoutDpi, textWas = layoutText, sizeWas = capri.MainframeSize;
+            int dpiWas = layoutDpi, textWas = layoutText, sizeWas = neonApp.MainframeSize;
             bool fallbackWas = layoutFallback;
             try
             {
@@ -1339,7 +1339,7 @@ namespace CapriDesktop
 #if CHECKS
         internal void SoundsTips(string folder)
         {
-            int dpiWas = layoutDpi, textWas = layoutText, sizeWas = capri.MainframeSize;
+            int dpiWas = layoutDpi, textWas = layoutText, sizeWas = neonApp.MainframeSize;
             bool fallbackWas = layoutFallback;
             try
             {

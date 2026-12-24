@@ -5,7 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.Serialization;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The defaults lock: every saved setting of a new install, by name and value, against ci/defaults.txt. A default that
     // changes fails here until defaults.txt changes with it, so a changed default is always one somebody meant.
@@ -48,7 +48,7 @@ namespace CapriDesktop
             List<string> census = DefaultsCensus();
             File.WriteAllLines(Path.Combine(output, "defaults-census.txt"), census.ToArray());
             List<string> locked = new List<string>();
-            using (Stream stream = typeof(Companion).Assembly.GetManifestResourceStream("Capri.Defaults.txt"))
+            using (Stream stream = typeof(Companion).Assembly.GetManifestResourceStream("Neon.Defaults.txt"))
             {
                 if (stream == null) { checks.Add("LIMIT the defaults lock: ci/defaults.txt isn't in this build"); return; }
                 using (StreamReader reader = new StreamReader(stream))

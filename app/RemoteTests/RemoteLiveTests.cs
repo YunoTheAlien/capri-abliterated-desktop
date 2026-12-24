@@ -6,7 +6,7 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // `RemoteTests live`: the real RemoteScreen and RemoteCall (app/RemoteScreen.cs, app/RemoteCall.cs) on the real
     // RemoteLink, with a drawn desktop instead of his monitors, stand-in ears instead of hers and a tone instead of her

@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Watches the game in front for moments worth reacting to, with no brain: a burst of its sound, a flash, a red screen edge, a
     // health bar dropping. Her live reactions, her comments and her HUD react to them, and a hit makes a game she's playing
@@ -179,7 +179,7 @@ namespace CapriDesktop
                     }
                     catch (Exception error)
                     {
-                        try { frames.Close("error"); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        try { frames.Close("error"); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                         if (error.Message != failedWith) Brain.Log("game watch", -1, error.GetType().Name + " 0x" + error.HResult.ToString("X8"));
                         failedWith = error.Message;
                         watchedWindow = IntPtr.Zero;
@@ -189,10 +189,10 @@ namespace CapriDesktop
                         before = after = null;
                         live = false;
                         listening = 0;
-                        if (ears != null) { try { ears.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } ears = null; }
+                        if (ears != null) { try { ears.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } ears = null; }
                         sense.Reset();
                         Thread.Sleep(1000);
-                        try { frames.Release(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        try { frames.Release(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     }
                 }
             }

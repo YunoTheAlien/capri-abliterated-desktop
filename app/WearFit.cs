@@ -4,7 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A user's own fit of a model's anchors (the Anchors tab), kept in her mods folder's fits over the pack's. A fitted
     // point keeps its keys; between them its offsets from the pack's own movement are tweened, so it follows her.
@@ -421,7 +421,7 @@ namespace CapriDesktop
 }
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {

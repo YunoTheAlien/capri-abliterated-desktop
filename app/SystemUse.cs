@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class UseRow
     {
@@ -24,11 +24,11 @@ namespace CapriDesktop
         internal string GpuName;
         internal readonly List<UseRow> Capri = new List<UseRow>();
         internal readonly List<UseRow> Others = new List<UseRow>();
-        internal readonly UseRow CapriTotal = new UseRow { Name = "Capri", Gpu = 0, Vram = 0 };
+        internal readonly UseRow NeonTotal = new UseRow { Name = "DesktopNeon", Gpu = 0, Vram = 0 };
         internal readonly UseRow OthersTotal = new UseRow { Name = "Everything else", Gpu = 0, Vram = 0 };
         internal bool GpuKnown;
 
-        internal double CapriCpu { get { return Math.Min(Math.Max(0, Cpu), CapriTotal.Cpu); } }
+        internal double NeonCpu { get { return Math.Min(Math.Max(0, Cpu), NeonTotal.Cpu); } }
 
         internal static string Bytes(long bytes)
         {
@@ -172,7 +172,7 @@ namespace CapriDesktop
 
         internal string NameOf(string image, int id, int brain)
         {
-            if (id == self) return "Capri";
+            if (id == self) return "DesktopNeon";
             if (id == brain) return "Her brain";
             for (int i = 0; i < Parts.Length; i += 2)
                 if (string.Equals(image, Parts[i], StringComparison.OrdinalIgnoreCase)) return Parts[i + 1];
@@ -271,9 +271,9 @@ namespace CapriDesktop
             Dictionary<string, UseRow> theirs = new Dictionary<string, UseRow>(StringComparer.OrdinalIgnoreCase);
             foreach (Proc proc in all)
             {
-                bool capri = ours.Contains(proc.Id);
-                string name = capri ? NameOf(proc.Image, proc.Id, brain) : Trim(proc.Image);
-                Dictionary<string, UseRow> rows = capri ? mine : theirs;
+                bool neonApp = ours.Contains(proc.Id);
+                string name = neonApp ? NameOf(proc.Image, proc.Id, brain) : Trim(proc.Image);
+                Dictionary<string, UseRow> rows = neonApp ? mine : theirs;
                 UseRow row;
                 if (!rows.TryGetValue(name, out row)) { rows[name] = row = new UseRow { Name = name, Count = 0 }; if (view.GpuKnown) { row.Gpu = 0; row.Vram = 0; } }
                 row.Count++;
@@ -284,7 +284,7 @@ namespace CapriDesktop
                 if (gpuOf != null && gpuOf.TryGetValue(proc.Id, out busy)) row.Gpu = Math.Min(100, row.Gpu + busy);
                 long card;
                 if (vramOf != null && vramOf.TryGetValue(proc.Id, out card)) row.Vram += card;
-                UseRow total = capri ? view.CapriTotal : view.OthersTotal;
+                UseRow total = neonApp ? view.NeonTotal : view.OthersTotal;
                 total.Cpu += cpu.TryGetValue(proc.Id, out used) ? used : 0;
                 total.Ram += Math.Max(0, proc.Private);
                 if (gpuOf != null && gpuOf.TryGetValue(proc.Id, out busy)) total.Gpu = Math.Min(100, total.Gpu + busy);
@@ -294,18 +294,18 @@ namespace CapriDesktop
             {
                 foreach (UseRow row in mine.Values) row.Vram = -1;
                 foreach (UseRow row in theirs.Values) row.Vram = -1;
-                view.CapriTotal.Vram = view.OthersTotal.Vram = -1;
+                view.NeonTotal.Vram = view.OthersTotal.Vram = -1;
             }
-            view.CapriTotal.Count = ours.Count;
+            view.NeonTotal.Count = ours.Count;
             view.OthersTotal.Count = all.Count - ours.Count;
-            if (!view.GpuKnown) { view.CapriTotal.Gpu = view.OthersTotal.Gpu = -1; view.CapriTotal.Vram = view.OthersTotal.Vram = -1; }
+            if (!view.GpuKnown) { view.NeonTotal.Gpu = view.OthersTotal.Gpu = -1; view.NeonTotal.Vram = view.OthersTotal.Vram = -1; }
             view.Capri.AddRange(mine.Values);
-            view.Capri.Sort(delegate(UseRow a, UseRow b) { return a.Name == "Capri" ? -1 : b.Name == "Capri" ? 1 : b.Ram.CompareTo(a.Ram); });
+            view.Capri.Sort(delegate(UseRow a, UseRow b) { return a.Name == "DesktopNeon" ? -1 : b.Name == "DesktopNeon" ? 1 : b.Ram.CompareTo(a.Ram); });
             List<UseRow> others = new List<UseRow>(theirs.Values);
             others.RemoveAll(delegate(UseRow row) { return row.Name == "System" || row.Name == "Idle"; });
             others.Sort(delegate(UseRow a, UseRow b) { int order = Weight(b, view).CompareTo(Weight(a, view)); return order != 0 ? order : string.CompareOrdinal(a.Name, b.Name); });
             view.Others.AddRange(others);
-            if (view.Cpu < 0 && span > 0) view.Cpu = Math.Min(100, view.CapriTotal.Cpu + view.OthersTotal.Cpu);
+            if (view.Cpu < 0 && span > 0) view.Cpu = Math.Min(100, view.NeonTotal.Cpu + view.OthersTotal.Cpu);
             return view;
         }
 

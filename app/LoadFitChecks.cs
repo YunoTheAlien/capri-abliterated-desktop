@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her load in games: numbers.txt with its defaults and hand edits, a game's kind from its peaks, the ladder by kind,
     // when reads come, a profile saved and read back, and one step taken on her and undone.

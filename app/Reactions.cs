@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class JealousApp
     {
@@ -228,7 +228,7 @@ namespace CapriDesktop
             {
                 string tab = null;
                 try { if (watcher.Front() == found.Window && Jealous.Same(found, watcher.Look())) tab = watcher.Tab(found.Window); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 Post(delegate
                 {
                     if (turn != jealousTurn || jealousOffer != found) return;
@@ -472,7 +472,7 @@ namespace CapriDesktop
         internal static string Prompt(string game, string what, string detail, IList<string> examples, IList<string> recent)
         {
             StringBuilder ask = new StringBuilder("(They're playing " + game + ". " + what);
-            if (!string.IsNullOrEmpty(detail)) ask.Append(" This just happened: " + CapriDesktop.Voice.Quote(detail) + ".");
+            if (!string.IsNullOrEmpty(detail)) ask.Append(" This just happened: " + DesktopNeon.Voice.Quote(detail) + ".");
             ask.Append("\nLines in your style for a moment like this, never to be used word for word:");
             foreach (string example in examples) ask.Append("\n- " + example);
             if (recent.Count > 0)
@@ -790,7 +790,7 @@ namespace CapriDesktop
         internal Func<double> Clock;
         internal bool Motion = true;
 
-        internal ReactionFeed() : base("Capri reactions")
+        internal ReactionFeed() : base("DesktopNeon reactions")
         {
             Stopwatch watch = Stopwatch.StartNew();
             Clock = delegate { return watch.Elapsed.TotalSeconds; };
@@ -1361,7 +1361,7 @@ namespace CapriDesktop
                     Played(wav);
                     PlayVoice(wav);
                     // A reaction said aloud goes in her line log as said.
-                    try { Sayings.Shown(line); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { Sayings.Shown(line); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 });
             });
         }
@@ -1414,7 +1414,7 @@ namespace CapriDesktop
                     graphics.FillRectangle(Brushes.Black, box);
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
     }
 }

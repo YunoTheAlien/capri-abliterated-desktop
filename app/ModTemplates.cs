@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The mods she carries as templates, laid as loose files into mods\templates (an app's into pluginsApps\templates) so
     // they can be seen, never read as mods: copied up a folder, one becomes a mod that starts off. Laid again whenever one
@@ -11,7 +11,7 @@ namespace CapriDesktop
     internal static class ModTemplates
     {
         internal const string FolderName = "templates";
-        private const string Prefix = "Capri.Template.";
+        private const string Prefix = "Neon.Template.";
         // Her mods folder; the templates go in its templates folder and pluginsApps' own.
         internal static string Kept;
 

@@ -1,6 +1,6 @@
 using System;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // How she comes at a look over their shoulder: one angle picked per glance from her file, so a small brain doesn't
     // settle into one shape of reaction. She never says these; they steer what she says about what she sees.

@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: mapmaker
 // name: MapMaker
-// version: 0.5.0
+// version: 0.5.1
 // author: Yuno
 // description: Top-down maps painted and built by hand, or made as a town from a seed: grounds, walls with openings, pieces placed, turned, mirrored and flipped, in four layers. Its own page, made only of its own files.
 // permissions: web
@@ -14,13 +14,13 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using CapriDesktop;
+using DesktopNeon;
 
 // The map lives here, not on the page: the page shows it and sends what was done, and Neoni's calls change the same map,
 // page open or not. Each change is kept, so undo and redo step through them, and saved as it lands.
-public class MapMaker : ICapriMod
+public class MapMaker : INeonMod
 {
-    private ICapriHost capri;
+    private INeonHost neonApp;
     private Library library;
     private Map map;
     private readonly List<string> undo = new List<string>(), redo = new List<string>();
@@ -31,12 +31,12 @@ public class MapMaker : ICapriMod
     private string unsaved, note;
     private static readonly string[] Layers = { "above", "things", "roads", "ground" };
 
-    public void Start(ICapriHost host)
+    public void Start(INeonHost host)
     {
-        capri = host;
+        neonApp = host;
         Ready(true);
-        capri.Mainframe.AddTile("MapMaker", "house", delegate { capri.Web.Open("MapMaker", "index.html", FromPage); });
-        capri.Mods.Received += delegate(string from, string topic, string data) { Asked(from, topic, data); };
+        neonApp.Mainframe.AddTile("MapMaker", "house", delegate { neonApp.Web.Open("MapMaker", "index.html", FromPage); });
+        neonApp.Mods.Received += delegate(string from, string topic, string data) { Asked(from, topic, data); };
     }
 
     public bool Heard(string words) { return false; }
@@ -47,7 +47,7 @@ public class MapMaker : ICapriMod
     // starts before its page is unpacked. Only the start waits on a locked file.
     private void Fresh(bool start)
     {
-        if (library == null || library.Empty) library = Library.Read(Path.Combine(capri.Folder, "web", "library", "library.json"), start ? 20 : 1);
+        if (library == null || library.Empty) library = Library.Read(Path.Combine(neonApp.Folder, "web", "library", "library.json"), start ? 20 : 1);
     }
 
     // The map opened once the library is there: read without its walls, an old map would be saved changed. The last map,
@@ -96,7 +96,7 @@ public class MapMaker : ICapriMod
     // The map, the maps there are, and whether undo and redo have anything, to the page.
     private void Show()
     {
-        if (!capri.Web.IsOpen || map == null) return;
+        if (!neonApp.Web.IsOpen || map == null) return;
         StringBuilder text = new StringBuilder("{\"map\":");
         text.Append(map.Write());
         text.Append(",\"maps\":").Append(Json.Write(new List<object>(Maps().ToArray())));
@@ -106,7 +106,7 @@ public class MapMaker : ICapriMod
         if ((note ?? unsaved) != null) text.Append(",\"why\":").Append(Json.Write(note ?? unsaved));
         note = null;
         text.Append('}');
-        capri.Web.Send(text.ToString());
+        neonApp.Web.Send(text.ToString());
     }
 
     // ---------- Neoni and other mods ----------
@@ -117,7 +117,7 @@ public class MapMaker : ICapriMod
     {
         if (topic != "mapmaker do" && topic != "mapmaker look" && topic != "mapmaker town") return;
         Ready();
-        if (map == null) { capri.Mods.SendTo(from, "mapmaker map", "{\"done\":0,\"refused\":\"MapMaker's library isn't unpacked yet\"}"); return; }
+        if (map == null) { neonApp.Mods.SendTo(from, "mapmaker map", "{\"done\":0,\"refused\":\"MapMaker's library isn't unpacked yet\"}"); return; }
         Dictionary<string, object> said = Json.Parse(data) as Dictionary<string, object>;
         if (topic == "mapmaker town") { TownOf(from, said ?? new Dictionary<string, object>()); return; }
         string named = said == null ? "" : Json.Text(said, "map");
@@ -131,7 +131,7 @@ public class MapMaker : ICapriMod
             answer = "{\"done\":" + done + ",\"map\":" + map.Write() + "}";
         }
         else answer = "{\"map\":" + map.Write() + ",\"library\":" + library.Names() + "}";
-        capri.Mods.SendTo(from, "mapmaker map", answer);
+        neonApp.Mods.SendTo(from, "mapmaker map", answer);
     }
 
     // A named map that isn't the one open: changed and saved by itself, with no undo, and the open map put back after.
@@ -161,11 +161,11 @@ public class MapMaker : ICapriMod
             finally { map = open; }
             Dropped(own);
             if (done > 0 || made) { why = Write(own); if (why != null) { Refuse(from, why); return; } }
-            if (done > 0 && from != "you") capri.Log("MapMaker: " + from + " made " + done + " change(s) to " + own.Name + ".");
+            if (done > 0 && from != "you") neonApp.Log("MapMaker: " + from + " made " + done + " change(s) to " + own.Name + ".");
         }
         string answer = topic == "mapmaker do" ? "{\"done\":" + done + ",\"map\":" + own.Write() + "}" : "{\"map\":" + own.Write() + ",\"library\":" + library.Names() + "}";
-        capri.Mods.SendTo(from, "mapmaker map", answer);
-        if (capri.Web.IsOpen) Show();
+        neonApp.Mods.SendTo(from, "mapmaker map", answer);
+        if (neonApp.Web.IsOpen) Show();
     }
 
     // ---------- changes ----------
@@ -185,7 +185,7 @@ public class MapMaker : ICapriMod
         if (done == 0) { undo.RemoveAt(undo.Count - 1); return 0; }
         redo.Clear();
         Save();
-        if (who != "you") capri.Log("MapMaker: " + who + " made " + done + " change(s) to " + map.Name + ".");
+        if (who != "you") neonApp.Log("MapMaker: " + who + " made " + done + " change(s) to " + map.Name + ".");
         return done;
     }
 
@@ -280,7 +280,7 @@ public class MapMaker : ICapriMod
     private void Dropped(Map one)
     {
         if (one.Dropped.Count == 0) return;
-        capri.Log("MapMaker: " + one.Name + ": opening(s) at " + string.Join("; ", one.Dropped.ToArray()) + " dropped, no longer on a straight run.");
+        neonApp.Log("MapMaker: " + one.Name + ": opening(s) at " + string.Join("; ", one.Dropped.ToArray()) + " dropped, no longer on a straight run.");
         one.Dropped.Clear();
     }
 
@@ -301,11 +301,11 @@ public class MapMaker : ICapriMod
             if (why != null) { Refuse(from, why); return; }
             Show();
         }
-        if (from != "you") capri.Log("MapMaker: " + from + " made " + town.Name + " a town from seed " + seed + ".");
-        capri.Mods.SendTo(from, "mapmaker map", "{\"done\":1,\"seed\":" + seed + ",\"map\":" + town.Write() + "}");
+        if (from != "you") neonApp.Log("MapMaker: " + from + " made " + town.Name + " a town from seed " + seed + ".");
+        neonApp.Mods.SendTo(from, "mapmaker map", "{\"done\":1,\"seed\":" + seed + ",\"map\":" + town.Write() + "}");
     }
 
-    private void Refuse(string from, string why) { capri.Mods.SendTo(from, "mapmaker map", "{\"done\":0,\"refused\":" + Json.Write(why) + "}"); }
+    private void Refuse(string from, string why) { neonApp.Mods.SendTo(from, "mapmaker map", "{\"done\":0,\"refused\":" + Json.Write(why) + "}"); }
 
     // ---------- undo, saving and the maps there are ----------
 
@@ -325,7 +325,7 @@ public class MapMaker : ICapriMod
         Show();
     }
 
-    private string MapsFolder { get { string folder = Path.Combine(capri.Folder, "maps"); Directory.CreateDirectory(folder); return folder; } }
+    private string MapsFolder { get { string folder = Path.Combine(neonApp.Folder, "maps"); Directory.CreateDirectory(folder); return folder; } }
 
     private static string FileName(string name)
     {
@@ -340,8 +340,8 @@ public class MapMaker : ICapriMod
         if (map == null) return false;
         unsaved = Write(map);
         if (unsaved != null) return false;
-        try { File.WriteAllText(Path.Combine(capri.Folder, "last-map.txt"), map.Name); }
-        catch (IOException error) { capri.Log("MapMaker: " + map.Name + " couldn't be saved: " + error.Message); }
+        try { File.WriteAllText(Path.Combine(neonApp.Folder, "last-map.txt"), map.Name); }
+        catch (IOException error) { neonApp.Log("MapMaker: " + map.Name + " couldn't be saved: " + error.Message); }
         return true;
     }
 
@@ -352,15 +352,15 @@ public class MapMaker : ICapriMod
         if (one != map || unreadable.Contains(FileName(one.Name))) ReadFile(one.Name, out why);
         if (why == null)
             try { File.WriteAllText(Path.Combine(MapsFolder, FileName(one.Name) + ".json"), one.Write(), new UTF8Encoding(false)); return null; }
-            catch (IOException error) { why = one.Name + (InUse(error) ? " is in use" : " couldn't be saved"); capri.Log("MapMaker: " + error.Message); }
-            catch (UnauthorizedAccessException error) { why = one.Name + " couldn't be saved"; capri.Log("MapMaker: " + error.Message); }
-        capri.Log("MapMaker: " + why + ".");
+            catch (IOException error) { why = one.Name + (InUse(error) ? " is in use" : " couldn't be saved"); neonApp.Log("MapMaker: " + error.Message); }
+            catch (UnauthorizedAccessException error) { why = one.Name + " couldn't be saved"; neonApp.Log("MapMaker: " + error.Message); }
+        neonApp.Log("MapMaker: " + why + ".");
         return why;
     }
 
     private string LastMap()
     {
-        string last = Path.Combine(capri.Folder, "last-map.txt");
+        string last = Path.Combine(neonApp.Folder, "last-map.txt");
         return File.Exists(last) ? File.ReadAllText(last).Trim() : null;
     }
 
@@ -371,8 +371,8 @@ public class MapMaker : ICapriMod
         why = null;
         if (string.IsNullOrWhiteSpace(name)) return null;
         Map read = ReadFile(name, out why);
-        if (why != null) capri.Log("MapMaker: " + why + ".");
-        else if (read != null && read.Note.Length > 0) capri.Log("MapMaker: " + read.Name + ": " + read.Note.Trim());
+        if (why != null) neonApp.Log("MapMaker: " + why + ".");
+        else if (read != null && read.Note.Length > 0) neonApp.Log("MapMaker: " + read.Name + ": " + read.Note.Trim());
         return read;
     }
 
@@ -395,11 +395,11 @@ public class MapMaker : ICapriMod
                     Directory.CreateDirectory(kept);
                     if (!File.Exists(Path.Combine(kept, Path.GetFileName(file)))) File.Copy(file, Path.Combine(kept, Path.GetFileName(file)));
                 }
-                catch (Exception error) { why = "couldn't keep a copy as it was"; capri.Log("MapMaker: " + error.Message); }
+                catch (Exception error) { why = "couldn't keep a copy as it was"; neonApp.Log("MapMaker: " + error.Message); }
         }
         catch (InvalidDataException error) { why = "was " + error.Message; }
-        catch (IOException error) { why = InUse(error) ? "is in use" : "couldn't be opened"; capri.Log("MapMaker: " + error.Message); }
-        catch (Exception error) { why = "couldn't be read"; capri.Log("MapMaker: " + error.Message); }
+        catch (IOException error) { why = InUse(error) ? "is in use" : "couldn't be opened"; neonApp.Log("MapMaker: " + error.Message); }
+        catch (Exception error) { why = "couldn't be read"; neonApp.Log("MapMaker: " + error.Message); }
         if (why == null) { unreadable.Remove(FileName(name)); return read; }
         unreadable.Add(FileName(name));
         why = name.Trim() + " " + why;

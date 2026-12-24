@@ -5,7 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Which program they actually use for a thing, learned from what they put in front, never from her own openings, so
     // a wrong guess can't reinforce itself. Counts decay like her hours; nothing here is sent anywhere.
@@ -216,7 +216,7 @@ namespace CapriDesktop
             // Written down beats counted and beats picked: typing an app's name into a file of hers is the
             // most deliberate thing anybody can do about it, and it was being ignored entirely.
             string wrote = null;
-            try { wrote = Written(kind); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { wrote = Written(kind); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (!string.IsNullOrEmpty(wrote)) return wrote;
             string told = Picked(kind);
             if (told != null) return told;
@@ -380,7 +380,7 @@ namespace CapriDesktop
             string name = (program ?? "").Trim();
             if (name.Length == 0) return "";
             try { name = Path.GetFileNameWithoutExtension(name); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return (name ?? "").Trim();
         }
 
@@ -434,7 +434,7 @@ namespace CapriDesktop
                 }
                 SplitEditor();
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static void Write()
@@ -452,7 +452,7 @@ namespace CapriDesktop
                     made.Append(one.Key).Append('\t').Append(one.Value.ToString("0.##", CultureInfo.InvariantCulture)).Append(Environment.NewLine);
                 File.WriteAllText(Kept, made.ToString(), new UTF8Encoding(false));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static void Save() { lock (gate) { if (read) Write(); } }
@@ -490,7 +490,7 @@ namespace CapriDesktop
             {
                 Kept = keptWas;
                 Reload();
-                try { File.Delete(kept); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { File.Delete(kept); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif

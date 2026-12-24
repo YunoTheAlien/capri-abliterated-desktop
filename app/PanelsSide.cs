@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Toggles' Panels: each Settings panel in the Sec: folds' band, its rows under it. A grip moves a row, Hide and Show
     // take it off and back, Default puts a panel back; their own categories are made and named here.
@@ -62,7 +62,7 @@ namespace CapriDesktop
                 add.Top = room.Bottom + Z(10);
                 add.AccessibleName = "New category";
                 side.Add(add);
-                Key share = Make("Save as layout mod", SideLeft + 128, 0, 150, 22, delegate { Frame.capri.SaveLayoutMod(null); });
+                Key share = Make("Save as layout mod", SideLeft + 128, 0, 150, 22, delegate { Frame.neonApp.SaveLayoutMod(null); });
                 share.Top = add.Top;
                 share.AccessibleName = "Save as layout mod";
                 side.Add(share);

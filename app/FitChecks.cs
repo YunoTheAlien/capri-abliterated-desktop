@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Windows.Forms;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Each of her windows on stand-in screens (1280 x 720 to 1600 x 900, 100 to 150%): opened at the zoom it would get
     // there and measured, wholly inside the area, every control inside its window.
@@ -19,7 +19,7 @@ namespace CapriDesktop
             Rectangle home = Screen.FromControl(this).WorkingArea;
             Rectangle standWas = Fits.StandIn;
             float scaleWas = Fits.StandInScale;
-            int sizeWas = capri.MainframeSize;
+            int sizeWas = neonApp.MainframeSize;
             FormWindowState stateWas = WindowState;
             bool shownWas = Visible;
             List<string> wrong = new List<string>();
@@ -116,7 +116,7 @@ namespace CapriDesktop
                 Sized("Mix", MixSheet.Wide, MixSheet.Tall, delegate(float z) { return new MixSheet(this, z); }),
                 Sized("Personality settings", PersonalitySheet.Wide, PersonalitySheet.Tall, delegate(float z) { return new PersonalitySheet(this, z); }),
                 Sized("Custom colours", ColourSheet.Wide, ColourSheet.Tall, delegate(float z) { return new ColourSheet(this, z); }),
-                Sized("Toggles", ToggleSheet.Wide, ToggleSheet.Tall, delegate(float z) { return new ToggleSheet(this, z, capri.TogglesMenu); }),
+                Sized("Toggles", ToggleSheet.Wide, ToggleSheet.Tall, delegate(float z) { return new ToggleSheet(this, z, neonApp.TogglesMenu); }),
                 Sized("Pranks", PrankSheet.Wide, PrankSheet.Tall, delegate(float z) { return new PrankSheet(this, z); }),
                 Sized("Make a mod", ModHelperSheet.Wide, ModHelperSheet.Tall, delegate(float z) { return new ModHelperSheet(this, z); }),
                 new KeyValuePair<string, Func<Form>>("Streaming", delegate { return MakeStreaming(null); }),

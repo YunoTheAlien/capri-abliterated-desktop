@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Runtime.Serialization;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Preferences
     {
@@ -207,10 +207,10 @@ namespace CapriDesktop
 
         private void SyncDoomscroll()
         {
-            doomLimit.Value = capri.DoomscrollOn ? 1 + Math.Max(0, Array.IndexOf(Doomscroll.Limits, capri.DoomscrollLimit)) : 0;
+            doomLimit.Value = neonApp.DoomscrollOn ? 1 + Math.Max(0, Array.IndexOf(Doomscroll.Limits, neonApp.DoomscrollLimit)) : 0;
         }
 
-        internal string DoomscrollShown { get { return (doomLimit.Value == 0 ? "off" : "on") + " | " + Doomscroll.LimitNames[Math.Max(0, Array.IndexOf(Doomscroll.Limits, capri.DoomscrollLimit))]; } }
+        internal string DoomscrollShown { get { return (doomLimit.Value == 0 ? "off" : "on") + " | " + Doomscroll.LimitNames[Math.Max(0, Array.IndexOf(Doomscroll.Limits, neonApp.DoomscrollLimit))]; } }
 
         internal void SlideDoomscroll(int steps) { Press(doomLimit, steps); }
 

@@ -5,7 +5,7 @@ using System.Text;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // After an update, once: when the worn personality file names no model, the set-up card opens on MODEL alone. Done
     // wears the pick and puts its personality in unless they keep their own, backing up the worn file first. Closing
@@ -103,7 +103,7 @@ namespace CapriDesktop
                     string kept = KeptPersonality(pack);
                     if (!Same(kept, backedUp)) BackUpPersonality(kept, null);
                     Directory.CreateDirectory(Path.GetDirectoryName(kept));
-                    File.WriteAllText(kept, CapriDesktop.Notes.Marked(CapriDesktop.Notes.ReadAll(stock)), new UTF8Encoding(false));
+                    File.WriteAllText(kept, DesktopNeon.Notes.Marked(DesktopNeon.Notes.ReadAll(stock)), new UTF8Encoding(false));
                 }
                 else if (pack == null && !string.IsNullOrEmpty(ownPersonality))
                 {

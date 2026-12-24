@@ -8,7 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Upstream's store mods, translated on import: none of their code is carried, only our fix for each exact file by its
     // SHA-256 (assets/mod-fixes.json). Another version comes in untested, a held or set aside one is refused.
@@ -70,7 +70,7 @@ namespace CapriDesktop
             Dictionary<string, Fix> read = new Dictionary<string, Fix>(StringComparer.Ordinal);
             try
             {
-                using (Stream carried = typeof(ModFixes).Assembly.GetManifestResourceStream("Capri.ModFixes.json"))
+                using (Stream carried = typeof(ModFixes).Assembly.GetManifestResourceStream("Neon.ModFixes.json"))
                     if (carried != null)
                     {
                         Book whole = (Book)new DataContractJsonSerializer(typeof(Book), new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true }).ReadObject(carried);

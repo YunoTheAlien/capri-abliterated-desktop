@@ -206,22 +206,24 @@ A code mod is one C# 5 file (no `$"..."`, `?.` or `=>` members), starting with i
 // author: You
 // description: What it does, up to 200 characters.
 // permissions: chat, settings
-// requires: api 3
+// requires: api 38
 
 using System;
-using CapriDesktop;
+using DesktopNeon;
 
-public class MyMod : ICapriMod
+public class MyMod : INeonMod
 {
-    public void Start(ICapriHost capri) { }
+    public void Start(INeonHost capri) { }
     public bool Heard(string words) { return false; }
     public void Stop() { }
 }
 ```
 
+The `DesktopNeon` names (`INeonMod`, `INeonHost` and the rest) need API 38; a mod using the older `CapriDesktop` and `ICapri` names still compiles, so keep its `requires` as it was.
+
 She asks before a code mod runs, and asks again whenever the file changes. The approve box lists the permissions it asks for. A code mod still has full access to the PC, so permissions describe what it does through Capri. They don't sandbox it.
 
-`Start` gets an `ICapriHost`. Hooks run on her window's thread. If your handler throws, the error goes in `errors.txt` and she carries on. When the mod is turned off or removed, its hooks, timers, menu items, notes, options, drawing, brain tools, context, hotkeys and page are removed with it.
+`Start` gets an `INeonHost`. Hooks run on her window's thread. If your handler throws, the error goes in `errors.txt` and she carries on. When the mod is turned off or removed, its hooks, timers, menu items, notes, options, drawing, brain tools, context, hotkeys and page are removed with it.
 
 ### If a mod breaks her
 
@@ -235,7 +237,7 @@ She asks before a code mod runs, and asks again whenever the file changes. The a
 
 The same `.neon-code` file runs on Windows, Mac and Linux. Mac and Linux compile it as C# 5 too, so a mod that runs on one runs on the others. A few parts use Windows' own pictures and windows, so they're Windows only:
 
-- `capri.Art`, Startup Intros (`ICapriIntro`, and `ICapriIntroNames` to list more than one in her Test menu), `Ui.Drawing` and `CapriFrame`
+- `capri.Art`, Startup Intros (`INeonIntro`, and `INeonIntroNames` to list more than one in her Test menu), `Ui.Drawing` and `NeonFrame`
 - `Ui.SetOptions`, `Ui.AddMenu`, `Ui.MenuOpening`, `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button`, `Ui.Drawers`, `Ui.PictureKeys`, `Ui.Tabs`, `Ui.Field`, `Ui.TextArea`, `Ui.List`, `Ui.Window`, `Mainframe.ShowPage`, `Mainframe.ShowJoined`, `Mainframe.AddPanel`, `Mainframe.AddTile` and `Mainframe.Window`
 - `Screen.Looked`, `Screen.Capture` and `System.GameInFront`
 - `System.Windows.Forms`, and `System.Drawing` pictures like `Bitmap` and `Graphics`. `Point`, `Rectangle`, `Size` and `Color` work everywhere.
@@ -255,11 +257,11 @@ The Hooks Tour sample draws on her and has an options page, so it's Windows only
 
 Her question also says what changed since you last approved a mod: its version then, any new permission, and anything new or gone in what her scan sees.
 
-A mod that reaches past `ICapriHost` into DesktopNeon's own code (reflection with `BindingFlags.NonPublic`, in its source or its compiled code) is named in her question as reaching into DesktopNeon's own private code, as High. Beside that, it is named for her chat history, her notes and memories, or her brain when it names them. A path into another mod's data folder is named on its own. None of these are covered by a permission, so use `ICapriHost` instead. Three more are named High as well: code that tries to find the PC's real address, a site not on DesktopNeon's trusted list, and private data read (her chat, notes, memories, keys, files outside its folder, a clipboard read or a screen capture) in a mod that also reaches the network. A permission alone is not a read, and nor is adding to her chat with `Chat.AddContext` or `Chat.Send`.
+A mod that reaches past `INeonHost` into DesktopNeon's own code (reflection with `BindingFlags.NonPublic`, in its source or its compiled code) is named in her question as reaching into DesktopNeon's own private code, as High. Beside that, it is named for her chat history, her notes and memories, or her brain when it names them. A path into another mod's data folder is named on its own. None of these are covered by a permission, so use `INeonHost` instead. Three more are named High as well: code that tries to find the PC's real address, a site not on DesktopNeon's trusted list, and private data read (her chat, notes, memories, keys, files outside its folder, a clipboard read or a screen capture) in a mod that also reaches the network. A permission alone is not a read, and nor is adding to her chat with `Chat.AddContext` or `Chat.Send`.
 
 ### Permissions
 
-Using a hook without its permission throws a `CapriPermissionException` that names the missing one.
+Using a hook without its permission throws a `NeonPermissionException` that names the missing one.
 
 - `chat`: Read and change what you and Capri say, and talk to her for you
 - `transcripts`: Read her saved chat transcripts
@@ -284,8 +286,8 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `Say(line)`: She says it, out loud if her voice is on
 - `Log(line)`: A line in `errors.txt`
 - `Art(name)`, `Sound(name)`, `PlayIntro()`: Her sprite strip, one of her sounds, a startup intro
-- `Api`: `33` here. Each call below that came after 4 says the API it needs (`Needs API 12`); `Acts.Grown` came in 33; the mod's page (`Web`) came in 24, her name (`Name`) in 23; `Budget.Show`, `CapriBudget.Earned` and `System.Busy` came in 19, `Pet.Doing` with an ease came in 18, her skills, brain asks besides one, pictures looked at, videos and models in 17; `Pet.Tended` and `Brain.News` came in 15, her budget report came in 14, her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
-- `CapriVersion`, `Has(permission)`: Her version, and whether this mod asked for a permission
+- `Api`: `33` here. Each call below that came after 4 says the API it needs (`Needs API 12`); `Acts.Grown` came in 33; the mod's page (`Web`) came in 24, her name (`Name`) in 23; `Budget.Show`, `NeonBudget.Earned` and `System.Busy` came in 19, `Pet.Doing` with an ease came in 18, her skills, brain asks besides one, pictures looked at, videos and models in 17; `Pet.Tended` and `Brain.News` came in 15, her budget report came in 14, her own tabs, search field and list (`Ui.Tabs`, `Ui.Field`, `Ui.List`) came in 13, her pet calls, drawers and tiles in 10 to 12. Settings panels (`Mainframe.AddPanel`), menus of a mod's own (`Ui.AddMenu`, `Ui.MenuOpening`), `Ui.DrawScale`, `Ui.BubbleOpacity`, `Ui.Switch`, `Ui.Button` and `System.GameInFront` came in 4; brain tools, context, the store, system events, hotkeys, sounds, music, pages, moving her and mod messages in 3; the other hooks in 2
+- `NeonVersion`, `Has(permission)`: Her version, and whether this mod asked for a permission
 - `Name`: Her name, from her personality's `name=` line; Capri when it gives none. Needs API 23
 
 ### `capri.Chat`
@@ -294,7 +296,7 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `Replying` (needs chat): Her reply before it shows and is spoken. Change `Text`
 - `Replied` (needs chat): Her line once it shows. `Source` is `reply` or `remark`
 - `ToolUsed(tool, result)` (needs tools): She used one of her tools
-- `ToolUsing` (needs tools): She's about to use a tool. `CapriToolCall` has `Tool`, `Doing` (like "open Spotify"), `Name`, `Action` and `Text`. Set `Cancel`, and `Reason` for what her brain is told instead
+- `ToolUsing` (needs tools): She's about to use a tool. `NeonToolCall` has `Tool`, `Doing` (like "open Spotify"), `Name`, `Action` and `Text`. Set `Cancel`, and `Reason` for what her brain is told instead
 - `AddContext(func)`, `ClearContext()` (needs chat): `func` returns a fact for her prompt, read fresh for each message, like "Focus timer: 12 minutes left". Up to 5 per mod, 300 characters each. Her brain is told they're facts, not instructions
 - `LastHeard`, `LastReply` (needs chat): The last thing she heard and said
 - `Busy`: She's thinking, talking or on a job
@@ -312,7 +314,7 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 
 ### `capri.Ui`
 
-- `Drawing`: Draw over her every frame she's drawn. `CapriFrame` has `Graphics`, `Window`, `Body`, `Head`, `FacingLeft`, `Animation`, `Frame` and `Size`
+- `Drawing`: Draw over her every frame she's drawn. `NeonFrame` has `Graphics`, `Window`, `Body`, `Head`, `FacingLeft`, `Animation`, `Frame` and `Size`
 - `Redraw()`: Draw her again now, for drawing that changes
 - `DrawScale`: How much bigger she draws, `1` to `1.15`, about her seat or feet like her own beat pulse and on top of it. Her size setting never changes. Set it as often as each frame, for a pulse of the mod's own; it stays at `1` while Motion is off, and goes back to `1` when the mod stops. Needs API 4
 - `Switch(text, on, changed)`, `Button(text, clicked)`: Her own OFF/ON switch and key, in her colours and font and the column's width, to return from `Mainframe.AddPanel`'s `make` so a mod's panel looks like hers and follows Mainframe colours. `changed` gets the new state; a change or click that throws is the mod's failure, not hers. Needs API 4
@@ -322,10 +324,10 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 - `Field(cue, changed)`: Her search field, as Search settings: `cue` shows while it is empty, and `changed(words)` is told as they type. Needs API 13
 - `Amount(cue, most, given)`: A small box at the pointer for an amount up to `most`: digits only, `cue` shown while it is empty, `All` filling in `most`, and `Give` (or Enter) telling `given(amount)` and closing it. Esc or a click away closes it with nothing given. Needs API 28
 - `TextArea(text, readOnly, changed)`: Her text box for longer words, framed like her lists with her slim bar, never Windows' scrollbar: `text` to start with, `readOnly` for words only to read and copy, `changed(words)` told as they type. Its `Text` is the words. Needs API 16
-- `List(items, ticks, on, clicked)`: Her list, as the Personality list: rows in a framed box with her slim bar. `items()` gives the rows, an empty one a small break between groups; with `ticks` each row has a tick box and more than one can be on, without them one is picked at a time; `on(i)` says whether row `i` is on now; `clicked(i)` is told on a click. Call `Refresh()` on it to ask `items()` again. `List(items, ticks, on, clicked, marks)` gives each row a small picture at its right end from `marks(i)` (null for none), like a recipe's time. `List(rows, ticks, on, clicked, high)` takes `CapriRow`s, each with `Text`, a `Picture` before it, a `Note` after it in `NoteColour` (hers when empty), a `Mark` at its end and, from API 16, a dim second `Line` under `Text` for rows tall enough, from API 37 `Struck` for a row done with but kept (its words dim with a line through them), rows `high` pixels tall: `Ui.RowOne` (22) for a row of one line and `Ui.RowTwo` (36) for two lines or a picture, the two every list of hers uses (Needs API 16; any height from 22 to 60 is still taken); a null row is a small break. Use these rather than drawing your own, so a mod's page follows her look and her colours. Needs API 13
+- `List(items, ticks, on, clicked)`: Her list, as the Personality list: rows in a framed box with her slim bar. `items()` gives the rows, an empty one a small break between groups; with `ticks` each row has a tick box and more than one can be on, without them one is picked at a time; `on(i)` says whether row `i` is on now; `clicked(i)` is told on a click. Call `Refresh()` on it to ask `items()` again. `List(items, ticks, on, clicked, marks)` gives each row a small picture at its right end from `marks(i)` (null for none), like a recipe's time. `List(rows, ticks, on, clicked, high)` takes `NeonRow`s, each with `Text`, a `Picture` before it, a `Note` after it in `NoteColour` (hers when empty), a `Mark` at its end and, from API 16, a dim second `Line` under `Text` for rows tall enough, from API 37 `Struck` for a row done with but kept (its words dim with a line through them), rows `high` pixels tall: `Ui.RowOne` (22) for a row of one line and `Ui.RowTwo` (36) for two lines or a picture, the two every list of hers uses (Needs API 16; any height from 22 to 60 is still taken); a null row is a small break. Use these rather than drawing your own, so a mod's page follows her look and her colours. Needs API 13
 - `BubbleOpacity`: How solid her speech bubble draws, `0.3` to `1`. With more than one mod asking, the most see-through wins. Back to `1` when the mod stops. Needs API 4
 - `AddMenuItem(text, clicked)`: An item under **Mods** in her right-click menu
-- `AddMenu(text)`: A menu of the mod's own under **Mods** in her right-click menu, in her menu's look. It returns an `ICapriMenu`: `Add(text, clicked)`, `AddCheck(text, on, changed)` for an item with a tick (`changed` gets the new state), `AddLine()`, `Clear()` and `Remove()`. `Add` and `AddCheck` return an `ICapriMenuItem` with `Text`, `Checked`, `Enabled` and `Remove()`, which can be changed any time. Up to 30 items and lines, 60 characters each. It goes when the mod stops. Needs API 4. `AddMenu(text)` on an `ICapriMenu` puts a list inside it, dressed as hers the moment it is made; an item's `Note` is words in the right-hand column, like a price, and `Colour` the colour it draws in. Needs API 9
+- `AddMenu(text)`: A menu of the mod's own under **Mods** in her right-click menu, in her menu's look. It returns an `INeonMenu`: `Add(text, clicked)`, `AddCheck(text, on, changed)` for an item with a tick (`changed` gets the new state), `AddLine()`, `Clear()` and `Remove()`. `Add` and `AddCheck` return an `INeonMenuItem` with `Text`, `Checked`, `Enabled` and `Remove()`, which can be changed any time. Up to 30 items and lines, 60 characters each. It goes when the mod stops. Needs API 4. `AddMenu(text)` on an `INeonMenu` puts a list inside it, dressed as hers the moment it is made; an item's `Note` is words in the right-hand column, like a price, and `Colour` the colour it draws in. Needs API 9
 - `MenuOpening`: Just before her right-click menu opens, to bring a menu's ticks and words up to date. Needs API 4
 - `SetOptions(title, make)`: An **Options** button on the mod's row in Mods. `make` returns the WinForms `Control` to show
 - `ShowOptions()`: Opens that window, as its Options button does, so a menu item of the mod's own can open it. Needs API 9
@@ -345,7 +347,7 @@ Using a hook without its permission throws a `CapriPermissionException` that nam
 `AddPanel(title, column, slot, make, simple)` puts a panel of the mod's own on her Settings page, in the same look as hers: `title` is its heading and `make` returns the `Control` under it, the column's width (328 px at 100%) and as tall as it is made. `column` is `"left"` or `"right"`, and `slot` is where in that column, 1 at the top. The panel in that slot and the ones under it move down. When two mods ask for the same slot, the one loaded first keeps it and the next goes straight after it. `simple` is still taken, for mods written for API 4, and ignored: Settings has one view, every panel always shows. Where the panels sit is saved with her settings (settings.json), so it is the same after a restart, an update or an import, and when the mod stops or is taken out its panel goes and the panels under it move back up. Approving a mod that calls it shows "adds a Settings panel". Needs API 4: put `// requires: api 4` in its header. `AddPanel(title, column, slot, make, simple, group)` puts it inside a panel every mod naming the same `group` shares, like `"Yuno Mods"`: the group is the panel's heading, and `title` is this mod's sub-heading in it, in big text. The first part placed sets where the panel sits. A mod taken out takes its part, and the panel goes with the last one. Needs API 7.
 
 ```csharp
-public void Start(ICapriHost capri)
+public void Start(INeonHost capri)
 {
     capri.Mainframe.AddPanel("Lights", "right", 3, delegate
     {
@@ -367,7 +369,7 @@ On the page, `chrome.webview.postMessage(anything)` sends to the mod, and `chrom
 The page reaches nothing but its own folder, served at `https://mod.local/`. A picture, script, style, font, fetch or socket from anywhere else, a link going elsewhere, a new window, a download, an app link or a camera, microphone or location ask is refused, and each refusal is written in `errors.txt` with the address it tried. Its browser has no way to the internet or to anything on this PC, no developer tools, and saves no passwords or form fills; it keeps its own data in the mod's data folder. The page is given nothing of hers: what the mod can do still goes through `capri` and its permissions.
 
 ```csharp
-public void Start(ICapriHost capri)
+public void Start(INeonHost capri)
 {
     capri.Mainframe.AddTile("Map", "house", delegate
     {
@@ -394,7 +396,7 @@ public void Start(ICapriHost capri)
 
 ### `capri.Timers`
 
-`After(seconds, run)`, `Every(seconds, run)` and `At(time, run)` each return an `ICapriTimer` with `Cancel()`. They run on her thread.
+`After(seconds, run)`, `Every(seconds, run)` and `At(time, run)` each return an `INeonTimer` with `Cancel()`. They run on her thread.
 
 `After` and `Every` follow While working: a mod's first one lists it under Work apps > What it slows, Extend to start, so its waits stretch, pause or keep their pace while a work app is in front, and stop at the infinity step. `At` is a time on the clock, like a reminder, and is never held.
 
@@ -459,11 +461,11 @@ The mod's own saved values, kept in `store.json` in its folder. `Get(key)`, `Get
 ### `capri.Budget`
 
 Her own budget, for the Hers tab of her Budget window (TOOLS > Productivity). `Report(read)` hands her a function she
-calls each time the tab shows; it gives a `CapriBudget` with `Unit` (your own, like `points`), `Pocket` (what she has
+calls each time the tab shows; it gives a `NeonBudget` with `Unit` (your own, like `points`), `Pocket` (what she has
 now), `PerWeek` (about what comes in a week), `Owing`, `RainyDay` (put by for when something breaks), `SavingFor` and
-`SavingPrice` (or null when she isn't saving), and `Bills` and `Bought` as `CapriBudgetLine(name, amount)` lists. The
+`SavingPrice` (or null when she isn't saving), and `Bills` and `Bought` as `NeonBudgetLine(name, amount)` lists. The
 last mod to report is the one shown; `Report(null)` or the mod stopping takes it away. Needs API 14. `Earned`, a
-`CapriBudgetLine` list of what she earned this week by kind of work, adds to her week's In; `Show()` opens her Budget
+`NeonBudgetLine` list of what she earned this week by kind of work, adds to her week's In; `Show()` opens her Budget
 window on the Hers tab. Needs API 19. `Given`, what was given to her this week, shows as From you and adds to her week's In.
 Needs API 28
 
@@ -494,7 +496,7 @@ What's playing, from the same Windows media session her mini player reads, and t
 
 - `Changed(track)`: A new song, or `null` when nothing has a title any more
 - `Updated(track)`: Every read, about once a second, and soon after a press
-- `Now`: The `CapriTrack` it shows, or `null`
+- `Now`: The `NeonTrack` it shows, or `null`
 - `Sessions`: Every app with something in the media session, Windows' own pick first
 - `Follow(appId)`, `Following`: Sticks to one app's session by its `AppId`; `null` goes back to whatever Windows picks
 - `Play()`, `Pause()`, `Toggle()`, `Next()`, `Previous()`, `Seek(seconds)`: Presses, sent off her window's thread. False when there's nothing to press or the app says it can't
@@ -506,7 +508,7 @@ What's playing, from the same Windows media session her mini player reads, and t
 - `BuiltInPlayer`: Set it to false to keep her own mini player away while the mod runs, for a mod that shows its own player
 - `Open()`: Brings the app playing it to the front
 
-A `CapriTrack` has `Title`, `Artist`, `Album`, `App` (a name to show, like `Spotify`), `AppId`, `Playing`, `Music`, `Video`, `Position` and `Length` in seconds at the read, `At()` for where it's got to by now, `CanSeek`, `CanSkip`, `CanBack`, `Shuffle` and `Repeat` (`null` when the app doesn't say), and a `Key` that's the same for the same song in the same app. On Mac and Linux nothing reads yet, so `Now` is `null` and presses return false.
+A `NeonTrack` has `Title`, `Artist`, `Album`, `App` (a name to show, like `Spotify`), `AppId`, `Playing`, `Music`, `Video`, `Position` and `Length` in seconds at the read, `At()` for where it's got to by now, `CanSeek`, `CanSkip`, `CanBack`, `Shuffle` and `Repeat` (`null` when the app doesn't say), and a `Key` that's the same for the same song in the same app. On Mac and Linux nothing reads yet, so `Now` is `null` and presses return false.
 
 ### `capri.Acts` and `capri.Mood` (mood)
 
@@ -534,18 +536,18 @@ A value past its limit throws `ArgumentOutOfRangeException`. Everything the mod 
 - `Acts.Pool(heading)`: A line from one of her pools in `lines.md` by its heading, like `gift remembered`, given as a sentence: its first letter a capital and a stop at its end. Needs API 9
 - `Acts.Grown(situation, lines)`: A line from a set the mod names by its moment, like `When she offers to do odd jobs for them`: the mod's own lines first, lines grown for that moment joining as her own sets grow, the one said longest ago picked, as a sentence with her name tokens filled. Its grown lines are kept under the mod's id, apart from hers and every other mod's. Needs the lines permission and API 33
 
-### A pet game: `ICapriPet` and `capri.Pet` (pet)
+### A pet game: `INeonPet` and `capri.Pet` (pet)
 
 She keeps feeding and hunger; a pet game mod keeps the game. Needs API 9, so it says `// requires: api 9`. Her own
 Tamagotchi is one: `tamagotchi.neon-code`, carried in her and laid in off. Her hunger runs only while a pet
 game runs with `Feeding` on. Without one, Feed (in Interactions) is free like a headpat and nothing about it is kept. A gift she
 likes, given through `Acts.Did` by a pet game, nudges her forwardness when it is set to drift.
 
-- The mod's class implements `ICapriPet` as well as `ICapriMod`: `Heading` and `HeadingColour` (a line at the top of her Tamagotchi menu, like `Points: 412`, empty for none), `Cost(food)` (a food's price by its label in Feed, 0 for free), `Pay(food)` (paid just before she is fed; false when it can't be), `CanPay(food)` (whether `Pay` would go through now; a food it can't pay for is greyed in her menu) and `Feeding` (off, Feed is gone and she never says she's hungry)
+- The mod's class implements `INeonPet` as well as `INeonMod`: `Heading` and `HeadingColour` (a line at the top of her Tamagotchi menu, like `Points: 412`, empty for none), `Cost(food)` (a food's price by its label in Feed, 0 for free), `Pay(food)` (paid just before she is fed; false when it can't be), `CanPay(food)` (whether `Pay` would go through now; a food it can't pay for is greyed in her menu) and `Feeding` (off, Feed is gone and she never says she's hungry)
 - `Pet.SinceFed`: Hours since she was fed, time at a desk counting for less, or -1 when she never has been
 - `Pet.Hunger`: `fed`, `peckish` or `hungry`
 - `Pet.Fed(food)`: Each feed as it lands, by the food's act name
-- `Pet.Menu`: Her Tamagotchi menu as an `ICapriMenu`. What the mod puts in goes under its heading, above a line; under that line she adds the mod's window herself, named for the mod, when it has options. What the mod puts in goes when it stops; hers stays
+- `Pet.Menu`: Her Tamagotchi menu as an `INeonMenu`. What the mod puts in goes under its heading, above a line; under that line she adds the mod's window herself, named for the mod, when it has options. What the mod puts in goes when it stops; hers stays
 - `Pet.Stat(need)`, `Pet.StatsChanged`: One of her six needs, 0 to 100 (`energy`, `fullness`, `stimulation`, `social`, `comfort`, `cleanliness`), and told as they move. Needs API 10
 - `Pet.Ate(dish, fills)`: She ate something she made herself, filling her by `fills` (1 a nibble to 10 a feast): her hunger starts over, written in her log (the mod says whatever she tells of it), with no change to her mood toward them. Needs API 12
 - `Pet.Tended(need, fills)`: She saw to one of her other needs herself (`cleanliness` from a shower, `comfort`, `social`, `stimulation` or `energy`), raising it by `fills` (1 to 10), or lowering it (-1 to -10, a mess of hers), with no change to her mood toward them. Food goes through `Pet.Ate`. Needs API 15
@@ -582,9 +584,9 @@ The calls:
 
 She keeps what was picked in her settings and hands it back as the mod adds the same one again: `changed` is called once at the start when the saved value differs from the one given, so a mod needs no store of its own. They go when the mod stops. A screensaver mod's group is her own Screensaver group, with its looks as the items; an intro mod's is her Intros group.
 
-### Screensavers (`ICapriScreensaver`)
+### Screensavers (`INeonScreensaver`)
 
-A mod that draws a screensaver implements `ICapriScreensaver` beside `ICapriMod`: `Looks` names its looks, `Show(ask)` puts one up and returns whether it did, `Hide()` takes it down, and `Showing` says whether it is up. She decides when: the PC left alone as long as Toggles says, never over full screen, a stream or a job of hers. `ask` carries the look, her sound and her sound volume, how long before a key may end it, and whether any key does; its look is the mod's own, as sliders in Toggles: see through for the group, size, speed and the rest per look (`ask` still carries plain values for a mod from before). It always covers every screen and is silent; a screensaver with a sound ships it inside its own mod. Her own is `screensaver`, carried like the doors; its looks are what Test > Screensavers lists. Needs API 8; its own sliders API 9.
+A mod that draws a screensaver implements `INeonScreensaver` beside `INeonMod`: `Looks` names its looks, `Show(ask)` puts one up and returns whether it did, `Hide()` takes it down, and `Showing` says whether it is up. She decides when: the PC left alone as long as Toggles says, never over full screen, a stream or a job of hers. `ask` carries the look, her sound and her sound volume, how long before a key may end it, and whether any key does; its look is the mod's own, as sliders in Toggles: see through for the group, size, speed and the rest per look (`ask` still carries plain values for a mod from before). It always covers every screen and is silent; a screensaver with a sound ships it inside its own mod. Her own is `screensaver`, carried like the doors; its looks are what Test > Screensavers lists. Needs API 8; its own sliders API 9.
 
 ## Plug-ins
 

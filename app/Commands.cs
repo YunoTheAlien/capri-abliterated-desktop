@@ -3,7 +3,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // commands.md: what she understands without her brain, written fresh at each start from the code, so editing it
     // changes nothing. Only commands Hands.Direct reads are listed.
@@ -24,7 +24,7 @@ namespace CapriDesktop
                 if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) Directory.CreateDirectory(folder);
                 File.WriteAllText(Kept, Text, new UTF8Encoding(false));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Her editor is a plain text box in a monospace font, so the columns are padded with spaces rather than written
@@ -119,7 +119,7 @@ namespace CapriDesktop
                 if (Array.Exists(System.IO.File.ReadAllText(path).Replace("\r\n", "\n").Split('\n'), row => row.StartsWith(Notes.SettingMark, StringComparison.Ordinal)))
                     throw new Exception("twitch.md back in English kept its lines in another language above the examples.");
                 checks.Add("PASS twitch.md in another language keeps every heading, setting, list, \">!\" spacer and indented command example byte for byte, each example with what it does above it on a \">!=\" line in their language and gone again in English, with its notes in their language and its menu names as her menu shows them");
-                try { System.IO.File.Delete(path); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { System.IO.File.Delete(path); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             finally { Notes.Translate = translateWas; Notes.MenuName = menuWas; Brain.Language = languageWas; }
         }

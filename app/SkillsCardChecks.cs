@@ -12,7 +12,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Checks only: any detector timed per frame, for the eyes pass.
     internal sealed class SkillsTimed : ISkillsDetector, IDisposable

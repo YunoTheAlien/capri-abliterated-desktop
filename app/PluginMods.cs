@@ -4,13 +4,13 @@ using System.IO;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A plug-in's MCP server, as its .mcp.json lists it: a program she starts (stdio), or an address online.
     internal sealed class PluginServer
     {
         internal string Name, Command, Cwd, Url;
-        // One of Capri's own servers (Plugins.BuiltIns), like "mail": only a plug-in Capri made itself may name one.
+        // One of DesktopNeon's own servers (Plugins.BuiltIns), like "mail": only a plug-in DesktopNeon made itself may name one.
         internal string BuiltIn;
         internal string[] Args = new string[0];
         internal Dictionary<string, string> Env = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -173,14 +173,14 @@ namespace CapriDesktop
             List<string> warnings = new List<string>();
             List<PluginServer> servers = ReadServers(root, manifest, warnings);
             List<string> skills = SkillFolders(root, manifest);
-            if (servers.Count == 0 && skills.Count == 0) throw new ModException("That plug-in has nothing Capri can use: it needs a .mcp.json with a server, or skills in skills/<name>/SKILL.md.");
-            // Capri's own servers only for a plug-in she made herself, as she made it: another naming "mail" would get her
+            if (servers.Count == 0 && skills.Count == 0) throw new ModException("That plug-in has nothing DesktopNeon can use: it needs a .mcp.json with a server, or skills in skills/<name>/SKILL.md.");
+            // DesktopNeon's own servers only for a plug-in she made herself, as she made it: another naming "mail" would get her
             // mail tools and the account behind them.
             if (servers.Exists(one => one.BuiltIn != null) && !OwnMade(id, hash))
             {
-                warnings.Add("leaves out Capri's own " + string.Join(", ", servers.FindAll(one => one.BuiltIn != null).ConvertAll(one => one.BuiltIn).ToArray()) + " tools, which only her own plug-ins use");
+                warnings.Add("leaves out DesktopNeon's own " + string.Join(", ", servers.FindAll(one => one.BuiltIn != null).ConvertAll(one => one.BuiltIn).ToArray()) + " tools, which only her own plug-ins use");
                 servers.RemoveAll(one => one.BuiltIn != null);
-                if (servers.Count == 0 && skills.Count == 0) throw new ModException("That plug-in only names Capri's own tools, which only her own plug-ins use.");
+                if (servers.Count == 0 && skills.Count == 0) throw new ModException("That plug-in only names DesktopNeon's own tools, which only her own plug-ins use.");
             }
             List<string> reaches = new List<string>();
             foreach (PluginServer server in servers)
@@ -189,7 +189,7 @@ namespace CapriDesktop
                 {
                     if (server.BuiltIn == Keyless.PluginId)
                         reaches.Add("asks Pollinations.AI, Kilo Gateway and AI Horde in turn for new lines in her voice, with her personality, mood and the moment, nothing of yours; Kilo Gateway may use what is sent to improve its service, and its free models may log asks (kilo.ai/terms)");
-                    else reaches.Add("uses Capri's own " + Short(server.BuiltIn, 40) + " tools, with the account you set up in its cog" + (server.BuiltIn == "mail" ? ": it reads your mail, and asks you every time before it sends one" : ""));
+                    else reaches.Add("uses DesktopNeon's own " + Short(server.BuiltIn, 40) + " tools, with the account you set up in its cog" + (server.BuiltIn == "mail" ? ": it reads your mail, and asks you every time before it sends one" : ""));
                     continue;
                 }
                 string[] pulled = PluginFloor.Pulled(server);
@@ -305,7 +305,7 @@ namespace CapriDesktop
                 }
                 server.Args = args.ToArray();
                 string hidden = PluginFloor.Hidden(server);
-                if (hidden != null) throw new ModException(pair.Key + " " + hidden + ", so the code you'd approve isn't the code that would run. Capri won't start it.");
+                if (hidden != null) throw new ModException(pair.Key + " " + hidden + ", so the code you'd approve isn't the code that would run. DesktopNeon won't start it.");
                 Dictionary<string, object> env = PluginJson.Map(PluginJson.Get(pair.Value, "env"));
                 if (env != null)
                     foreach (KeyValuePair<string, object> value in env)
@@ -721,7 +721,7 @@ namespace CapriDesktop
                 }
                 catch (IOException error) { Brain.Log("plug-ins", -1, error.Message); }
                 finally { System.Threading.Volatile.Write(ref rechecking, 0); }
-            }) { IsBackground = true, Name = "Capri plug-ins checked again" };
+            }) { IsBackground = true, Name = "DesktopNeon plug-ins checked again" };
             work.Start();
         }
 
@@ -1426,7 +1426,7 @@ namespace CapriDesktop
                     string bad = zip("hidden", new Dictionary<string, string> { { ".mcp.json", "{\"mcpServers\":{\"x\":{" + line + "}}}" } });
                     bool refused = false;
                     try { mods.ImportPlugin(bad, delegate { return true; }); }
-                    catch (ModException error) { refused = error.Message.Contains("Capri won't start it"); }
+                    catch (ModException error) { refused = error.Message.Contains("DesktopNeon won't start it"); }
                     if (!refused) throw new Exception("A start line hiding what it runs wasn't refused: " + line);
                 }
                 string escape = zip("escape", new Dictionary<string, string> { { "../outside.txt", "x" }, { ".mcp.json", "{\"mcpServers\":{}}" } });

@@ -1,9 +1,9 @@
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
-    // The local speech model she talks with when there's no ElevenLabs key. Capri and its installer both build this file,
-    // so the installer always fetches the same pack Capri looks for.
+    // The local speech model she talks with when there's no ElevenLabs key. DesktopNeon and its installer both build this file,
+    // so the installer always fetches the same pack DesktopNeon looks for.
     internal static class VoicePack
     {
         internal const string Name = "capri-voice-1";

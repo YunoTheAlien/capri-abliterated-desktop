@@ -9,7 +9,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal enum HearingAction { Sound, Type, Privacy, Speech, Own, Windows, Test, Pick, Output }
 
@@ -248,7 +248,7 @@ namespace CapriDesktop
 
         private bool HearingLink
         {
-            get { return chatting ? !local : voice.Key != null && voice.VoiceId != null && !ChatUsesEars(preferences.ListenCapri, preferences.Quiet, preferences.Silent, true) && !CallModeOn; }
+            get { return chatting ? !local : voice.Key != null && voice.VoiceId != null && !ChatUsesEars(preferences.ListenNeon, preferences.Quiet, preferences.Silent, true) && !CallModeOn; }
         }
 
         // Windows' default speakers' name, for the cable check. Games and calls can each have their own default, so either counts.
@@ -960,7 +960,7 @@ namespace CapriDesktop
                         catch (IOException) { }
                     }
             }
-            worker = new Thread(delegate() { Watch(notify); }) { IsBackground = true, Name = "Capri hearing changes" };
+            worker = new Thread(delegate() { Watch(notify); }) { IsBackground = true, Name = "DesktopNeon hearing changes" };
             worker.Start();
         }
 

@@ -5,7 +5,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Whether a file she re-reads has changed, from memory: the first ask looks once, a watcher hears each save, and a
     // background pass every few seconds catches what it missed, so a slow disk never freezes her.
@@ -63,7 +63,7 @@ namespace CapriDesktop
                 if (!string.IsNullOrEmpty(place)) folders.Add(place);
                 if (worker == null)
                 {
-                    worker = new Thread(Work) { IsBackground = true, Name = "Capri file stamps", Priority = ThreadPriority.BelowNormal };
+                    worker = new Thread(Work) { IsBackground = true, Name = "DesktopNeon file stamps", Priority = ThreadPriority.BelowNormal };
                     worker.Start();
                 }
             }
@@ -111,7 +111,7 @@ namespace CapriDesktop
                 // A save comes as several events; let them land and be read as one.
                 if (heard) Thread.Sleep(SettleMs);
                 try { Pass(); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 Interlocked.Increment(ref passes);
             }
         }

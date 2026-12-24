@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     [StructLayout(LayoutKind.Sequential, Pack = 2)]
     internal struct WaveFormat
@@ -401,7 +401,7 @@ namespace CapriDesktop
                     CheckWave(waveInStart(device), "start");
                     lastChunk = Environment.TickCount;
                     running = true;
-                    worker = new Thread(Pump) { IsBackground = true, Name = "Capri ears" };
+                    worker = new Thread(Pump) { IsBackground = true, Name = "DesktopNeon ears" };
                     worker.Start();
                     Brain.Log("ears", -1, "WaveIn opened " + name + " [" + openedId + "]: 16000 Hz, 1 channel, 16-bit PCM.");
                     if (Changed != null) Changed(null);
@@ -495,7 +495,7 @@ namespace CapriDesktop
                         CheckWave(waveInAddBuffer(device, pointer, size), "requeue");
                         next = (next + 1) % Buffers;
                         try { Receive(chunk); }
-                        catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     }
                 }
             }
@@ -616,7 +616,7 @@ namespace CapriDesktop
         internal SoundIn(string id, Action<short[]> hear, ISoundClient client, ISoundCapture capture)
         {
             this.id = id; this.hear = hear; suppliedClient = client; suppliedCapture = capture;
-            worker = new Thread(Run) { IsBackground = true, Name = "Capri WASAPI mic" };
+            worker = new Thread(Run) { IsBackground = true, Name = "DesktopNeon WASAPI mic" };
             worker.SetApartmentState(ApartmentState.STA);
             worker.Start();
             if (!ready.WaitOne(3000)) { stopped = true; throw new VoiceException("Windows took too long to open your mic. Plug it in again or pick another under VOICE, then try again."); }
@@ -638,7 +638,7 @@ namespace CapriDesktop
             failureDetail = error is VoiceException ? ((VoiceException)error).Detail : error.GetType().Name + ": " + error.Message;
         }
 
-        private static void Release(object value) { try { if (value != null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+        private static void Release(object value) { try { if (value != null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
 
         private void Run()
         {
@@ -700,7 +700,7 @@ namespace CapriDesktop
             finally
             {
                 alive = false;
-                if (started) try { client.Stop(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                if (started) try { client.Stop(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (native != IntPtr.Zero) Marshal.FreeCoTaskMem(native);
                 Release(capture); Release(client); Release(device); Release(devices);
             }
@@ -1250,7 +1250,7 @@ namespace CapriDesktop
             this.id = id;
             suppliedClient = output;
             suppliedRender = writer;
-            feeder = new Thread(Run) { IsBackground = true, Name = "Capri speakers" };
+            feeder = new Thread(Run) { IsBackground = true, Name = "DesktopNeon speakers" };
             feeder.SetApartmentState(ApartmentState.MTA);
             feeder.Start();
             if (!ready.WaitOne(3000)) { stopped = true; throw new VoiceException("Windows took too long to open your speakers."); }
@@ -1854,7 +1854,7 @@ namespace CapriDesktop
         internal static void Clean(string into)
         {
             try { if (Directory.Exists(into)) Directory.Delete(into, true); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static void Read(Stream from, byte[] buffer, int count)
@@ -2038,8 +2038,8 @@ namespace CapriDesktop
     // They hear whichever mic is picked, offline, without Windows' online speech setting.
     internal sealed class LocalEars : IDisposable
     {
-        // Capri's own copies of the exact packs she was tested on. sherpa-onnx can re-upload theirs, and a changed
-        // file can't pass the size and hash pinned here, which would cost every copy of Capri her ears.
+        // DesktopNeon's own copies of the exact packs she was tested on. sherpa-onnx can re-upload theirs, and a changed
+        // file can't pass the size and hash pinned here, which would cost every copy of DesktopNeon her ears.
         internal const string Hosted = "https://github.com/YunoTheAlien/capri-abliterated-desktop/releases/download/ears-pack-1/";
         internal const string Pack = "parakeet-tdt-0.6b-v2-int8";
         internal static string PackUrl = Hosted + "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2";
@@ -2069,7 +2069,7 @@ namespace CapriDesktop
         }
 
         // The language they'll speak: Capri's, unless she's on English and Windows isn't, which makes English just her default.
-        internal static string Spoken(string capri, string windows) { return capri != "en" || string.IsNullOrEmpty(windows) ? capri : windows.ToLowerInvariant(); }
+        internal static string Spoken(string neonApp, string windows) { return neonApp != "en" || string.IsNullOrEmpty(windows) ? neonApp : windows.ToLowerInvariant(); }
 
         // A change takes effect at the next thing she hears.
         internal string Language { get { return language; } set { language = value ?? "en"; } }
@@ -2748,7 +2748,7 @@ namespace CapriDesktop
                 Bounded.Stuck = stuckWas;
                 Bounded.Unstuck.Set();
                 Brain.LogPath = logWas;
-                try { File.Delete(log); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { File.Delete(log); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
     }
@@ -2980,9 +2980,9 @@ namespace CapriDesktop
 
         public void Dispose()
         {
-            try { client.Stop(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            try { Marshal.ReleaseComObject(capture); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            try { Marshal.ReleaseComObject(client); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { client.Stop(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+            try { Marshal.ReleaseComObject(capture); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+            try { Marshal.ReleaseComObject(client); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
     }
 
@@ -3170,7 +3170,7 @@ namespace CapriDesktop
             playing = run;
             Thread worker = new Thread(delegate() { Listen(run); });
             worker.IsBackground = true;
-            worker.Name = "Capri beat";
+            worker.Name = "DesktopNeon beat";
             worker.Start();
         }
 
@@ -3258,10 +3258,10 @@ namespace CapriDesktop
                         tap = SoundTap.Open(true);
                         count = 0;
                         heardAt = at;
-                        if (tap == null) { if (!told) { told = true; CapriDesktop.Brain.Log("beat", -1, "Couldn't listen to the default speakers for the beat."); } continue; }
+                        if (tap == null) { if (!told) { told = true; DesktopNeon.Brain.Log("beat", -1, "Couldn't listen to the default speakers for the beat."); } continue; }
                         onset = new Onset(tap.Rate);
                         // Named once per device, since a tap that drops is opened again every 2 s.
-                        if (tap.Device != namedDevice) { namedDevice = tap.Device; CapriDesktop.Brain.Log("beat", -1, "Listening for the beat on " + (Ears.FullName(tap.Device) ?? "the default speakers") + ", " + tap.Format + "."); }
+                        if (tap.Device != namedDevice) { namedDevice = tap.Device; DesktopNeon.Brain.Log("beat", -1, "Listening for the beat on " + (Ears.FullName(tap.Device) ?? "the default speakers") + ", " + tap.Format + "."); }
                         if (listenedAt < 0) listenedAt = at;
                     }
                     // Ten seconds of music on these speakers with no kick and no tempo: said once, naming them.
@@ -3269,7 +3269,7 @@ namespace CapriDesktop
                     {
                         bool kicked;
                         lock (gate) kicked = at - kickHeardAt < 10 || beat.Bpm > 0;
-                        if (!kicked && tap != null) CapriDesktop.Brain.Log("beat", -1, "No beat heard in 10 s on " + (Ears.FullName(tap.Device) ?? "the default speakers") + ": is the music playing on another output?");
+                        if (!kicked && tap != null) DesktopNeon.Brain.Log("beat", -1, "No beat heard in 10 s on " + (Ears.FullName(tap.Device) ?? "the default speakers") + ": is the music playing on another output?");
                         told = true;
                     }
                     int before = pushed;
@@ -3296,7 +3296,7 @@ namespace CapriDesktop
                     lock (gate) if (playing == run) beat.Take(steady, bpm, clockAt - lastBeat - Step / 2 + Latency);
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             finally { if (tap != null) tap.Dispose(); }
         }
     }

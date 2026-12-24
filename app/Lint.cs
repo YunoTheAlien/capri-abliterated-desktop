@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Checks the pools join cleanly at start, writing what it finds to errors.txt: a core that can't follow an opener,
     // doubled punctuation, a tail that reads alone, a token that won't fill.
@@ -126,7 +126,7 @@ namespace CapriDesktop
                 if (faults.Count > 12) said.Append("\n  and ").Append(faults.Count - 12).Append(" more");
                 Brain.Log("lines", -1, said.ToString());
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
     }
 }

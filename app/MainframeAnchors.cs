@@ -6,7 +6,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Custom colours' Anchors part: a strip of the model she wears with its wearable dots; a dot placed once follows her,
     // keyed only where it drifts, tweened between. The fit is the user's own (Wear.FitFile) until saved into the pack.
@@ -159,7 +159,7 @@ namespace CapriDesktop
                 ResumeLayout(false);
             }
 
-            private Mods Mods { get { return Frame.capri.ModList; } }
+            private Mods Mods { get { return Frame.neonApp.ModList; } }
 
             private string Body { get { return Mods == null || string.Equals(model, Mods.OwnModel, StringComparison.OrdinalIgnoreCase) ? null : Mods.SkinHome(model); } }
 
@@ -180,7 +180,7 @@ namespace CapriDesktop
             {
                 if (stripArt != null) stripArt.Dispose();
                 zoneUnder.Clear();
-                stripArt = Frame.capri.StripArt(Body, strip, out frames);
+                stripArt = Frame.neonApp.StripArt(Body, strip, out frames);
                 frames = Math.Max(1, frames);
                 if (frame >= frames) frame = 0;
                 stripKey.Text = strip;
@@ -220,7 +220,7 @@ namespace CapriDesktop
             private static List<string>[] MoreStrips()
             {
                 List<string>[] groups = { new List<string>(), new List<string>(), new List<string>(), Mods.MoveTitles() };
-                foreach (CapriDesktop.Clip one in CapriDesktop.Clip.Every())
+                foreach (DesktopNeon.Clip one in DesktopNeon.Clip.Every())
                 {
                     string title = one.Title;
                     if (Array.IndexOf(Strips, title) >= 0 || title.EndsWith("mouth", StringComparison.Ordinal)) continue;
@@ -377,7 +377,7 @@ namespace CapriDesktop
                 Wear.WriteFit(Body, null);
                 pack = Wear.PackAnchorsIn(Body);
                 zoneUnder.Clear();
-                Frame.capri.ModList.Refit();
+                Frame.neonApp.ModList.Refit();
                 notice.Text = "Saved into " + model + ".";
                 FillList();
                 Show();
@@ -412,7 +412,7 @@ namespace CapriDesktop
                 zoneUnder.Clear();
                 string error = Wear.WriteFit(Body, fit);
                 notice.Text = error ?? "";
-                if (Frame.capri.ModList != null) Frame.capri.ModList.Refit();
+                if (Frame.neonApp.ModList != null) Frame.neonApp.ModList.Refit();
                 FillList();
                 Show();
             }

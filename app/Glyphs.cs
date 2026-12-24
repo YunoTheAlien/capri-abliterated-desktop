@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Whether a font has the letter, and what to draw it in when not: a missing glyph draws as a box. The font itself
     // is asked through GDI, and the answer is kept per family and style.
@@ -94,7 +94,7 @@ namespace CapriDesktop
                 }
             }
             catch (Exception) { return true; }
-            finally { if (face != IntPtr.Zero) { try { DeleteObject(face); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } } }
+            finally { if (face != IntPtr.Zero) { try { DeleteObject(face); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } } }
         }
 
         // The same size and style in a face that has the letter. Her own font back again when nothing else

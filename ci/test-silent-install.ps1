@@ -1,7 +1,7 @@
 param([Parameter(Mandatory=$true)][string]$Setup)
 
-# Installs Capri with no window, the way a package manager runs her setup. It changes this Windows user's own install,
-# so it only runs in a throwaway profile like a CI runner's, with CAPRI_DISPOSABLE_USER=1, and never over a Capri that's
+# Installs DesktopNeon with no window, the way a package manager runs her setup. It changes this Windows user's own install,
+# so it only runs in a throwaway profile like a CI runner's, with CAPRI_DISPOSABLE_USER=1, and never over a DesktopNeon that's
 # already there.
 $ErrorActionPreference = 'Stop'
 if ($env:CAPRI_DISPOSABLE_USER -ne '1') { throw 'Set CAPRI_DISPOSABLE_USER=1 in a disposable Windows profile.' }

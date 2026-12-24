@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Remember viewers: what a Twitch viewer likes to be called and whether she has seen them on another stream, from the
     // list in Viewers.cs. Off until turned on; off, nothing is read or written and she thanks as before.

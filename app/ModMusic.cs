@@ -6,7 +6,7 @@ using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Code mods' side of her mini player: what Windows' media session says is playing, the presses that go back to the app, its
     // volume in the mixer, and how loud the PC's sound is in bands for a visualizer.
@@ -14,7 +14,7 @@ namespace CapriDesktop
     {
         private bool modMusicBusy;
         private double modMusicAt = -10;
-        private CapriTrack[] modSessions = new CapriTrack[0];
+        private NeonTrack[] modSessions = new NeonTrack[0];
         private readonly Dictionary<string, byte[]> modCovers = new Dictionary<string, byte[]>();
         private readonly Dictionary<string, bool> modLiked = new Dictionary<string, bool>();
         private readonly Dictionary<string, double[]> modVolumes = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
@@ -38,8 +38,8 @@ namespace CapriDesktop
             HashSet<string> likedRead = new HashSet<string>(modLiked.Keys);
             ThreadPool.QueueUserWorkItem(delegate
             {
-                List<CapriTrack> tracks = new List<CapriTrack>();
-                CapriTrack pick = null;
+                List<NeonTrack> tracks = new List<NeonTrack>();
+                NeonTrack pick = null;
                 Dictionary<string, byte[]> covers = new Dictionary<string, byte[]>();
                 Dictionary<string, double[]> volumes = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
                 string likedKey = null;
@@ -50,23 +50,23 @@ namespace CapriDesktop
                     // Windows can list the same session twice: once as its pick and again among the rest.
                     if (all != null) foreach (Tune tune in all) if (tune.Title.Length > 0 && !tracks.Exists(track => track.Key == tune.Key)) tracks.Add(Track(tune));
                     pick = Pick(tracks);
-                    List<CapriTrack> shown = new List<CapriTrack>();
+                    List<NeonTrack> shown = new List<NeonTrack>();
                     if (pick != null) shown.Add(pick);
                     foreach (string follow in follows)
                     {
-                        CapriTrack followed = tracks.Find(track => track.AppId == follow);
+                        NeonTrack followed = tracks.Find(track => track.AppId == follow);
                         if (followed != null && !shown.Contains(followed)) shown.Add(followed);
                     }
-                    foreach (CapriTrack track in shown)
+                    foreach (NeonTrack track in shown)
                     {
                         byte[] cover = null;
-                        try { cover = Tunes.Cover((Tune)track.Source); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        try { cover = Tunes.Cover((Tune)track.Source); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                         if (cover != null) covers[track.Key] = cover;
                     }
                     List<AppSound> sounds = null;
-                    try { sounds = Mixer.Sounds(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { sounds = Mixer.Sounds(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     if (sounds != null)
-                        foreach (CapriTrack track in shown)
+                        foreach (NeonTrack track in shown)
                         {
                             string program = Tunes.Program(track.AppId) + ".exe";
                             double level = -1;
@@ -81,14 +81,14 @@ namespace CapriDesktop
                             volumes[track.AppId] = new[] { any ? level : -1, any && muted ? 1 : 0 };
                         }
                     // Spotify's heart is read from its window, which shows the song it's playing: once per song.
-                    CapriTrack spotify = shown.Find(track => ((Tune)track.Source).Spotify && track.Playing);
+                    NeonTrack spotify = shown.Find(track => ((Tune)track.Source).Spotify && track.Playing);
                     if (spotify != null && !likedRead.Contains(spotify.Key))
                     {
                         likedKey = spotify.Key;
-                        try { liked = Tunes.Hearted(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        try { liked = Tunes.Hearted(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 Post(delegate
                 {
                     modMusicBusy = false;
@@ -97,9 +97,9 @@ namespace CapriDesktop
             });
         }
 
-        internal static CapriTrack Track(Tune tune)
+        internal static NeonTrack Track(Tune tune)
         {
-            return new CapriTrack
+            return new NeonTrack
             {
                 Title = tune.Title, Artist = tune.Artist, Album = tune.Album ?? "", App = Tunes.AppName(tune.App), AppId = tune.App,
                 Playing = tune.Playing, Music = tune.Music, Video = tune.Video, Position = tune.At(Tunes.Now), Length = tune.Length,
@@ -109,13 +109,13 @@ namespace CapriDesktop
         }
 
         // Like her mini player: Windows' own pick if it's playing, else any that's playing, else the first paused one.
-        private static CapriTrack Pick(List<CapriTrack> tracks)
+        private static NeonTrack Pick(List<NeonTrack> tracks)
         {
-            foreach (CapriTrack track in tracks) if (track.Playing) return track;
+            foreach (NeonTrack track in tracks) if (track.Playing) return track;
             return tracks.Count > 0 ? tracks[0] : null;
         }
 
-        private void ModsMusic(List<CapriTrack> tracks, CapriTrack pick, Dictionary<string, byte[]> covers, Dictionary<string, double[]> volumes, string likedKey, bool? liked)
+        private void ModsMusic(List<NeonTrack> tracks, NeonTrack pick, Dictionary<string, byte[]> covers, Dictionary<string, double[]> volumes, string likedKey, bool? liked)
         {
             modSessions = tracks.ToArray();
             foreach (KeyValuePair<string, byte[]> cover in covers) modCovers[cover.Key] = cover.Value;
@@ -127,7 +127,7 @@ namespace CapriDesktop
             ModsFire(delegate(ModHost host)
             {
                 if (!host.musicWanted) return;
-                CapriTrack track = host.musicFollow == null ? pick : tracks.Find(each => each.AppId == host.musicFollow);
+                NeonTrack track = host.musicFollow == null ? pick : tracks.Find(each => each.AppId == host.musicFollow);
                 string key = track == null ? null : track.Key;
                 bool changed = key != host.musicKey;
                 host.musicNow = track;
@@ -144,7 +144,7 @@ namespace CapriDesktop
             ThreadPool.QueueUserWorkItem(delegate
             {
                 bool took = false;
-                try { took = Tunes.Send(tune, what); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { took = Tunes.Send(tune, what); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 Post(delegate
                 {
                     if (!took && (what == "like" || what == "unlike")) modLiked.Remove(key);
@@ -154,26 +154,26 @@ namespace CapriDesktop
             });
         }
 
-        internal bool? MusicLiked(CapriTrack track)
+        internal bool? MusicLiked(NeonTrack track)
         {
             bool liked;
             if (track == null || !((Tune)track.Source).Spotify) return null;
             lock (modLiked) return modLiked.TryGetValue(track.Key, out liked) ? liked : (bool?)null;
         }
 
-        internal byte[] MusicCover(CapriTrack track)
+        internal byte[] MusicCover(NeonTrack track)
         {
             byte[] cover;
             return track != null && modCovers.TryGetValue(track.Key, out cover) ? cover : null;
         }
 
-        internal double[] MusicVolume(CapriTrack track)
+        internal double[] MusicVolume(NeonTrack track)
         {
             double[] volume;
             return track != null && modVolumes.TryGetValue(track.AppId, out volume) ? volume : new double[] { -1, 0 };
         }
 
-        internal void MusicSetVolume(CapriTrack track, double? level, bool? muted)
+        internal void MusicSetVolume(NeonTrack track, double? level, bool? muted)
         {
             if (track == null) return;
             double[] known = MusicVolume(track);
@@ -190,11 +190,11 @@ namespace CapriDesktop
                         if (string.Equals(sound.App, program, StringComparison.OrdinalIgnoreCase) && done.Add(sound.Id))
                             Mixer.Set(sound.Id, level.HasValue ? (float)Math.Max(0, Math.Min(1, level.Value)) : (float?)null, muted);
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             });
         }
 
-        internal CapriTrack[] MusicSessions() { return (CapriTrack[])modSessions.Clone(); }
+        internal NeonTrack[] MusicSessions() { return (NeonTrack[])modSessions.Clone(); }
 
         // Music: what's playing reaches a mod with its album, cover, heart and shuffle, presses go back to the right app, Follow
         // switches apps, a mod can keep her plate away, and a mod without the permission is refused.
@@ -218,9 +218,9 @@ namespace CapriDesktop
                 Tunes.Hearted = delegate { return true; };
                 SoundBands.Open = delegate { return null; };
                 Tunes.Forget();
-                string body = "public class M : ICapriMod { ICapriHost c;\n"
+                string body = "public class M : INeonMod { INeonHost c;\n"
                     + "void Mark(string name, string text) { File.WriteAllText(Path.Combine(c.Folder, name), text); }\n"
-                    + "public void Start(ICapriHost h) { c = h; h.Music.BuiltInPlayer = false;\n"
+                    + "public void Start(INeonHost h) { c = h; h.Music.BuiltInPlayer = false;\n"
                     + "h.Music.Changed += t => Mark(\"changed\", t == null ? \"null\" : t.Title + \"|\" + t.Artist + \"|\" + t.Album + \"|\" + t.App + \"|\" + t.Shuffle + \"|\" + t.Repeat);\n"
                     + "h.Music.Updated += t => Mark(\"updated\", t == null ? \"null\" : t.App + \" \" + t.Playing + \" \" + (t.At() >= 30) + \" \" + h.Music.Sessions.Length); }\n"
                     + "public bool Heard(string w) { return false; } public void Stop() { } }";
@@ -231,7 +231,7 @@ namespace CapriDesktop
                 if (host == null || !PlayerReplaced || PlayerAllowed) throw new Exception("A mod that keeps her mini player away didn't.");
                 if (!until(delegate { CheckModMusic(clock.Elapsed.TotalSeconds); return mark("changed") == "Smoke Song|Smoke Band|Smoke Album|Spotify|False|off" && mark("updated") == "Spotify True True 2"; }))
                     throw new Exception("What's playing didn't reach a mod: " + mark("changed") + " / " + mark("updated"));
-                ICapriMusic music = host;
+                INeonMusic music = host;
                 if (!until(delegate { CheckModMusic(clock.Elapsed.TotalSeconds); return music.Art != null && music.Liked == true; }) || music.Art.Length != cover.Length)
                     throw new Exception("A mod didn't get the cover or Spotify's heart.");
                 if (!music.Next() || !music.Seek(42.5) || !music.SetShuffle(true) || !music.SetRepeat("one") || !music.Like(false) || !music.Toggle())
@@ -256,7 +256,7 @@ namespace CapriDesktop
                 music.Follow("Chrome");
                 if (!until(delegate { CheckModMusic(clock.Elapsed.TotalSeconds); return mark("changed") == "Smoke Video|Smoke Channel||Chrome||"; }) || music.Following != "Chrome" || music.Art != null)
                     throw new Exception("Following another app didn't switch a mod to it: " + mark("changed"));
-                if (!mainframe.ImportMod(write("music-nosy", null, "public class M : ICapriMod { public void Start(ICapriHost h) { try { object x = h.Music.Now; File.WriteAllText(Path.Combine(h.Folder, \"nosy\"), \"read\"); } catch (CapriPermissionException) { File.WriteAllText(Path.Combine(h.Folder, \"nosy\"), \"refused\"); } } public bool Heard(string w) { return false; } public void Stop() { } }")))
+                if (!mainframe.ImportMod(write("music-nosy", null, "public class M : INeonMod { public void Start(INeonHost h) { try { object x = h.Music.Now; File.WriteAllText(Path.Combine(h.Folder, \"nosy\"), \"read\"); } catch (NeonPermissionException) { File.WriteAllText(Path.Combine(h.Folder, \"nosy\"), \"refused\"); } } public bool Heard(string w) { return false; } public void Stop() { } }")))
                     throw new Exception("A mod without permissions was refused: " + mainframe.ModStatusText);
                 string nosy = Path.Combine(ModList.HomeOf("music-nosy"), "music-nosy-data", "nosy");
                 if (!until(() => File.Exists(nosy)) || File.ReadAllText(nosy) != "refused") throw new Exception("A mod without the music permission read what's playing.");
@@ -280,10 +280,10 @@ namespace CapriDesktop
 
         private sealed partial class ModHost
         {
-            internal Action<CapriTrack> musicChanged, musicUpdated;
+            internal Action<NeonTrack> musicChanged, musicUpdated;
             internal volatile bool musicWanted, musicHidesPlayer;
             internal volatile string musicFollow;
-            internal volatile CapriTrack musicNow;
+            internal volatile NeonTrack musicNow;
             internal string musicKey;
 
             private void Music()
@@ -291,103 +291,103 @@ namespace CapriDesktop
                 Need("music");
                 if (musicWanted || over) return;
                 musicWanted = true;
-                capri.OnWindow(capri.MusicSoon);
+                neonApp.OnWindow(neonApp.MusicSoon);
             }
 
             private bool Press(string what)
             {
                 Music();
-                CapriTrack now = musicNow;
+                NeonTrack now = musicNow;
                 Tune tune = now == null ? null : now.Source as Tune;
                 if (tune == null || over) return false;
-                capri.OnWindow(delegate { capri.MusicPress(tune, what, now.Key); });
+                neonApp.OnWindow(delegate { neonApp.MusicPress(tune, what, now.Key); });
                 return true;
             }
 
-            ICapriMusic ICapriHost.Music { get { return this; } }
-            event Action<CapriTrack> ICapriMusic.Changed { add { Music(); musicChanged += value; } remove { musicChanged -= value; } }
-            event Action<CapriTrack> ICapriMusic.Updated { add { Music(); musicUpdated += value; } remove { musicUpdated -= value; } }
-            CapriTrack ICapriMusic.Now { get { Music(); return musicNow; } }
-            CapriTrack[] ICapriMusic.Sessions { get { Music(); return capri.FromWindow(() => capri.MusicSessions()) ?? new CapriTrack[0]; } }
-            string ICapriMusic.Following { get { Need("music"); return musicFollow; } }
+            INeonMusic INeonHost.Music { get { return this; } }
+            event Action<NeonTrack> INeonMusic.Changed { add { Music(); musicChanged += value; } remove { musicChanged -= value; } }
+            event Action<NeonTrack> INeonMusic.Updated { add { Music(); musicUpdated += value; } remove { musicUpdated -= value; } }
+            NeonTrack INeonMusic.Now { get { Music(); return musicNow; } }
+            NeonTrack[] INeonMusic.Sessions { get { Music(); return neonApp.FromWindow(() => neonApp.MusicSessions()) ?? new NeonTrack[0]; } }
+            string INeonMusic.Following { get { Need("music"); return musicFollow; } }
 
-            void ICapriMusic.Follow(string appId)
+            void INeonMusic.Follow(string appId)
             {
                 Music();
                 musicFollow = string.IsNullOrWhiteSpace(appId) ? null : appId.Trim();
-                capri.OnWindow(capri.MusicSoon);
+                neonApp.OnWindow(neonApp.MusicSoon);
             }
 
-            bool ICapriMusic.Play() { return Press("play"); }
-            bool ICapriMusic.Pause() { return Press("pause"); }
+            bool INeonMusic.Play() { return Press("play"); }
+            bool INeonMusic.Pause() { return Press("pause"); }
 
-            bool ICapriMusic.Toggle()
+            bool INeonMusic.Toggle()
             {
                 Music();
-                CapriTrack now = musicNow;
+                NeonTrack now = musicNow;
                 return now != null && Press(now.Playing ? "pause" : "play");
             }
 
-            bool ICapriMusic.Next() { Music(); CapriTrack now = musicNow; return now != null && now.CanSkip && Press("next"); }
-            bool ICapriMusic.Previous() { Music(); CapriTrack now = musicNow; return now != null && now.CanBack && Press("previous"); }
+            bool INeonMusic.Next() { Music(); NeonTrack now = musicNow; return now != null && now.CanSkip && Press("next"); }
+            bool INeonMusic.Previous() { Music(); NeonTrack now = musicNow; return now != null && now.CanBack && Press("previous"); }
 
-            bool ICapriMusic.Seek(double seconds)
+            bool INeonMusic.Seek(double seconds)
             {
                 Music();
-                CapriTrack now = musicNow;
+                NeonTrack now = musicNow;
                 if (now == null || !now.CanSeek || double.IsNaN(seconds) || double.IsInfinity(seconds)) return false;
                 double to = Math.Max(0, now.Length > 0 ? Math.Min(seconds, now.Length) : seconds);
                 return Press("seek:" + to.ToString("0.###", CultureInfo.InvariantCulture));
             }
 
-            bool ICapriMusic.SetShuffle(bool on) { return Press(on ? "shuffle:on" : "shuffle:off"); }
+            bool INeonMusic.SetShuffle(bool on) { return Press(on ? "shuffle:on" : "shuffle:off"); }
 
-            bool ICapriMusic.SetRepeat(string mode)
+            bool INeonMusic.SetRepeat(string mode)
             {
                 string chosen = (mode ?? "").Trim().ToLowerInvariant();
                 if (chosen != "off" && chosen != "one" && chosen != "all") throw new ArgumentException("Repeat is \"off\", \"one\" or \"all\".");
                 return Press("repeat:" + chosen);
             }
 
-            bool? ICapriMusic.Liked { get { Music(); CapriTrack now = musicNow; return capri.FromWindow(() => capri.MusicLiked(now)); } }
+            bool? INeonMusic.Liked { get { Music(); NeonTrack now = musicNow; return neonApp.FromWindow(() => neonApp.MusicLiked(now)); } }
 
-            bool ICapriMusic.Like(bool on)
+            bool INeonMusic.Like(bool on)
             {
                 Music();
-                CapriTrack now = musicNow;
+                NeonTrack now = musicNow;
                 return now != null && ((Tune)now.Source).Spotify && Press(on ? "like" : "unlike");
             }
 
-            byte[] ICapriMusic.Art { get { Music(); CapriTrack now = musicNow; return capri.FromWindow(() => capri.MusicCover(now)); } }
+            byte[] INeonMusic.Art { get { Music(); NeonTrack now = musicNow; return neonApp.FromWindow(() => neonApp.MusicCover(now)); } }
 
-            double ICapriMusic.Volume
+            double INeonMusic.Volume
             {
-                get { Music(); CapriTrack now = musicNow; double[] volume = capri.FromWindow(() => capri.MusicVolume(now)); return volume == null ? -1 : volume[0]; }
-                set { Music(); CapriTrack now = musicNow; double level = value; if (!double.IsNaN(level)) capri.OnWindow(delegate { capri.MusicSetVolume(now, level, null); }); }
+                get { Music(); NeonTrack now = musicNow; double[] volume = neonApp.FromWindow(() => neonApp.MusicVolume(now)); return volume == null ? -1 : volume[0]; }
+                set { Music(); NeonTrack now = musicNow; double level = value; if (!double.IsNaN(level)) neonApp.OnWindow(delegate { neonApp.MusicSetVolume(now, level, null); }); }
             }
 
-            bool ICapriMusic.Muted
+            bool INeonMusic.Muted
             {
-                get { Music(); CapriTrack now = musicNow; double[] volume = capri.FromWindow(() => capri.MusicVolume(now)); return volume != null && volume[1] > 0; }
-                set { Music(); CapriTrack now = musicNow; bool muted = value; capri.OnWindow(delegate { capri.MusicSetVolume(now, null, muted); }); }
+                get { Music(); NeonTrack now = musicNow; double[] volume = neonApp.FromWindow(() => neonApp.MusicVolume(now)); return volume != null && volume[1] > 0; }
+                set { Music(); NeonTrack now = musicNow; bool muted = value; neonApp.OnWindow(delegate { neonApp.MusicSetVolume(now, null, muted); }); }
             }
 
-            float[] ICapriMusic.Levels(int bands) { Need("music"); return SoundBands.Levels(bands); }
-            float ICapriMusic.Loudness { get { Need("music"); return SoundBands.Loudness; } }
+            float[] INeonMusic.Levels(int bands) { Need("music"); return SoundBands.Levels(bands); }
+            float INeonMusic.Loudness { get { Need("music"); return SoundBands.Loudness; } }
 
-            bool ICapriMusic.BuiltInPlayer
+            bool INeonMusic.BuiltInPlayer
             {
                 get { Need("music"); return !musicHidesPlayer; }
-                set { Need("music"); musicHidesPlayer = !value && !over; capri.OnWindow(delegate { capri.tuneAt = -10; }); }
+                set { Need("music"); musicHidesPlayer = !value && !over; neonApp.OnWindow(delegate { neonApp.tuneAt = -10; }); }
             }
 
-            bool ICapriMusic.Open()
+            bool INeonMusic.Open()
             {
                 Music();
-                CapriTrack now = musicNow;
+                NeonTrack now = musicNow;
                 Tune tune = now == null ? null : now.Source as Tune;
                 if (tune == null) return false;
-                ThreadPool.QueueUserWorkItem(delegate { try { Tunes.Open(tune); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } });
+                ThreadPool.QueueUserWorkItem(delegate { try { Tunes.Open(tune); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } });
                 return true;
             }
         }

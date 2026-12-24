@@ -9,7 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A reflex asking her brain about its game: the job window's picture and a short question, the reply back on a later
     // tick as plain text. Never on the reflex's own clock; the graph goes on ticking while it waits.
@@ -18,7 +18,7 @@ namespace CapriDesktop
         internal const int HourMost = 10, QuestionMost = 300, ChoicesMost = 10, ReplyTokens = 200, ReplyMost = 500, Longest = 768, Quality = 70;
         internal const double Spacing = 3, Hour = 3600;
         internal const string Told = "The picture and the question come from a game. Reply with a short answer for a reflex: one plain sentence at most, or exactly one of the choices when choices are listed.";
-        internal const string AskNodes = "Capri.SkillsNodes.brain-";
+        internal const string AskNodes = "Neon.SkillsNodes.brain-";
 
         // Her brain's own seeing call, set by her: a picture, what it's told and what to ask, and its reply. It never
         // starts a brain or falls back to another.
@@ -48,7 +48,7 @@ namespace CapriDesktop
             if (why != null) return Refused(context, job, question, why);
             byte[] jpeg;
             try { jpeg = Picture(job.Window); }
-            catch (Exception caught) { jpeg = null; CapriDesktop.Brain.Caught(caught); }
+            catch (Exception caught) { jpeg = null; DesktopNeon.Brain.Caught(caught); }
             if (jpeg == null) { job.Asks.Done(); return Refused(context, job, question, "failed: no picture of its window"); }
             string about = SkillsData.Text(context.In("about")).Trim();
             string user = "Game: " + job.App + "\nQuestion: " + question + (about.Length > 0 ? "\nAbout: " + Cut(about, QuestionMost) : "")

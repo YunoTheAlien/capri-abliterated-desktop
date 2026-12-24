@@ -6,7 +6,7 @@ using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A scrollbar of hers: six pixels of her palette with no buttons, colours from Neon so it follows every look. It
     // drives an ordinary AutoScroll panel, so wheel and keys still work and it follows them.
@@ -173,7 +173,7 @@ namespace CapriDesktop
             if (typing != null)
             {
                 if (typing.IsHandleCreated) SendMessage(typing.Handle, LineScroll, 0, want - Top);
-                if (Taken != null) { try { Taken(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                if (Taken != null) { try { Taken(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 Invalidate();
                 return;
             }
@@ -232,7 +232,7 @@ namespace CapriDesktop
             if (typing != null)
             {
                 if (typing.IsHandleCreated) SendMessage(typing.Handle, LineScroll, 0, e.Delta > 0 ? -3 : 3);
-                if (Taken != null) { try { Taken(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                if (Taken != null) { try { Taken(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 Invalidate();
                 return;
             }

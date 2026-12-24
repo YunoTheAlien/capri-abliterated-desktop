@@ -4,8 +4,9 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class OfflineGame
     {
@@ -29,6 +30,65 @@ namespace CapriDesktop
             new GameGoal { id = "drill-on-coal", says = "Craft a burner mining drill and place it on coal", check = "placed:burner mining drill x2", how = "Press E, left click the burner mining drill recipe in the crafting panel to craft one; it needs iron plates, gears and a stone furnace. Walk to the coal patch, take the drill in hand and left click on the coal to place it, then fuel it with coal." },
             new GameGoal { id = "research-automation", says = "Research Automation", check = "researched:automation", how = "Craft red science packs from copper and iron plates and a lab from the crafting panel. Place the lab and power it with an offshore pump, a boiler on coal, a steam engine and small poles, put the packs in it, press T to open the technologies, left click Automation and start it." },
         };
+
+        // A game job's goal list for any game: Factorio's ladder, or a starter list a brain drafts
+        // once beside its notes, else goals she sets from its objective text. The first goal not
+        // marked done in her notes is the one to work on.
+        internal static string GoalsFor(string game, string notes)
+        {
+            if (string.IsNullOrEmpty(game)) return "";
+            notes = notes ?? "";
+            var done = new HashSet<string>(Regex.Matches(notes, @"Goal done: ([^\r\n]+)").Cast<Match>().Select(m => m.Groups[1].Value.Trim().TrimEnd('.')), StringComparer.OrdinalIgnoreCase);
+            GameGoal[] ladder = game.IndexOf("factorio", StringComparison.OrdinalIgnoreCase) >= 0 ? FactorioLadder : Ladder(game);
+            if (ladder != null && ladder.Length > 0)
+            {
+                GameGoal next = ladder.FirstOrDefault(g => !done.Contains(g.id));
+                string list = string.Join("; ", ladder.Select(g => g.says + (done.Contains(g.id) ? " (done)" : "")));
+                if (next != null)
+                    return "\nYour goals in " + game + ", in order: " + list + ".\nWork on this one now: " + next.says + "." +
+                        (string.IsNullOrEmpty(next.how) ? "" : " How a player does it: " + next.how) + "\nWhen you see it done on screen, call learn with exactly: Goal done: " + next.id;
+            }
+            string own = Regex.Matches(notes, @"(?m)Goal: ([^\r\n]+)").Cast<Match>().Select(m => m.Groups[1].Value.Trim().TrimEnd('.')).LastOrDefault(g => !done.Contains(g));
+            return "\nSet your own goals in " + game + ": read its objective, quest or tutorial text on screen and pick the next one, or the next step a good player takes. " +
+                (own == null ? "Call learn with \"Goal: \" and that goal before you start." : "Your current goal: " + own + ".") + " When it is done on screen, call learn with \"Goal done: \" and the same goal, then set the next.";
+        }
+
+        private static readonly object drafting = new object();
+        private static readonly HashSet<string> drafted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // A game's own goal list from beside its notes, or null; the first ask for a game without one
+        // has a brain draft it in the background, the free online brains first as they know more games.
+        private static GameGoal[] Ladder(string game)
+        {
+            string place = GameNotes.Place(game);
+            if (place == null) return null;
+            string file = Path.ChangeExtension(place, "goals.json");
+            try { if (File.Exists(file)) return new JavaScriptSerializer().Deserialize<GameGoal[]>(File.ReadAllText(file)); }
+            catch (IOException) { return null; }
+            catch (ArgumentException) { return null; }
+            catch (InvalidOperationException) { return null; }
+            lock (drafting) if (!drafted.Add(game)) return null;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { Draft(game, file); } catch (Exception e) { Brain.Log("game goals", -1, "Not drafted for " + game + ": " + e.GetType().Name + " " + e.Message); } });
+            return null;
+        }
+
+        private static void Draft(string game, string file)
+        {
+            string ask = "List the first 5 goals a new player works towards in " + game + ", in order, from the very start. For each give a short id in lower case with dashes, " +
+                "what the goal is in a few words, and how a player does it with the keys and clicks. Reply with only JSON: [{\"id\":\"\",\"says\":\"\",\"how\":\"\"}]";
+            string reply = null, who;
+            if (Keyless.On()) reply = Keyless.AskWith("You know video games well. Reply with only JSON.", ask, out who, text => text != null && text.Contains("\"says\""));
+            Func<string, string, int, string> brain = GameNotes.Organiser;
+            if (reply == null && brain != null) reply = brain("You know video games well. Reply with only JSON.", ask, 1200);
+            Match body = Regex.Match(reply ?? "", @"\[[\s\S]*\]");
+            if (!body.Success) { Brain.Log("game goals", -1, "No goal list came back for " + game); return; }
+            var goals = (new JavaScriptSerializer().Deserialize<GameGoal[]>(body.Value) ?? new GameGoal[0])
+                .Where(g => g != null && !string.IsNullOrWhiteSpace(g.id) && !string.IsNullOrWhiteSpace(g.says)).Take(8)
+                .Select(g => new GameGoal { id = Regex.Replace(g.id.Trim().ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-'), says = Short(g.says, 120), how = Short(g.how ?? "", 300) }).ToArray();
+            if (goals.Length == 0) return;
+            if (!File.Exists(file)) File.WriteAllText(file, new JavaScriptSerializer().Serialize(goals));
+            Brain.Log("game goals", -1, "Drafted " + goals.Length + " goals for " + game);
+        }
 
         // Things she can name from a tooltip, for taking stock.
         private static readonly string[] Stock = { "iron plate", "iron ore", "copper plate", "copper ore", "coal", "stone", "wood",

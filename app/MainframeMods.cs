@@ -8,7 +8,7 @@ using System.Net;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
@@ -76,10 +76,13 @@ namespace CapriDesktop
         private bool modded;
         private int modFirst;
 
+        internal void ModsCaughtUp() { neonApp.ModList.UnknownAsk = AskUnknown; }
+
         private void BuildMods()
         {
             ModAsk = AskToRun;
-            capri.ModList.UnknownAsk = AskUnknown;
+            // Built before her mods are read while she loads: the ask is handed over again once they are (ModsCaughtUp).
+            if (neonApp.ModList != null) neonApp.ModList.UnknownAsk = AskUnknown;
             PluginAsk = AskToTakePlugin;
             DataAsk = AskDropData;
             Security.Moved = delegate { try { if (!IsDisposed) BeginInvoke((MethodInvoker)CogTurned); } catch (InvalidOperationException) { } };
@@ -192,7 +195,7 @@ namespace CapriDesktop
         // Where a skin that's on sits in her stack, said plainly.
         private string Stacked(Mod mod)
         {
-            List<Mod> stack = capri.ModList.SkinStack;
+            List<Mod> stack = neonApp.ModList.SkinStack;
             int at = stack.IndexOf(mod);
             // A model pack on and not worn is offered: picked from Models or the Wearables tab.
             if (at < 0 && mod.On && !mod.File.Accessory) return mod.File.Name + " is on, in Models.";
@@ -250,8 +253,8 @@ namespace CapriDesktop
         // Kept in her settings. Off switches off the running code mods off the checked list there and then.
         private void UntestedChanged()
         {
-            capri.SetUntested(untestedSwitch.Checked);
-            List<string> off = untestedSwitch.Checked ? new List<string>() : capri.ModList.UncheckedOffNow();
+            neonApp.SetUntested(untestedSwitch.Checked);
+            List<string> off = untestedSwitch.Checked ? new List<string>() : neonApp.ModList.UncheckedOffNow();
             FillMods();
             if (untestedSwitch.Checked) ModSays("Load untested mods is on. A mod off DesktopNeon's checked list stays off until you turn it on in its row, and it asks first.", false);
             else if (off.Count > 0) ModSays("Switched off, not on DesktopNeon's checked list: " + string.Join(", ", off.ToArray()) + ".", false);
@@ -342,8 +345,8 @@ namespace CapriDesktop
         {
             Mod found = Installed().Find(mod => mod.File.Id == id);
             if (found == null) return -1;
-            if (capri.ModsPlugins != Software(found)) capri.ModsPlugins = Software(found);
-            int at = Installed().FindAll(mod => Software(mod) == capri.ModsPlugins).FindIndex(mod => mod.File.Id == id);
+            if (neonApp.ModsPlugins != Software(found)) neonApp.ModsPlugins = Software(found);
+            int at = Installed().FindAll(mod => Software(mod) == neonApp.ModsPlugins).FindIndex(mod => mod.File.Id == id);
             modSearch.Box.Text = "";
             modFirst = at / ModRows * ModRows;
             FillMods();
@@ -356,14 +359,14 @@ namespace CapriDesktop
 
         internal void FillMods()
         {
-            if (untestedSwitch != null && untestedSwitch.Checked != capri.UntestedMods)
+            if (untestedSwitch != null && untestedSwitch.Checked != neonApp.UntestedMods)
             {
                 bool was = syncing;
                 syncing = true;
-                untestedSwitch.Checked = capri.UntestedMods;
+                untestedSwitch.Checked = neonApp.UntestedMods;
                 syncing = was;
             }
-            bool plugins = capri.ModsPlugins;
+            bool plugins = neonApp.ModsPlugins;
             ShowPick(plugins);
             List<Mod> installed = Installed(false).FindAll(mod => Software(mod) == plugins);
             List<Mod> mods = ShownMods(installed, modSearch.Box.Text);
@@ -381,7 +384,7 @@ namespace CapriDesktop
             {
                 Mod mod = i < pageSize && modFirst + i < mods.Count ? mods[modFirst + i] : null;
                 modNames[i].Visible = modAbouts[i].Visible = modSwitches[i].Visible = modCogs[i].Visible = modRemoves[i].Visible = modPublishes[i].Visible = mod != null;
-                bool options = mod != null && mod.Code && mod.On && capri.HasModOptions(mod.File.Id);
+                bool options = mod != null && mod.Code && mod.On && neonApp.HasModOptions(mod.File.Id);
                 modOptions[i].Visible = options;
                 modAbouts[i].Width = Scaled(options ? 180 : 256);
                 if (mod == null) continue;
@@ -404,7 +407,7 @@ namespace CapriDesktop
                 modOptions[i].AccessibleName = "Open " + mod.File.Name + "'s options";
                 modNames[i].Text = mod.File.Name + (string.IsNullOrEmpty(mod.File.Version) ? "" : " v" + mod.File.Version);
                 modNames[i].ForeColor = mod.On ? White : Faint;
-                modAbouts[i].Text = ((mod.Changed ? "CHANGED, approve it again. " : mod.Code ? (mod.File.Checked ? "CHECKED BY CAPRI'S MAKERS, NOT A PROMISE IT'S SAFE. " : "") + "RUNS CODE" + (mod.File.Reaches.Length == 0 ? ". " : ": " + string.Join(", ", mod.File.Reaches) + ". ") : mod.Skin ? (mod.On && capri.ModList.SkinStack.Count > 1 ? (mod.File.Wearable ? "WEARABLE" : "MODEL PACK") + ", LAYER " + (capri.ModList.SkinStack.IndexOf(mod) + 1) + " OF " + capri.ModList.SkinStack.Count + ". " : mod.File.Wearable ? "WEARABLE. " : "MODEL PACK. ") : mod.Skill ? "SKILL. " : "") + (string.IsNullOrEmpty(mod.File.Author) ? "" : "by " + mod.File.Author + ". ") + (mod.File.Description ?? "") + (mod.Code || mod.File.WakeNames.Length == 0 ? "" : " Names: " + string.Join(", ", mod.File.WakeNames)) + (mod.Skill && mod.File.Games.Length > 0 ? " For " + mod.File.Games[0] + "." : "") + (mod.File.Colours ? " Has custom colours." : "") + PackHolds(mod)).Trim();
+                modAbouts[i].Text = ((mod.Changed ? "CHANGED, approve it again. " : mod.Code ? (mod.File.Checked ? "CHECKED BY CAPRI'S MAKERS, NOT A PROMISE IT'S SAFE. " : "") + "RUNS CODE" + (mod.File.Reaches.Length == 0 ? ". " : ": " + string.Join(", ", mod.File.Reaches) + ". ") : mod.Skin ? (mod.On && neonApp.ModList.SkinStack.Count > 1 ? (mod.File.Wearable ? "WEARABLE" : "MODEL PACK") + ", LAYER " + (neonApp.ModList.SkinStack.IndexOf(mod) + 1) + " OF " + neonApp.ModList.SkinStack.Count + ". " : mod.File.Wearable ? "WEARABLE. " : "MODEL PACK. ") : mod.Skill ? "SKILL. " : "") + (string.IsNullOrEmpty(mod.File.Author) ? "" : "by " + mod.File.Author + ". ") + (mod.File.Description ?? "") + (mod.Code || mod.File.WakeNames.Length == 0 ? "" : " Names: " + string.Join(", ", mod.File.WakeNames)) + (mod.Skill && mod.File.Games.Length > 0 ? " For " + mod.File.Games[0] + "." : "") + (mod.File.Colours ? " Has custom colours." : "") + PackHolds(mod)).Trim();
                 modAbouts[i].ForeColor = mod.Changed ? Rose : Faint;
                 if (mod.Code && mod.On && Mods.StoppedHere(mod.File.Id))
                 {
@@ -420,9 +423,9 @@ namespace CapriDesktop
                 // The app it plugs into, and that it waits while that app is missing or off.
                 if (mod.File.PlugsInto != null)
                 {
-                    Tool app = capri.AppNamed(mod.File.PlugsInto);
+                    Tool app = neonApp.AppNamed(mod.File.PlugsInto);
                     string named = (app != null ? app.Short : mod.File.PlugsInto).ToUpperInvariant();
-                    bool waits = mod.On && capri.AppAbsent(mod.File.PlugsInto) != null;
+                    bool waits = mod.On && neonApp.AppAbsent(mod.File.PlugsInto) != null;
                     modAbouts[i].Text = (waits ? "WAITS FOR " : "PLUGS INTO ") + named + ". " + modAbouts[i].Text;
                     if (waits) modAbouts[i].ForeColor = Rose;
                 }
@@ -438,7 +441,7 @@ namespace CapriDesktop
             modBack.Enabled = modFirst > 0;
             modNext.Enabled = modFirst + pageSize < total;
             modPage.Text = PageText(modFirst, total, pageSize);
-            if (capri.ModList.Problems.Count > 0) ModSays("Skipped " + capri.ModList.Problems[0], true);
+            if (neonApp.ModList.Problems.Count > 0) ModSays("Skipped " + neonApp.ModList.Problems[0], true);
             // Rows hidden or moved up leave their old places to be painted again, with the footer that came up.
             Repaint();
         }
@@ -471,7 +474,7 @@ namespace CapriDesktop
 #if CHECKS
         internal string StatusAndPickCheck(Func<bool> savedPick)
         {
-            bool pickWas = capri.ModsPlugins;
+            bool pickWas = neonApp.ModsPlugins;
             try
             {
                 ModSays("", false);
@@ -490,7 +493,7 @@ namespace CapriDesktop
                 if (!keptPlugins || !keptMods) return "The Mods / Plug-ins pick wasn't kept in her saved settings or lit: plug-ins " + keptPlugins + ", mods " + keptMods;
                 return null;
             }
-            finally { capri.ModsPlugins = pickWas; StatusAtRest(); }
+            finally { neonApp.ModsPlugins = pickWas; StatusAtRest(); }
         }
 #endif
 
@@ -526,7 +529,7 @@ namespace CapriDesktop
                 }
                 return null;
             };
-            bool pickWas = capri.ModsPlugins;
+            bool pickWas = neonApp.ModsPlugins;
             try
             {
                 Show();
@@ -544,14 +547,14 @@ namespace CapriDesktop
                 one = swap("Settings scrolled", delegate { Wheel(-3); });
                 if (one != null) wrong.Add(one);
             }
-            finally { capri.ModsPlugins = pickWas; ShowSettings(false); ShowMods(false); }
+            finally { neonApp.ModsPlugins = pickWas; ShowSettings(false); ShowMods(false); }
             return wrong.Count == 0 ? null : string.Join("; ", wrong.ToArray());
         }
 #endif
 
         private void PickPlugins(bool plugins)
         {
-            if (capri.ModsPlugins != plugins) { capri.ModsPlugins = plugins; modFirst = 0; }
+            if (neonApp.ModsPlugins != plugins) { neonApp.ModsPlugins = plugins; modFirst = 0; }
             FillMods();
         }
 
@@ -569,8 +572,8 @@ namespace CapriDesktop
         {
             using (OpenFileDialog dialog = new OpenFileDialog())
             {
-                dialog.Title = "Import a Capri mod";
-                dialog.Filter = "Capri mods (*" + Mods.Extension + ";*" + Mods.CodeExtension + ";*" + Mods.SkinExtension + ";*" + Mods.WearExtension + ";*" + Mods.SkillExtension + ";*" + Mods.PluginExtension + ")|*" + Mods.Extension + ";*" + Mods.CodeExtension + ";*" + Mods.SkinExtension + ";*" + Mods.WearExtension + ";*" + Mods.SkillExtension + ";*" + Mods.PluginExtension;
+                dialog.Title = "Import a DesktopNeon mod";
+                dialog.Filter = "DesktopNeon mods (*" + Mods.Extension + ";*" + Mods.CodeExtension + ";*" + Mods.SkinExtension + ";*" + Mods.WearExtension + ";*" + Mods.SkillExtension + ";*" + Mods.PluginExtension + ")|*" + Mods.Extension + ";*" + Mods.CodeExtension + ";*" + Mods.SkinExtension + ";*" + Mods.WearExtension + ";*" + Mods.SkillExtension + ";*" + Mods.PluginExtension;
                 if (dialog.ShowDialog(this) == DialogResult.OK) ImportMod(dialog.FileName);
             }
         }
@@ -580,7 +583,7 @@ namespace CapriDesktop
         {
             try
             {
-                bool done = capri.ModList.SetPlugin(row.Plugin.Id, !row.On, PluginAsk);
+                bool done = neonApp.ModList.SetPlugin(row.Plugin.Id, !row.On, PluginAsk);
                 FillMods();
                 // Her Email on with no account yet: its setup opens, and the row says so.
                 if (done && !row.On && Array.Exists(row.Plugin.Servers, one => one.BuiltIn == "mail") && !MailTools.Ready)
@@ -602,7 +605,7 @@ namespace CapriDesktop
         {
             StringBuilder starts = new StringBuilder();
             foreach (PluginServer server in plugin.Servers)
-                starts.Append("\n- ").Append(server.Name).Append(server.BuiltIn == "mail" ? ": Capri's own mail tools, with the account you set up. She asks you before every email she sends." : server.BuiltIn != null ? ": Capri's own " + server.BuiltIn + " tools" : server.Online ? ": online, at " + server.Url : ": a program on this PC, " + server.Command);
+                starts.Append("\n- ").Append(server.Name).Append(server.BuiltIn == "mail" ? ": DesktopNeon's own mail tools, with the account you set up. She asks you before every email she sends." : server.BuiltIn != null ? ": Capri's own " + server.BuiltIn + " tools" : server.Online ? ": online, at " + server.Url : ": a program on this PC, " + server.Command);
             return (plugin.Name ?? plugin.Id) + (string.IsNullOrEmpty(plugin.Version) ? "" : " v" + plugin.Version) + (string.IsNullOrEmpty(plugin.Author) ? "" : ", which says it's by " + plugin.Author) + ", is a plug-in.\n\n"
                 + (plugin.Servers.Length == 0 ? "It starts nothing." : "It starts:" + starts) + (plugin.Skills.Length == 0 ? "" : "\n\nSkills: " + plugin.Skills.Length) + "\n\n"
                 + (plugin.Changed ? "It changed since you approved it.\n\n" : "")
@@ -619,7 +622,7 @@ namespace CapriDesktop
         {
             try
             {
-                PluginInfo plugin = capri.ModList.TakePlugin(file);
+                PluginInfo plugin = neonApp.ModList.TakePlugin(file);
                 if (plugin == null)
                 {
                     ModSays("Not imported. Nothing ran.", false);
@@ -643,7 +646,7 @@ namespace CapriDesktop
             if (Mods.IsPluginFile(file)) return ImportPluginFile(file);
             try
             {
-                Mod mod = capri.ModList.Import(file, ModAsk);
+                Mod mod = neonApp.ModList.Import(file, ModAsk);
                 if (mod == null)
                 {
                     ModSays("Not imported. Nothing ran.", false);
@@ -652,7 +655,7 @@ namespace CapriDesktop
                 PickPlugins(false);
                 // A pack that takes over slots another pack holds asks which keeps each.
                 AskConflicts();
-                string mark = capri.ModList.LastMark == null ? "" : capri.ModList.LastMark + " ";
+                string mark = neonApp.ModList.LastMark == null ? "" : neonApp.ModList.LastMark + " ";
                 ModSays(mark + (mod.Skin ? Stacked(mod) : mod.Code ? mod.File.Name + " is on and running." : mod.Skill ? mod.File.Name + " is on." + (mod.File.Games.Length == 0 ? " She can read it when it fits." : " She uses it when she plays " + mod.File.Games[0] + ".") : mod.File.WakeNames.Length == 0 ? mod.File.Name + " is on." : mod.File.Name + " is on. She now answers to " + Mods.Listed(mod.File.WakeNames) + " too."), false);
                 return true;
             }
@@ -671,7 +674,7 @@ namespace CapriDesktop
         {
             try
             {
-                Mod mod = capri.ModList.Update(file, ModAsk);
+                Mod mod = neonApp.ModList.Update(file, ModAsk);
                 if (mod == null)
                 {
                     ModSays("Not updated. The old one is still in.", false);
@@ -679,7 +682,7 @@ namespace CapriDesktop
                 }
                 UpdateDone(id, file);
                 FillMods();
-                ModSays((capri.ModList.LastMark == null ? "" : capri.ModList.LastMark + " ") + mod.File.Name + " is updated" + (mod.File.Version != null ? " to " + mod.File.Version : "") + (mod.On ? "." : ". It's still off."), false);
+                ModSays((neonApp.ModList.LastMark == null ? "" : neonApp.ModList.LastMark + " ") + mod.File.Name + " is updated" + (mod.File.Version != null ? " to " + mod.File.Version : "") + (mod.On ? "." : ". It's still off."), false);
                 return true;
             }
             catch (ModException error)
@@ -705,7 +708,7 @@ namespace CapriDesktop
         {
             try
             {
-                capri.ModList.ResetColours();
+                neonApp.ModList.ResetColours();
                 FillMods();
                 ModSays("Her own colors are back.", false);
             }
@@ -736,7 +739,7 @@ namespace CapriDesktop
             if (mod.Plugin != null) return SwitchPlugin(mod);
             try
             {
-                bool done = capri.ModList.Set(mod, !mod.On, ModAsk);
+                bool done = neonApp.ModList.Set(mod, !mod.On, ModAsk);
                 FillMods();
                 if (done && mod.On) AskConflicts();
                 ModSays(!done ? mod.File.Name + " stays off. Nothing ran." : mod.Skin ? Stacked(mod) : mod.File.Name + (mod.On ? " is on." : " is off."), false);
@@ -753,7 +756,7 @@ namespace CapriDesktop
         // SECURITY moved or a code mod's cog changed: its Runs row may stop or start it here, and its row says so.
         internal void CogTurned()
         {
-            capri.ModsResecured();
+            neonApp.ModsResecured();
             FillMods();
         }
 
@@ -775,10 +778,10 @@ namespace CapriDesktop
         internal void ModsChanged()
         {
             RefreshKept();
-            if (optionsSheet != null && !optionsSheet.IsDisposed && !capri.HasModOptions(optionsSheet.ModId)) optionsSheet.Close();
-            if (pageSheet != null && !pageSheet.IsDisposed && !capri.ModRunningNow(pageSheet.ModId)) pageSheet.Close();
+            if (optionsSheet != null && !optionsSheet.IsDisposed && !neonApp.HasModOptions(optionsSheet.ModId)) optionsSheet.Close();
+            if (pageSheet != null && !pageSheet.IsDisposed && !neonApp.ModRunningNow(pageSheet.ModId)) pageSheet.Close();
             if (modded) FillMods();
-            capri.KeepWorkMods();
+            neonApp.KeepWorkMods();
             RefreshWorkApps();
         }
 
@@ -796,7 +799,7 @@ namespace CapriDesktop
         {
             Control made;
             string title;
-            string problem = capri.MakeModOptions(id, out made, out title);
+            string problem = neonApp.MakeModOptions(id, out made, out title);
             if (problem != null) { ModSays(problem, true); return; }
             if (optionsSheet != null && !optionsSheet.IsDisposed) optionsSheet.Close();
             Size wanted = made.Width > 0 && made.Height > 0 ? made.Size : made.PreferredSize;
@@ -829,7 +832,7 @@ namespace CapriDesktop
             if (!resizing) joinedRemakes.Clear();
             Size wanted = made.Width > 0 && made.Height > 0 ? made.Size : made.PreferredSize;
             int wide = Math.Max(360, Math.Min(1200, wanted.Width + 48)), tall = Math.Max(160, Math.Min(900, wanted.Height + 84));
-            float more = remake == null ? 1f : capri.PageSize(id, title, group);
+            float more = remake == null ? 1f : neonApp.PageSize(id, title, group);
             pageSheet = new ModOptionsSheet(this, SheetZoom(wide, tall, more), id, title, made, wide, tall, remake, more, group);
             pageSheet.At = was;
             pageSheet.Show(this);
@@ -849,7 +852,7 @@ namespace CapriDesktop
 
         private void ResizedModPage(string id, string title, string group, Func<Control> remake, float more)
         {
-            capri.SetPageSize(id, title, group, more);
+            neonApp.SetPageSize(id, title, group, more);
             Control made = remake();
             if (made == null) return;
             resizing = true;
@@ -1149,10 +1152,10 @@ namespace CapriDesktop
 
         internal void WatchMods()
         {
-            if (modWatch != null || capri.Testing) return;
+            if (modWatch != null || neonApp.Testing) return;
             try
             {
-                string folder = capri.ModList.Folder;
+                string folder = neonApp.ModList.Folder;
                 Directory.CreateDirectory(folder);
                 foreach (string file in Directory.GetFiles(folder)) if (IsModFile(file)) dropsKnown[file] = DropHash(file);
                 modWatch = new System.IO.FileSystemWatcher(folder);
@@ -1167,7 +1170,7 @@ namespace CapriDesktop
                 dropTick.Tick += delegate { TakeDrops(); };
                 dropTick.Start();
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static bool IsModFile(string file)
@@ -1212,20 +1215,20 @@ namespace CapriDesktop
             {
                 dropsDue.Remove(file);
                 try { TakeDrop(file); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 
         private void TakeDrop(string file)
         {
-            Mod had = capri.ModList.All.Find(delegate(Mod one) { return string.Equals(one.Path, file, StringComparison.OrdinalIgnoreCase); });
+            Mod had = neonApp.ModList.All.Find(delegate(Mod one) { return string.Equals(one.Path, file, StringComparison.OrdinalIgnoreCase); });
             if (dropsGone.Contains(file) || !File.Exists(file))
             {
                 dropsGone.Remove(file);
                 dropsKnown.Remove(file);
                 if (had == null || File.Exists(file)) return;
                 string warned = null;
-                try { capri.ModList.Remove(had); }
+                try { neonApp.ModList.Remove(had); }
                 catch (ModException error) { warned = error.Message; }
                 FillMods();
                 ModSays(warned ?? had.File.Name + " was taken out of the mods folder, so it's off and gone.", warned != null);
@@ -1268,7 +1271,7 @@ namespace CapriDesktop
 
         internal void CheckDrops(List<string> checks)
         {
-            Mods mods = capri.ModList;
+            Mods mods = neonApp.ModList;
             string file = Path.Combine(mods.Folder, "drop-test" + Mods.Extension);
             try
             {
@@ -1411,13 +1414,13 @@ namespace CapriDesktop
         {
             try
             {
-                bool had = capri.ModList.HasData(mod);
+                bool had = neonApp.ModList.HasData(mod);
                 bool drop = had && DataAsk != null && DataAsk(mod);
                 string warned = null;
                 // Refused, the file is still there: shown as the error. Removed with a warning: finished, then shown.
-                try { capri.ModList.Remove(mod); }
+                try { neonApp.ModList.Remove(mod); }
                 catch (ModException error) { if (File.Exists(mod.Path)) throw; warned = error.Message; }
-                if (drop) capri.ModList.DropData(mod);
+                if (drop) neonApp.ModList.DropData(mod);
                 FillMods();
                 ModSays(warned ?? mod.File.Name + " is removed" + (!had ? "." : drop ? ", with its data." : ". Its data is kept."), warned != null);
             }
@@ -1430,8 +1433,8 @@ namespace CapriDesktop
         {
             try
             {
-                Directory.CreateDirectory(capri.ModList.Folder);
-                using (Process.Start("explorer.exe", "\"" + capri.ModList.Folder + "\"")) { }
+                Directory.CreateDirectory(neonApp.ModList.Folder);
+                using (Process.Start("explorer.exe", "\"" + neonApp.ModList.Folder + "\"")) { }
             }
             catch (Exception error)
             {
@@ -1443,7 +1446,7 @@ namespace CapriDesktop
 #if CHECKS
         internal void CheckModData(List<string> checks, string output)
         {
-            Mods mods = capri.ModList;
+            Mods mods = neonApp.ModList;
             Func<Mod, bool> askWas = DataAsk;
             int asked = 0;
             bool answer = false;
@@ -1489,7 +1492,7 @@ namespace CapriDesktop
             {
                 DataAsk = askWas;
                 Mod left = mods.All.Find(one => one.File.Id == "data-check");
-                if (left != null) { try { mods.DropData(left); mods.Remove(left); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                if (left != null) { try { mods.DropData(left); mods.Remove(left); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 if (File.Exists(file)) File.Delete(file);
             }
         }
@@ -1520,7 +1523,7 @@ namespace CapriDesktop
         {
             FormWindowState wasState = WindowState;
             Restore();
-            Mods mods = capri.ModList;
+            Mods mods = neonApp.ModList;
             Func<string, string, string> sample = delegate(string name, string body)
             {
                 string file = Path.Combine(output, name);
@@ -1611,12 +1614,12 @@ namespace CapriDesktop
             if (kept > 300 || !File.ReadAllText(mods.LogPath).Contains("line 399")) throw new Exception("Her hearing log didn't keep only its last lines: " + kept);
             checks.Add("PASS her hearing log is built in: kept with no mod on, not taken by a mod's coming or going, its last lines only");
             CheckModCogs(checks, output);
-            string statusWrong = StatusAndPickCheck(capri.ModsPluginsSaved);
+            string statusWrong = StatusAndPickCheck(neonApp.ModsPluginsSaved);
             if (statusWrong != null) throw new Exception(statusWrong);
             checks.Add("PASS Mods > INSTALLED shows the kind picked, Mods or Plug-ins, lit, kept in her saved settings; the status box reads " + StatusOk + " at rest, shows a message in its colour and goes back");
             CheckDirectory(checks, output);
             // Her own code mods it stopped, laid again and running, so no check after it finds them gone.
-            capri.ModsBack();
+            neonApp.ModsBack();
         }
 #endif
     }

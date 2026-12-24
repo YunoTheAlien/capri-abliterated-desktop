@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Web.Script.Serialization;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The Skills core: graphs as Blueprinting saves them, run with its rules. It knows no screen, window or folder;
     // a host brings its own value types, hooks and limits through SkillsRules.

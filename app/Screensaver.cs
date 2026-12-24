@@ -4,7 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her screensaver's looks by name, and what she asks of a showing. The screensaver itself is a mod of its own,
     // screensaver, with its look in its own sliders in Toggles.
@@ -15,9 +15,9 @@ namespace CapriDesktop
 
         // Her ask for one showing: the look asked for, or one of those switched on in Toggles. Her screensavers are silent;
         // one that has a sound ships it inside its own mod.
-        internal static CapriSaverAsk Ask(string asked, bool sound)
+        internal static NeonSaverAsk Ask(string asked, bool sound)
         {
-            CapriSaverAsk ask = new CapriSaverAsk();
+            NeonSaverAsk ask = new NeonSaverAsk();
             string style = (asked ?? SysLines.SaverStyleSaved() ?? "").Trim();
             ask.Look = Terminals;
             foreach (string one in Styles) if (style.Equals(one, StringComparison.OrdinalIgnoreCase)) ask.Look = one;
@@ -30,18 +30,18 @@ namespace CapriDesktop
         private double saverCheckedAt;
 
         // The screensaver mod running now, or null when it is off or missing.
-        private ICapriScreensaver SaverMod { get { return ModList == null ? null : ModList.Screensaver; } }
+        private INeonScreensaver SaverMod { get { return ModList == null ? null : ModList.Screensaver; } }
 
-        private bool SaverShowing { get { ICapriScreensaver mod = SaverMod; return alertWindows.Count > 0 || (mod != null && mod.Showing); } }
+        private bool SaverShowing { get { INeonScreensaver mod = SaverMod; return alertWindows.Count > 0 || (mod != null && mod.Showing); } }
 
         // The looks of the screensaver mod running now, for Test > Screensavers; none when it is off.
         internal string[] SaverLooks
         {
             get
             {
-                ICapriScreensaver mod = SaverMod;
+                INeonScreensaver mod = SaverMod;
                 try { return mod == null ? new string[0] : mod.Looks ?? new string[0]; }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return new string[0]; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return new string[0]; }
             }
         }
 
@@ -116,9 +116,9 @@ namespace CapriDesktop
         // the setting can be heard.
         private bool ShowSaver(string style, double settles, bool asked, bool anyKey, double ends)
         {
-            ICapriScreensaver mod = SaverMod;
+            INeonScreensaver mod = SaverMod;
             if (mod == null) return false;
-            CapriSaverAsk ask = SaverLook.Ask(style, asked);
+            NeonSaverAsk ask = SaverLook.Ask(style, asked);
             ask.Settles = settles;
             ask.AnyKey = anyKey;
             ask.Ends = ends;
@@ -175,7 +175,7 @@ namespace CapriDesktop
                 {
                     alertWindows.Remove(held);
                     if (alertWindows.Count == 0) AlertSound.Off();
-                    foreach (AlertWindow other in alertWindows.ToArray()) { try { other.Close(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                    foreach (AlertWindow other in alertWindows.ToArray()) { try { other.Close(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 };
             }
             // At her prank volume, as her other prank sounds play; a check records it rather than sounding it.
@@ -198,11 +198,11 @@ namespace CapriDesktop
         private void SaverOff()
         {
             AlertSound.Off();
-            foreach (AlertWindow one in alertWindows.ToArray()) { try { one.Close(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
-            ICapriScreensaver mod = SaverMod;
+            foreach (AlertWindow one in alertWindows.ToArray()) { try { one.Close(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
+            INeonScreensaver mod = SaverMod;
             if (mod == null) return;
             try { mod.Hide(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // The screensaver mod put up as she does it: every window open, layered and drawn. One that isn't layered has every
@@ -210,7 +210,7 @@ namespace CapriDesktop
 #if CHECKS
         private void SmokeSaverDraws(List<string> checks)
         {
-            ICapriScreensaver mod = SaverMod;
+            INeonScreensaver mod = SaverMod;
             if (mod == null) { checks.Add("LIMIT the screensaver mod isn't running here, so its windows weren't put up"); return; }
             if (SaverShowing) SaverOff();
             List<string> wrong = new List<string>();
@@ -247,7 +247,7 @@ namespace CapriDesktop
 #if CHECKS
         private void SmokeSaverFade(List<string> checks)
         {
-            ICapriScreensaver mod = SaverMod;
+            INeonScreensaver mod = SaverMod;
             if (mod == null) { checks.Add("LIMIT the screensaver mod isn't running here, so its fade wasn't checked"); return; }
             Type window = mod.GetType().Assembly.GetType("SaverWindow");
             System.Reflection.MethodInfo check = window == null ? null : window.GetMethod("FadeCheck", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);

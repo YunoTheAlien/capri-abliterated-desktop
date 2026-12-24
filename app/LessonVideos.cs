@@ -5,9 +5,9 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
-    // Videos on YouTube for a mod's words (a lesson's name), read on each Capri as it runs: each one's
+    // Videos on YouTube for a mod's words (a lesson's name), read on each DesktopNeon as it runs: each one's
     // title and, where YouTube gives them, its captions as plain words. Only the words go out; nothing is signed in.
     internal static class LessonVideos
     {
@@ -40,7 +40,7 @@ namespace CapriDesktop
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             HttpWebRequest request = NetPolicy.Open(NetPolicy.Web, address);
-            request.UserAgent = CapriDesktop.Anon.Agent;
+            request.UserAgent = DesktopNeon.Anon.Agent;
             request.Headers["Accept-Language"] = "en";
             request.Timeout = 10000;
             request.ReadWriteTimeout = 10000;

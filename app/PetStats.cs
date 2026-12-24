@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her six needs while a pet game runs: 0 to 100, raised through her act maths, run down hourly at her personality's
     // and mood's rates, each changing what she does when low. With no pet game, none of it is kept or felt.

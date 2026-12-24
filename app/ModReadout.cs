@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A mod's unreadable code laid out by her brain before the approve box, as text only: nothing is compiled, loaded
     // or run. The reach list and questions still come from the original, so a copy can't make a mod look safer.

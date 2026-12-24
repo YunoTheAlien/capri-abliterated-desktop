@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: dragon-story
 // name: DragonStory (beta)
-// version: 0.2.1
+// version: 0.2.2
 // author: Yuno
 // description: A tabletop campaign she runs as your game master, compatible with fifth edition. The free rules are her base set; books you own are read on this PC only.
 // permissions: brain, books, web
@@ -15,25 +15,25 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
-using CapriDesktop;
+using DesktopNeon;
 
 // She runs the game, you play. The free rules' sums are in code; her brain tells what they decided and voices the people
 // met. Their own books' words go to her own brain only, never the free brains.
-public class DragonStory : ICapriMod
+public class DragonStory : INeonMod
 {
-    private ICapriHost capri;
+    private INeonHost neonApp;
     private readonly Random dice = new Random();
     private Game game;
     private Library rules, theirs;
     private bool asking;
 
-    public void Start(ICapriHost host)
+    public void Start(INeonHost host)
     {
-        capri = host;
+        neonApp = host;
         game = Game.Load(GameFile) ?? new Game();
-        rules = Library.FromText(ReadIf(Path.Combine(capri.Folder, SrdFile)), "free rules");
-        theirs = Library.FromText(ReadIf(Path.Combine(capri.Folder, BooksFile)), "their books");
-        if (capri.Mainframe != null) capri.Mainframe.AddTile("DragonStory", "play", delegate { capri.Web.Open("DragonStory", "index.html", FromPage); });
+        rules = Library.FromText(ReadIf(Path.Combine(neonApp.Folder, SrdFile)), "free rules");
+        theirs = Library.FromText(ReadIf(Path.Combine(neonApp.Folder, BooksFile)), "their books");
+        if (neonApp.Mainframe != null) neonApp.Mainframe.AddTile("DragonStory", "play", delegate { neonApp.Web.Open("DragonStory", "index.html", FromPage); });
     }
 
     public bool Heard(string words) { return false; }
@@ -44,7 +44,7 @@ public class DragonStory : ICapriMod
     internal const string SrdFile = "srd-5.2.1.txt", BooksFile = "their-books.txt";
     internal const string Credit = "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.";
 
-    private string GameFile { get { return Path.Combine(capri.Folder, "campaign.txt"); } }
+    private string GameFile { get { return Path.Combine(neonApp.Folder, "campaign.txt"); } }
 
     private static string ReadIf(string file) { try { return File.Exists(file) ? File.ReadAllText(file) : null; } catch (IOException) { return null; } }
 
@@ -873,7 +873,7 @@ public class DragonStory : ICapriMod
         Show();
     }
 
-    private void Show() { if (capri.Web != null && capri.Web.IsOpen) capri.Web.Send(PageState()); }
+    private void Show() { if (neonApp.Web != null && neonApp.Web.IsOpen) neonApp.Web.Send(PageState()); }
 
     private static class Json
     {
@@ -1097,10 +1097,10 @@ public class DragonStory : ICapriMod
     // A book they pick read in, a page at a time off her thread, onto the end of their books' text in her folder.
     public void ReadBook(Action<string> done)
     {
-        capri.Books.Pick("A book for DragonStory", delegate(string pdf)
+        neonApp.Books.Pick("A book for DragonStory", delegate(string pdf)
         {
             if (pdf == null) { if (done != null) done(null); return; }
-            int pages = capri.Books.Pages(pdf);
+            int pages = neonApp.Books.Pages(pdf);
             if (pages < 1) { if (done != null) done("That book couldn't be read."); return; }
             StringBuilder read = new StringBuilder();
             Action<int> next = null;
@@ -1108,13 +1108,13 @@ public class DragonStory : ICapriMod
             {
                 if (page > pages)
                 {
-                    File.AppendAllText(Path.Combine(capri.Folder, BooksFile), read.ToString());
-                    theirs = Library.FromText(ReadIf(Path.Combine(capri.Folder, BooksFile)), "their books");
-                    capri.Log("DragonStory: read " + Path.GetFileName(pdf) + ", " + pages + " pages.");
+                    File.AppendAllText(Path.Combine(neonApp.Folder, BooksFile), read.ToString());
+                    theirs = Library.FromText(ReadIf(Path.Combine(neonApp.Folder, BooksFile)), "their books");
+                    neonApp.Log("DragonStory: read " + Path.GetFileName(pdf) + ", " + pages + " pages.");
                     if (done != null) done(null);
                     return;
                 }
-                capri.Books.Page(pdf, page, delegate(string words) { if (words != null) read.Append(words).Append('\n'); next(page + 1); });
+                neonApp.Books.Page(pdf, page, delegate(string words) { if (words != null) read.Append(words).Append('\n'); next(page + 1); });
             };
             next(1);
         });
@@ -1173,11 +1173,11 @@ public class DragonStory : ICapriMod
     // Their books' words go to her own brain only; with none, the ask goes again with the free rules alone.
     private void Ask(string system, string question, bool books, Action<string> answered, string freeOnly = null)
     {
-        if (!books) { capri.Brain.AskFree(system, question, answered); return; }
-        capri.Brain.AskOwn(system, question, delegate(string own)
+        if (!books) { neonApp.Brain.AskFree(system, question, answered); return; }
+        neonApp.Brain.AskOwn(system, question, delegate(string own)
         {
             if (!string.IsNullOrWhiteSpace(own)) { answered(own); return; }
-            capri.Brain.AskFree(freeOnly ?? Master(), question, answered);
+            neonApp.Brain.AskFree(freeOnly ?? Master(), question, answered);
         });
     }
 

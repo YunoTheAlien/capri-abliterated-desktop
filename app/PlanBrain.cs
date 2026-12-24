@@ -8,7 +8,7 @@ using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Their own Claude or ChatGPT plan as her brain, through Claude Code or Codex on their PC (Lachy), signed in by the
     // app itself; she never reads its login. Each call runs it with no tools, MCP or saving; her tools go as text.

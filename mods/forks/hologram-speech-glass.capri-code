@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: hologram-speech-glass
 // name: Hologram Speech Glass
-// version: 0.2.2
+// version: 0.2.3
 // author: Dominik20074
 // description: Makes Capri's speech bubble translucent in Hologram mode.
 // permissions: settings
@@ -9,19 +9,19 @@
 using System;
 using System.IO;
 using System.Windows.Forms;
-using CapriDesktop;
+using DesktopNeon;
 
-public sealed class HologramSpeechGlass : ICapriMod
+public sealed class HologramSpeechGlass : INeonMod
 {
     // How solid the bubble stays in Hologram mode.
     private const float Glass = 0.63f;
-    private ICapriHost host;
+    private INeonHost host;
     private bool enabled = true;
     private string settings;
 
-    public void Start(ICapriHost capri)
+    public void Start(INeonHost neonApp)
     {
-        host = capri;
+        host = neonApp;
         settings = Path.Combine(host.Folder, "enabled.txt");
         if (File.Exists(settings)) enabled = File.ReadAllText(settings).Trim() != "off";
         host.Settings.Changed += Apply;

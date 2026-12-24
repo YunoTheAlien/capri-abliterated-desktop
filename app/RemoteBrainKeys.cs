@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // DesktopNeon Remote and her brains, the protocol's share (remote/PROTOCOL.md 8.1), with no window or brain so
     // app/RemoteTests runs it too. Keys only come in; no message here can carry one out. Her side is RemoteBrains.cs.
@@ -142,7 +142,7 @@ namespace CapriDesktop
                     };
                     if (current()) requested(item.Phone.Device.Id, item.Message, current);
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 

@@ -9,7 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The brain hub's rules: one file, written with the defaults first, read again when saved, the same settings as its
     // window. Its guardrails can be read but not loosened: a file loosening one, or a line that can't be read, is

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her love languages on the Topics page: two or three of the five, strongest first, kept per personality with her
     // topics. A personality and a mood lean her picks; one not listed here, the other side's own among them, picks freely.

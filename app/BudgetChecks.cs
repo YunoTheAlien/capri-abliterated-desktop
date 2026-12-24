@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -138,27 +138,27 @@ namespace CapriDesktop
                     || (mainframe.BudgetState ?? "").IndexOf("in $2,040", StringComparison.Ordinal) < 0) wrong.Add("a pay row's Remove key: " + mainframe.BudgetState);
                 mainframe.BudgetHead();
                 Application.DoEvents();
-                if (!Budget.Book.CapriSees || Budget.Line(SimTime.Now) == null || (mainframe.BudgetState ?? "").IndexOf("Capri: on", StringComparison.Ordinal) < 0) wrong.Add("her head switch didn't let her see it: " + mainframe.BudgetState);
+                if (!Budget.Book.NeonSees || Budget.Line(SimTime.Now) == null || (mainframe.BudgetState ?? "").IndexOf("Capri: on", StringComparison.Ordinal) < 0) wrong.Add("her head switch didn't let her see it: " + mainframe.BudgetState);
                 mainframe.BudgetHead();
                 Application.DoEvents();
-                if (Budget.Book.CapriSees || Budget.Line(SimTime.Now) != null) wrong.Add("her head switch didn't take it away again");
+                if (Budget.Book.NeonSees || Budget.Line(SimTime.Now) != null) wrong.Add("her head switch didn't take it away again");
                 string crowded = mainframe.BudgetCrowded;
                 if (crowded != null) wrong.Add("Yours: " + crowded);
                 mainframe.BudgetPicture(Path.Combine(output, "budget-yours.png"));
                 HerBudget.Set("budget-check", delegate
                 {
-                    CapriBudget hers = new CapriBudget { Pocket = 640, PerWeek = 300, Owing = 0, RainyDay = 158, SavingFor = "a new lamp", SavingPrice = 900 };
-                    hers.Bills.Add(new CapriBudgetLine("rent", 400));
-                    hers.Bills.Add(new CapriBudgetLine("power", 39));
-                    hers.Bills.Add(new CapriBudgetLine("water", 3));
-                    hers.Bought.Add(new CapriBudgetLine("groceries", 24));
+                    NeonBudget hers = new NeonBudget { Pocket = 640, PerWeek = 300, Owing = 0, RainyDay = 158, SavingFor = "a new lamp", SavingPrice = 900 };
+                    hers.Bills.Add(new NeonBudgetLine("rent", 400));
+                    hers.Bills.Add(new NeonBudgetLine("power", 39));
+                    hers.Bills.Add(new NeonBudgetLine("water", 3));
+                    hers.Bought.Add(new NeonBudgetLine("groceries", 24));
                     hers.Given = 50;
                     return hers;
                 });
                 mainframe.BudgetTab(true);
                 Application.DoEvents();
                 if (!(mainframe.BudgetState ?? "").StartsWith("Hers", StringComparison.Ordinal)) wrong.Add("Hers didn't show: " + mainframe.BudgetState);
-                CapriBudget read = HerBudget.Now();
+                NeonBudget read = HerBudget.Now();
                 if (read == null || read.Given != 50 || !mainframe.BudgetLists("From you")) wrong.Add("what was given her: " + (read == null ? "none" : read.Given + ", From you row " + mainframe.BudgetLists("From you")));
                 crowded = mainframe.BudgetCrowded;
                 if (crowded != null) wrong.Add("Hers: " + crowded);

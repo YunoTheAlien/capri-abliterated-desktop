@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What her beat pulse draws besides her: her outline's glow, and the check that she and the Mainframe's edge pulse
     // together.
@@ -306,7 +306,7 @@ namespace CapriDesktop
                     groove.PretendKick(0, -10);
                     if (kickFrames == framesBefore) throw new Exception("A kick didn't draw her: no frame within " + KickDrawLimit + " ms of the beat thread's word (pulse " + preferences.BeatPulse + ", " + Doing + ")");
                     found.Add("a kick starts her frame " + ((kickFrameAt - kickToldAt) * 1000).ToString("0") + " ms after the beat thread reads it, ahead of her frame timer");
-                    // A song from her own playlist counts as music, so she dances to it: it plays inside Capri, where
+                    // A song from her own playlist counts as music, so she dances to it: it plays inside DesktopNeon, where
                     // Windows' media sessions never see it. A short silent one, played at nothing.
                     string quiet = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "capri-pulse-" + Guid.NewGuid().ToString("N") + ".wav");
                     double loudWas = FolderTunes.Loudness;
@@ -346,7 +346,7 @@ namespace CapriDesktop
                         FolderTunes.Stop();
                         FolderTunes.Loudness = loudWas;
                         queuedAt = queuedWas;
-                        try { System.IO.File.Delete(quiet); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        try { System.IO.File.Delete(quiet); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     }
                     // A PC without Windows' media playback (an N edition, a bare test box) can't play her playlist at all, so there
                     // is nothing to count; that is said, not failed.

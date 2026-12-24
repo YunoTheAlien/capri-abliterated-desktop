@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One thing her eyes report in a frame: a label, how sure, and its box in screen pixels.
     internal sealed class SkillsSighting
@@ -34,7 +34,7 @@ namespace CapriDesktop
             "placeblock breakblock use slotput slottake noise callout play stoplayer look lookoff setjoint clampjoint setangle ragdoll override self player placeof offset distance " +
             "inwater slotitem nearest nearby").Split(' ');
 
-        internal const string HandsNodes = "Capri.SkillsNodes.hands-";
+        internal const string HandsNodes = "Neon.SkillsNodes.hands-";
 
         internal static SkillsRules Rules()
         {
@@ -115,7 +115,7 @@ namespace CapriDesktop
             Assembly self = typeof(SkillsScreen).Assembly;
             foreach (string name in self.GetManifestResourceNames())
             {
-                if (!name.StartsWith("Capri.SkillsNodes.", StringComparison.Ordinal) || !name.EndsWith(".node.json", StringComparison.Ordinal)) continue;
+                if (!name.StartsWith("Neon.SkillsNodes.", StringComparison.Ordinal) || !name.EndsWith(".node.json", StringComparison.Ordinal)) continue;
                 if (!hands && (name.StartsWith(HandsNodes, StringComparison.Ordinal) || name.StartsWith(SkillsAsk.AskNodes, StringComparison.Ordinal))) continue;
                 using (Stream from = self.GetManifestResourceStream(name))
                 using (StreamReader reader = new StreamReader(from, Encoding.UTF8)) files.Add(new KeyValuePair<string, string>(name, reader.ReadToEnd()));

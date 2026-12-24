@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Sections are theirs: added, renamed, ordered and removed in Toggles' Sections side, kept by id so a rename never
     // loses an app. TOOLS' dropdown and Toggles' Sec: folds read the same list; every app sits in one, else Uncategorised.
@@ -205,7 +205,7 @@ namespace CapriDesktop
         // A mod's own switches, by mod id: they sit in a Sec: fold under the mod's name, not in a fold of their own.
         private readonly Dictionary<string, ToolStripMenuItem> modFolds = new Dictionary<string, ToolStripMenuItem>();
 
-        // The section a mod asked to sit in (ICapriToggles.Join with a section's name or id).
+        // The section a mod asked to sit in (INeonToggles.Join with a section's name or id).
         private readonly Dictionary<string, string> modSections = new Dictionary<string, string>();
 
         internal void ModFold(string mod, ToolStripMenuItem fold, string asks = null)
@@ -307,8 +307,8 @@ namespace CapriDesktop
             List<SectionApp> apps = SectionApps();
             List<KeyValuePair<string, string>> sections = Sections;
             if (apps.Exists(app => app.Section == Uncategorised)) sections.Add(new KeyValuePair<string, string>(Uncategorised, UncategorisedName));
-            // The Sec: folds go before PAN: MAINFRAME SETTINGS, which comes after them.
-            int at = togglesMenu.DropDownItems.IndexOf(panFoldMenu != null ? panFoldMenu : introsMenu);
+            // The Sec: folds go before Intros, which comes after them.
+            int at = togglesMenu.DropDownItems.IndexOf(introsMenu);
             foreach (KeyValuePair<string, string> section in sections)
             {
                 ToolStripMenuItem fold = new ToolStripMenuItem(SecPrefix + section.Value) { Tag = Mainframe.SecTag + section.Key };
@@ -393,9 +393,8 @@ namespace CapriDesktop
                 foreach (ToolStripItem one in togglesMenu.DropDownItems) { ToolStripMenuItem fold = one as ToolStripMenuItem; if (fold != null && fold.HasDropDownItems && !Equals(fold.Tag, Mainframe.GeneralTag)) folds.Add(fold.Text); }
                 string order = string.Join(" | ", folds.ToArray());
                 int intros = folds.IndexOf("Intros");
-                // The Sec: folds, then PAN: MAINFRAME SETTINGS, then her own groups.
-                int panAt = folds.IndexOf(PanPrefix + "Mainframe settings");
-                bool secFirst = panAt > 0 && panAt == intros - 1 && folds.GetRange(0, panAt).TrueForAll(one => one.StartsWith(SecPrefix, StringComparison.Ordinal));
+                // The Sec: folds, then her own groups; PAN: MAINFRAME SETTINGS is gone from Toggles.
+                bool secFirst = intros > 0 && folds.IndexOf(PanPrefix + "Mainframe settings") < 0 && folds.GetRange(0, intros).TrueForAll(one => one.StartsWith(SecPrefix, StringComparison.Ordinal));
                 // Homelab shows as a fold once the brain hub is in it.
                 if (!order.Replace(" | Sec: Homelab", "").StartsWith("Sec: Main | Sec: Fun | Sec: Learning | Sec: Productivity | Sec: Utility", StringComparison.Ordinal) || !secFirst || folds.IndexOf("Screensaver") != intros + 1 || folds.Contains("Pranks"))
                     wrong.Add("the left side's order: " + order);

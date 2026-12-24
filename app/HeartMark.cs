@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A little heart beside her head, in its own window as her chat bubble is, never in a model's frames. Something she
     // likes fills an empty heart with a + as it rises; something she dislikes drains a full one with a - as it sinks.
@@ -21,7 +21,7 @@ namespace CapriDesktop
         private float scale = 1;
         private Point at;
 
-        internal HeartMark() : base("Capri's heart")
+        internal HeartMark() : base("DesktopNeon heart")
         {
             ClickThrough = true;
             ticks.Tick += delegate { Step(); };

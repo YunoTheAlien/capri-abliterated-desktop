@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her own Settings panels as tree files, built through the same Section, Make, Switch and Setting as before, so each
     // looks as it did. Each built piece is kept by its name for her fields to take.
@@ -160,7 +160,7 @@ namespace CapriDesktop
         private void DangerConfirm()
         {
             DangerBack();
-            capri.UninstallFromSettings();
+            neonApp.UninstallFromSettings();
         }
 
 #if CHECKS
@@ -206,8 +206,8 @@ namespace CapriDesktop
             + "--Explore while I'm away [switch] (command: explore away)\n--Explore after [sliderRow] y994 (setting: explore after)\n";
 
         // CAPRI in three parts, her Quiet rows' code between the first two; each part's rows are moved below as before.
-        internal const string CapriTree = "settings\n-CAPRI\n--Hologram [switch] (command: hologram)\n--Cognition engine [switch] (command: cognition engine)\n--Toggles... [buttonLarge] (command: toggles)\n";
-        internal const string CapriCareTree = "settings\n-CAPRI\n--Size [sliderRow] y82 (setting: size)\n--Check in on me [switch] (command: check ins)\n"
+        internal const string NeonTree = "settings\n-CAPRI\n--Hologram [switch] (command: hologram)\n--Cognition engine [switch] (command: cognition engine)\n--Toggles... [buttonLarge] (command: toggles)\n";
+        internal const string NeonCareTree = "settings\n-CAPRI\n--Size [sliderRow] y82 (setting: size)\n--Check in on me [switch] (command: check ins)\n"
             + "--Water [switch] (command: care water)\n---Water time [buttonSmall] (command: care time water)\n"
             + "--Stretch [switch] (command: care stretch)\n---Stretch time [buttonSmall] (command: care time stretch)\n"
             + "--Look away [switch] (command: care look away)\n---Look away time [buttonSmall] (command: care time look away)\n"
@@ -216,7 +216,7 @@ namespace CapriDesktop
             + "--Game break [switch] (command: care game break)\n---Game break time [buttonSmall] (command: care time game break)\n"
 
             + "--Edit check-in lines [buttonLarge] y335 h20 (command: edit check-ins)\n";
-        internal const string CapriPatsTree = "settings\n-CAPRI\n--Interaction stroke [sliderRow] y138 (setting: pat stroke)\n"
+        internal const string NeonPatsTree = "settings\n-CAPRI\n--Interaction stroke [sliderRow] y138 (setting: pat stroke)\n"
             + "--Chaos when upset [switch] (command: chaos)\n--Legacy stand [switch] (command: legacy stand)\n--Jealous of other AIs [switch] (command: jealous)\n"
             + "--Close other AIs for me [switch] (command: close ais)\n--Apps she may close [dropdown] Choose apps (command: choose apps)\n";
 
@@ -230,7 +230,7 @@ namespace CapriDesktop
         // The custom model goes to SETUP with FALLBACK's rows, between BRAIN and FALLBACK; Local servers is SETUP's Provider key.
         internal const string BrainModelTree = "settings\n-BRAIN\n--Custom model name [entry] y522\n--Use [buttonSmall] x280 y525 w76 h22 (command: use custom)\n"
             + "--Custom model note [caption] y550\n";
-        internal const string BrainFallbackTree ="settings\n-BRAIN\n--Local fallback [switch] y646 (command: local fallback)\n"
+        internal const string BrainFallbackTree ="settings\n-BRAIN\n--Online fallback [switch] y646 (command: online fallback)\n--Local fallback [switch] y674 (command: local fallback)\n"
             + "--Fallback list [dropdown] Refresh (command: refresh fallback)\n--Fallback brain [dropdown] None (command: fallback brain)\n"
             + "--Brains in use [lightPair] No cloud / No local\n--Local priority [buttonRow]\n---Secondary [buttonSmall] (command: cloud first)\n"
             + "---Primary [buttonSmall] (command: local first)\n";
@@ -267,50 +267,50 @@ namespace CapriDesktop
         {
             Dictionary<string, Action> commands = new Dictionary<string, Action>(StringComparer.OrdinalIgnoreCase)
             {
-                { "pop times", delegate { using (PopWindow dialog = new PopWindow(capri)) dialog.ShowDialog(this); } },
+                { "pop times", delegate { using (PopWindow dialog = new PopWindow(neonApp)) dialog.ShowDialog(this); } },
                 { "uninstall ask", delegate { DangerAsk(); } }, { "uninstall confirm", delegate { DangerConfirm(); } },
-                { "mini player", delegate { capri.TogglePlayer(); } },
-                { "dance", delegate { capri.ToggleDance(); } },
-                { "intro", delegate { capri.ToggleIntro(); } },
-                { "remember panel", delegate { capri.ToggleRememberPanel(); } }, { "on top", delegate { capri.ToggleOnTop(); } },
+                { "mini player", delegate { neonApp.TogglePlayer(); } },
+                { "dance", delegate { neonApp.ToggleDance(); } },
+                { "intro", delegate { neonApp.ToggleIntro(); } },
+                { "remember panel", delegate { neonApp.ToggleRememberPanel(); } }, { "on top", delegate { neonApp.ToggleOnTop(); } },
                 { "custom colours", delegate { OpenColours(); } },
-                { "mini games", delegate { ShowMiniGames(); } }, { "game notes", delegate { ShowGameNotes(); } }, { "reactions", delegate { capri.ToggleReactions(); } },
-                { "game sounds", delegate { capri.ToggleGameSounds(); } }, { "gaming", delegate { capri.ToggleGaming(); } }, { "fast hands", delegate { capri.ToggleFastHands(); } }, { "instant reflex", delegate { capri.ToggleInstantReflex(); } },
-                { "mute", delegate { capri.SetMute(gameMute.Checked); } }, { "clips", delegate { capri.ToggleClips(); } },
-                { "clip moments", delegate { capri.ToggleClipMoments(); } }, { "open clips", delegate { capri.OpenClips(); } },
+                { "mini games", delegate { ShowMiniGames(); } }, { "game notes", delegate { ShowGameNotes(); } }, { "reactions", delegate { neonApp.ToggleReactions(); } },
+                { "game sounds", delegate { neonApp.ToggleGameSounds(); } }, { "gaming", delegate { neonApp.ToggleGaming(); } }, { "fast hands", delegate { neonApp.ToggleFastHands(); } }, { "instant reflex", delegate { neonApp.ToggleInstantReflex(); } },
+                { "mute", delegate { neonApp.SetMute(gameMute.Checked); } }, { "clips", delegate { neonApp.ToggleClips(); } },
+                { "clip moments", delegate { neonApp.ToggleClipMoments(); } }, { "open clips", delegate { neonApp.OpenClips(); } },
                 { "husk", delegate { huskMenu.Show(huskMode, new Point(0, huskMode.Height)); } },
                 { "thinking", delegate { thinkingMenu.Show(thinkingLevel, new Point(0, thinkingLevel.Height)); } },
-                { "extra json", delegate { OpenThinkingExtra(); } }, { "verbosity", delegate { capri.ToggleHuskVerbosity(); } },
-                { "model lock", delegate { capri.ToggleStayOnModel(); } }, { "follow-ups", delegate { capri.ToggleFollowUps(); } },
-                { "local fallback", delegate { capri.ToggleLocalFallback(); } }, { "refresh fallback", delegate { RefreshFallback(); } },
+                { "extra json", delegate { OpenThinkingExtra(); } }, { "verbosity", delegate { neonApp.ToggleHuskVerbosity(); } },
+                { "model lock", delegate { neonApp.ToggleStayOnModel(); } }, { "follow-ups", delegate { neonApp.ToggleFollowUps(); } },
+                { "local fallback", delegate { neonApp.ToggleLocalFallback(); } }, { "online fallback", delegate { neonApp.SetBetterConversations(!neonApp.BetterConversationsOn); Sync(); } }, { "refresh fallback", delegate { RefreshFallback(); } },
                 { "fallback brain", delegate { ShowTimed(fallbackMenu, fallbackBrain, "Fallback brain"); } },
-                { "cloud first", delegate { if (!cloudPriority.Dimmed) capri.SetLocalFirst(false); } },
-                { "local first", delegate { if (!localPriority.Dimmed) capri.SetLocalFirst(true); } },
-                { "cognition engine", delegate { capri.SetBetterConversations(betterTalk.Checked); Sync(); } },
-                { "hologram", delegate { capri.ToggleHologram(); } }, { "toggles", delegate { OpenToggles(); } }, { "check ins", delegate { capri.ToggleCheckIns(); } },
-                { "edit check-ins", delegate { capri.OpenCare(); } }, { "chaos", delegate { capri.ToggleUpsetChaos(); } },
-                { "legacy stand", delegate { capri.ToggleLegacyStand(); } }, { "jealous", delegate { capri.ToggleJealousAIs(); } }, { "close ais", delegate { capri.ToggleCloseAIs(); } },
+                { "cloud first", delegate { if (!cloudPriority.Dimmed) neonApp.SetLocalFirst(false); } },
+                { "local first", delegate { if (!localPriority.Dimmed) neonApp.SetLocalFirst(true); } },
+                { "cognition engine", delegate { neonApp.SetBetterConversations(betterTalk.Checked); Sync(); } },
+                { "hologram", delegate { neonApp.ToggleHologram(); } }, { "toggles", delegate { OpenToggles(); } }, { "check ins", delegate { neonApp.ToggleCheckIns(); } },
+                { "edit check-ins", delegate { neonApp.OpenCare(); } }, { "chaos", delegate { neonApp.ToggleUpsetChaos(); } },
+                { "legacy stand", delegate { neonApp.ToggleLegacyStand(); } }, { "jealous", delegate { neonApp.ToggleJealousAIs(); } }, { "close ais", delegate { neonApp.ToggleCloseAIs(); } },
                 { "choose apps", delegate { jealousMenu.Show(jealousApps, new Point(0, jealousApps.Height)); } },
                 { "vault", delegate { ShowMemoryVault(); } }, { "memories", delegate { OpenMemory(); } }, { "gifs", delegate { OpenGifs(); } },
-                { "startup", delegate { capri.ToggleStartup(); } }, { "discord", delegate { capri.ToggleDiscord(); } }, { "cursor", delegate { capri.ToggleCursor(); } },
-                { "remembering", delegate { capri.ToggleRemembering(); } }, { "security", delegate { OpenSecurity(); } },
-                { "keep awake", delegate { capri.ToggleKeepAwake(); } }, { "hide full screen", delegate { capri.ToggleHideFullScreen(); } },
-                { "player full screen", delegate { capri.TogglePlayerFullScreen(); } }, { "explore away", delegate { capri.ToggleExploreAway(); } },
-                { "watch", delegate { capri.ToggleWatch(); } }, { "screens", delegate { ShowScreens(); } }, { "caught up", delegate { capri.ToggleCaughtUp(); } },
+                { "startup", delegate { neonApp.ToggleStartup(); } }, { "discord", delegate { neonApp.ToggleDiscord(); } }, { "cursor", delegate { neonApp.ToggleCursor(); } },
+                { "remembering", delegate { neonApp.ToggleRemembering(); } }, { "security", delegate { OpenSecurity(); } },
+                { "keep awake", delegate { neonApp.ToggleKeepAwake(); } }, { "hide full screen", delegate { neonApp.ToggleHideFullScreen(); } },
+                { "player full screen", delegate { neonApp.TogglePlayerFullScreen(); } }, { "explore away", delegate { neonApp.ToggleExploreAway(); } },
+                { "watch", delegate { neonApp.ToggleWatch(); } }, { "screens", delegate { ShowScreens(); } }, { "caught up", delegate { neonApp.ToggleCaughtUp(); } },
                 { "talk key", delegate { PickKeys(0); } }, { "mute key", delegate { PickKeys(1); } }, { "type key", delegate { PickKeys(2); } },
                 { "hide key", delegate { PickKeys(3); } }, { "quiet key", delegate { PickKeys(4); } }, { "push key", delegate { PickKeys(Companion.PushSlot); } },
                 { "gaming key", delegate { PickKeys(5); } }, { "mainframe key", delegate { PickKeys(Companion.FrameSlot); } },
                 { "confirm keys", delegate { ConfirmKeys(); } }, { "cancel keys", delegate { CancelKeys(); } }, { "push off", delegate { ClearPush(); } },
-                { "md editor", delegate { EditNotes(false); } }, { "her folder", delegate { capri.OpenHerFolder(); } },
-                { "personality menu", delegate { ShowPersonalityMenu(); } }, { "get to know", delegate { capri.GetToKnow(); } },
-                { "save nickname", delegate { UseNickname(); } }, { "pronouns", delegate { ShowPronouns(); } }, { "weather", delegate { capri.ToggleWeather(); } }, { "remind me", delegate { capri.ToggleRemindMe(); } },
-                { "chimes", delegate { capri.ToggleChimes(); } }, { "chime sent", delegate { capri.ToggleChime(Chime.Sent); } },
-                { "chime heard", delegate { capri.ToggleChime(Chime.Heard); } }, { "chime listening", delegate { capri.ToggleChime(Chime.Listening); } }, { "use custom", delegate { UseCustom(); } },
+                { "md editor", delegate { EditNotes(false); } }, { "her folder", delegate { neonApp.OpenHerFolder(); } },
+                { "personality menu", delegate { ShowPersonalityMenu(); } }, { "get to know", delegate { neonApp.GetToKnow(); } },
+                { "save nickname", delegate { UseNickname(); } }, { "pronouns", delegate { ShowPronouns(); } }, { "weather", delegate { neonApp.ToggleWeather(); } }, { "remind me", delegate { neonApp.ToggleRemindMe(); } },
+                { "chimes", delegate { neonApp.ToggleChimes(); } }, { "chime sent", delegate { neonApp.ToggleChime(Chime.Sent); } },
+                { "chime heard", delegate { neonApp.ToggleChime(Chime.Heard); } }, { "chime listening", delegate { neonApp.ToggleChime(Chime.Listening); } }, { "use custom", delegate { UseCustom(); } },
             };
             for (int at = 0; at < Care.Names.Length; at++)
             {
                 CareKind kind = (CareKind)at;
-                commands["care " + Care.Names[at]] = delegate { capri.ToggleCare(kind); };
+                commands["care " + Care.Names[at]] = delegate { neonApp.ToggleCare(kind); };
                 commands["care time " + Care.Names[at]] = delegate { ChooseCareTime(kind); };
             }
             Dictionary<string, string[]> steps = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
@@ -329,38 +329,38 @@ namespace CapriDesktop
             };
             Dictionary<string, Action<int>> levels = new Dictionary<string, Action<int>>(StringComparer.OrdinalIgnoreCase)
             {
-                { "wander", delegate(int at) { wanderName.Text = WanderNames[at]; capri.SetWanderLevel(at); } },
-                { "sleep", delegate(int at) { sleepName.Text = SleepNames[at]; capri.SetSleepAfter(Sleeps[at]); } },
-                { "pop-ins", delegate(int at) { popsName.Text = PopNames[at]; capri.SetPopPace(at); } },
+                { "wander", delegate(int at) { wanderName.Text = WanderNames[at]; neonApp.SetWanderLevel(at); } },
+                { "sleep", delegate(int at) { sleepName.Text = SleepNames[at]; neonApp.SetSleepAfter(Sleeps[at]); } },
+                { "pop-ins", delegate(int at) { popsName.Text = PopNames[at]; neonApp.SetPopPace(at); } },
                 // The size is set when the slider is let go (its Released, on her field); moving it only shows the size.
                 { "mainframe size", delegate(int at) { ShowFrameSize(); } },
-                { "mainframe colours", delegate(int at) { capri.SetMainframeColours(at); } },
-                { "every", delegate(int at) { gapName.Text = GapNames[at]; capri.SetGlanceGap(Gaps[at]); } },
-                { "watch memory", delegate(int at) { capri.SetWatchMemory(WatchLines[at]); } },
+                { "mainframe colours", delegate(int at) { neonApp.SetMainframeColours(at); } },
+                { "every", delegate(int at) { gapName.Text = GapNames[at]; neonApp.SetGlanceGap(Gaps[at]); } },
+                { "watch memory", delegate(int at) { neonApp.SetWatchMemory(WatchLines[at]); } },
                 { "size", delegate(int at)
                     {
                         // Guarded: a mismatch between the two lists used to leave the size unapplied and the slider looking stuck.
                         int step = Math.Max(0, Math.Min(Math.Min(SizeNames.Length, SizeSteps.Length) - 1, at));
                         sizeName.Text = SizeNames[step];
-                        capri.SetCharacterSize(SizeSteps[step]);
+                        neonApp.SetCharacterSize(SizeSteps[step]);
                     } },
-                { "pat stroke", delegate(int at) { capri.SetPatStroke(at); } },
-                { "sound set", delegate(int at) { chimeSetName.Text = SetNames()[at]; capri.SetChimeSet(Chimes.Picked[at]); } },
-                { "chime volume", delegate(int at) { chimeVolumeName.Text = ChimeVolumeNames[at]; capri.SetChimeVolume((at + 1) * 10); } },
-                { "scroll limit", delegate(int at) { capri.SetDoomscrollStep(at == 0 ? 0 : Doomscroll.Limits[at - 1]); } },
-                { "comments", delegate(int at) { commentsName.Text = Commentary.PaceNames[at]; capri.SetCommentPace(at); } },
+                { "pat stroke", delegate(int at) { neonApp.SetPatStroke(at); } },
+                { "sound set", delegate(int at) { chimeSetName.Text = SetNames()[at]; neonApp.SetChimeSet(Chimes.Picked[at]); } },
+                { "chime volume", delegate(int at) { chimeVolumeName.Text = ChimeVolumeNames[at]; neonApp.SetChimeVolume((at + 1) * 10); } },
+                { "scroll limit", delegate(int at) { neonApp.SetDoomscrollStep(at == 0 ? 0 : Doomscroll.Limits[at - 1]); } },
+                { "comments", delegate(int at) { commentsName.Text = Commentary.PaceNames[at]; neonApp.SetCommentPace(at); } },
                 { "clip length", delegate(int at) { SaveClipOptions(); } }, { "clip rate", delegate(int at) { SaveClipOptions(); } },
                 { "clip size", delegate(int at) { SaveClipOptions(); } }, { "clip bits", delegate(int at) { SaveClipOptions(); } },
-                { "replies", delegate(int at) { repliesName.Text = Lengths[at]; capri.SetWordiness(at); } },
-                { "memory", delegate(int at) { recallName.Text = Lengths[at]; capri.SetRecall(Recalls[at]); } },
-                { "memory size", delegate(int at) { memorySizeName.Text = MemoryNames[at]; capri.SetMemorySize(Brain.MemorySizes[at]); } },
-                { "max reply", delegate(int at) { replyLengthName.Text = ReplyNames[at]; capri.SetReplyLength(at); } },
-                { "bubble", delegate(int at) { bubbleName.Text = BubbleNames[at]; capri.SetBubbleTime(at); } },
-                { "power saver", delegate(int at) { powerSaverName.Text = SaverNames[at]; capri.SetPowerSaver(at); } },
-                { "music app", delegate(int at) { musicAppName.Text = Hands.MusicSteps()[at]; capri.SetMusicApp(at); } },
-                { "perch", delegate(int at) { capri.SetPerchFps(Companion.PerchRates[at]); ShowPerch(); } },
-                { "explore after", delegate(int at) { capri.SetExploreAfter(AwayTimes[at]); } },
-                { "lines back", delegate(int at) { if (!syncing) capri.SetLinesBack(Companion.LinesBackSteps[at]); } },
+                { "replies", delegate(int at) { repliesName.Text = Lengths[at]; neonApp.SetWordiness(at); } },
+                { "memory", delegate(int at) { recallName.Text = Lengths[at]; neonApp.SetRecall(Recalls[at]); } },
+                { "memory size", delegate(int at) { memorySizeName.Text = MemoryNames[at]; neonApp.SetMemorySize(Brain.MemorySizes[at]); } },
+                { "max reply", delegate(int at) { replyLengthName.Text = ReplyNames[at]; neonApp.SetReplyLength(at); } },
+                { "bubble", delegate(int at) { bubbleName.Text = BubbleNames[at]; neonApp.SetBubbleTime(at); } },
+                { "power saver", delegate(int at) { powerSaverName.Text = SaverNames[at]; neonApp.SetPowerSaver(at); } },
+                { "music app", delegate(int at) { musicAppName.Text = Hands.MusicSteps()[at]; neonApp.SetMusicApp(at); } },
+                { "perch", delegate(int at) { neonApp.SetPerchFps(Companion.PerchRates[at]); ShowPerch(); } },
+                { "explore after", delegate(int at) { neonApp.SetExploreAfter(AwayTimes[at]); } },
+                { "lines back", delegate(int at) { if (!syncing) neonApp.SetLinesBack(Companion.LinesBackSteps[at]); } },
             };
             VoiceWiring(commands, steps, levels);
             return new TreeWiring
@@ -425,8 +425,8 @@ namespace CapriDesktop
         {
             string folder = System.IO.Path.Combine(output, "you-keys");
             System.IO.Directory.CreateDirectory(folder);
-            string savedWas = capri.PanelsSaved;
-            bool pagedWas = paged, foldedWas = capri.FoldedNow("YOU"), foldableWas = capri.FoldOn("YOU");
+            string savedWas = neonApp.PanelsSaved;
+            bool pagedWas = paged, foldedWas = neonApp.FoldedNow("YOU"), foldableWas = neonApp.FoldOn("YOU");
             List<string> wrong = new List<string>();
             Action<string> look = delegate(string step)
             {
@@ -455,28 +455,28 @@ namespace CapriDesktop
                 ShowSettings(true);
                 ScrollPage(0);
                 look("first");
-                capri.SavePanels("VOICE;YOU;SOUNDS;CLIPS;MOVES;GAMES;WEATHER|GENERAL SETTINGS;CAPRI;DOOMSCROLL;WATCH;BRAIN;KEYS");
+                neonApp.SavePanels("VOICE;YOU;SOUNDS;CLIPS;MOVES;GAMES;WEATHER|GENERAL SETTINGS;CAPRI;DOOMSCROLL;WATCH;BRAIN;KEYS");
                 SavedOrder();
                 Restack();
                 ScrollPage(PanelTop(FindPanel("YOU")) - 120);
                 look("under-voice");
                 foldable(true);
-                capri.SetFolded("YOU", true);
+                neonApp.SetFolded("YOU", true);
                 FoldsChanged();
                 if (!FindPanel("YOU").Folded) wrong.Add("YOU didn't fold");
                 look("under-voice-folded");
             }
             finally
             {
-                capri.SetFolded("YOU", foldedWas);
+                neonApp.SetFolded("YOU", foldedWas);
                 foldable(foldableWas);
                 ApplyFolds();
                 if (string.IsNullOrEmpty(savedWas)) SetPanels(StockLeft, StockRight);
-                capri.SavePanels(savedWas);
+                neonApp.SavePanels(savedWas);
                 SavedOrder();
                 Neighbours();
                 Restack();
-                capri.SavePanels(savedWas);
+                neonApp.SavePanels(savedWas);
                 ShowSettings(pagedWas);
                 WindowState = stateWas;
             }
@@ -509,24 +509,24 @@ namespace CapriDesktop
                 }
                 return null;
             };
-            row = capri.TogglesMenu == null ? null : find(capri.TogglesMenu.DropDownItems);
+            row = neonApp.TogglesMenu == null ? null : find(neonApp.TogglesMenu.DropDownItems);
             Func<PluginInfo, bool> askWas = PluginAsk;
-            bool was = capri.BetterConversationsOn;
+            bool was = neonApp.BetterConversationsOn;
             try
             {
                 PluginAsk = delegate { return true; };
                 // From Settings: the setting follows, and so does what Toggles shows as it opens.
                 betterTalk.Checked = !was;
-                bool fromSettings = capri.BetterConversationsOn == !was;
+                bool fromSettings = neonApp.BetterConversationsOn == !was;
                 // From Toggles: Settings follows on its next sync.
                 if (row != null) row.PerformClick();
                 Sync();
-                bool fromToggles = row == null || (capri.BetterConversationsOn == was && betterTalk.Checked == was);
+                bool fromToggles = row == null || (neonApp.BetterConversationsOn == was && betterTalk.Checked == was);
                 if (!fromSettings || !fromToggles || row == null) wrong.Add("out of step with Toggles: from Settings " + fromSettings + ", from Toggles " + fromToggles + ", Toggles row " + (row != null));
             }
             finally
             {
-                if (capri.BetterConversationsOn != was) capri.SetBetterConversations(was);
+                if (neonApp.BetterConversationsOn != was) neonApp.SetBetterConversations(was);
                 PluginAsk = askWas;
                 Sync();
             }

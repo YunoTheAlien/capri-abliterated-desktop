@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class ChessGame
     {
@@ -234,7 +234,7 @@ namespace CapriDesktop
         internal bool Ticking { get { return ticks.Enabled; } }
         internal float ScaleShown { get { return scale; } }
 
-        internal ChessBoard(ChessGame game) : base("Capri chess")
+        internal ChessBoard(ChessGame game) : base("DesktopNeon chess")
         {
             Game = game;
             AccessibleName = Text;

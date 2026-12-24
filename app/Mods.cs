@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     [DataContract]
     internal sealed class ModFile
@@ -233,11 +233,15 @@ namespace CapriDesktop
         private static List<KeyValuePair<string, string>> oldIds = new List<KeyValuePair<string, string>>(), oldKinds = new List<KeyValuePair<string, string>>();
         private static string legacyVersion;
 
+        // Old code names carried too, so other people's mods keep compiling; on unless Legacy Names is switched off.
+        internal static bool OldNamesOn = true;
+
         // Its renames read from her mods folder; none while it is out or off.
         internal static bool Translating(string modsFolder)
         {
             List<KeyValuePair<string, string>> ids = new List<KeyValuePair<string, string>>(), kinds = new List<KeyValuePair<string, string>>();
             string version = null;
+            bool switchedOff = false;
             try
             {
                 string place = Directory.Exists(modsFolder) ? Located(modsFolder, LegacyNames) : null, file = null;
@@ -246,6 +250,7 @@ namespace CapriDesktop
                         if (File.Exists(Path.Combine(place, LegacyNames + kind))) { file = Path.Combine(place, LegacyNames + kind); break; }
                 string offFile = Path.Combine(modsFolder, OffFile);
                 bool off = File.Exists(offFile) && Array.IndexOf(File.ReadAllLines(offFile), LegacyNames) >= 0;
+                switchedOff = off;
                 ModFile read = file != null && !off ? Read(File.ReadAllText(file)) : null;
                 if (read != null)
                     foreach (string one in read.Renames ?? new string[0])
@@ -261,6 +266,7 @@ namespace CapriDesktop
             oldIds = ids;
             oldKinds = kinds;
             legacyVersion = version;
+            OldNamesOn = !switchedOff;
             return ids.Count + kinds.Count > 0;
         }
 
@@ -432,8 +438,15 @@ namespace CapriDesktop
                 File.WriteAllText(Path.Combine(root, "tear.capri-code"), "tear");
                 File.WriteAllLines(Path.Combine(root, OffFile), new[] { LegacyNames });
                 bool stops = Renamed(root) == 0 && File.Exists(Path.Combine(root, "tear.capri-code"));
+                Translating(root);
+                bool codeOff = !OldNamesOn;
                 File.Delete(Path.Combine(root, OffFile));
                 if (!stops) throw new Exception("Legacy Names switched off still carried a file to its new name.");
+                Translating(root);
+                Type oldCode = OldNamesOn ? Build("using System; using CapriDesktop;\npublic class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }") : null;
+                if (!codeOff || oldCode == null) throw new Exception("Mod code naming the old namespace didn't compile with Legacy Names on, or the switch didn't reach it: off " + codeOff);
+                if (new ToolFunction { Name = "capri_settings" }.Name != "neon_settings" || new CompletionFunction { Name = "capri_settings" }.Name != "neon_settings")
+                    throw new Exception("Her settings tool asked for by its old name wasn't read as neon_settings.");
                 if (moved != 3 || !ours || !theirs) throw new Exception("The translating pass renamed someone else's mod, or not ours: moved " + moved + ", ours " + ours + ", theirs kept " + theirs);
             }
             finally { try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
@@ -460,7 +473,7 @@ namespace CapriDesktop
             }
             finally { try { Directory.Delete(idTop, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
             checks.Add("PASS our old mod ids (capri-screensaver, capri-tamagotchi, the pranks) carried once to their new ones before anything reads them: files, data folders, her mods lists, the signed approvals signed again, her settings' rows; other people's ids untouched");
-            checks.Add("PASS the translating pass (Legacy Names, its renames read from its own mod file, nothing carried while it is off): our old-kind mod files and her plug-in packages renamed to the new kinds once, one whose new copy is there set aside in _old, and other people's mods left with their own names");
+            checks.Add("PASS the translating pass (Legacy Names, its renames read from its own mod file, nothing carried while it is off; mod code naming the old namespace compiles against the new one, and her settings tool's old name is read as the new one): our old-kind mod files and her plug-in packages renamed to the new kinds once, one whose new copy is there set aside in _old, and other people's mods left with their own names");
         }
 #endif
 
@@ -512,7 +525,7 @@ namespace CapriDesktop
             ownFolder = Path.Combine(data, OwnFolderName);
             // The directory's last good list lives with her data, where a temp-folder clean cannot take it.
             ModDirectory.KeptFolder = Path.Combine(data, "mod-directory");
-            CapriDesktop.Wear.FitsFolder = Path.Combine(folder, "fits");
+            DesktopNeon.Wear.FitsFolder = Path.Combine(folder, "fits");
             if (WithStarters) AddStarters();
             All = new List<Mod>();
             Problems = new List<string>();
@@ -615,7 +628,7 @@ namespace CapriDesktop
                     }
                 }
             }
-            // One that stays off on this Capri is switched off where it was on, and Mods says why; her log, once.
+            // One that stays off on this DesktopNeon is switched off where it was on, and Mods says why; her log, once.
             if (folder != null && !pulledRead) { ModsOff.Folder(folder); pulledRead = true; }
             foreach (Mod one in All)
             {
@@ -1443,14 +1456,14 @@ namespace CapriDesktop
             foreach (ModAct one in read.Adds.Acts)
             {
                 if (one == null || string.IsNullOrWhiteSpace(one.Name) || !GoodId.IsMatch(one.Name.Replace(' ', '-'))) throw new ModException("An added act needs a name of lowercase letters, numbers and dashes.");
-                if (CapriDesktop.Acts.Find(one.Name) != null && !CapriDesktop.Acts.Added(one.Name)) throw new ModException(one.Name + " is one of her own acts; add to it with a mood term instead.");
+                if (DesktopNeon.Acts.Find(one.Name) != null && !DesktopNeon.Acts.Added(one.Name)) throw new ModException(one.Name + " is one of her own acts; add to it with a mood term instead.");
                 if (one.Like < -5 || one.Like > 5) throw new ModException("An act's like is from -5 to 5.");
                 one.Kind = string.IsNullOrWhiteSpace(one.Kind) ? "other" : one.Kind.Trim().ToLowerInvariant();
             }
             foreach (ModTerm one in read.Adds.Mood)
             {
                 if (one == null || string.IsNullOrWhiteSpace(one.Act) || Math.Abs(one.Add) > MostTerm) throw new ModException("A mood term needs an act and an add from -" + MostTerm + " to " + MostTerm + ".");
-                try { one.Who = CapriDesktop.Acts.WhoOf(one.Who); }
+                try { one.Who = DesktopNeon.Acts.WhoOf(one.Who); }
                 catch (ArgumentException error) { throw new ModException(error.Message); }
             }
             if (read.Names != null && read.Names.Wake != null)
@@ -1473,7 +1486,7 @@ namespace CapriDesktop
 
         private static void CheckDetails(ModFile read, int newest = Format)
         {
-            if (read.Format < 1 || read.Format > newest) throw new ModException("That mod needs format " + read.Format + ", and this Capri reads " + (newest == 1 ? "format 1" : "up to format " + newest) + ".");
+            if (read.Format < 1 || read.Format > newest) throw new ModException("That mod needs format " + read.Format + ", and this DesktopNeon reads " + (newest == 1 ? "format 1" : "up to format " + newest) + ".");
             if (read.Id == null || !GoodId.IsMatch(read.Id)) throw new ModException("A mod's id must be lowercase letters, numbers and dashes.");
             if (string.IsNullOrWhiteSpace(read.Name) || read.Name.Length > 40) throw new ModException("A mod needs a name of up to 40 characters.");
             if (read.Version != null && read.Version.Length > 20) throw new ModException("A mod's version can be up to 20 characters.");
@@ -1509,7 +1522,7 @@ namespace CapriDesktop
         {
             List<KeyValuePair<string, string>> made = new List<KeyValuePair<string, string>>();
             bool core = false;
-            try { core = CoreOnly != null && CoreOnly(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { core = CoreOnly != null && CoreOnly(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (core || All == null) return made;
             foreach (Mod mod in Layered()) if (mod.File.Menu != null && mod.File.Menu.Length > 0) made.Add(new KeyValuePair<string, string>(mod.File.Name ?? mod.File.Id, string.Join("\n", mod.File.Menu)));
             return made;
@@ -1526,7 +1539,7 @@ namespace CapriDesktop
         {
             List<Mod> packs = All.FindAll(mod => mod.On && (!mod.Code || mod.File.Overrides != null && mod.File.Overrides.Length > 0));
             List<string> order = null;
-            try { order = Order == null ? null : Order(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { order = Order == null ? null : Order(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (order == null || order.Count == 0) return packs;
             List<Mod> made = new List<Mod>(packs);
             made.Sort(delegate(Mod one, Mod other)
@@ -1548,7 +1561,7 @@ namespace CapriDesktop
             string[] names = WakeNames;
             List<string> exact = new List<string>(names);
             List<string> soundsLike = new List<string>(names);
-            soundsLike.Add(CapriDesktop.Brain.HerName);
+            soundsLike.Add(DesktopNeon.Brain.HerName);
             bool wantSounds = false;
             foreach (Mod mod in All)
             {
@@ -1565,11 +1578,11 @@ namespace CapriDesktop
             // in use, none, so she is her core alone.
             List<KeyValuePair<string, ModFile>> packs = new List<KeyValuePair<string, ModFile>>();
             bool core = false;
-            try { core = CoreOnly != null && CoreOnly(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { core = CoreOnly != null && CoreOnly(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             List<Mod> packMods = core ? new List<Mod>() : Layered();
             foreach (Mod mod in packMods) packs.Add(new KeyValuePair<string, ModFile>(mod.File.Name ?? mod.File.Id, mod.File));
             FileSlots.Hold(packMods);
-            CapriDesktop.Acts.Hold(packs);
+            DesktopNeon.Acts.Hold(packs);
             FileSlots.Write();
             called = exact.Count == 0 ? null : new Regex(Pattern(exact.ToArray()), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             sounds = wantSounds ? new SoundsLike(soundsLike) : null;

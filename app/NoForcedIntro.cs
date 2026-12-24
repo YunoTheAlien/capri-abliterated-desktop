@@ -4,15 +4,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // No forced door intros until the new intro is done: after a fresh start, an update or the next start no door is on
     // unless picked, and an intro mod on plays only when its Toggles > Intros switch is.
     internal sealed partial class Companion
     {
-        private sealed class NamedIntro : ICapriMod, ICapriIntroNames
+        private sealed class NamedIntro : INeonMod, INeonIntroNames
         {
-            public void Start(ICapriHost capri) { }
+            public void Start(INeonHost neonApp) { }
             public bool Heard(string words) { return false; }
             public void Stop() { }
             public string[] Intros { get { return new[] { "Door2" }; } }

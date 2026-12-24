@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One Twitch viewer she remembers: what they said to be called, when first and last seen, on how many days, and where
     // last seen as a salted hash of the channel, so she can tell another stream from this one and never knows its name.
@@ -66,7 +66,7 @@ namespace CapriDesktop
                         if (list != null) foreach (Viewer one in list) if (one != null && !string.IsNullOrEmpty(one.Login)) known[Key(one.Login)] = one;
                     }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return known;
         }
 
@@ -97,7 +97,7 @@ namespace CapriDesktop
                 using (FileStream write = File.Create(temp)) new DataContractJsonSerializer(typeof(Viewer[])).WriteObject(write, list.ToArray());
                 if (File.Exists(Kept)) File.Replace(temp, Kept, null); else File.Move(temp, Kept);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static int Count { get { lock (gate) return All().Count; } }
@@ -185,7 +185,7 @@ namespace CapriDesktop
                 waiting.Clear();
                 greeted.Clear();
                 try { if (Kept != null && File.Exists(Kept)) File.Delete(Kept); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 

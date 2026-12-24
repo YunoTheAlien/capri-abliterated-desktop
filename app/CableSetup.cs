@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class CableError : IOException
     {
@@ -31,7 +31,7 @@ namespace CapriDesktop
     // VB-Audio's setup.
     internal static class CableSetup
     {
-        internal const string Resource = "Capri.VBCABLE.zip";
+        internal const string Resource = "Neon.VBCABLE.zip";
         // VBCABLE_Driver_Pack45.zip as VB-Audio publishes it.
         internal const string PackHash = "b950e39f01af1d04ea623c8f6d8eb9b6ea5c477c637295fabf20631c85116bfb";
         // VB-CABLE's page, where people can donate. Settings' credit opens it.

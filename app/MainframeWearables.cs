@@ -6,7 +6,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Custom colours' Wearables part: a model picked (hers or a model pack), what it wears and the other wearables installed,
     // her wearing the one picked, and Take it off or Put it on. What a model wears is kept per model (Mods.WornBy, SetWorn).
@@ -118,7 +118,7 @@ namespace CapriDesktop
                 ResumeLayout(false);
             }
 
-            private Mods Mods { get { return Frame.capri.ModList; } }
+            private Mods Mods { get { return Frame.neonApp.ModList; } }
 
             // Each model: hers first, then the model packs installed.
             private List<KeyValuePair<string, string>> Models()
@@ -277,7 +277,7 @@ namespace CapriDesktop
                 bool on = pack != null && worn.Exists(one => string.Equals(one, id, StringComparison.OrdinalIgnoreCase));
                 takeKey.Text = on || pack == null ? "Take it off" : "Put it on";
                 takeKey.Enabled = pack != null;
-                picture.Shown = pack == null ? null : Frame.capri.WearingPicture(model, id);
+                picture.Shown = pack == null ? null : Frame.neonApp.WearingPicture(model, id);
             }
 
             private void Toggle()

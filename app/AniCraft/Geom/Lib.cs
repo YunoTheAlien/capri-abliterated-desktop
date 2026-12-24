@@ -2,7 +2,7 @@
 // MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE and NOTICE in app\AniCraft).
 using System;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // AniCraft geometry (layer L0): points, affine transforms, rectangles and Bezier paths.
     //

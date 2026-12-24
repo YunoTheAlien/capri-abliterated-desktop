@@ -6,7 +6,7 @@ using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe : Form, IMessageFilter, LookWindow
     {
@@ -113,12 +113,22 @@ namespace CapriDesktop
         private int hearingFold;
         private Key abliterated;
         private int abliteratedFold;
+        // One seen gap on the main page: above and under a band and between rows of keys. A key's face ends KeyFoot
+        // above its box, so rows step by its height less that. A check fails shown keys closer than it.
+        internal const int RowGap = 6, KeyFoot = 3;
+        // MAIN's band grows up and down by these, so Remote, the version and Support sit inside its plate with room.
+        private const int MainBandTaller = 5, MainBandDeeper = 16;
+        // Remote and Support: the band's two keys, one size, as tall as the rows' keys so their words sit alike.
+        internal const int BandKeyWide = 96, BandKeyTall = 28;
+        // With its plate off, MAIN's keys are a row like the rest, one even gap under the bars and over the next row.
+        private const bool MainPlate = false;
+        private const int MainKeysAt = MainPlate ? 180 + MainBandDeeper / 2 : 176, MainRowAt = MainPlate ? 208 + MainBandDeeper : MainKeysAt + 28 - KeyFoot + RowGap, UpdatesRowAt = MainRowAt + 28 - KeyFoot + RowGap;
         // The row that button sits on, so the fold below it is measured rather than guessed.
-        private const int AbliteratedAt = 282;
-        private const int AbliteratedRow = 38;
+        private const int AbliteratedAt = UpdatesRowAt + 28 - KeyFoot + RowGap;
+        private const int AbliteratedRow = 28 - KeyFoot + RowGap;
         private float voiceFilled = -1;
         private readonly Label installNote;
-        private readonly Companion capri;
+        private readonly Companion neonApp;
         private readonly Label brainName;
         private readonly Label brainNote;
         private readonly Key models;
@@ -330,7 +340,7 @@ namespace CapriDesktop
         private readonly Dictionary<Control, int> setupTop = new Dictionary<Control, int>(), fallbackTop = new Dictionary<Control, int>(), brainTop = new Dictionary<Control, int>(), customTop = new Dictionary<Control, int>();
         // The custom model's two rows on SETUP, between BRAIN's last row and FALLBACK's heading.
         private const int CustomBlock = 64;
-        private readonly HashSet<Control> voicePart = new HashSet<Control>(), capriPart = new HashSet<Control>();
+        private readonly HashSet<Control> voicePart = new HashSet<Control>(), neonPart = new HashSet<Control>();
         private Key refreshAll, convoPick, convoGet;
         private Toggle convoSwitch;
         private ContextMenuStrip convoMenu;
@@ -379,6 +389,8 @@ namespace CapriDesktop
         // the page and under the title's keys. TitleTall is its height in design px.
         private readonly Rim titleBand = new Rim { Still = true };
         private const int TitleTall = 48;
+        // Her title plate's keys and words, mid plate, the plate one row gap under the window's top rail.
+        internal const int TitleKeysTop = 23, TitleWordsTop = 18;
         private readonly List<Control> titleRow = new List<Control>();
         private readonly Rim bottomRim = new Rim();
         // Smoke tests pretend the screen's working area is this many px tall, before scaling; 0 uses the real one.
@@ -410,7 +422,7 @@ namespace CapriDesktop
         private readonly Readout commentsName;
         private readonly Toggle intro;
         private readonly Toggle typing;
-        private readonly Toggle listenCapri;
+        private readonly Toggle listenNeon;
         private readonly Toggle hdGames;
         // Her voice in your mic: the switch, the line saying to pick CABLE Output, and a line under it that says when it
         // needs VB-CABLE, beside a button to VB-CABLE's page, or what's wrong while it's on. They sit under Free voice in games.
@@ -458,7 +470,7 @@ namespace CapriDesktop
         private readonly Slider replyLength;
         private readonly Readout replyLengthName;
         private readonly Entry custom;
-        private Toggle localFallback;
+        private Toggle localFallback, onlineFallback;
         private Key fallbackBrain;
         private ContextMenuStrip fallbackMenu;
         private Key cloudLight, localLight, localPriority, cloudPriority, fallbackRefresh;
@@ -486,7 +498,7 @@ namespace CapriDesktop
             WireSlide();
             heartbeat.Tick += delegate { Heartbeat(); };
             VisibleChanged += delegate { heartbeat.Enabled = Visible; };
-            capri = owner;
+            neonApp = owner;
             Text = "DesktopNeon Mainframe";
             Icon = icon;
             ShowInTaskbar = true;
@@ -501,22 +513,23 @@ namespace CapriDesktop
             ClientSize = new Size(Wide, Tall + SetupHeight + KeyRow);
             Font small = Look.Mono(8.5f, FontStyle.Regular, GraphicsUnit.Point);
             // Inside the title plate's face, clear of its bevelled ends.
-            Caption("MAINFRAME", 39, 15, Display(16f), Rose);
-            minimize = Make("", 284, 20, 26, 22, delegate { WindowState = FormWindowState.Minimized; });
+            // 3 lower than the keys' words: the caps then sit mid face, as far from its top trim as from its bottom one.
+            Caption("MAINFRAME", 39, TitleWordsTop + 3, Display(16f), Rose);
+            minimize = Make("", 284, TitleKeysTop, 26, 22, delegate { WindowState = FormWindowState.Minimized; });
             minimize.Glyph = 1;
             minimize.AccessibleName = "Minimize";
-            close = Make("", 314, 20, 26, 22, delegate { Close(); });
+            close = Make("", 314, TitleKeysTop, 26, 22, delegate { Close(); });
             close.Glyph = 2;
             close.AccessibleName = "Close";
-            more = Make("Settings", 152, 20, 62, 22, delegate { if (modded) ShowMods(false); else if (setuped) ShowSettings(true); else ShowSettings(!paged); });
+            more = Make("Settings", 152, TitleKeysTop, 62, 22, delegate { if (modded) ShowMods(false); else if (setuped) ShowSettings(true); else ShowSettings(!paged); });
             more.Accent = Cyan;
             more.Loud = true;
             // Mods sits right beside Settings in her title bar (Lachy).
-            modsKey = Make("Mods", 218, 20, 62, 22, delegate { ShowMods(!modded); });
+            modsKey = Make("Mods", 218, TitleKeysTop, 62, 22, delegate { ShowMods(!modded); });
             // Cyan as the title bar's other page keys.
             modsKey.Accent = Cyan;
             modsKey.Loud = true;
-            lockKey = Make("", 254, 20, 26, 22, delegate { TogglePanelLock(); }, "Panel lock");
+            lockKey = Make("", 254, TitleKeysTop, 26, 22, delegate { TogglePanelLock(); }, "Panel lock");
             lockKey.Glyph = 3;
             lockKey.AccessibleName = "Panels locked. Open the lock to drag Settings' panels to other places";
             lockKey.Visible = false;
@@ -537,9 +550,9 @@ namespace CapriDesktop
             models = Make("", 28, 134, 244, 28, delegate { ShowTimed(modelMenu, models, "BRAIN model"); });
             models.Chevron = true;
             models.AccessibleName = "Brain model";
-            refresh = Make("Refresh", 280, 134, 76, 28, delegate { capri.FindBrain(); });
+            refresh = Make("Refresh", 280, 134, 76, 28, delegate { neonApp.FindBrain(); });
             for (int i = 0; i < 3; i++) steps[i] = Caption("", 28, 138 + i * 22, Font, Faint);
-            setup = Make("Set up her brain", 28, 226, 170, 28, delegate { if (capri.SettingUp) capri.CancelSetup(); else capri.SetUpBrain(); });
+            setup = Make("Set up her brain", 28, 226, 170, 28, delegate { if (neonApp.SettingUp) neonApp.CancelSetup(); else neonApp.SetUpBrain(); });
             setup.Accent = Cyan;
             setup.Loud = true;
             hint = Caption("", 28, 264, Look.Mono(9f, FontStyle.Italic, GraphicsUnit.Point), Faint);
@@ -555,7 +568,7 @@ namespace CapriDesktop
                 rung.HintFont = Type(9f);
                 rung.AccessibleName = tiers[i, 0] + ", " + tiers[i, 1];
                 rung.Bounds = new Rectangle(28, RungTop + RungTall * i, i > 0 ? 232 : 328, RungTall);
-                rung.CheckedChanged += delegate { if (!syncing && rungs[picked].Checked) capri.ChooseTier(picked); };
+                rung.CheckedChanged += delegate { if (!syncing && rungs[picked].Checked) neonApp.ChooseTier(picked); };
                 Controls.Add(rung);
                 rungs[i] = rung;
             }
@@ -571,17 +584,17 @@ namespace CapriDesktop
             offRung.HintFont = Type(9f);
             offRung.AccessibleName = "OFF, No AI · no brain at all";
             offRung.Bounds = new Rectangle(28, RungTop, 328, RungTall);
-            offRung.Click += delegate { if (!syncing) capri.SetNoAi(true); };
+            offRung.Click += delegate { if (!syncing) neonApp.SetNoAi(true); };
             Controls.Add(offRung);
             freeKeyMenu = Dropdown();
             freeKeyMenu.AccessibleName = "Free key providers";
-            ToolStripMenuItem nvidiaKey = Choice("NVIDIA · free · often slow at busy times", false, delegate { capri.OpenFreeKeyPage(); });
+            ToolStripMenuItem nvidiaKey = Choice("NVIDIA · free · often slow at busy times", false, delegate { neonApp.OpenFreeKeyPage(); });
             nvidiaKey.AccessibleName = "NVIDIA";
             freeKeyMenu.Items.Add(nvidiaKey);
-            ToolStripMenuItem geminiKey = Choice("Google AI Studio (Gemini) · free tier · rate limited", false, delegate { capri.OpenGeminiKeyPage(); });
+            ToolStripMenuItem geminiKey = Choice("Google AI Studio (Gemini) · free tier · rate limited", false, delegate { neonApp.OpenGeminiKeyPage(); });
             geminiKey.AccessibleName = "Google AI Studio (Gemini)";
             freeKeyMenu.Items.Add(geminiKey);
-            ToolStripMenuItem routerKey = Choice("OpenRouter · free models only", false, delegate { capri.OpenRouterKeyPage(); });
+            ToolStripMenuItem routerKey = Choice("OpenRouter · free models only", false, delegate { neonApp.OpenRouterKeyPage(); });
             routerKey.AccessibleName = "OpenRouter";
             freeKeyMenu.Items.Add(routerKey);
             freeKey = Make("Free key", 266, RungTop + RungTall + 1, 90, 22, delegate { ShowFreeKeys(); });
@@ -590,15 +603,15 @@ namespace CapriDesktop
             // Their own Claude or ChatGPT plan in place of a key, through Claude Code or Codex on this PC (Lachy).
             planMenu = Dropdown();
             planMenu.AccessibleName = "Your plan";
-            ToolStripMenuItem claudePlan = Choice("Claude plan · runs Claude Code on this PC", false, delegate { capri.UsePlan("claudecode"); });
+            ToolStripMenuItem claudePlan = Choice("Claude plan · runs Claude Code on this PC", false, delegate { neonApp.UsePlan("claudecode"); });
             claudePlan.AccessibleName = "Claude plan";
             claudePlan.Tag = "claudecode";
             planMenu.Items.Add(claudePlan);
-            ToolStripMenuItem codexPlan = Choice("ChatGPT plan · runs Codex on this PC", false, delegate { capri.UsePlan("codex"); });
+            ToolStripMenuItem codexPlan = Choice("ChatGPT plan · runs Codex on this PC", false, delegate { neonApp.UsePlan("codex"); });
             codexPlan.AccessibleName = "ChatGPT plan";
             codexPlan.Tag = "codex";
             planMenu.Items.Add(codexPlan);
-            spareBrain = Choice("", false, delegate { capri.UseSpare(); });
+            spareBrain = Choice("", false, delegate { neonApp.UseSpare(); });
             spareBrain.Tag = "spare";
             spareBrain.Available = false;
             planMenu.Items.Add(spareBrain);
@@ -669,8 +682,8 @@ namespace CapriDesktop
             voiceEntry.Cue = "Voice ID";
             voiceEntry.Box.AccessibleName = "ElevenLabs voice ID";
             voiceEntry.Drop += delegate { voiceMenu.Show(voiceEntry, new Point(0, voiceEntry.Height)); };
-            voiceEntry.Box.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; capri.ChooseVoice(voiceEntry.Box.Text); } };
-            voiceEntry.Box.Leave += delegate { capri.ChooseVoice(voiceEntry.Box.Text); };
+            voiceEntry.Box.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; neonApp.ChooseVoice(voiceEntry.Box.Text); } };
+            voiceEntry.Box.Leave += delegate { neonApp.ChooseVoice(voiceEntry.Box.Text); };
             speechModelMenu = Dropdown();
             speechModels = Lower(Make("Default model", 232, 346, 124, 28, delegate { speechModelMenu.Show(speechModels, new Point(0, speechModels.Height)); }));
             speechModels.Chevron = true;
@@ -683,7 +696,7 @@ namespace CapriDesktop
             customVoice.Chevron = true;
             customVoice.AccessibleName = "Your voice model";
             customVoice.Visible = false;
-            freeSetup = Lower(Make("Get free voice", 232, 346, 124, 28, delegate { if (capri.SettingUpVoice) capri.CancelFreeVoice(); else capri.SetUpFreeVoice(); }));
+            freeSetup = Lower(Make("Get free voice", 232, 346, 124, 28, delegate { if (neonApp.SettingUpVoice) neonApp.CancelFreeVoice(); else neonApp.SetUpFreeVoice(); }));
             freeSetup.Accent = Cyan;
             freeSetup.Loud = true;
             freeSetup.Visible = false;
@@ -693,7 +706,7 @@ namespace CapriDesktop
             mics.Chevron = true;
             mics.Ellipsis = true;
             mics.AccessibleName = "Microphone";
-            micTest = Lower(Make("Test", 280, 382, 76, 28, delegate { capri.TestMic(); }));
+            micTest = Lower(Make("Test", 280, 382, 76, 28, delegate { neonApp.TestMic(); }));
             micTest.AccessibleName = "Test microphone input";
             speakerMenu = Dropdown();
             speakerMenu.Closed += delegate { speakersWaiting = false; };
@@ -709,7 +722,7 @@ namespace CapriDesktop
             for (int i = 0; i < hearingFixes.Length; i++)
             {
                 int at = i;
-                hearingFixes[i] = Lower(Make("", 28 + i * 168, 474, 160, 22, delegate { if (at < hearingActions.Length) capri.HearingFix(hearingActions[at]); }));
+                hearingFixes[i] = Lower(Make("", 28 + i * 168, 474, 160, 22, delegate { if (at < hearingActions.Length) neonApp.HearingFix(hearingActions[at]); }));
                 hearingFixes[i].AccessibleName = "Hearing help";
                 hearingFixes[i].Visible = false;
             }
@@ -724,49 +737,53 @@ namespace CapriDesktop
             voiceNote.AutoEllipsis = true;
             voiceNote.Size = new Size(328, 20);
             ((Note)voiceNote).Hovers = true;
-            voiceNote.Click += delegate { if (speechFix) capri.OpenSpeechSettings(); };
+            voiceNote.Click += delegate { if (speechFix) neonApp.OpenSpeechSettings(); };
             installNote = Caption("", 28, InstallAt + 2, Font, White);
             installNote.Visible = false;
             int v = VoiceHeight;
             mainBand = Lower(Section("MAIN >", 0, 184 + v));
-            // Shorter than a band's other keys and level with MAIN, so its lit rim stays off the band's teal rule (Lachy).
-            support = Lower(Make("Support", 268, 183 + v, 88, 18, delegate { capri.OpenSupport(); }));
+            mainBand.Taller = MainBandTaller;
+            mainBand.Deeper = MainBandDeeper;
+            mainBand.Wordless = true;
+            mainBand.Size = mainBand.GetPreferredSize(Size.Empty);
+            mainBand.Plateless = !MainPlate;
+            // Shorter than a band's other keys, so its lit rim stays off the band's teal rule; in from the band's screw.
+            support = Lower(Make("Support", (MainPlate ? 346 : 356) - BandKeyWide, MainKeysAt + v, BandKeyWide, BandKeyTall, delegate { neonApp.OpenSupport(); }));
             support.Heart = true;
-            support.AccessibleName = "Support Neon: opens our repo page in your browser";
-            MakeRemoteKey(183 + v);
-            // Her version sits where Mods was, beside Support, now Mods is up by Settings.
-            build = Lower(Caption(version, 196, 183 + v, small, Faint));
+            support.AccessibleName = "Support Neon: opens our Ko-fi donation page in your browser";
+            MakeRemoteKey(MainKeysAt + v);
+            // Her version sits mid band, between Remote at its left end and Support at its right.
+            build = Lower(Caption(version, 158, MainKeysAt + v + (BandKeyTall - 18) / 2, small, Faint));
             build.AutoSize = false;
-            build.TextAlign = ContentAlignment.MiddleRight;
-            // The Store copy's "Store 0.8.9" is wider, so it takes the gap up to Remote.
-            build.Bounds = Packaged.Is ? new Rectangle(190, 183 + v, 76, 18) : new Rectangle(196, 183 + v, 66, 18);
-            // The caption shrinks to fit the gap between Remote and Support, so a longer build number never clips the
-            // word Store.
+            build.TextAlign = ContentAlignment.MiddleCenter;
+            // The Store copy's "Store 0.8.9" is wider; both are centred on the band.
+            build.Bounds = Packaged.Is ? new Rectangle(154, MainKeysAt + v + (BandKeyTall - 18) / 2, 76, 18) : new Rectangle(159, MainKeysAt + v + (BandKeyTall - 18) / 2, 66, 18);
+            // The caption shrinks to fit its box, so a longer build number never clips the word Store.
             build.Font = Narrowed(version, build.Width - 2, build.Font);
             // Her name takes a little of its neighbours' room, the row's ends where they were; a longer one is cut with ...
             // and read whole in its tip.
-            showHide = Lower(Make(Brain.HideShow(false, Gui.T), 28, 206 + v, 112, 28, delegate { capri.ToggleHidden(); }));
+            showHide = Lower(Make(Brain.HideShow(false, Gui.T), 28, MainRowAt + v, 112, 28, delegate { neonApp.ToggleHidden(); }));
             showHide.Ellipsis = true;
-            Lower(Make("Bring here", 148, 206 + v, 100, 28, delegate { capri.BringHere(); }));
-            perch = Lower(Make("Ride cursor", 256, 206 + v, 100, 28, delegate { capri.TogglePerch(); }));
-            Lower(Make("Check for updates", 28, 250 + v, 138, 28, delegate { capri.CheckUpdates(); }));
-            Key help = Lower(Make("Help", 174, 250 + v, 58, 28, delegate { capri.OpenHelp(); }));
+            Lower(Make("Bring here", 148, MainRowAt + v, 100, 28, delegate { neonApp.BringHere(); }));
+            perch = Lower(Make("Ride cursor", 256, MainRowAt + v, 100, 28, delegate { neonApp.TogglePerch(); }));
+            Lower(Make("Check for updates", 28, UpdatesRowAt + v, 138, 28, delegate { neonApp.CheckUpdates(); }));
+            Key help = Lower(Make("Help", 174, UpdatesRowAt + v, 58, 28, delegate { neonApp.OpenHelp(); }));
             help.AccessibleName = "Help: ask Capri on the website";
             // Wide enough for Cascadia Mono, the first fallback face, which runs wider than Consolas.
-            Key quit = Lower(Make("Quit DesktopNeon", 240, 250 + v, 116, 28, delegate { capri.Quit(); }));
+            Key quit = Lower(Make("Quit DesktopNeon", 240, UpdatesRowAt + v, 116, 28, delegate { neonApp.Quit(); }));
             quit.Accent = Hot;
             // The full width of the row above it, from Check for updates to Quit DesktopNeon.
             // Only with the switch on, and gone rather than greyed out when it is off. The rows under it move up
             // by its height.
-            abliterated = Lower(Make("Abliterated updates", 28, AbliteratedAt + v, 328, 28, delegate { capri.OpenAbliterated(); }));
+            abliterated = Lower(Make("Abliterated updates", 28, AbliteratedAt + v, 328, 28, delegate { neonApp.OpenAbliterated(); }));
             abliterated.AccessibleName = "Abliterated updates: opens the releases page where her own builds are published";
             // Says plainly whether the switch is on. The switch itself is in sys.md.
-            updateNote = Lower(Caption("", 28, 320 + v, small, Faint));
+            updateNote = Lower(Caption("", 28, AbliteratedAt + AbliteratedRow + v, small, Faint));
             // Last of everything, and hidden unless the switch is on, so when it is off the space it would have
             // taken reads as padding at the bottom rather than a hole in the middle of the panel.
-            senpaiNote = Lower(Caption("", 28, 344 + v, small, Faint));
+            senpaiNote = Lower(Caption("", 28, AbliteratedAt + AbliteratedRow + 24 + v, small, Faint));
             senpaiNote.AutoSize = false;
-            senpaiNote.Bounds = new Rectangle(28, 344 + v, 328, 16);
+            senpaiNote.Bounds = new Rectangle(28, AbliteratedAt + AbliteratedRow + 24 + v, 328, 16);
             senpaiNote.TextAlign = ContentAlignment.MiddleCenter;
             senpaiNote.Visible = false;
             // Resources under BRAIN: one key that pops the panel out, with the CPU and RAM line beside it.
@@ -776,21 +793,21 @@ namespace CapriDesktop
             {
                 if (entry.Key == resourcesKey || entry.Key == resourcesLine) continue;
                 // CAPRI's keys on its band's row sit a px above it, and VOICE's shortcut note on its row too.
-                if (entry.Value >= 184 + VoiceHeight - 8) capriPart.Add(entry.Key);
+                if (entry.Value >= 184 + VoiceHeight - 8) neonPart.Add(entry.Key);
                 else if (entry.Value >= 184 - 8) voicePart.Add(entry.Key);
             }
             voicePart.Add(installNote);
-            foreach (KeyValuePair<Control, int> entry in mainLeft) if (!voicePart.Contains(entry.Key) && !capriPart.Contains(entry.Key)) brainTop[entry.Key] = entry.Key.Top;
+            foreach (KeyValuePair<Control, int> entry in mainLeft) if (!voicePart.Contains(entry.Key) && !neonPart.Contains(entry.Key)) brainTop[entry.Key] = entry.Key.Top;
             int first = Controls.Count;
             // Settings: a setting to a row, its name on the left in red and its value in a box on the right, as on Cyberpunk
             // 2077's settings screen (Lachy). A section's own buttons, like Layers, sit at the right of its band.
             const int c = Column;
             // Up by Back and named for what it does, since a small All settings key in the CAPRI band was easy to miss (Lachy).
             // Settings' brain key, in the slot Simple Settings had: it opens SETUP, and on SETUP brings Settings back.
-            advancedKey = Make("Brain", 284, 20, 62, 22, delegate { ShowSetupPage(true); });
+            advancedKey = Make("Brain", 284, TitleKeysTop, 62, 22, delegate { ShowSetupPage(true); });
             advancedKey.Accent = Cyan;
             advancedKey.Loud = true;
-            settingsPageKey = Make("Settings", 218, 20, 62, 22, delegate { ShowSettings(true); });
+            settingsPageKey = Make("Settings", 218, TitleKeysTop, 62, 22, delegate { ShowSettings(true); });
             settingsPageKey.Accent = Cyan;
             settingsPageKey.Loud = true;
             // YOU, from its trees (YouTree, YouRowsTree).
@@ -844,20 +861,20 @@ namespace CapriDesktop
             Label pitchLabel, paceLabel, robotLabel, glitchLabel;
             pitchSlider = Setting("Pitch", PitchNames, 0, 344, "Her voice's pitch", out pitchLabel);
             pitchName = new Readout(pitchSlider);
-            pitchSlider.Changed += delegate { if (syncing) return; pitchName.Text = PitchNames[pitchSlider.Value]; capri.SetVoicePitch(pitchSlider.Value - VoiceFx.MostPitch); ShowLayers(); };
-            pitchSlider.Released += delegate { if (!syncing) capri.HearVoiceStyle(); };
+            pitchSlider.Changed += delegate { if (syncing) return; pitchName.Text = PitchNames[pitchSlider.Value]; neonApp.SetVoicePitch(pitchSlider.Value - VoiceFx.MostPitch); ShowLayers(); };
+            pitchSlider.Released += delegate { if (!syncing) neonApp.HearVoiceStyle(); };
             paceSlider = Setting("Speed", PaceNames, 0, 372, "Her voice's speed", out paceLabel);
             paceName = new Readout(paceSlider);
-            paceSlider.Changed += delegate { if (syncing) return; paceName.Text = PaceNames[paceSlider.Value]; capri.SetVoiceSpeed(Paces[paceSlider.Value]); };
-            paceSlider.Released += delegate { if (!syncing) capri.HearVoiceStyle(); };
+            paceSlider.Changed += delegate { if (syncing) return; paceName.Text = PaceNames[paceSlider.Value]; neonApp.SetVoiceSpeed(Paces[paceSlider.Value]); };
+            paceSlider.Released += delegate { if (!syncing) neonApp.HearVoiceStyle(); };
             robotSlider = Setting("Robot", AmountNames, 0, 400, "How robotic her voice sounds", out robotLabel);
             robotName = new Readout(robotSlider);
-            robotSlider.Changed += delegate { if (syncing) return; robotName.Text = AmountName(robotSlider.Value); capri.SetVoiceRobot(Amounts[robotSlider.Value]); };
-            robotSlider.Released += delegate { if (!syncing) capri.HearVoiceStyle(); };
+            robotSlider.Changed += delegate { if (syncing) return; robotName.Text = AmountName(robotSlider.Value); neonApp.SetVoiceRobot(Amounts[robotSlider.Value]); };
+            robotSlider.Released += delegate { if (!syncing) neonApp.HearVoiceStyle(); };
             glitchSlider = Setting("Glitch", AmountNames, 0, 316, "How much her voice glitches", out glitchLabel);
             glitchName = new Readout(glitchSlider);
-            glitchSlider.Changed += delegate { if (syncing) return; glitchName.Text = AmountName(glitchSlider.Value); capri.SetVoiceGlitch(Amounts[glitchSlider.Value]); };
-            glitchSlider.Released += delegate { if (!syncing) capri.HearVoiceStyle(); };
+            glitchSlider.Changed += delegate { if (syncing) return; glitchName.Text = AmountName(glitchSlider.Value); neonApp.SetVoiceGlitch(Amounts[glitchSlider.Value]); };
+            glitchSlider.Released += delegate { if (!syncing) neonApp.HearVoiceStyle(); };
             // Glitch, Pitch, Speed and Robot live in the voice window, where they sit beside the layers and the
             // voice per personality and mood. They stay built here because her own lines move them, and everything
             // under them was placed four rows higher to take their place.
@@ -870,16 +887,14 @@ namespace CapriDesktop
             typing.Hint = "When she types";
             typing.HintFont = small;
             typing.AccessibleName = "Typing sound. A soft typing sound while her text replies type out";
-            listenCapri = (Toggle)voiceRows["Listen for Capri"];
-            listenCapri.Text = Brain.Called(listenCapri.Text);
-            listenCapri.Hint = "Say her name anywhere";
-            listenCapri.HintFont = small;
+            listenNeon = (Toggle)voiceRows["Listen for Capri"];
+            listenNeon.Hint = "Say her name anywhere";
+            listenNeon.HintFont = small;
             // How long a chat keeps going without her name, from 5 seconds to a minute. A pixel clear of Hearing's key, so
             // rounding at 175% never lays its slider over it.
             listenWindow = (Slider)voiceRows["Listen window"];
             listenWindow.AccessibleName = "Listen window: how long she keeps hearing you without her name once a chat is going";
             listenWindowName = new Readout(listenWindow);
-            listenCapri.AccessibleName = Brain.Called("Listen for Capri") + ". Keep the mic open; say her name anywhere in your sentence, then just talk until you go quiet. Stop and push to talk still work";
             Flushed(Caption("Hearing", 28, 342, Type(9.5f), Rose)).AccessibleName = "Hearing";
             hearingMenu = Dropdown();
             hearingMenu.AccessibleName = "Hearing engine choices";
@@ -889,7 +904,7 @@ namespace CapriDesktop
             for (int i = 0; i < HearingStatus.Choices.Length; i++)
             {
                 int choice = i;
-                hearingMenu.Items.Add(Choice(HearingStatus.Choices[i], false, delegate { capri.ChooseHearing(choice); }));
+                hearingMenu.Items.Add(Choice(HearingStatus.Choices[i], false, delegate { neonApp.ChooseHearing(choice); }));
                 hearingMenu.Items[i].AccessibleName = HearingStatus.Choices[i];
             }
             for (int moved = youFrom; moved < Controls.Count; moved++) Controls[moved].Top -= Row;
@@ -912,7 +927,7 @@ namespace CapriDesktop
             hdGames = (Toggle)talkRows["Free voice in games"];
             hdGames.AccessibleName = "Free voice in games: while a game or video is full screen, her free voice talks instead of her HD voice, so the game gets the graphics card";
             hdGames.Visible = false;
-            callMode = Switch("Call mode (beta)", 0, 394 + AnswerRow, delegate { if (!syncing) capri.PressCallMode(); });
+            callMode = Switch("Call mode (beta)", 0, 394 + AnswerRow, delegate { if (!syncing) neonApp.PressCallMode(); });
             callMode.AccessibleName = "Call mode. Only your mic or typing can confirm requests. Pick what she hears from the call app's name on her call panel";
             voiceInMic = (Toggle)HerPanel(VoiceMixTree, 0, 180, small, false)["Her voice in your mic"];
             voiceInMic.AccessibleName = "Her voice plays into your mic only in call mode; your own mic goes through it all the time. Pick CABLE Output or Steam Streaming Microphone in your call app.";
@@ -928,7 +943,7 @@ namespace CapriDesktop
             ((Note)voiceInMicState).Hovers = true;
             folding.Add(voiceInMicState);
             ((Note)voiceInMicState).Folds = true;
-            cableKey = Make("Get VB-CABLE", 244, MixAt + 76, 112, 22, delegate { capri.SetUpCable(); }, "Her voice in your mic");
+            cableKey = Make("Get VB-CABLE", 244, MixAt + 76, 112, 22, delegate { neonApp.SetUpCable(); }, "Her voice in your mic");
             cableKey.AccessibleName = Packaged.Is ? "Get VB-CABLE: opens VB-Audio's page, where you can get it. VB-CABLE is donationware from vb-cable.com" : "Get VB-CABLE: opens VB-Audio's own setup, which Windows asks you to let run. Click Install Driver in it, then restart your PC if she asks. VB-CABLE is donationware from vb-cable.com";
             cableKey.Visible = false;
             mixInputMenu = Dropdown();
@@ -952,15 +967,15 @@ namespace CapriDesktop
             micLoudness.Bounds = new Rectangle(28, MixAt + 158, 328, 22);
             micLoudness.AccessibleName = "Her voice in your mic: loudness";
             Controls.Add(micLoudness);
-            micLoudness.Changed += delegate { if (!syncing) capri.SetMicLoudness(50 + micLoudness.Value * 10); };
+            micLoudness.Changed += delegate { if (!syncing) neonApp.SetMicLoudness(50 + micLoudness.Value * 10); };
             micMeterName = Flushed(Caption(MicMeterName(0), 28, MixAt + 188, Type(9.5f), Rose));
-            micMeter = new MicMeter { Bounds = new Rectangle(28, MixAt + 212, 266, 26), Read = capri.MicHeard };
+            micMeter = new MicMeter { Bounds = new Rectangle(28, MixAt + 212, 266, 26), Read = neonApp.MicHeard };
             micMeter.AccessibleName = "Mic sensitivity: drag the line to where your talking starts, above the mountain for the background noise; Auto beside it";
-            micMeter.Picked += delegate(int spot) { if (syncing) return; capri.SetMicGate(spot); micMeterName.Text = MicMeterName(spot); ShowMicAuto(); };
+            micMeter.Picked += delegate(int spot) { if (syncing) return; neonApp.SetMicGate(spot); micMeterName.Text = MicMeterName(spot); ShowMicAuto(); };
             // The bar listens while it shows, voice chat on or off, the way a call app's settings page does; minimised, it
             // lets the mic go.
-            micMeter.VisibleChanged += delegate { capri.MeterEars(MeterSeen); };
-            Resize += delegate { capri.MeterEars(MeterSeen); };
+            micMeter.VisibleChanged += delegate { neonApp.MeterEars(MeterSeen); };
+            Resize += delegate { neonApp.MeterEars(MeterSeen); };
             Controls.Add(micMeter);
             // Auto in one click, lit while it's on.
             micAuto = Make("Auto", 300, MixAt + 214, 56, 22, delegate { if (!syncing) PressMicAuto(); }, "Mic sensitivity");
@@ -1045,7 +1060,7 @@ namespace CapriDesktop
             frameSize = (Slider)general["Mainframe size"];
             frameSize.AccessibleName = "Mainframe size. Auto makes it bigger when Virtual Super Resolution or DSR shrinks a big desktop onto a smaller screen";
             frameSizeName = new Readout(frameSize);
-            frameSize.Released += delegate { if (!syncing) { capri.SetMainframeSize(FrameSizes[frameSize.Value]); Rezoom(Wanted()); ShowFrameSize(); } };
+            frameSize.Released += delegate { if (!syncing) { neonApp.SetMainframeSize(FrameSizes[frameSize.Value]); Rezoom(Wanted()); ShowFrameSize(); } };
             frameColours = (Slider)general["Mainframe colours"];
             frameColours.AccessibleName = "Mainframe colours. Night City is red and cyan; Black, White and Grey change the Mainframe, her menus, the Type box and her notes";
             // Each colour of hers, in a window of its own: zones down the left, a picker, the last colours used and presets.
@@ -1054,10 +1069,10 @@ namespace CapriDesktop
             // Export and Import go right under the title, and the rest of SETTINGS a row lower for them.
             for (int below = settingsRows; below < Controls.Count; below++) Controls[below].Top += Row;
             BuildTransfer(c, 82);
-            int capriAt = Controls.Count;
-            // CAPRI, from its trees (CapriTree, CapriCareTree, CapriPatsTree). Hologram heads it, and everything else in it sits
+            int neonAt = Controls.Count;
+            // CAPRI, from its trees (NeonTree, NeonCareTree, NeonPatsTree). Hologram heads it, and everything else in it sits
             // a row lower for it. It stays reversible here even while clicks pass through her body (Lachy).
-            Dictionary<string, Control> capriRows = HerPanel(CapriTree, c, 58, small);
+            Dictionary<string, Control> capriRows = HerPanel(NeonTree, c, 58, small);
             capriHead = (Head)capriRows["CAPRI"];
             hologram = (Toggle)capriRows["Hologram"];
             // Cognition engine under Hologram, the same setting as its Toggles row (asked twice); its words are its tip.
@@ -1069,7 +1084,7 @@ namespace CapriDesktop
             // The Quiet timer, Focus mode and Focus / Quiet settings under it; Mute her joins over the Quiet timer.
             BuildQuiet(c, 82 + Row * 3);
             int afterHologram = Controls.Count;
-            Dictionary<string, Control> careRows = HerPanel(CapriCareTree, c, 58, small, false);
+            Dictionary<string, Control> careRows = HerPanel(NeonCareTree, c, 58, small, false);
             sizeSlider = (Slider)careRows["Size"];
             sizeSlider.AccessibleName = "Her size";
             sizeName = new Readout(sizeSlider);
@@ -1088,7 +1103,7 @@ namespace CapriDesktop
             careEdit = (Key)careRows["Edit check-in lines"];
             careEdit.AccessibleName = "Check in on me: edit her check-in lines in check-ins.md; remove lines to silence a check-in";
             int afterCare = Controls.Count;
-            Dictionary<string, Control> patRows = HerPanel(CapriPatsTree, c, 58, small, false);
+            Dictionary<string, Control> patRows = HerPanel(NeonPatsTree, c, 58, small, false);
             // A longer Interaction stroke keeps the cursor brushing past her from counting as a pat. Head pats are always on.
             patStroke = (Slider)patRows["Interaction stroke"];
             patStroke.AccessibleName = "How long a stroke over her a head pat needs";
@@ -1106,7 +1121,7 @@ namespace CapriDesktop
             foreach (JealousApp app in Jealous.Apps)
             {
                 string id = app.Id;
-                jealousMenu.Items.Add(Choice(app.Name, false, delegate { capri.ChooseJealous(id); }));
+                jealousMenu.Items.Add(Choice(app.Name, false, delegate { neonApp.ChooseJealous(id); }));
             }
             int afterPats = Controls.Count;
             // WATCH, from its tree (WatchTree).
@@ -1135,7 +1150,7 @@ namespace CapriDesktop
             for (int i = 0; i < HuskWatch.Names.Length; i++)
             {
                 int choice = HuskWatch.Modes[i];
-                huskMenu.Items.Add(Choice(HuskWatch.Names[i], false, delegate { capri.SetHusk(choice); }));
+                huskMenu.Items.Add(Choice(HuskWatch.Names[i], false, delegate { neonApp.SetHusk(choice); }));
             }
             thinkingMenu = Dropdown();
             thinkingMenu.AccessibleName = "Thinking choices";
@@ -1146,7 +1161,7 @@ namespace CapriDesktop
             for (int i = 0; i < ThinkingLevels.Names.Length; i++)
             {
                 int level = i;
-                thinkingMenu.Items.Add(Choice(ThinkingLevels.Names[i], false, delegate { capri.SetThinking(level); }));
+                thinkingMenu.Items.Add(Choice(ThinkingLevels.Names[i], false, delegate { neonApp.SetThinking(level); }));
             }
             thinkingExtra = (Key)husk["Extra request JSON"];
             thinkingExtra.Chevron = false;
@@ -1192,6 +1207,9 @@ namespace CapriDesktop
             // Which one is the dropdown under it, filled from what Refresh can find; with none, it offers to set
             // her own up as the backup.
             Dictionary<string, Control> fallbackRows = HerPanel(BrainFallbackTree, c, 330, small, false);
+            // Online fallback is the Cognition engine's one switch, the same as its rows in Toggles and Settings.
+            onlineFallback = (Toggle)fallbackRows["Online fallback"];
+            onlineFallback.AccessibleName = "Online fallback. The Cognition engine: her free online brains answer when her own brain doesn't";
             localFallback = (Toggle)fallbackRows["Local fallback"];
             localFallback.AccessibleName = "Local fallback. When the cloud brain doesn't answer, a local brain on this PC answers instead";
             // The list the dropdown under it shows is a library, made while she finds her brain at start and kept. Only this
@@ -1277,7 +1295,7 @@ namespace CapriDesktop
             Dictionary<string, Control> games = HerPanel(GamesTree, 0, 914, small);
             gamesHead = (Head)games["GAMES"];
             miniGames = (Key)games["Play..."];
-            miniGames.AccessibleName = "Play a mini-game with " + Brain.HerName;
+            NameWords();
             gameNotes = (Key)games["Controls"];
             gameNotes.AccessibleName = "Game controls: teach her the keys before she plays";
             // What she says about a game they're playing, from what happens in it rather than on a timer.
@@ -1344,7 +1362,7 @@ namespace CapriDesktop
                 if (Controls[belowCare].Left >= c) Controls[belowCare].Top += Row * 8;
             for (int belowHologram = afterHologram; belowHologram < Controls.Count; belowHologram++)
                 if (Controls[belowHologram].Left >= c) Controls[belowHologram].Top += Row * (3 + QuietRows);
-            for (int belowSettings = capriAt; belowSettings < Controls.Count; belowSettings++)
+            for (int belowSettings = neonAt; belowSettings < Controls.Count; belowSettings++)
                 if (Controls[belowSettings].Left >= c) Controls[belowSettings].Top += SettingsDrop;
             // GAMES is measured off the last key row, a section header 42 under the row above it like every other band,
             // so it no longer drifts from the talk settings above.
@@ -1354,7 +1372,7 @@ namespace CapriDesktop
                 Controls[gameRow].Top += gamesShift;
                 underVoice.Add(new KeyValuePair<Control, int>(Controls[gameRow], Controls[gameRow].Top));
             }
-            int fallbackBase = localFallback.Top - 3;
+            int fallbackBase = onlineFallback.Top - 3;
             for (int i = first; i < Controls.Count; i++)
             {
                 Control control = Controls[i];
@@ -1362,11 +1380,11 @@ namespace CapriDesktop
                 {
                     // Into SETUP, under BRAIN; its own refresh is Refresh providers now, so the Fallback list row goes.
                     int below = control.Top - fallbackBase;
-                    bool listRow = below >= Row && below < Row * 2;
+                    bool listRow = below >= Row * 2 && below < Row * 3;
                     setupLeft.Add(new KeyValuePair<Control, int>(control, control.Left - c));
                     // The custom model's rows, built above Local fallback, sit at the foot of BRAIN over FALLBACK's heading.
                     if (below < 0) customTop[control] = control.Top - (custom.Top - 3);
-                    else fallbackTop[control] = below - (below >= Row * 2 ? Row : 0);
+                    else fallbackTop[control] = below - (below >= Row * 3 ? Row : 0);
                     if (listRow) control.Visible = false;
                     control.Left += Far;
                     Reachable(control, false);
@@ -1438,7 +1456,7 @@ namespace CapriDesktop
             {
                 // me.md is one of her own files, so it opens in her editor on its own tab like the rest. Only her
                 // memories still use the plain window, since that one is not in the editor's list.
-                if (!memories) { capri.OpenFiles("me.md"); return; }
+                if (!memories) { neonApp.OpenFiles("me.md"); return; }
                 using (NoteWindow dialog = new NoteWindow(Brain.OpenNote(memories), "Her memories")) dialog.ShowDialog(this);
             }
             catch (System.IO.IOException) { Notice.Tell(this, "Couldn't read this note. Try opening it again.", "Her notes", true); }
@@ -1507,19 +1525,19 @@ namespace CapriDesktop
         {
             ContextMenuStrip games = Dropdown();
             // Her own music sits with the other things she can play, so Play means Play.
-            games.Items.Add(Choice("Music", false, delegate { capri.PlayMyMusic(); }));
-            ToolStripMenuItem stopOrResume = Choice("Stop", false, delegate { capri.StopOrResume(); });
+            games.Items.Add(Choice("Music", false, delegate { neonApp.PlayMyMusic(); }));
+            ToolStripMenuItem stopOrResume = Choice("Stop", false, delegate { neonApp.StopOrResume(); });
             games.Items.Add(stopOrResume);
-            games.Items.Add(Choice("Show music player", false, delegate { capri.ShowMusicPlayer(); }));
+            games.Items.Add(Choice("Show music player", false, delegate { neonApp.ShowMusicPlayer(); }));
             // Stop while music plays, Resume once it has stopped.
-            games.Opening += delegate { stopOrResume.Text = capri.MusicStopped ? "Resume" : "Stop"; };
+            games.Opening += delegate { stopOrResume.Text = neonApp.MusicStopped ? "Resume" : "Stop"; };
             games.Items.Add(new ToolStripSeparator());
             string[] names = { "chess", "connect_four", "tic_tac_toe", "rock_paper_scissors" };
             string[] titles = { "Chess", "Connect four", "Tic-tac-toe", "Rock, paper, scissors" };
             for (int i = 0; i < names.Length; i++)
             {
                 string name = names[i];
-                games.Items.Add(Choice(titles[i], false, delegate { capri.PlayMini(name); }));
+                games.Items.Add(Choice(titles[i], false, delegate { neonApp.PlayMini(name); }));
             }
             return games;
         }
@@ -1534,18 +1552,18 @@ namespace CapriDesktop
         private void SaveClipOptions()
         {
             if (syncing) return;
-            capri.SetClipOptions(ClipSettings.Lengths[clipLength.Value], ClipSettings.Rates[clipRate.Value], ClipSettings.Sizes[clipSize.Value], ClipSettings.Bitrates[clipBits.Value]);
+            neonApp.SetClipOptions(ClipSettings.Lengths[clipLength.Value], ClipSettings.Rates[clipRate.Value], ClipSettings.Sizes[clipSize.Value], ClipSettings.Bitrates[clipBits.Value]);
         }
 
         private void PickClipFolder()
         {
             using (FolderBrowserDialog picker = new FolderBrowserDialog())
             {
-                picker.Description = "Choose where future Capri clips are saved";
-                picker.SelectedPath = capri.ClipOptions.Folder;
+                picker.Description = "Choose where future DesktopNeon clips are saved";
+                picker.SelectedPath = neonApp.ClipOptions.Folder;
                 picker.ShowNewFolderButton = true;
                 if (picker.ShowDialog(this) != DialogResult.OK) return;
-                string problem = capri.SetClipFolder(picker.SelectedPath);
+                string problem = neonApp.SetClipFolder(picker.SelectedPath);
                 if (problem != null) Notice.Tell(this, problem, "Clips", false);
             }
         }
@@ -1579,7 +1597,7 @@ namespace CapriDesktop
                 foreach (KeyValuePair<string, string> found in vaults) { vault.Items.Add("Vault: " + found.Key); vaultNotes.Add(System.IO.Path.Combine(found.Value, Companion.VaultNote)); }
                 Action showVault = delegate
                 {
-                    string current = Companion.NotesIn(capri.Vault);
+                    string current = Companion.NotesIn(neonApp.Vault);
                     int at = current == null ? 0 : vaultNotes.FindIndex(delegate(string note) { return string.Equals(note, current, StringComparison.OrdinalIgnoreCase); });
                     if (at < 0)
                     {
@@ -1595,10 +1613,10 @@ namespace CapriDesktop
                 showVault();
                 showing = false;
                 Button pickVault = DialogButton("Browse", 392, 42, 112, Neon.SheetDim);
-                Label vaultNote = Hint(capri.Vault.Length > 0 ? capri.VaultHere ? "She saves her memories to " + System.IO.Path.GetFileName(Companion.NotesIn(capri.Vault)) + "." : "That vault wasn't there when she started, so she's using her own notes." : vaults.Count > 0 ? "Pick one of your Obsidian vaults and her memories go in a Capri Memories note there." : "No Obsidian vaults found on this PC. Open one in Obsidian first, or Browse to a note.", 78, 34);
+                Label vaultNote = Hint(neonApp.Vault.Length > 0 ? neonApp.VaultHere ? "She saves her memories to " + System.IO.Path.GetFileName(Companion.NotesIn(neonApp.Vault)) + "." : "That vault wasn't there when she started, so she's using her own notes." : vaults.Count > 0 ? "Pick one of your Obsidian vaults and her memories go in a Capri Memories note there." : "No Obsidian vaults found on this PC. Open one in Obsidian first, or Browse to a note.", 78, 34);
                 Action<string> useVault = delegate(string chosen)
                 {
-                    vaultNote.Text = capri.SetVault(chosen);
+                    vaultNote.Text = neonApp.SetVault(chosen);
                     showing = true;
                     showVault();
                     showing = false;
@@ -1609,7 +1627,7 @@ namespace CapriDesktop
                     // A save box, so they can pick a note already in a vault or type a new one's name.
                     using (SaveFileDialog picker = new SaveFileDialog { Title = "Pick the note her memories go in", Filter = "Notes (*.md)|*.md", DefaultExt = "md", AddExtension = true, OverwritePrompt = false, CheckPathExists = true, FileName = Companion.VaultNote })
                     {
-                        string current = Companion.NotesIn(capri.Vault);
+                        string current = Companion.NotesIn(neonApp.Vault);
                         if (current == null && vaults.Count > 0) current = System.IO.Path.Combine(vaults[0].Value, Companion.VaultNote);
                         if (current != null && System.IO.Directory.Exists(System.IO.Path.GetDirectoryName(current))) { picker.InitialDirectory = System.IO.Path.GetDirectoryName(current); picker.FileName = System.IO.Path.GetFileName(current); }
                         if (picker.ShowDialog(dialog) == DialogResult.OK) useVault(picker.FileName);
@@ -1698,25 +1716,25 @@ namespace CapriDesktop
             // Her sleep nudge starts on Auto: the bedtime she learns from when they actually go to bed.
             if (kind == CareKind.Late)
             {
-                ToolStripMenuItem auto = new ToolStripMenuItem("Auto: when you usually go to bed (" + CareTimeName(kind, capri.BedtimeNow) + " now)");
-                auto.Checked = capri.BedtimeAuto;
-                auto.Click += delegate { capri.SetBedtimeAuto(); };
+                ToolStripMenuItem auto = new ToolStripMenuItem("Auto: when you usually go to bed (" + CareTimeName(kind, neonApp.BedtimeNow) + " now)");
+                auto.Checked = neonApp.BedtimeAuto;
+                auto.Click += delegate { neonApp.SetBedtimeAuto(); };
                 careMenu.Items.Add(auto);
             }
             foreach (int careChoice in choices)
             {
                 int careValue = careChoice;
                 ToolStripMenuItem careItem = new ToolStripMenuItem(CareTimeName(kind, careValue));
-                careItem.Checked = capri.CareTime(kind) == careValue && !(kind == CareKind.Late && capri.BedtimeAuto);
-                careItem.Click += delegate { capri.SetCareTime(kind, careValue); };
+                careItem.Checked = neonApp.CareTime(kind) == careValue && !(kind == CareKind.Late && neonApp.BedtimeAuto);
+                careItem.Click += delegate { neonApp.SetCareTime(kind, careValue); };
                 careMenu.Items.Add(careItem);
             }
         }
 
         private void UseNickname()
         {
-            capri.SetNickname(nickname.Box.Text);
-            nickname.Box.Text = capri.Nickname;
+            neonApp.SetNickname(nickname.Box.Text);
+            nickname.Box.Text = neonApp.Nickname;
         }
 
         // A missing line stays missing: They/them is the neutral display and prompt fallback, not a choice made for them.
@@ -1758,7 +1776,7 @@ namespace CapriDesktop
         {
             if (choice < 0 || choice >= PronounValues.Length) return;
             string problem = Brain.Jot("Pronouns", PronounValues[choice]);
-            if (problem != null) { capri.Say(problem); return; }
+            if (problem != null) { neonApp.Say(problem); return; }
             SyncPronouns();
         }
 
@@ -1843,7 +1861,7 @@ namespace CapriDesktop
 
         private void UseCustom()
         {
-            customNote.Text = capri.ChooseCustomModel(custom.Box.Text, lastInstalled);
+            customNote.Text = neonApp.ChooseCustomModel(custom.Box.Text, lastInstalled);
         }
 
         internal void TypeCustomModel(string name) { custom.Box.Text = name; UseCustom(); }
@@ -1851,9 +1869,9 @@ namespace CapriDesktop
         internal string[] OllamaModelsShown { get { return lastInstalled; } }
 
         // For her checks: the saved local address, which the address book's local entries now sit beside.
-        internal void TypeLocalAddress(string address) { customNote.Text = capri.SetLocalAddress(address); }
+        internal void TypeLocalAddress(string address) { customNote.Text = neonApp.SetLocalAddress(address); }
 
-        internal string LocalAddressShown { get { return capri.LocalAddress; } }
+        internal string LocalAddressShown { get { return neonApp.LocalAddress; } }
 
         // Whether her settings page shows its advanced settings, and whether her language menu has a language ticked, for her
         // settings tool's check.
@@ -1881,7 +1899,7 @@ namespace CapriDesktop
         private ToolStripMenuItem LanguageItem(int row)
         {
             string picked = Brain.Languages[row, 1];
-            ToolStripMenuItem item = Choice(LanguageName(row), false, delegate { capri.SetLanguage(picked); capri.ShowFreeVoices(); Sync(); });
+            ToolStripMenuItem item = Choice(LanguageName(row), false, delegate { neonApp.SetLanguage(picked); neonApp.ShowFreeVoices(); Sync(); });
             item.Tag = picked;
             return item;
         }
@@ -1909,7 +1927,7 @@ namespace CapriDesktop
             languageMenu.Font = Font;
             if (languageFont != null) { languageFont.Dispose(); languageFont = null; }
             languageMenu.Items.Add(LanguageItem(0));
-            languageCurrent = Choice("", true, delegate { capri.SetLanguage((string)languageCurrent.Tag); capri.ShowFreeVoices(); Sync(); });
+            languageCurrent = Choice("", true, delegate { neonApp.SetLanguage((string)languageCurrent.Tag); neonApp.ShowFreeVoices(); Sync(); });
             languageMenu.Items.Add(languageCurrent);
             languageMenu.Items.Add(new ToolStripSeparator());
             List<int> rows = new List<int>();
@@ -2041,7 +2059,7 @@ namespace CapriDesktop
 
         private ToolStripMenuItem AnswerItem(string text, string picked)
         {
-            ToolStripMenuItem item = Choice(text, false, delegate { capri.SetAnswerLanguage(picked); capri.ShowFreeVoices(); Sync(); });
+            ToolStripMenuItem item = Choice(text, false, delegate { neonApp.SetAnswerLanguage(picked); neonApp.ShowFreeVoices(); Sync(); });
             item.Tag = picked ?? LanguagePair.Same;
             return item;
         }
@@ -2071,7 +2089,7 @@ namespace CapriDesktop
 
         private void SyncAnswers()
         {
-            string answering = capri.AnswerLanguage;
+            string answering = neonApp.AnswerLanguage;
             answers.Text = LanguagePair.Shown(answering);
             string tag = answering ?? LanguagePair.Same;
             foreach (ToolStripMenuItem item in LanguageItems(answerMenu.Items)) item.Checked = (string)item.Tag == tag;
@@ -2080,7 +2098,7 @@ namespace CapriDesktop
 
         private void SyncLanguages()
         {
-            string language = capri.Language;
+            string language = neonApp.Language;
             int row = 0;
             for (int i = 0; i < Brain.Languages.GetLength(0); i++) if (Brain.Languages[i, 1] == language) { row = i; break; }
             languages.Text = Brain.Languages[row, 0];
@@ -2128,13 +2146,13 @@ namespace CapriDesktop
 
         internal bool TypingShown { get { return typing.Checked; } }
 
-        internal bool ListenCapriShown { get { return listenCapri.Checked; } }
+        internal bool ListenNeonShown { get { return listenNeon.Checked; } }
 
         internal void ShowCallApp()
         {
             bool was = syncing;
             syncing = true;
-            callMode.Checked = capri.CallModeOn;
+            callMode.Checked = neonApp.CallModeOn;
             syncing = was;
             if (mixSheet != null && !mixSheet.IsDisposed) mixSheet.Sync();
         }
@@ -2155,7 +2173,7 @@ namespace CapriDesktop
             finally { Rezoom(was); }
         }
 
-        internal void FlipListenCapri() { listenCapri.Checked = !listenCapri.Checked; }
+        internal void FlipListenNeon() { listenNeon.Checked = !listenNeon.Checked; }
 
         internal string HdGamesStatus { get { return hdGames.Visible ? (hdGames.Checked ? "on" : "off") : "-"; } }
 
@@ -2163,10 +2181,10 @@ namespace CapriDesktop
         // move up into its row.
         private void ShowHdGames()
         {
-            bool was = syncing, hd = capri.HdVoiceOn;
+            bool was = syncing, hd = neonApp.HdVoiceOn;
             syncing = true;
             hdGames.Visible = hd;
-            hdGames.Checked = capri.HdGameRest;
+            hdGames.Checked = neonApp.HdGameRest;
             syncing = was;
             int lift = hd ? 0 : Row;
             if (lift == lifted) return;
@@ -2187,18 +2205,18 @@ namespace CapriDesktop
         // cable goes away.
         internal void ShowVoiceInMic()
         {
-            bool was = syncing, cable = capri.CableReady, on = capri.VoiceInMic;
-            bool vb = capri.VbCableReady;
-            string problem = capri.VoiceInMicProblem, setup = capri.CableSetupLine;
+            bool was = syncing, cable = neonApp.CableReady, on = neonApp.VoiceInMic;
+            bool vb = neonApp.VbCableReady;
+            string problem = neonApp.VoiceInMicProblem, setup = neonApp.CableSetupLine;
             syncing = true;
             voiceInMic.Checked = on;
             voiceInMic.Enabled = cable || on;
-            micLoudness.Value = (capri.MicLoudness - 50) / 10;
-            micMeterName.Text = MicMeterName(capri.MicGate);
+            micLoudness.Value = (neonApp.MicLoudness - 50) / 10;
+            micMeterName.Text = MicMeterName(neonApp.MicGate);
             ShowMicAuto();
             syncing = was;
-            string need = setup != null ? setup : problem != null ? problem : !cable ? MicMix.Missing : capri.CableFarOff ? MicMix.OffLine(capri.CableEnd) : "";
-            voiceInMicNote.Text = cable ? MicMix.PickLine(capri.CableEnd) : need;
+            string need = setup != null ? setup : problem != null ? problem : !cable ? MicMix.Missing : neonApp.CableFarOff ? MicMix.OffLine(neonApp.CableEnd) : "";
+            voiceInMicNote.Text = cable ? MicMix.PickLine(neonApp.CableEnd) : need;
             bool stateWas = voiceInMicState.Text.Length > 0;
             voiceInMicState.Text = cable ? need : "";
             // Its line takes room only while it says something: the rows under it close up when it is empty.
@@ -2212,11 +2230,11 @@ namespace CapriDesktop
             }
             voiceInMicState.ForeColor = cable ? Hot : Faint;
             // Visible reads false while Settings isn't on screen, so the width goes by what it was set to.
-            cableOffered = !vb && !capri.CableSetupOpen;
+            cableOffered = !vb && !neonApp.CableSetupOpen;
             cableKey.Visible = cableOffered;
             FitMixInput();
-            Retext(mixInput, "Input: " + (capri.MixInputName ?? "no mic found"));
-            Retext(mixOutput, "Output: " + (cable ? MicMix.EndOf(capri.MixOutput) : "none yet"));
+            Retext(mixInput, "Input: " + (neonApp.MixInputName ?? "no mic found"));
+            Retext(mixOutput, "Output: " + (cable ? MicMix.EndOf(neonApp.MixOutput) : "none yet"));
             voiceInMic.Invalidate();
             voiceInMicNote.Invalidate();
             voiceInMicState.Invalidate();
@@ -2264,7 +2282,7 @@ namespace CapriDesktop
             searchPulse.Start();
         }
 
-        private bool SearchShows() { return setuped && Visible && WindowState != FormWindowState.Minimized && !capri.LocalInUse && capri.BrainSearching; }
+        private bool SearchShows() { return setuped && Visible && WindowState != FormWindowState.Minimized && !neonApp.LocalInUse && neonApp.BrainSearching; }
 
         private void EndSearchPulse()
         {
@@ -2272,7 +2290,7 @@ namespace CapriDesktop
             if (!searchPulsing || localLight == null) return;
             searchPulsing = false;
             localLight.Accent = Cyan;
-            localLight.Dimmed = !capri.LocalInUse;
+            localLight.Dimmed = !neonApp.LocalInUse;
             SettingHint tip;
             if (hints.TryGetValue(localLight, out tip)) tip.Exact = null;
             localLight.Invalidate();
@@ -2295,11 +2313,11 @@ namespace CapriDesktop
         private Control[] MixControls { get { return new Control[] { voiceInMic, voiceInMicNote, voiceInMicState, cableKey, mixInput, mixOutput, mixHow, micLoudnessName, micLoudness, micMeterName, micMeter, micAuto }; } }
 
         // The meter's name says whether the line follows the room or sits where they put it.
-        private void ShowMicAuto() { micAuto.Picked = capri.MicGate <= 0; micAuto.Invalidate(); }
+        private void ShowMicAuto() { micAuto.Picked = neonApp.MicGate <= 0; micAuto.Invalidate(); }
 
         // The Auto key as a check sees it: lit, and whether a press puts the line back to Auto.
         internal bool MicAutoLit { get { return micAuto.Picked; } }
-        internal void PressMicAuto() { capri.SetMicGate(0); micMeterName.Text = MicMeterName(0); ShowMicAuto(); micMeter.Take(); }
+        internal void PressMicAuto() { neonApp.SetMicGate(0); micMeterName.Text = MicMeterName(0); ShowMicAuto(); micMeter.Take(); }
 
         private static string MicMeterName(int spot)
         {
@@ -2313,7 +2331,7 @@ namespace CapriDesktop
         // The meter as drawn now, for the checks' picture.
         internal Bitmap MicMeterPicture()
         {
-            micMeterName.Text = MicMeterName(capri.MicGate);
+            micMeterName.Text = MicMeterName(neonApp.MicGate);
             ShowMicAuto();
             micMeter.Take();
             Bitmap picture = new Bitmap(Math.Max(1, micMeter.Width), Math.Max(1, micMeter.Height));
@@ -2334,22 +2352,22 @@ namespace CapriDesktop
         {
             MixInputChoices(null);
             mixInputMenu.Show(under, new Point(0, under.Height));
-            capri.LookMics();
+            neonApp.LookMics();
         }
 
         private void MixInputChoices(List<Mic> all)
         {
-            string chosen = capri.MixInputPick;
+            string chosen = neonApp.MixInputPick;
             List<Mic> found = all == null ? null : all.FindAll(delegate(Mic mic) { return !MicMix.IsCableOut(mic.Name); });
             mixInputsWaiting = found == null;
             mixInputMenu.Items.Clear();
-            mixInputMenu.Items.Add(Choice("Same as her ears (VOICE > Mic)", found == null ? string.IsNullOrEmpty(chosen) : Ears.Find(chosen, found) == null, delegate { mixInputsWaiting = false; capri.ChooseMixInput(null); }));
+            mixInputMenu.Items.Add(Choice("Same as her ears (VOICE > Mic)", found == null ? string.IsNullOrEmpty(chosen) : Ears.Find(chosen, found) == null, delegate { mixInputsWaiting = false; neonApp.ChooseMixInput(null); }));
             if (found == null) { mixInputMenu.Items.Add(new ToolStripSeparator()); mixInputMenu.Items.Add(Checking(CheckingMics)); return; }
             if (found.Count > 0) mixInputMenu.Items.Add(new ToolStripSeparator());
             foreach (Mic mic in found)
             {
                 string id = mic.Id;
-                mixInputMenu.Items.Add(Choice(mic.Name, id == chosen, delegate { mixInputsWaiting = false; capri.ChooseMixInput(id); }));
+                mixInputMenu.Items.Add(Choice(mic.Name, id == chosen, delegate { mixInputsWaiting = false; neonApp.ChooseMixInput(id); }));
             }
         }
 
@@ -2358,19 +2376,19 @@ namespace CapriDesktop
         {
             MixOutputItems(null);
             mixOutputMenu.Show(under, new Point(0, under.Height));
-            capri.LookMixOutputs();
+            neonApp.LookMixOutputs();
         }
 
         // Her look at your virtual mics is back, so an Output menu that's still checking fills in.
-        internal void ShowMixChoices() { if (mixOutputsWaiting) MixOutputItems(capri.MixChoices); }
+        internal void ShowMixChoices() { if (mixOutputsWaiting) MixOutputItems(neonApp.MixChoices); }
 
         private void MixOutputItems(List<Companion.MixChoice> cables)
         {
-            string chosen = capri.MixOutputPick;
+            string chosen = neonApp.MixOutputPick;
             bool vb = false;
             mixOutputsWaiting = cables == null;
             mixOutputMenu.Items.Clear();
-            mixOutputMenu.Items.Add(Choice("Automatic: VB-CABLE, else Steam's", cables == null ? string.IsNullOrEmpty(chosen) : cables.Find(delegate(Companion.MixChoice each) { return each.Cable.Id == chosen; }) == null, delegate { mixOutputsWaiting = false; capri.ChooseMixOutput(null); }));
+            mixOutputMenu.Items.Add(Choice("Automatic: VB-CABLE, else Steam's", cables == null ? string.IsNullOrEmpty(chosen) : cables.Find(delegate(Companion.MixChoice each) { return each.Cable.Id == chosen; }) == null, delegate { mixOutputsWaiting = false; neonApp.ChooseMixOutput(null); }));
             mixOutputMenu.Items[0].ToolTipText = Brain.ProgramTip("VB-CABLE");
             if (cables == null) { mixOutputMenu.Items.Add(new ToolStripSeparator()); mixOutputMenu.Items.Add(Checking(CheckingCables)); return; }
             if (cables.Count > 0) mixOutputMenu.Items.Add(new ToolStripSeparator());
@@ -2378,14 +2396,14 @@ namespace CapriDesktop
             {
                 string id = cable.Cable.Id;
                 vb |= MicMix.IsVb(cable.Cable.Name);
-                ToolStripMenuItem row = Choice(cable.Name, id == chosen, delegate { mixOutputsWaiting = false; capri.ChooseMixOutput(id); });
+                ToolStripMenuItem row = Choice(cable.Name, id == chosen, delegate { mixOutputsWaiting = false; neonApp.ChooseMixOutput(id); });
                 if (MicMix.IsVb(cable.Cable.Name)) row.ToolTipText = Brain.ProgramTip("VB-CABLE");
                 mixOutputMenu.Items.Add(row);
             }
             if (!vb)
             {
                 mixOutputMenu.Items.Add(new ToolStripSeparator());
-                mixOutputMenu.Items.Add(Choice("Get VB-CABLE (free)...", false, delegate { mixOutputsWaiting = false; capri.SetUpCable(); }));
+                mixOutputMenu.Items.Add(Choice("Get VB-CABLE (free)...", false, delegate { mixOutputsWaiting = false; neonApp.SetUpCable(); }));
                 mixOutputMenu.Items[mixOutputMenu.Items.Count - 1].ToolTipText = Brain.ProgramTip("VB-CABLE");
             }
         }
@@ -2566,9 +2584,9 @@ namespace CapriDesktop
             // TOOLS going off: a glide or swipe on its tiles ends first, so none is left on the page that shows.
             if (!main || petShown) SwipeEnd();
             // Another page puts Tamagotchi mode away and her back on the desktop.
-            if (petShown && !main) { petShown = false; capri.PetDock(false); if (petWell != null) petWell.Take(null); }
+            if (petShown && !main) { petShown = false; neonApp.PetDock(false); if (petWell != null) petWell.Take(null); }
             foreach (KeyValuePair<Control, int> entry in mainLeft)
-                entry.Key.Left = capriPart.Contains(entry.Key) ? Scaled(entry.Value) + (main ? 0 : Far) : Scaled(entry.Value + (voicePart.Contains(entry.Key) ? Column : 0)) + (setuped ? 0 : Far);
+                entry.Key.Left = neonPart.Contains(entry.Key) ? Scaled(entry.Value) + (main ? 0 : Far) : Scaled(entry.Value + (voicePart.Contains(entry.Key) ? Column : 0)) + (setuped ? 0 : Far);
             foreach (KeyValuePair<Control, int> entry in setupLeft) entry.Key.Left = Scaled(entry.Value) + (setuped ? 0 : Far);
             foreach (KeyValuePair<Control, int> entry in toolLeft) entry.Key.Left = Scaled(entry.Value) + (main && !petShown ? 0 : Far);
             foreach (KeyValuePair<Control, int> entry in petLeft) entry.Key.Left = Scaled(entry.Value) + (main && petShown ? 0 : Far);
@@ -2716,13 +2734,13 @@ namespace CapriDesktop
         private void Heartbeat()
         {
             if (IsDisposed || support == null) { heartbeat.Stop(); return; }
-            if (menuRemote != null && menuRemote.Code && brainNote.Text.StartsWith("Capri code: ", StringComparison.Ordinal) && brainNote.Text != menuRemote.CodeNote)
+            if (menuRemote != null && menuRemote.Code && brainNote.Text.StartsWith("DesktopNeon code: ", StringComparison.Ordinal) && brainNote.Text != menuRemote.CodeNote)
             {
                 brainNote.Text = menuRemote.CodeNote;
                 Arrange(expanded);
             }
             float swell = 1, beat = 0;
-            bool seen = capri.Moves && WindowState != FormWindowState.Minimized && !Hidden(support);
+            bool seen = neonApp.Moves && WindowState != FormWindowState.Minimized && !Hidden(support);
             // 120 a second through the beat while it can be seen; through the rest (the last 78% of each beat) it waits for
             // the next one, and four a second while it can't be seen. Ticking at 120 through the rest woke the clock for nothing.
             double into = beatClock.Elapsed.TotalMilliseconds % BeatMs / BeatMs;
@@ -2864,7 +2882,7 @@ namespace CapriDesktop
         private bool OffPage(Control control)
         {
             bool main = !paged && !modded && !setuped;
-            foreach (KeyValuePair<Control, int> entry in mainLeft) if (entry.Key == control) return capriPart.Contains(control) ? !main : !setuped;
+            foreach (KeyValuePair<Control, int> entry in mainLeft) if (entry.Key == control) return neonPart.Contains(control) ? !main : !setuped;
             foreach (KeyValuePair<Control, int> entry in pageLeft) if (entry.Key == control) return !paged || !ShowsInGroup(control);
             foreach (KeyValuePair<Control, int> entry in modLeft) if (entry.Key == control) return !modded;
             foreach (KeyValuePair<Control, int> entry in setupLeft) if (entry.Key == control) return !setuped || !control.Visible;
@@ -2877,7 +2895,7 @@ namespace CapriDesktop
         private void ReachMain()
         {
             bool main = !paged && !modded && !setuped;
-            foreach (KeyValuePair<Control, int> entry in mainLeft) Reachable(entry.Key, capriPart.Contains(entry.Key) ? main : setuped);
+            foreach (KeyValuePair<Control, int> entry in mainLeft) Reachable(entry.Key, neonPart.Contains(entry.Key) ? main : setuped);
             foreach (KeyValuePair<Control, int> entry in setupLeft) Reachable(entry.Key, setuped && entry.Key.Visible);
             foreach (KeyValuePair<Control, int> entry in toolLeft) Reachable(entry.Key, main && !petShown && entry.Key.Visible);
             foreach (KeyValuePair<Control, int> entry in petLeft) Reachable(entry.Key, main && petShown && entry.Key.Visible);
@@ -3543,9 +3561,10 @@ namespace CapriDesktop
             Rezoom(Wanted());
             ShowFrameSize();
             Arrange(expanded);
+            if (Loading) PlaceLoading();
             // Her dropdowns' windows are made now, while nothing is waiting on them, so the first click on one does not
             // pay for making it: that first open was most of a dropdown's lag.
-            BeginInvoke((MethodInvoker)delegate { capri.AfterIntro(WarmDropdowns); });
+            BeginInvoke((MethodInvoker)delegate { neonApp.AfterIntro(WarmDropdowns); });
             // Her mods folder, watched from now, so a mod dropped into it is taken in.
             BeginInvoke((MethodInvoker)WatchMods);
         }
@@ -3559,7 +3578,7 @@ namespace CapriDesktop
                 // Her windows and dropdowns are made when first opened, not here: each opens well under 100 ms cold
                 // (SmokeDropdownOpens), and one never opened holds nothing.
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Auto's size on the screen she's on, kept for Settings to show.
@@ -3614,7 +3633,7 @@ namespace CapriDesktop
         }
 
         // What her Mainframe needs at 100%, which is what the fit is measured against: the taller of SETUP and the main page.
-        internal int NeedsTall { get { return Math.Max(SetupTall(expanded), CapriTall()); } }
+        internal int NeedsTall { get { return Math.Max(SetupTall(expanded), NeonTall()); } }
 
         // SETUP's height at 100%: the taller of its two columns, BRAIN and FALLBACK or the conversation brain and VOICE.
         private int SetupTall(bool setupShown)
@@ -3627,9 +3646,9 @@ namespace CapriDesktop
         }
 
         // The main page's height at 100%: CAPRI, from the top.
-        private int CapriTall()
+        private int NeonTall()
         {
-            return CapriTop + CapriBlock;
+            return NeonTop + NeonBlock;
         }
 
         // The LIQ brains offered for conversation: Gemma 3 1B alone, the only one of the eight measured that talks near E4B.
@@ -3652,15 +3671,15 @@ namespace CapriDesktop
             foreach (string brain in LiqBrains)
             {
                 string each = brain;
-                convoMenu.Items.Add(Choice(each + " (LIQ)", false, delegate { capri.SetConversationBrain(each); }));
+                convoMenu.Items.Add(Choice(each + " (LIQ)", false, delegate { neonApp.SetConversationBrain(each); }));
             }
             convoPick = Make(LiqBrains[0] + " (LIQ)", 28, ConvoTop + 30, 244, 28, delegate { convoMenu.Show(convoPick, new Point(0, convoPick.Height)); });
             convoPick.Chevron = true;
             convoPick.AccessibleName = "Conversation brain";
-            convoGet = Make("Get it", 280, ConvoTop + 30, 76, 28, delegate { capri.GetConversationBrain(); });
+            convoGet = Make("Get it", 280, ConvoTop + 30, 76, 28, delegate { neonApp.GetConversationBrain(); });
             convoGet.AccessibleDescription = "Downloads Gemma 3 1B (0.8 GB) from Ollama's library, or from Hugging Face when Ollama isn't on this PC. Gemma's terms apply.";
             Caption("LIQ brains: conversation only, no tools, no eyes.", 28, ConvoTop + 64, Look.Mono(8.5f, FontStyle.Italic, GraphicsUnit.Point), Faint);
-            convoSwitch = Switch("Conversation brain", 0, ConvoTop + 86, delegate { if (!syncing) capri.ToggleConversationBrain(); });
+            convoSwitch = Switch("Conversation brain", 0, ConvoTop + 86, delegate { if (!syncing) neonApp.ToggleConversationBrain(); });
             convoSwitch.AccessibleName = "Conversation brain: on, Gemma 3 1B answers small talk on this PC and hands anything she should do to her main brain. Only with an online main brain; one local brain loads at a time.";
             Label online = Caption("On an online brain? The conversation brain keeps things interesting at very low cost.", 28, ConvoTop + 118, Font, White);
             online.AutoSize = false;
@@ -3678,7 +3697,7 @@ namespace CapriDesktop
             pulse.Tick += delegate
             {
                 // Only while it can be seen: minimised or hidden it stops, and comes back as the window does.
-                if (IsDisposed || !setuped || !capri.RefreshDue || !Visible || WindowState == FormWindowState.Minimized)
+                if (IsDisposed || !setuped || !neonApp.RefreshDue || !Visible || WindowState == FormWindowState.Minimized)
                 {
                     pulse.Stop();
                     refreshAll.Accent = Neon.Cyan;
@@ -3692,14 +3711,14 @@ namespace CapriDesktop
             };
         }
 
-        private void StartPulse() { if (capri.RefreshDue && Visible && WindowState != FormWindowState.Minimized) pulse.Start(); }
+        private void StartPulse() { if (neonApp.RefreshDue && Visible && WindowState != FormWindowState.Minimized) pulse.Start(); }
 
         // Both lists at once: her brains and the fallback's. Pressing it stops the pulse for a week.
         private void RefreshProviders()
         {
-            capri.FindBrain();
+            neonApp.FindBrain();
             RefreshFallback();
-            capri.ProvidersRefreshed();
+            neonApp.ProvidersRefreshed();
         }
 
         internal bool Pulsing { get { return pulse.Enabled; } }
@@ -3721,9 +3740,28 @@ namespace CapriDesktop
         private int MainTall(bool setupShown)
         {
             bool ownBuilds = false;
-            try { ownBuilds = Brain.SenpaiOn; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { ownBuilds = Brain.SenpaiOn; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             int hearing = hearingActions.Length == 0 ? HearingFixRow : 0, locked = ownBuilds ? 0 : AbliteratedRow;
             return Tall + (setupShown ? SetupHeight : 0) + KeyRow + ResourcesRow + (voiceFilled >= 0 ? InstallRow : 0) - Fold - hearing - locked;
+        }
+
+        // For checks: shown keys that overlap or whose faces stand closer than the one row gap, above, below or side by side.
+        internal List<string> Bunched()
+        {
+            List<string> found = new List<string>();
+            List<Control> keys = new List<Control>();
+            foreach (Control control in Controls)
+                if (control is Key && control.Visible && control.Left >= 0 && control.Right <= ClientSize.Width && control.Top >= 0 && control.Bottom <= ClientSize.Height) keys.Add(control);
+            int gap = Scaled(RowGap - KeyFoot) - 1;
+            for (int i = 0; i < keys.Count; i++)
+                for (int j = i + 1; j < keys.Count; j++)
+                {
+                    Rectangle a = keys[i].Bounds, b = keys[j].Bounds;
+                    bool across = a.Left < b.Right && b.Left < a.Right, level = a.Top < b.Bottom && b.Top < a.Bottom;
+                    int apart = across && level ? -1 : across ? Math.Max(b.Top - a.Bottom, a.Top - b.Bottom) : level ? Math.Max(b.Left - a.Right, a.Left - b.Right) : int.MaxValue;
+                    if (apart < gap) found.Add(keys[i].Text + " and " + keys[j].Text + (apart < 0 ? " overlap" : " are " + apart + " px apart"));
+                }
+            return found;
         }
 
         // For checks: the main page's space under its lowest shown control, in 100% px, and that control.
@@ -3777,9 +3815,9 @@ namespace CapriDesktop
         private float Wanted()
         {
             // GitHub's virtual screen says its panel is narrower than the desktop her test needs, which isn't a shrunken monitor.
-            float shrunk = Companion.OnGitHub ? 1f : Panels.Shrink(Screen.FromControl(this), restoringFullScreen || capri.FullScreenDisplay);
+            float shrunk = Companion.OnGitHub ? 1f : Panels.Shrink(Screen.FromControl(this), restoringFullScreen || neonApp.FullScreenDisplay);
             autoZoom = Fitted(Math.Max(1f, Math.Min(2f, (float)Math.Round(shrunk / DeviceScale() * 20) / 20)));
-            int picked = capri.MainframeSize;
+            int picked = neonApp.MainframeSize;
             return Fitted(picked > 0 ? picked / 100f : autoZoom);
         }
 
@@ -3977,7 +4015,7 @@ namespace CapriDesktop
         {
             bool was = syncing;
             syncing = true;
-            frameColours.Value = capri.MainframeColours;
+            frameColours.Value = neonApp.MainframeColours;
             syncing = was;
         }
 
@@ -4233,7 +4271,7 @@ namespace CapriDesktop
                         return panel == 0 ? 1f : Math.Max(1f, across / (float)panel);
                     }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 return 1f;
             }
         }
@@ -4261,7 +4299,7 @@ namespace CapriDesktop
                 if (frame.StartsWith("at ", StringComparison.Ordinal)) frame = frame.Substring(3);
                 int place = frame.IndexOf(" in ", StringComparison.Ordinal);
                 if (place > 0) frame = frame.Substring(0, place);
-                if (frame.StartsWith("CapriDesktop.", StringComparison.Ordinal) && frame.IndexOf(".OnSizeChanged", StringComparison.Ordinal) < 0 && frame.IndexOf(".Callers", StringComparison.Ordinal) < 0) found.Add(frame);
+                if (frame.StartsWith("DesktopNeon.", StringComparison.Ordinal) && frame.IndexOf(".OnSizeChanged", StringComparison.Ordinal) < 0 && frame.IndexOf(".Callers", StringComparison.Ordinal) < 0) found.Add(frame);
                 if (found.Count == 6) break;
             }
             return string.Join(" < ", found.ToArray());
@@ -4331,7 +4369,7 @@ namespace CapriDesktop
             Control window = head == null ? null : head.Parent;
             if (window == null) return false;
             float right = Math.Min(head.Band(s).Right, window.ClientSize.Width - Armour.Inside * s);
-            RectangleF end = new RectangleF(right - 24 * s, head.Top - 8 * s, 24 * s, 27 * s);
+            RectangleF end = new RectangleF(right - 24 * s, head.Top - (8 + head.Taller) * s, 24 * s, (27 + head.Taller + head.Deeper) * s);
             foreach (Control other in window.Controls)
                 if (!(other is Head) && other.Visible && other.Left < window.ClientSize.Width && end.IntersectsWith(other.Bounds)) return true;
             return false;
@@ -4378,7 +4416,7 @@ namespace CapriDesktop
             foreach (Control child in bands ? (System.Collections.IEnumerable)window.Controls : new Control[0])
             {
                 Head head = child as Head;
-                if (head == null || head.Span <= 0 || !head.Visible || head.Left >= window.ClientSize.Width) continue;
+                if (head == null || head.Span <= 0 || !head.Visible || head.Plateless || head.Left >= window.ClientSize.Width) continue;
                 RectangleF band = head.Band(s);
                 // The armour's bands stop inside the frame's rails, never under them.
                 if (Armour.On && frame != null) band = RectangleF.FromLTRB(Math.Max(band.Left, Armour.Inside * s), band.Top, Math.Min(band.Right, window.ClientSize.Width - Armour.Inside * s), band.Bottom);
@@ -4539,7 +4577,7 @@ namespace CapriDesktop
             int fold = arrangedFold = Fold;
             hearingFold = hearingActions.Length == 0 ? HearingFixRow : 0;
             bool ownBuilds = false;
-            try { ownBuilds = Brain.SenpaiOn; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { ownBuilds = Brain.SenpaiOn; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (abliterated != null) abliterated.Visible = ownBuilds;
             abliteratedFold = ownBuilds ? 0 : AbliteratedRow;
             int locked = abliteratedFold;
@@ -4547,7 +4585,7 @@ namespace CapriDesktop
             foreach (KeyValuePair<Control, int> entry in lower)
             {
                 int voiceAt = voicePart.Contains(entry.Key) ? VoiceRight - 184 : shift + (entry.Value >= ResourcesAt && entry.Key != resourcesKey && entry.Key != resourcesLine ? ResourcesRow : 0);
-                int at = capriPart.Contains(entry.Key) ? entry.Value - 184 - VoiceHeight + CapriTop : entry.Value + voiceAt + (entry.Value >= InstallAt ? below : 0) - (entry.Value > KeyAt ? fold : 0) - (entry.Value > HearingFixAt ? hearingFold : 0);
+                int at = neonPart.Contains(entry.Key) ? entry.Value - 184 - VoiceHeight + NeonTop : entry.Value + voiceAt + (entry.Value >= InstallAt ? below : 0) - (entry.Value > KeyAt ? fold : 0) - (entry.Value > HearingFixAt ? hearingFold : 0);
                 entry.Key.Top = Scaled(at - (entry.Value > AbliteratedAt + VoiceHeight ? locked : 0));
             }
             installNote.Top = Scaled(InstallAt + 2 + VoiceRight - 184 - fold - hearingFold);
@@ -4564,7 +4602,7 @@ namespace CapriDesktop
             if (senpaiNote != null)
             {
                 bool senpai = false;
-                try { senpai = Brain.SenpaiOn; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { senpai = Brain.SenpaiOn; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 // Only ever shown when it is on. Saying OFF tells someone the mode exists, which is the opposite of
                 // burying the switch: a panel that advertises it is no better than a menu item.
                 senpaiNote.Visible = senpai;
@@ -4582,8 +4620,10 @@ namespace CapriDesktop
             if (setuped) foreach (KeyValuePair<Control, int> entry in mainLeft) if (brainTop.ContainsKey(entry.Key)) entry.Key.Top += lift;
             refresh.Visible = setupShown;
             models.Width = Scaled(setupShown ? 244 : 328);
+            // SETUP's rows on the one spacing guide, its height from where they end.
+            int evenTall = setuped ? EvenSetup() : 0;
             if (paged) pageView = Fit();
-            ClientSize = new Size(Scaled(modded || !paged && !setuped ? Wide : Wide + Column), Scaled(paged ? pageView : setuped ? SetupTall(setupShown) : modded ? MainTall(setupShown) : CapriTall()));
+            ClientSize = new Size(Scaled(modded || !paged && !setuped ? Wide : Wide + Column), Scaled(paged ? pageView : setuped ? (evenTall > 0 ? evenTall : SetupTall(setupShown)) : modded ? MainTall(setupShown) : NeonTall()));
             ScrollPage(ShownScroll);
             bool scrolls = paged && pageView < ScrollNow;
             titleBand.Bounds = new Rectangle(0, 0, ClientSize.Width, Scaled(SettingsTop));
@@ -4611,7 +4651,7 @@ namespace CapriDesktop
             foreach (Form owned in OwnedForms)
             {
                 try { if (!owned.IsDisposed) owned.Close(); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             WindowState = FormWindowState.Minimized;
         }
@@ -4645,10 +4685,21 @@ namespace CapriDesktop
             }
         }
 
+        // Her name in the Mainframe's words: set as it is built, and again once her pack is worn, since the Mainframe is
+        // built before it while she loads.
+        internal void NameWords()
+        {
+            listenNeon.Text = Brain.Called("Listen for Capri");
+            listenNeon.AccessibleName = Brain.Called("Listen for Capri") + ". Keep the mic open; say her name anywhere in your sentence, then just talk until you go quiet. Stop and push to talk still work";
+            miniGames.AccessibleName = "Play a mini-game with " + Brain.HerName;
+            if (chimeListening != null)
+                chimeListening.AccessibleName = Brain.Called("Listening. Three soft rising ticks when Hey Capri opens her ears");
+        }
+
         internal void Restore()
         {
             bool busy = restoringFullScreen;
-            restoringFullScreen = busy || capri.FullScreenDisplay;
+            restoringFullScreen = busy || neonApp.FullScreenDisplay;
             try
             {
                 if (!Visible) Show();
@@ -4698,16 +4749,16 @@ namespace CapriDesktop
             syncing = true;
             if (convoPick != null)
             {
-                convoPick.Text = capri.ConversationBrain + " (LIQ)";
-                convoSwitch.Checked = capri.ConversationBrainOn;
+                convoPick.Text = neonApp.ConversationBrain + " (LIQ)";
+                convoSwitch.Checked = neonApp.ConversationBrainOn;
                 // Get it: its size before, its progress while it comes, Ready after; dimmed where this PC can't carry it.
-                string state = capri.ConvoKey;
+                string state = neonApp.ConvoKey;
                 convoGet.Text = state == null ? "Get it" : state.StartsWith("Get it", StringComparison.Ordinal) ? "Get it" : state;
                 convoGet.AccessibleName = state ?? "Get it: too big for this PC's memory";
                 // Ready lights up, and says since when it has been on this PC.
                 convoGet.Dimmed = state == null;
                 convoGet.Accent = state == "Ready" ? Cyan : Rose;
-                string since = state == "Ready" ? capri.ConvoSince : null;
+                string since = state == "Ready" ? neonApp.ConvoSince : null;
                 // Its tip says since when it's been here once Ready, through the tip itself so its card and description agree.
                 string convoTip = state == "Ready" ? "Gemma 3 1B is on this PC" + (since != null ? " since " + since : "") + "." : "Downloads Gemma 3 1B (0.8 GB) from Ollama's library, or from Hugging Face when Ollama isn't on this PC. Gemma's terms apply.";
                 SettingHint convoHint;
@@ -4715,57 +4766,58 @@ namespace CapriDesktop
                 else convoGet.AccessibleDescription = convoTip;
                 foreach (ToolStripItem item in convoMenu.Items) { ToolStripMenuItem choice = item as ToolStripMenuItem; if (choice != null) choice.Checked = choice.Text == convoPick.Text; }
             }
-            huskMode.Text = HuskWatch.Names[HuskWatch.Choice(capri.HuskMode)];
-            huskMode.Enabled = !capri.HuskChanging;
+            huskMode.Text = HuskWatch.Names[HuskWatch.Choice(neonApp.HuskMode)];
+            huskMode.Enabled = !neonApp.HuskChanging;
             for (int i = 0; i < huskMenu.Items.Count; i++)
             {
-                ((ToolStripMenuItem)huskMenu.Items[i]).Checked = i == HuskWatch.Choice(capri.HuskMode);
-                huskMenu.Items[i].Visible = i < HuskWatch.Choices(capri.HuskMode).Length;
+                ((ToolStripMenuItem)huskMenu.Items[i]).Checked = i == HuskWatch.Choice(neonApp.HuskMode);
+                huskMenu.Items[i].Visible = i < HuskWatch.Choices(neonApp.HuskMode).Length;
             }
             huskMode.Invalidate();
             FillThinking();
-            hearingChoice.Text = HearingStatus.Choices[capri.HearingChoice];
+            hearingChoice.Text = HearingStatus.Choices[neonApp.HearingChoice];
             hearingChoice.AccessibleName = "Hearing: " + hearingChoice.Text;
-            for (int i = 0; i < hearingMenu.Items.Count; i++) ((ToolStripMenuItem)hearingMenu.Items[i]).Checked = i == capri.HearingChoice;
+            for (int i = 0; i < hearingMenu.Items.Count; i++) ((ToolStripMenuItem)hearingMenu.Items[i]).Checked = i == neonApp.HearingChoice;
             string showHideWas = showHide.Text;
-            showHide.Text = Brain.HideShow(capri.IsHidden, Gui.T);
+            showHide.Text = Brain.HideShow(neonApp.IsHidden, Gui.T);
             if (showHide.Text != showHideWas) NameHint();
-            perch.Text = capri.Riding ? "Hop off" : "Ride cursor";
+            perch.Text = neonApp.Riding ? "Hop off" : "Ride cursor";
             int near = 0;
-            for (int i = 0; i < SizeSteps.Length; i++) if (Math.Abs(SizeSteps[i] - capri.CharacterSize) < Math.Abs(SizeSteps[near] - capri.CharacterSize)) near = i;
+            for (int i = 0; i < SizeSteps.Length; i++) if (Math.Abs(SizeSteps[i] - neonApp.CharacterSize) < Math.Abs(SizeSteps[near] - neonApp.CharacterSize)) near = i;
             sizeSlider.Value = near;
             sizeName.Text = SizeNames[Math.Max(0, Math.Min(SizeNames.Length - 1, near))];
-            checkIns.Checked = capri.CheckIns;
-            onTop.Checked = capri.OnTop;
-            rememberPanel.Checked = capri.RememberPanel;
-            startup.Checked = capri.StartsWithWindows;
-            discord.Checked = capri.OnDiscord;
-            cursor.Checked = capri.UsesCursor;
-            gamingMode.Checked = capri.GamingWanted;
+            checkIns.Checked = neonApp.CheckIns;
+            onTop.Checked = neonApp.OnTop;
+            rememberPanel.Checked = neonApp.RememberPanel;
+            startup.Checked = neonApp.StartsWithWindows;
+            discord.Checked = neonApp.OnDiscord;
+            cursor.Checked = neonApp.UsesCursor;
+            gamingMode.Checked = neonApp.GamingWanted;
             security.Text = "Security: " + Security.PresetName;
             blackwallNote.Text = Security.Short;
             if (guard != null && !guard.IsDisposed) guard.Sync();
             if (extras != null && !extras.IsDisposed) extras.Sync();
-            watch.Checked = capri.Watching;
-            ShowWatchScreen(capri.WatchScreenName);
-            caughtUp.Checked = capri.CaughtUp;
-            followUps.Checked = capri.FollowUps;
-            watchMemory.Value = Math.Max(0, Array.IndexOf(WatchLines, capri.WatchMemoryLines));
+            watch.Checked = neonApp.Watching;
+            ShowWatchScreen(neonApp.WatchScreenName);
+            caughtUp.Checked = neonApp.CaughtUp;
+            followUps.Checked = neonApp.FollowUps;
+            watchMemory.Value = Math.Max(0, Array.IndexOf(WatchLines, neonApp.WatchMemoryLines));
             watchMemoryName.Text = WatchLineNames[watchMemory.Value];
-            stayOnModel.Checked = capri.StayOnModel;
+            stayOnModel.Checked = neonApp.StayOnModel;
             if (listenWindow != null)
             {
-                listenWindow.Value = Math.Max(0, Array.IndexOf(Companion.ListenWindows, capri.ListenWindow));
+                listenWindow.Value = Math.Max(0, Array.IndexOf(Companion.ListenWindows, neonApp.ListenWindow));
                 listenWindowName.Text = ListenWindowNames[listenWindow.Value];
-                listenWindow.Enabled = capri.ListenCapriOn;
+                listenWindow.Enabled = neonApp.ListenNeonOn;
             }
-            if (localFallback != null) localFallback.Checked = capri.LocalFallback;
-            capri.NoteLocalBrain();
-            if (fallbackBrain != null) fallbackBrain.Text = capri.FallbackBrainName;
+            if (localFallback != null) localFallback.Checked = neonApp.LocalFallback;
+            if (onlineFallback != null) onlineFallback.Checked = neonApp.BetterConversationsOn;
+            neonApp.NoteLocalBrain();
+            if (fallbackBrain != null) fallbackBrain.Text = neonApp.FallbackBrainName;
             ShowFallbackRefresh();
             if (localPriority != null)
             {
-                bool cloudOn = capri.CloudInUse, localOn = capri.LocalInUse;
+                bool cloudOn = neonApp.CloudInUse, localOn = neonApp.LocalInUse;
                 cloudLight.Text = cloudOn ? "Cloud" : "No cloud";
                 cloudLight.Picked = cloudOn;
                 cloudLight.Dimmed = !cloudOn;
@@ -4775,110 +4827,110 @@ namespace CapriDesktop
                 localLight.Dimmed = !localOn;
                 localLight.Status = localLight.Text;
                 ShowBrainSearch();
-                bool both = cloudOn && capri.FallbackOn;
-                cloudPriority.Pick(!capri.LocalFirst);
-                localPriority.Pick(capri.LocalFirst);
+                bool both = cloudOn && neonApp.FallbackOn;
+                cloudPriority.Pick(!neonApp.LocalFirst);
+                localPriority.Pick(neonApp.LocalFirst);
                 cloudPriority.Dimmed = localPriority.Dimmed = !both;
             }
-            huskVerbosity.Checked = capri.HuskVerbosity;
-            remembering.Checked = capri.Remembers;
-            keepAwake.Checked = capri.KeepAwake;
-            hideFullScreen.Checked = capri.HideFullScreen;
-            playerFullScreen.Checked = capri.PlayerFullScreen;
-            exploreAway.Checked = capri.ExploreAway;
-            exploreAfter.Value = Math.Max(0, Array.IndexOf(AwayTimes, capri.ExploreAfter));
+            huskVerbosity.Checked = neonApp.HuskVerbosity;
+            remembering.Checked = neonApp.Remembers;
+            keepAwake.Checked = neonApp.KeepAwake;
+            hideFullScreen.Checked = neonApp.HideFullScreen;
+            playerFullScreen.Checked = neonApp.PlayerFullScreen;
+            exploreAway.Checked = neonApp.ExploreAway;
+            exploreAfter.Value = Math.Max(0, Array.IndexOf(AwayTimes, neonApp.ExploreAfter));
             exploreAfterName.Text = AwayNames[exploreAfter.Value];
             for (int careSync = 0; careSync < careToggles.Length; careSync++)
             {
                 CareKind careSetting = (CareKind)careSync;
-                careToggles[careSync].Checked = capri.CareOn(careSetting);
-                careToggles[careSync].Dimmed = !capri.CheckIns;
-                careTimes[careSync].Text = careSetting == CareKind.Late && capri.BedtimeAuto ? "Auto " + CareTimeName(careSetting, capri.BedtimeNow) : CareTimeName(careSetting, capri.CareTime(careSetting));
-                careTimes[careSync].Dimmed = !capri.CheckIns;
+                careToggles[careSync].Checked = neonApp.CareOn(careSetting);
+                careToggles[careSync].Dimmed = !neonApp.CheckIns;
+                careTimes[careSync].Text = careSetting == CareKind.Late && neonApp.BedtimeAuto ? "Auto " + CareTimeName(careSetting, neonApp.BedtimeNow) : CareTimeName(careSetting, neonApp.CareTime(careSetting));
+                careTimes[careSync].Dimmed = !neonApp.CheckIns;
                 careTimes[careSync].AccessibleName = "Check in on me: " + Care.Names[careSync] + (careSetting == CareKind.Late ? " after " : " every ") + careTimes[careSync].Text;
             }
-            careEdit.Dimmed = !capri.CheckIns;
+            careEdit.Dimmed = !neonApp.CheckIns;
             ShowPersonality();
-            liveReactions.Checked = capri.ReactionsOn;
-            gameSounds.Checked = capri.GameSoundsOn;
-            clipGames.Checked = capri.ClipsOn;
-            clipMoments.Checked = capri.ClipMomentsOn;
-            ClipSettings recording = capri.ClipOptions;
+            liveReactions.Checked = neonApp.ReactionsOn;
+            gameSounds.Checked = neonApp.GameSoundsOn;
+            clipGames.Checked = neonApp.ClipsOn;
+            clipMoments.Checked = neonApp.ClipMomentsOn;
+            ClipSettings recording = neonApp.ClipOptions;
             clipLength.Value = Array.IndexOf(ClipSettings.Lengths, recording.Seconds);
             clipRate.Value = Array.IndexOf(ClipSettings.Rates, recording.Fps);
             clipSize.Value = Array.IndexOf(ClipSettings.Sizes, recording.Resolution);
             clipBits.Value = Array.IndexOf(ClipSettings.Bitrates, recording.Mbps);
             clipPath.Text = recording.Folder;
             clipPath.AccessibleName = "Clips saved in " + recording.Folder;
-            fastHands.Checked = capri.FastHandsOn;
-            instantReflex.Checked = capri.InstantReflexOn;
-            gameMute.Checked = capri.MuteOn;
-            frameSize.Value = Math.Max(0, Array.IndexOf(FrameSizes, capri.MainframeSize));
+            fastHands.Checked = neonApp.FastHandsOn;
+            instantReflex.Checked = neonApp.InstantReflexOn;
+            gameMute.Checked = neonApp.MuteOn;
+            frameSize.Value = Math.Max(0, Array.IndexOf(FrameSizes, neonApp.MainframeSize));
             ShowFrameSize();
-            frameColours.Value = capri.MainframeColours;
+            frameColours.Value = neonApp.MainframeColours;
             VoiceTier();
-            int chosen = Array.IndexOf(Gaps, capri.GlanceGap);
+            int chosen = Array.IndexOf(Gaps, neonApp.GlanceGap);
             gap.Value = chosen < 0 ? 5 : chosen;
             gapName.Text = GapNames[gap.Value];
-            if (!nickname.Box.Focused) nickname.Box.Text = capri.Nickname;
+            if (!nickname.Box.Focused) nickname.Box.Text = neonApp.Nickname;
             SyncPronouns(false);
             SyncLanguages();
             SyncAnswers();
             int loud = 0;
-            for (int i = 0; i < Volumes.Length; i++) if (Math.Abs(Volumes[i] - capri.Volume) < Math.Abs(Volumes[loud] - capri.Volume)) loud = i;
+            for (int i = 0; i < Volumes.Length; i++) if (Math.Abs(Volumes[i] - neonApp.Volume) < Math.Abs(Volumes[loud] - neonApp.Volume)) loud = i;
             volume.Value = loud;
             volumeName.Text = VolumeNames[loud];
-            pitchSlider.Value = capri.VoicePitch + VoiceFx.MostPitch;
+            pitchSlider.Value = neonApp.VoicePitch + VoiceFx.MostPitch;
             pitchName.Text = PitchNames[pitchSlider.Value];
             ShowLayers();
             int pace = 0;
-            for (int i = 0; i < Paces.Length; i++) if (Math.Abs(Paces[i] - capri.VoiceSpeed) < Math.Abs(Paces[pace] - capri.VoiceSpeed)) pace = i;
+            for (int i = 0; i < Paces.Length; i++) if (Math.Abs(Paces[i] - neonApp.VoiceSpeed) < Math.Abs(Paces[pace] - neonApp.VoiceSpeed)) pace = i;
             paceSlider.Value = pace;
             paceName.Text = PaceNames[pace];
-            sounds.Value = Math.Max(0, Math.Min(10, (capri.SoundLevel + 5) / 10));
+            sounds.Value = Math.Max(0, Math.Min(10, (neonApp.SoundLevel + 5) / 10));
             soundsName.Text = SoundNames[sounds.Value];
-            sleepAfter.Value = Math.Max(0, Array.IndexOf(Sleeps, capri.SleepAfter));
+            sleepAfter.Value = Math.Max(0, Array.IndexOf(Sleeps, neonApp.SleepAfter));
             sleepName.Text = SleepNames[sleepAfter.Value];
-            wander.Value = capri.WanderLevel;
+            wander.Value = neonApp.WanderLevel;
             wanderName.Text = WanderNames[wander.Value];
-            pops.Value = Math.Max(0, Math.Min(PopNames.Length - 1, capri.PopPace));
-            popsName.Text = capri.PopRange ? capri.PopMin + " to " + capri.PopMax + " min" : PopNames[pops.Value];
-            dance.Checked = capri.Dancing;
-            moodPranks.Checked = capri.MoodPranksAllowed;
-            patStroke.Value = capri.PatStroke;
-            upsetChaos.Checked = capri.UpsetChaos;
-            legacyStand.Checked = capri.LegacyStand;
-            jealousAIs.Checked = capri.JealousAIs;
-            closeAIs.Checked = capri.CloseAIs;
-            closeAIs.Enabled = capri.JealousAIs;
-            jealousApps.Enabled = capri.JealousAIs && capri.CloseAIs;
-            for (int jealousPick = 0; jealousPick < Jealous.Apps.Length; jealousPick++) ((ToolStripMenuItem)jealousMenu.Items[jealousPick]).Checked = capri.JealousChosen(Jealous.Apps[jealousPick].Id);
-            hologram.Checked = capri.HologramOn;
-            betterTalk.Checked = capri.BetterConversationsOn;
-            bubble.Value = capri.BubbleTime;
+            pops.Value = Math.Max(0, Math.Min(PopNames.Length - 1, neonApp.PopPace));
+            popsName.Text = neonApp.PopRange ? neonApp.PopMin + " to " + neonApp.PopMax + " min" : PopNames[pops.Value];
+            dance.Checked = neonApp.Dancing;
+            moodPranks.Checked = neonApp.MoodPranksAllowed;
+            patStroke.Value = neonApp.PatStroke;
+            upsetChaos.Checked = neonApp.UpsetChaos;
+            legacyStand.Checked = neonApp.LegacyStand;
+            jealousAIs.Checked = neonApp.JealousAIs;
+            closeAIs.Checked = neonApp.CloseAIs;
+            closeAIs.Enabled = neonApp.JealousAIs;
+            jealousApps.Enabled = neonApp.JealousAIs && neonApp.CloseAIs;
+            for (int jealousPick = 0; jealousPick < Jealous.Apps.Length; jealousPick++) ((ToolStripMenuItem)jealousMenu.Items[jealousPick]).Checked = neonApp.JealousChosen(Jealous.Apps[jealousPick].Id);
+            hologram.Checked = neonApp.HologramOn;
+            betterTalk.Checked = neonApp.BetterConversationsOn;
+            bubble.Value = neonApp.BubbleTime;
             bubbleName.Text = BubbleNames[bubble.Value];
-            comments.Value = capri.CommentPaceShown;
+            comments.Value = neonApp.CommentPaceShown;
             commentsName.Text = Commentary.PaceNames[comments.Value];
-            intro.Checked = capri.Intro;
-            typing.Checked = capri.TypingSound;
-            listenCapri.Checked = capri.ListenCapriOn;
+            intro.Checked = neonApp.Intro;
+            typing.Checked = neonApp.TypingSound;
+            listenNeon.Checked = neonApp.ListenNeonOn;
             ShowHdGames();
             ShowCallApp();
             ShowVoiceInMic();
-            miniPlayer.Checked = capri.PlayerOn;
-            replies.Value = capri.Wordiness;
+            miniPlayer.Checked = neonApp.PlayerOn;
+            replies.Value = neonApp.Wordiness;
             repliesName.Text = Lengths[replies.Value];
-            recall.Value = Math.Max(0, Array.IndexOf(Recalls, capri.Recall));
+            recall.Value = Math.Max(0, Array.IndexOf(Recalls, neonApp.Recall));
             recallName.Text = Lengths[recall.Value];
-            memorySize.Value = Math.Max(0, Array.IndexOf(Brain.MemorySizes, capri.MemorySize));
+            memorySize.Value = Math.Max(0, Array.IndexOf(Brain.MemorySizes, neonApp.MemorySize));
             memorySizeName.Text = MemoryNames[memorySize.Value];
-            replyLength.Value = capri.ReplyLength;
+            replyLength.Value = neonApp.ReplyLength;
             replyLengthName.Text = ReplyNames[replyLength.Value];
-            perchFps.Value = Math.Max(0, Array.IndexOf(Companion.PerchRates, capri.PerchFps));
+            perchFps.Value = Math.Max(0, Array.IndexOf(Companion.PerchRates, neonApp.PerchFps));
             ShowPerch();
-            powerSaver.Value = Math.Max(0, Math.Min(SaverNames.Length - 1, capri.PowerSaver));
+            powerSaver.Value = Math.Max(0, Math.Min(SaverNames.Length - 1, neonApp.PowerSaver));
             powerSaverName.Text = SaverNames[powerSaver.Value];
-            musicApp.Value = Math.Max(0, Math.Min(Hands.MusicSteps().Length - 1, capri.MusicApp));
+            musicApp.Value = Math.Max(0, Math.Min(Hands.MusicSteps().Length - 1, neonApp.MusicApp));
             musicAppName.Text = Hands.MusicSteps()[musicApp.Value];
             SyncSounds();
             SyncWeather();
@@ -4995,12 +5047,12 @@ namespace CapriDesktop
                 Toggle toggle = careToggles[row];
                 Key time = careTimes[row];
                 if (Hidden(toggle) || Hidden(time) || !toggle.TabStop || !time.TabStop) return "a care row is hidden";
-                if (!toggle.Enabled || !time.Enabled || toggle.Dimmed != !capri.CheckIns || time.Dimmed != !capri.CheckIns) return "a care row is locked or has the wrong dimming";
+                if (!toggle.Enabled || !time.Enabled || toggle.Dimmed != !neonApp.CheckIns || time.Dimmed != !neonApp.CheckIns) return "a care row is locked or has the wrong dimming";
                 if (!(toggle.AccessibleName ?? "").StartsWith("Check in on me: ", StringComparison.Ordinal) || !(time.AccessibleName ?? "").StartsWith("Check in on me: ", StringComparison.Ordinal)) return "a care row has lost its parent name";
                 if ((Math.Abs(toggle.Top - above.Top - Scaled(Row)) > 1 || Math.Abs(toggle.Top - time.Top) > 1 || toggle.Left != checkIns.Left || toggle.Right > time.Left)) return "a care row is out of place";
                 above = toggle;
             }
-            if (Hidden(careEdit) || !careEdit.TabStop || !careEdit.Enabled || careEdit.Dimmed != !capri.CheckIns) return "Edit check-in lines has the wrong view or dimming";
+            if (Hidden(careEdit) || !careEdit.TabStop || !careEdit.Enabled || careEdit.Dimmed != !neonApp.CheckIns) return "Edit check-in lines has the wrong view or dimming";
             if (!(careEdit.AccessibleName ?? "").StartsWith("Check in on me: ", StringComparison.Ordinal)) return "Edit check-in lines has lost its parent name";
             // Mood & Actions' subtitle is the row under the check-ins.
             if ((careEdit.Top < above.Bottom || careEdit.Bottom > moodTitle.Top || careEdit.Left != checkIns.Left)) return "Edit check-in lines is out of place";
@@ -5068,7 +5120,7 @@ namespace CapriDesktop
                 if (WindowState != FormWindowState.Normal) return;
                 fullscreen(false);
                 Wanted();
-                if (!restoringFullScreen || Panels.Shrink(screen, restoringFullScreen || capri.FullScreenDisplay) != 1f || queries != 1)
+                if (!restoringFullScreen || Panels.Shrink(screen, restoringFullScreen || neonApp.FullScreenDisplay) != 1f || queries != 1)
                     throw new Exception("Restoring Mainframe forgot the fullscreen game when focus changed.");
                 restored = true;
             };
@@ -5086,7 +5138,7 @@ namespace CapriDesktop
                 Restore();
                 Resize -= focused;
                 if (!restored || restoringFullScreen) throw new Exception("Mainframe did not hold and release its fullscreen restore guard.");
-                if (Panels.Shrink(screen, capri.FullScreenDisplay) != 1.5f || queries != 2) throw new Exception("Mainframe did not resume panel queries after restoring.");
+                if (Panels.Shrink(screen, neonApp.FullScreenDisplay) != 1.5f || queries != 2) throw new Exception("Mainframe did not resume panel queries after restoring.");
             }
             finally { Resize -= focused; fullscreen(false); WindowState = state; Panels.Read = readWas; Panels.Forget(); }
         }
@@ -5136,7 +5188,7 @@ namespace CapriDesktop
             bool main = !paged && !modded && !setuped;
             switch (list)
             {
-                case 0: return capriPart.Contains(control) ? !main : !setuped;
+                case 0: return neonPart.Contains(control) ? !main : !setuped;
                 case 1: return !paged || !ShowsInGroup(control);
                 case 2: return !modded;
                 case 3: return !setuped || !control.Visible;
@@ -5159,7 +5211,7 @@ namespace CapriDesktop
             List<Control> shown = new List<Control>();
             Dictionary<Control, int> of = PageLists();
             foreach (Control control in Controls)
-                if (control.Visible && !(control is Label && control.Text.Length == 0) && !Hidden(control, of)) shown.Add(control);
+                if (control.Visible && !(control is Label && control.Text.Length == 0) && !(control is Head && ((Head)control).Wordless) && !Hidden(control, of)) shown.Add(control);
             return shown;
         }
 
@@ -5217,6 +5269,8 @@ namespace CapriDesktop
             Point at = new Point(origin.X + control.Left, origin.Y + control.Top);
             string said = control.Text.Replace("\n", " ");
             string name = control.GetType().Name + (said.Length == 0 ? "" : " \"" + (said.Length > 40 ? said.Substring(0, 40) + "..." : said) + "\"") + " at " + at.X + "," + at.Y;
+            // A band that keeps its name but shows none, as MAIN's, has no words to fit or overlap.
+            if (control is Head && ((Head)control).Wordless) return null;
             List<KeyValuePair<string, Rectangle>> visible = shown ? text : null;
             TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
             Rectangle area = control.ClientRectangle;
@@ -5451,18 +5505,18 @@ namespace CapriDesktop
             foreach (string name in lastInstalled ?? new string[0])
             {
                 string pick = name;
-                ToolStripMenuItem item = new ToolStripMenuItem("Ollama · " + name, null, delegate { capri.ChooseLocalBrain(null, pick, null); ShowOllama(lastInstalled, pick); });
+                ToolStripMenuItem item = new ToolStripMenuItem("Ollama · " + name, null, delegate { neonApp.ChooseLocalBrain(null, pick, null); ShowOllama(lastInstalled, pick); });
                 item.Checked = remote == null && name == chosen;
                 item.ToolTipText = Brain.ProgramTip("Ollama");
                 modelMenu.Items.Add(item);
             }
-            if (lastLocal != null) modelMenu.Items.Add(Choice("Built-in · " + lastLocal.Name, remote == null && chosen == lastLocal.Name, delegate { capri.ChooseLocalBrain(null, lastLocal.Name, lastLocal); ShowLocal(lastLocal); }));
+            if (lastLocal != null) modelMenu.Items.Add(Choice("Built-in · " + lastLocal.Name, remote == null && chosen == lastLocal.Name, delegate { neonApp.ChooseLocalBrain(null, lastLocal.Name, lastLocal); ShowLocal(lastLocal); }));
             List<Cloud> listed = new List<Cloud>(lastServers);
             if (remote != null && !listed.Exists(candidate => candidate.Source == remote.Source)) listed.Add(remote);
             foreach (Cloud server in listed)
             {
                 Cloud pick = new Cloud(server.Port, server.Model, server.Host);
-                ToolStripMenuItem served = Choice(pick.Name + " · " + pick.Model, remote != null && remote.Source == pick.Source, delegate { capri.ChooseLocalBrain(pick, pick.Model, null); ShowCloud(pick, null); });
+                ToolStripMenuItem served = Choice(pick.Name + " · " + pick.Model, remote != null && remote.Source == pick.Source, delegate { neonApp.ChooseLocalBrain(pick, pick.Model, null); ShowCloud(pick, null); });
                 served.ToolTipText = Brain.ProgramTip(pick.Name);
                 modelMenu.Items.Add(served);
             }
@@ -5485,7 +5539,7 @@ namespace CapriDesktop
             foreach (string name in found ?? new string[0])
             {
                 string pick = name;
-                choices.Add(Choice(pick, pick == model, delegate { capri.ChooseProviderModel(address, pick, found); }));
+                choices.Add(Choice(pick, pick == model, delegate { neonApp.ChooseProviderModel(address, pick, found); }));
             }
             modelMenu.SuspendLayout();
             modelMenu.Items.Clear();
@@ -5623,15 +5677,15 @@ namespace CapriDesktop
 
         private void FillFallback()
         {
-            if (capri.FallbackLooking)
+            if (neonApp.FallbackLooking)
             {
                 fallbackRowsFrom = null;
                 fallbackMenu.Items.Clear();
                 fallbackMenu.Items.Add(new Spinning("Looking for brains on this PC"));
                 return;
             }
-            string[] library = capri.FallbackLibrary;
-            string from = string.Join("\n", library) + "|" + capri.FallbackBrain;
+            string[] library = neonApp.FallbackLibrary;
+            string from = string.Join("\n", library) + "|" + neonApp.FallbackBrain;
             if (from == fallbackRowsFrom && fallbackMenu.Items.Count > 0) return;
             fallbackRowsFrom = from;
             fallbackMenu.SuspendLayout();
@@ -5645,8 +5699,8 @@ namespace CapriDesktop
 
         private void RefreshFallback()
         {
-            if (capri.FallbackLooking) return;
-            capri.RefreshFallbackLibrary();
+            if (neonApp.FallbackLooking) return;
+            neonApp.RefreshFallbackLibrary();
             ShowFallbackRefresh();
         }
 
@@ -5655,17 +5709,17 @@ namespace CapriDesktop
         {
             ShowFallbackRefresh();
             fallbackRowsFrom = null;
-            if (fallbackMenu.Visible) ShowFallback(capri.FallbackLibrary);
+            if (fallbackMenu.Visible) ShowFallback(neonApp.FallbackLibrary);
         }
 
         private void ShowFallbackRefresh()
         {
             if (fallbackRefresh == null) return;
-            int found = capri.FallbackLibrary.Length;
-            fallbackRefresh.Text = capri.FallbackLooking ? "Looking..." : found == 0 ? "Refresh" : "Refresh · " + found + " found";
+            int found = neonApp.FallbackLibrary.Length;
+            fallbackRefresh.Text = neonApp.FallbackLooking ? "Looking..." : found == 0 ? "Refresh" : "Refresh · " + found + " found";
             fallbackRefresh.Invalidate();
             if (refreshAll == null) return;
-            refreshAll.Text = capri.FallbackLooking ? "Looking..." : found == 0 ? "Refresh providers" : "Refresh providers · " + found + " found";
+            refreshAll.Text = neonApp.FallbackLooking ? "Looking..." : found == 0 ? "Refresh providers" : "Refresh providers · " + found + " found";
             refreshAll.Invalidate();
         }
 
@@ -5682,40 +5736,40 @@ namespace CapriDesktop
         // All the rows in one go: added one at a time, the menu is laid out again and its corners cut again after each.
         private void FillFallbackRows(string[] found)
         {
-            string picked = capri.FallbackBrain;
+            string picked = neonApp.FallbackBrain;
             if (found.Length == 0)
             {
-                fallbackMenu.Items.Add(Choice("Install a local backup", false, delegate { capri.SetUpBrain(); }));
+                fallbackMenu.Items.Add(Choice("Install a local backup", false, delegate { neonApp.SetUpBrain(); }));
                 return;
             }
             List<ToolStripItem> rows = new List<ToolStripItem>();
-            rows.Add(Choice("None", string.IsNullOrEmpty(picked), delegate { capri.SetFallbackBrain(null); }));
+            rows.Add(Choice("None", string.IsNullOrEmpty(picked), delegate { neonApp.SetFallbackBrain(null); }));
             foreach (string one in found)
             {
                 string brain = one;
-                rows.Add(Choice(Companion.FallbackLabel(brain), brain == picked, delegate { capri.SetFallbackBrain(brain); }));
+                rows.Add(Choice(Companion.FallbackLabel(brain), brain == picked, delegate { neonApp.SetFallbackBrain(brain); }));
             }
             fallbackMenu.Items.AddRange(rows.ToArray());
         }
 
         private void FillThinking()
         {
-            int level = capri.ThinkingLevel;
+            int level = neonApp.ThinkingLevel;
             thinkingLevel.Text = ThinkingLevels.Names[level];
             for (int i = 0; i < thinkingMenu.Items.Count; i++)
             {
                 ToolStripMenuItem row = (ToolStripMenuItem)thinkingMenu.Items[i];
-                string why = capri.ThinkingWhy(i);
+                string why = neonApp.ThinkingWhy(i);
                 string text = why == null ? ThinkingLevels.Names[i] : ThinkingLevels.Names[i] + " · " + why;
                 if (row.Text != text) row.Text = text;
                 row.Enabled = why == null;
                 row.Checked = i == level;
             }
             thinkingLevel.Invalidate();
-            thinkingExtra.Text = capri.ThinkingExtra == null ? "Add" : "Edit";
-            thinkingExtra.Enabled = capri.ThinkingOpen;
+            thinkingExtra.Text = neonApp.ThinkingExtra == null ? "Add" : "Edit";
+            thinkingExtra.Enabled = neonApp.ThinkingOpen;
             thinkingExtra.Invalidate();
-            if (thinkingSheet != null && !thinkingSheet.IsDisposed && thinkingSheet.Source != capri.ThinkingSource) thinkingSheet.Fill();
+            if (thinkingSheet != null && !thinkingSheet.IsDisposed && thinkingSheet.Source != neonApp.ThinkingSource) thinkingSheet.Fill();
         }
 
         internal void OpenThinkingExtra()
@@ -5778,7 +5832,7 @@ namespace CapriDesktop
                 for (int i = 0; i < listed.Length; i++)
                 {
                     string pick = listed[i];
-                    ToolStripMenuItem choice = Choice(remote.Code ? "Claude Haiku 5.5" : Brain.Shown(remote.Kind, pick), pick == remote.Model, delegate { capri.ChooseCloudModel(remote, pick); });
+                    ToolStripMenuItem choice = Choice(remote.Code ? "Claude Haiku 5.5" : Brain.Shown(remote.Kind, pick), pick == remote.Model, delegate { neonApp.ChooseCloudModel(remote, pick); });
                     choice.Enabled = !remote.Code;
                     choice.Tag = pick;
                     choices[i] = choice;
@@ -5929,9 +5983,9 @@ namespace CapriDesktop
             {
                 string kind = Cloud.KindOf(typed);
                 if (tier != 1 || kind == null || Cloud.MediumKind(kind)) textEntry.Box.Clear();
-                capri.ConnectText(typed);
+                neonApp.ConnectText(typed);
             }
-            else if (textSaved) capri.ForgetText();
+            else if (textSaved) neonApp.ForgetText();
             else textEntry.Box.Focus();
         }
 
@@ -5965,7 +6019,7 @@ namespace CapriDesktop
             string key = Voice.Unprotect(paidTextKey);
             textEntry.Box.Clear();
             ClearPaidText();
-            if (key != null) capri.ConnectPaidText(key);
+            if (key != null) neonApp.ConnectPaidText(key);
         }
 
         internal void ShowLocal(Pick pick)
@@ -6031,7 +6085,7 @@ namespace CapriDesktop
 
         internal string InstallShown { get { return voiceFilled < 0 ? null : installNote.Text + " | " + (int)Math.Round(voiceFilled * 100) + "%"; } }
 
-        internal int CapriRowTop { get { return showHide.Top; } }
+        internal int NeonRowTop { get { return showHide.Top; } }
 
         // The highest VOICE row under the download row, on SETUP: the download row pushes it down while it shows.
         internal int UnderInstallTop
@@ -6050,13 +6104,13 @@ namespace CapriDesktop
 
         private void VoiceTier()
         {
-            off = capri.Silent;
-            eleven = keySaved ? capri.Speaking : wantEleven;
-            bool served = !off && !eleven && capri.ServerPicked, inCloud = served && capri.ServerInCloud;
+            off = neonApp.Silent;
+            eleven = keySaved ? neonApp.Speaking : wantEleven;
+            bool served = !off && !eleven && neonApp.ServerPicked, inCloud = served && neonApp.ServerInCloud;
             if (eleven) cloudName = Eleven;
-            else if (inCloud) cloudName = capri.ServerCloudName;
+            else if (inCloud) cloudName = neonApp.ServerCloudName;
             else if (wantCloud != null) cloudName = wantCloud;
-            else cloudName = capri.CloudChoice;
+            else cloudName = neonApp.CloudChoice;
             voiceRow = off ? 0 : eleven || inCloud || wantCloud != null ? 3 : served ? 2 : 1;
             for (int i = 0; i < voiceRungs.Length; i++) voiceRungs[i].Checked = i == voiceRow;
             bool cloud = voiceRow == 3, elevenLabs = cloud && cloudName == Eleven;
@@ -6083,7 +6137,7 @@ namespace CapriDesktop
         private void PickRow(int row)
         {
             if (row == 0) PickSilent();
-            else if (row == 1) { wantEleven = false; wantCloud = null; capri.UsePrebuilt(); }
+            else if (row == 1) { wantEleven = false; wantCloud = null; neonApp.UsePrebuilt(); }
             else if (row == 2) PickModel(false, null);
             else PickCloud(cloudName);
         }
@@ -6100,11 +6154,11 @@ namespace CapriDesktop
         // service stays picked under CLOUD VOICE, so its menu can still switch to ElevenLabs if they close the panel.
         private void PickModel(bool cloud, string api)
         {
-            if (capri.HasServer(cloud, api))
+            if (neonApp.HasServer(cloud, api))
             {
                 wantEleven = false;
                 wantCloud = null;
-                capri.UseSavedServer(cloud);
+                neonApp.UseSavedServer(cloud);
             }
             else
             {
@@ -6119,7 +6173,7 @@ namespace CapriDesktop
         // ElevenLabs' setup guide, or the voice model panel, whose note says where Fish Audio's and OpenAI's keys come from.
         private void CloudGuide()
         {
-            if (cloudName == Eleven) capri.OpenKeyPage();
+            if (cloudName == Eleven) neonApp.OpenKeyPage();
             else OpenServer(true, CloudApi(cloudName));
         }
 
@@ -6128,9 +6182,9 @@ namespace CapriDesktop
         {
             bool was = syncing;
             syncing = true;
-            robotSlider.Value = Nearest(capri.VoiceRobot);
+            robotSlider.Value = Nearest(neonApp.VoiceRobot);
             robotName.Text = AmountName(robotSlider.Value);
-            glitchSlider.Value = Nearest(capri.VoiceGlitch);
+            glitchSlider.Value = Nearest(neonApp.VoiceGlitch);
             glitchName.Text = AmountName(glitchSlider.Value);
             syncing = was;
         }
@@ -6142,20 +6196,20 @@ namespace CapriDesktop
             return near;
         }
 
-        private string AmountName(int step) { return AmountNames[step] + (capri.SpeaksHd ? " · HD" : capri.SpeaksServer ? " · server" : ""); }
+        private string AmountName(int step) { return AmountNames[step] + (neonApp.SpeaksHd ? " · HD" : neonApp.SpeaksServer ? " · server" : ""); }
 
         internal void PickVoice(bool paid)
         {
             wantEleven = paid;
             wantCloud = null;
-            capri.ChooseVoiceTier(paid);
+            neonApp.ChooseVoiceTier(paid);
             if (paid && !keySaved) keyEntry.Box.Focus();
         }
 
         internal void PickSilent()
         {
             wantCloud = null;
-            capri.Silence();
+            neonApp.Silence();
         }
 
         internal void ShowVoice(string tail, string voiceId, string model, VoiceListing listing)
@@ -6169,21 +6223,21 @@ namespace CapriDesktop
             voiceMenu.Items.Clear();
             voiceEntry.Chevron = listing != null && listing.Voices.Count > 0;
             speechModelMenu.Items.Clear();
-            speechModelMenu.Items.Add(Choice("Default model", string.IsNullOrEmpty(model), delegate { capri.ChooseVoiceModel(null); }));
+            speechModelMenu.Items.Add(Choice("Default model", string.IsNullOrEmpty(model), delegate { neonApp.ChooseVoiceModel(null); }));
             speechModels.Text = string.IsNullOrEmpty(model) ? "Default model" : model;
             if (listing != null)
             {
                 foreach (VoiceEntry entry in listing.Voices)
                 {
                     string id = entry.Id;
-                    voiceMenu.Items.Add(Choice(entry.Name ?? id, id == voiceId, delegate { voiceEntry.Box.Text = id; capri.ChooseVoice(id); }));
+                    voiceMenu.Items.Add(Choice(entry.Name ?? id, id == voiceId, delegate { voiceEntry.Box.Text = id; neonApp.ChooseVoice(id); }));
                 }
                 foreach (VoiceModel option in listing.Models)
                 {
                     string id = option.Id;
                     string name = option.Name ?? id;
                     if (id == model) speechModels.Text = name.StartsWith("Eleven ", StringComparison.OrdinalIgnoreCase) ? name.Substring(7) : name;
-                    speechModelMenu.Items.Add(Choice(name, id == model, delegate { capri.ChooseVoiceModel(id); }));
+                    speechModelMenu.Items.Add(Choice(name, id == model, delegate { neonApp.ChooseVoiceModel(id); }));
                 }
             }
             speechModels.Invalidate();
@@ -6207,24 +6261,24 @@ namespace CapriDesktop
             foreach (FreeStyle style in LocalVoice.Styles)
             {
                 string name = style.Name;
-                freeMenu.Items.Add(Choice(name, name == chosen, delegate { capri.ChooseVoiceStyle(name); }));
+                freeMenu.Items.Add(Choice(name, name == chosen, delegate { neonApp.ChooseVoiceStyle(name); }));
             }
             // Her three models, under her styles: the one in use ticked, and what one not here yet costs to get.
             freeMenu.Items.Add(new ToolStripSeparator());
             foreach (string quality in VoiceQuality.All)
             {
                 string picked = quality;
-                long size = capri.HasQuality(quality) ? 0 : VoiceQuality.Download(quality);
+                long size = neonApp.HasQuality(quality) ? 0 : VoiceQuality.Download(quality);
                 string label = VoiceQuality.Label(quality) + (size > 0 ? " \u00b7 " + (size >> 20) + " MB to get" : "");
-                freeMenu.Items.Add(Choice(label, quality == capri.FreeQuality && served == null && !hd, delegate { capri.ChooseQuality(picked); }));
+                freeMenu.Items.Add(Choice(label, quality == neonApp.FreeQuality && served == null && !hd, delegate { neonApp.ChooseQuality(picked); }));
             }
             // A Latin-script language her free voice has no dictionary for reads in her English voice, unless they want the
             // Windows voice for it, which says it properly but sounds robotic.
             string tongue = Brain.LanguageCode(Brain.Language);
             if (tongue != "en" && VoiceLanguage.LatinScript(tongue) && !VoiceTongues.Knows(tongue))
-                freeMenu.Items.Add(Choice(WindowsTongueChoice, capri.WindowsTongue, delegate { capri.ToggleWindowsTongue(); }));
+                freeMenu.Items.Add(Choice(WindowsTongueChoice, neonApp.WindowsTongue, delegate { neonApp.ToggleWindowsTongue(); }));
             freeMenu.Items.Add(new ToolStripSeparator());
-            // Capri ships no voice clip, so HD copies only a clip they pick: before there is one, HD asks for it.
+            // DesktopNeon ships no voice clip, so HD copies only a clip they pick: before there is one, HD asks for it.
             if (!yours && !kept)
             {
                 ToolStripMenuItem own = Choice(QwenVoice.Advice(machine), hd, delegate { PickYourVoice(); });
@@ -6233,12 +6287,12 @@ namespace CapriDesktop
             // Only her HD voice clones from a clip; her other styles are set voices.
             if (yours || kept)
             {
-                ToolStripMenuItem theirs = Choice("Your voice (HD)", yoursShown, delegate { if (yours) capri.ChooseVoiceStyle(QwenVoice.Style); else capri.UseKeptVoice(); });
+                ToolStripMenuItem theirs = Choice("Your voice (HD)", yoursShown, delegate { if (yours) neonApp.ChooseVoiceStyle(QwenVoice.Style); else neonApp.UseKeptVoice(); });
                 freeMenu.Items.Add(theirs);
             }
             ToolStripMenuItem pick = Choice(yours || kept ? "Pick a new clip of you..." : "Your voice (HD) · pick a clip of you...", false, delegate { PickYourVoice(); });
             freeMenu.Items.Add(pick);
-            freeMenu.Items.Add(Choice(QwenVoice.CpuChoice, capri.HdCpu, delegate { capri.ToggleHdCpu(); }));
+            freeMenu.Items.Add(Choice(QwenVoice.CpuChoice, neonApp.HdCpu, delegate { neonApp.ToggleHdCpu(); }));
             freeVoices.Invalidate();
             customVoice.Invalidate();
             freeSetup.Invalidate();
@@ -6252,7 +6306,7 @@ namespace CapriDesktop
             {
                 dialog.Title = "Pick 5 to 30 seconds of you talking, or of a voice you have the rights and consent to use";
                 dialog.Filter = "Voice clips (*.wav;*.mp3;*.m4a)|*.wav;*.mp3;*.m4a|All files (*.*)|*.*";
-                if (dialog.ShowDialog(this) == DialogResult.OK) capri.UseYourVoice(dialog.FileName);
+                if (dialog.ShowDialog(this) == DialogResult.OK) neonApp.UseYourVoice(dialog.FileName);
             }
         }
 
@@ -6406,7 +6460,7 @@ namespace CapriDesktop
                 if (layered != null && !layered.IsDisposed && layered.Visible) layered.Sync();
                 if (mixSheet != null && !mixSheet.IsDisposed && mixSheet.Visible) mixSheet.Sync();
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Her kept windows for the smoke test: none made before it is opened, each hidden on close, the same window on its
@@ -6433,7 +6487,7 @@ namespace CapriDesktop
             if (ahead.Count > 0) throw new Exception("The pass after her first frame made these windows before anyone opened them: " + string.Join(", ", ahead.ToArray()));
             checks.Add("PASS her windows made on open: the pass after her first frame makes none of the " + string.Join(", ", names, 0, made) + " windows");
 
-            int look = Neon.ClampLook(capri.MainframeColours), other = look == 0 ? 1 : 0;
+            int look = Neon.ClampLook(neonApp.MainframeColours), other = look == 0 ? 1 : 0;
             Color[] before = Neon.LookColours(look), after = Neon.LookColours(other);
             string languageWas = Brain.Language;
             Brain.Language = "French";
@@ -6515,7 +6569,7 @@ namespace CapriDesktop
 
         private void ShowLayers()
         {
-            bool on = capri.VoiceLayers.On;
+            bool on = neonApp.VoiceLayers.On;
             if (layersKey.Picked != on) layersKey.Pick(on);
             if (layered != null && !layered.IsDisposed) layered.Sync();
         }
@@ -6795,7 +6849,7 @@ namespace CapriDesktop
         {
             if (capturing == 0 || pendingMods < 0) return;
             int slot = capturing - 1, mods = pendingMods, vk = pendingVk;
-            string problem = capri.SetHotkey(slot, mods, vk);
+            string problem = neonApp.SetHotkey(slot, mods, vk);
             // A key that's taken or already hers keeps the picking open, so another can be pressed straight away.
             if (problem != null) { KeysNote(problem, true); return; }
             capturing = 0;
@@ -6810,7 +6864,7 @@ namespace CapriDesktop
         internal void ClearPush()
         {
             if (capturing != Companion.PushSlot + 1) return;
-            capri.SetHotkey(Companion.PushSlot, 0, 0);
+            neonApp.SetHotkey(Companion.PushSlot, 0, 0);
             capturing = 0;
             pendingMods = -1;
             KeyLabels();
@@ -6958,8 +7012,8 @@ namespace CapriDesktop
             mics.Text = "Mic: " + (name ?? "default");
             mics.Invalidate();
             // Her look at your mics is back, so a menu that's still checking fills in.
-            if (micsWaiting) MicChoices(capri.HearingMics);
-            if (mixInputsWaiting) MixInputChoices(capri.HearingMics);
+            if (micsWaiting) MicChoices(neonApp.HearingMics);
+            if (mixInputsWaiting) MixInputChoices(neonApp.HearingMics);
         }
 
         internal void ShowSpeaker(string name)
@@ -6967,7 +7021,7 @@ namespace CapriDesktop
             speakers.Text = "Her speaker: " + (name ?? "Default");
             speakers.AccessibleName = "Her speaker: " + (name ?? "Default (follows Windows)");
             speakers.Invalidate();
-            if (speakersWaiting) SpeakerChoices(capri.SpeakerDevices);
+            if (speakersWaiting) SpeakerChoices(neonApp.SpeakerDevices);
         }
 
         // VOICE's Mic and Her speaker menus open at once and look up your devices in the background. Until that look is
@@ -6982,23 +7036,23 @@ namespace CapriDesktop
         {
             speakersWaiting = found == null;
             speakerMenu.Items.Clear();
-            speakerMenu.Items.Add(Choice("Default (follows Windows)", string.IsNullOrEmpty(capri.SpeakerId), delegate { speakersWaiting = false; capri.ChooseSpeaker(null); }));
+            speakerMenu.Items.Add(Choice("Default (follows Windows)", string.IsNullOrEmpty(neonApp.SpeakerId), delegate { speakersWaiting = false; neonApp.ChooseSpeaker(null); }));
             if (found == null) { speakerMenu.Items.Add(new ToolStripSeparator()); speakerMenu.Items.Add(Checking(CheckingSpeakers)); return; }
-            bool missing = !string.IsNullOrEmpty(capri.SpeakerId) && Speaker.Find(capri.SpeakerId, found) == null;
+            bool missing = !string.IsNullOrEmpty(neonApp.SpeakerId) && Speaker.Find(neonApp.SpeakerId, found) == null;
             if (found.Count > 0 || missing) speakerMenu.Items.Add(new ToolStripSeparator());
             foreach (Speaker.Output output in found)
             {
                 string id = output.Id;
-                speakerMenu.Items.Add(Choice(output.Name, string.Equals(id, capri.SpeakerId, StringComparison.OrdinalIgnoreCase), delegate { speakersWaiting = false; capri.ChooseSpeaker(id); }));
+                speakerMenu.Items.Add(Choice(output.Name, string.Equals(id, neonApp.SpeakerId, StringComparison.OrdinalIgnoreCase), delegate { speakersWaiting = false; neonApp.ChooseSpeaker(id); }));
             }
-            if (missing) speakerMenu.Items.Add(new ToolStripMenuItem(capri.SpeakerName) { Checked = true, Enabled = false });
+            if (missing) speakerMenu.Items.Add(new ToolStripMenuItem(neonApp.SpeakerName) { Checked = true, Enabled = false });
         }
 
         private void ShowSpeakers()
         {
             SpeakerChoices(null);
             speakerMenu.Show(speakers, new Point(0, speakers.Height));
-            capri.LookSpeakers();
+            neonApp.LookSpeakers();
         }
 
         internal void ShowWatchScreen(string name)
@@ -7010,18 +7064,18 @@ namespace CapriDesktop
 
         private void ScreenChoices()
         {
-            capri.RefreshWatchScreens();
+            neonApp.RefreshWatchScreens();
             screenMenu.Items.Clear();
-            screenMenu.Items.Add(Choice("All screens", string.IsNullOrEmpty(capri.WatchScreenId), delegate { capri.ChooseWatchScreen(null); }));
-            List<Companion.WatchScreen> found = capri.WatchScreens;
-            bool missing = !string.IsNullOrEmpty(capri.WatchScreenId) && !found.Exists(delegate(Companion.WatchScreen screen) { return string.Equals(screen.Id, capri.WatchScreenId, StringComparison.OrdinalIgnoreCase); });
+            screenMenu.Items.Add(Choice("All screens", string.IsNullOrEmpty(neonApp.WatchScreenId), delegate { neonApp.ChooseWatchScreen(null); }));
+            List<Companion.WatchScreen> found = neonApp.WatchScreens;
+            bool missing = !string.IsNullOrEmpty(neonApp.WatchScreenId) && !found.Exists(delegate(Companion.WatchScreen screen) { return string.Equals(screen.Id, neonApp.WatchScreenId, StringComparison.OrdinalIgnoreCase); });
             if (found.Count > 0 || missing) screenMenu.Items.Add(new ToolStripSeparator());
             foreach (Companion.WatchScreen screen in found)
             {
                 string id = screen.Id;
-                screenMenu.Items.Add(Choice(screen.Name, string.Equals(id, capri.WatchScreenId, StringComparison.OrdinalIgnoreCase), delegate { capri.ChooseWatchScreen(id); }));
+                screenMenu.Items.Add(Choice(screen.Name, string.Equals(id, neonApp.WatchScreenId, StringComparison.OrdinalIgnoreCase), delegate { neonApp.ChooseWatchScreen(id); }));
             }
-            if (missing) screenMenu.Items.Add(new ToolStripMenuItem(capri.WatchScreenName) { Checked = true, Enabled = false });
+            if (missing) screenMenu.Items.Add(new ToolStripMenuItem(neonApp.WatchScreenName) { Checked = true, Enabled = false });
         }
 
         private void ShowScreens() { ScreenChoices(); screenMenu.Show(screens, new Point(0, screens.Height)); }
@@ -7030,7 +7084,7 @@ namespace CapriDesktop
         internal string WatchScreenShown { get { return screens.Text; } }
 
         // Her speaker's choices as a fresh look finds them, for the smoke test.
-        internal string SpeakerChoicesShown { get { capri.RefreshSpeakers(); SpeakerChoices(capri.SpeakerDevices); return PickChoices(speakerMenu); } }
+        internal string SpeakerChoicesShown { get { neonApp.RefreshSpeakers(); SpeakerChoices(neonApp.SpeakerDevices); return PickChoices(speakerMenu); } }
         internal string ScreenChoicesShown { get { ScreenChoices(); return PickChoices(screenMenu); } }
 
         private static string PickChoices(ContextMenuStrip menu)
@@ -7044,7 +7098,7 @@ namespace CapriDesktop
             return string.Join(" | ", choices.ToArray());
         }
 
-        internal void PickSpeakerChoice(int at) { capri.RefreshSpeakers(); SpeakerChoices(capri.SpeakerDevices); speakerMenu.Items[at == 0 ? 0 : at + 1].PerformClick(); }
+        internal void PickSpeakerChoice(int at) { neonApp.RefreshSpeakers(); SpeakerChoices(neonApp.SpeakerDevices); speakerMenu.Items[at == 0 ? 0 : at + 1].PerformClick(); }
 
         // The sound page's device menus opened as a click opens them and read as they show now, for the smoke test's slow
         // devices. DeviceMenuOpen goes by number: Her speaker, Mic, her mix's Input, then its Output.
@@ -7099,22 +7153,22 @@ namespace CapriDesktop
         {
             MicChoices(null);
             micMenu.Show(mics, new Point(0, mics.Height));
-            capri.LookMics();
+            neonApp.LookMics();
         }
 
         // Windows default, then the mics her last look found, or while she's still looking, a line that says so.
         private void MicChoices(List<Mic> found)
         {
-            string chosen = capri.MicId;
+            string chosen = neonApp.MicId;
             micsWaiting = found == null;
             micMenu.Items.Clear();
-            micMenu.Items.Add(Choice("Windows default", found == null ? string.IsNullOrEmpty(chosen) : Ears.Find(chosen, found) == null, delegate { micsWaiting = false; capri.ChooseMic(null); }));
+            micMenu.Items.Add(Choice("Windows default", found == null ? string.IsNullOrEmpty(chosen) : Ears.Find(chosen, found) == null, delegate { micsWaiting = false; neonApp.ChooseMic(null); }));
             if (found == null) { micMenu.Items.Add(new ToolStripSeparator()); micMenu.Items.Add(Checking(CheckingMics)); return; }
             if (found.Count > 0) micMenu.Items.Add(new ToolStripSeparator());
             foreach (Mic mic in found)
             {
                 string id = mic.Id;
-                micMenu.Items.Add(Choice(mic.Name, id == chosen, delegate { micsWaiting = false; capri.ChooseMic(id); }));
+                micMenu.Items.Add(Choice(mic.Name, id == chosen, delegate { micsWaiting = false; neonApp.ChooseMic(id); }));
             }
         }
 
@@ -7196,8 +7250,8 @@ namespace CapriDesktop
         private void Connect()
         {
             string typed = keyEntry.Box.Text.Trim();
-            if (typed.Length > 0) { keyEntry.Box.Text = ""; capri.ConnectVoice(typed); }
-            else if (keySaved) capri.ForgetVoice();
+            if (typed.Length > 0) { keyEntry.Box.Text = ""; neonApp.ConnectVoice(typed); }
+            else if (keySaved) neonApp.ForgetVoice();
             else keyEntry.Box.Focus();
         }
 
@@ -7223,11 +7277,11 @@ namespace CapriDesktop
         {
             personalityMenu.Items.Clear();
             // The same block her right-click menu uses, built once in Companion so the two cannot drift again.
-            capri.FillPersonality(personalityMenu.Items, false);
+            neonApp.FillPersonality(personalityMenu.Items, false);
             personalityMenu.Items.Add(new ToolStripSeparator());
             // Her Personality settings window; personality.md itself is in the MD editor's Personality files.
             personalityMenu.Items.Add(Choice("Personality editor", false, delegate { OpenPersonalitySettings(); }));
-            ToolStripMenuItem reset = Choice("Reset to her default", false, delegate { capri.ResetPersonality(); });
+            ToolStripMenuItem reset = Choice("Reset to her default", false, delegate { neonApp.ResetPersonality(); });
             reset.Enabled = Brain.PersonalityPath != null && System.IO.File.Exists(Brain.PersonalityPath);
             personalityMenu.Items.Add(reset);
             string note = Brain.PersonalityNote;
@@ -7354,7 +7408,7 @@ namespace CapriDesktop
             base.OnActivated(e);
             if (paged) SyncModOptions();
             ShowPersonality();
-            if (loaded) capri.LookHearingDevices();
+            if (loaded) neonApp.LookHearingDevices();
         }
 
         private static ToolStripMenuItem Choice(string text, bool chosen, EventHandler click)
@@ -7534,7 +7588,14 @@ namespace CapriDesktop
 
             // The band starts 8 above the title and is 27 tall: a section's key sits in it three above the title, and at 24
             // tall its top edge hung one pixel under the rule. The armour's plate sits 2 lower, its words mid face.
-            internal RectangleF Band(float s) { float up = (Armour.On ? 3 : 8) * s; return Titled ? new RectangleF(Left, Top - up, (Span - 14) * s, 27 * s) : new RectangleF(Left - 14 * s, Top - up, Span * s, 27 * s); }
+            internal RectangleF Band(float s) { float up = ((Armour.On ? 3 : 8) + Taller) * s, tall = (27 + Taller + Deeper) * s; return Titled ? new RectangleF(Left, Top - up, (Span - 14) * s, tall) : new RectangleF(Left - 14 * s, Top - up, Span * s, tall); }
+
+            // A band grown upward and downward by these: MAIN's, so its keys sit inside its plate. Wordless: the band keeps
+            // its name for keys and saved lists but shows none, as MAIN does under its own keys.
+            internal int Taller, Deeper;
+            internal bool Wordless;
+            // Plateless: the band keeps its place and name but draws no plate, its keys a row on the page.
+            internal bool Plateless;
 
             internal string Shown { get { return Text.EndsWith(" >", StringComparison.Ordinal) ? Text.Substring(0, Text.Length - 2) : Text; } }
 
@@ -7548,6 +7609,8 @@ namespace CapriDesktop
             public override Size GetPreferredSize(Size proposed)
             {
                 Size text = TextRenderer.MeasureText(Shown, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                // A wordless band takes no width: its title's box painted the page over the Remote key under it.
+                if (Wordless) return new Size(0, text.Height + Padding.Vertical);
                 int wide = text.Width + Padding.Horizontal + (Foldable ? (int)Math.Ceiling(20 * ScaleOf(this)) : 0);
                 if (RightWords != null) wide = Math.Max(wide, (int)((Span - 24) * ScaleOf(this)));
                 return new Size(wide, text.Height + Padding.Vertical);
@@ -7557,7 +7620,7 @@ namespace CapriDesktop
 
             protected override void OnPaint(PaintEventArgs e)
             {
-                TextRenderer.DrawText(e.Graphics, Shown, Font, ClientRectangle, ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | (Titled ? TextFormatFlags.NoPadding : 0));
+                if (!Wordless) TextRenderer.DrawText(e.Graphics, Shown, Font, ClientRectangle, ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | (Titled ? TextFormatFlags.NoPadding : 0));
                 if (!string.IsNullOrEmpty(RightWords)) TextRenderer.DrawText(e.Graphics, RightWords, Font, ClientRectangle, ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
                 if (!Foldable) return;
                 float s = ScaleOf(this);
@@ -7958,7 +8021,8 @@ namespace CapriDesktop
                 else if (Picked) { face = hot ? Neon.Tone(160, 248, 251) : Cyan; rim = face; ink = OnInk; }
                 else if (Accent == Cyan) { face = down ? Neon.Tone(18, 62, 67) : hot ? Neon.Tone(13, 45, 49) : Deep; rim = lit ? Cyan : Loud ? DeepEdge : Neon.Tone(28, 84, 92); ink = Cyan; }
                 else if (Accent == Hot) { face = down ? Neon.Tone(72, 18, 30) : hot ? Neon.Tone(54, 16, 28) : Neon.Tone(34, 12, 22); rim = lit ? Neon.Tone(255, 124, 122) : Hot; ink = Neon.Tone(255, 166, 162); }
-                else if (Heart) { face = down ? Pressed : hot ? Neon.Tone(46, 18, 34) : Toward(Neon.Tone(32, 14, 24), Neon.Tone(54, 18, 32), Beat); rim = lit ? Rose : Toward(Neon.Tone(156, 40, 56), Rose, Beat); ink = hot ? Neon.Tone(255, 194, 197) : Neon.Tone(255, 138, 144); }
+                // Remote while off wears Support's look, so the band's two keys match.
+                else if (Heart || (Phone && Accent == Rose)) { face = down ? Pressed : hot ? Neon.Tone(46, 18, 34) : Toward(Neon.Tone(32, 14, 24), Neon.Tone(54, 18, 32), Beat); rim = lit ? Rose : Toward(Neon.Tone(156, 40, 56), Rose, Beat); ink = hot ? Neon.Tone(255, 194, 197) : Neon.Tone(255, 138, 144); }
                 else { face = down ? Pressed : hot ? Hover : Field; rim = lit ? Hot : Edge; ink = Chevron ? Cyan : Accent; }
                 if (Armour.On && Armour.HasParts)
                 {
@@ -8251,13 +8315,13 @@ namespace CapriDesktop
 
         internal sealed class PopWindow : FramedWindow
         {
-            private readonly Companion capri;
+            private readonly Companion neonApp;
             private readonly NumericUpDown low, high;
             private readonly Label status;
 
             internal PopWindow(Companion owner)
             {
-                capri = owner;
+                neonApp = owner;
                 Text = "Pop-in times";
                 AutoScaleMode = AutoScaleMode.Dpi;
                 StartPosition = FormStartPosition.CenterParent;
@@ -8269,14 +8333,14 @@ namespace CapriDesktop
                 ClientSize = new Size(440, 214);
                 Label shortest = new Label { Text = "Shortest wait (minutes)", Bounds = new Rectangle(16, 18, 272, 24) };
                 Label longest = new Label { Text = "Longest wait (minutes)", Bounds = new Rectangle(16, 56, 272, 24) };
-                low = new NumericUpDown { Minimum = 1, Maximum = int.MaxValue, Value = capri.PopMin, Bounds = new Rectangle(296, 16, 128, 26), BackColor = Field, ForeColor = White, AccessibleName = "Shortest pop-in wait in minutes" };
-                high = new NumericUpDown { Minimum = 1, Maximum = int.MaxValue, Value = capri.PopMax, Bounds = new Rectangle(296, 54, 128, 26), BackColor = Field, ForeColor = White, AccessibleName = "Longest pop-in wait in minutes" };
+                low = new NumericUpDown { Minimum = 1, Maximum = int.MaxValue, Value = neonApp.PopMin, Bounds = new Rectangle(296, 16, 128, 26), BackColor = Field, ForeColor = White, AccessibleName = "Shortest pop-in wait in minutes" };
+                high = new NumericUpDown { Minimum = 1, Maximum = int.MaxValue, Value = neonApp.PopMax, Bounds = new Rectangle(296, 54, 128, 26), BackColor = Field, ForeColor = White, AccessibleName = "Longest pop-in wait in minutes" };
                 status = new Label { Text = "Check in on me still decides whether she visits.", Bounds = new Rectangle(16, 94, 408, 64), ForeColor = Faint };
                 Button save = DialogButton("Save", 16, 168, 96, Cyan);
                 Button preset = DialogButton("Use preset", 120, 168, 128, Edge);
                 Button close = DialogButton("Close", 328, 168, 96, Edge);
                 save.Click += delegate { if (Apply()) Close(); };
-                preset.Click += delegate { capri.SetPopPace(capri.PopPace); Close(); };
+                preset.Click += delegate { neonApp.SetPopPace(neonApp.PopPace); Close(); };
                 close.Click += delegate { Close(); };
                 AcceptButton = save;
                 CancelButton = close;
@@ -8287,7 +8351,7 @@ namespace CapriDesktop
             internal int High { get { return (int)high.Value; } set { high.Value = value; } }
             internal bool Apply()
             {
-                if (capri.SetPopRange(Low, High)) return true;
+                if (neonApp.SetPopRange(Low, High)) return true;
                 status.Text = "The longest wait must be at least the shortest wait.";
                 status.ForeColor = Hot;
                 return false;
@@ -8749,13 +8813,13 @@ namespace CapriDesktop
                 // A row taller than it was, for the Ollama button, and another for the name. Crowded() fails on any overlap,
                 // so each gets its own line.
                 ClientSize = new Size(Wide, 484);
-                Heading(this, "BRAIN PROVIDER >", new Point(24, 15), Display(14f), Rose, 0);
-                Key close = Make("", 330, 20, 26, delegate { Close(); });
+                Heading(this, "BRAIN PROVIDER >", new Point(24, TitleWordsTop), Display(14f), Rose, 0);
+                Key close = Make("", 330, TitleKeysTop, 26, delegate { Close(); });
                 close.Height = 22;
                 close.Glyph = 2;
                 close.AccessibleName = "Close";
                 CancelButton = close;
-                Caption("", 52, 20, Faint);
+                Caption("", 52, TitleKeysTop, Faint);
                 // Her address book: every provider that has connected, so switching is a pick, not typing it all again.
                 // Her own dropdown, as every list on the Mainframe is; the book has no ticks.
                 bookMenu = owner.Dropdown();
@@ -8778,8 +8842,8 @@ namespace CapriDesktop
                 Key connect = Make("Connect", 28, 332, 104, delegate { Connect(); });
                 connect.Accent = Cyan;
                 connect.Loud = true;
-                saved = Make("Use saved", 140, 332, 104, delegate { key.Box.Clear(); owner.capri.UseSavedProvider(); });
-                Key forget = Make("Forget", 252, 332, 104, delegate { key.Box.Clear(); address.Box.Clear(); named.Box.Clear(); owner.capri.ForgetProvider(); });
+                saved = Make("Use saved", 140, 332, 104, delegate { key.Box.Clear(); owner.neonApp.UseSavedProvider(); });
+                Key forget = Make("Forget", 252, 332, 104, delegate { key.Box.Clear(); address.Box.Clear(); named.Box.Clear(); owner.neonApp.ForgetProvider(); });
                 forget.Accent = Hot;
                 // A light, like Brains in use: lit while Ollama runs on this PC. Ollama itself is in the list above,
                 // picked like any provider, and she starts it on Refresh when it is installed and not running.
@@ -8822,19 +8886,19 @@ namespace CapriDesktop
             private void FillBookNow()
             {
                 bookMenu.Items.Clear();
-                List<Companion.BookEntry> entries = owner.capri.ProviderBook();
+                List<Companion.BookEntry> entries = owner.neonApp.ProviderBook();
                 if (entries.Count == 0)
                 {
                     ToolStripMenuItem none = new ToolStripMenuItem("None saved yet: connect one and it is kept here");
                     none.Enabled = false;
                     bookMenu.Items.Add(none);
                 }
-                string current = owner.capri.ProviderAddress, currentName = owner.capri.ProviderName;
+                string current = owner.neonApp.ProviderAddress, currentName = owner.neonApp.ProviderName;
                 foreach (Companion.BookEntry entry in entries)
                 {
                     string at = entry.Address;
                     Companion.BookEntry picked = entry;
-                    ToolStripMenuItem item = new ToolStripMenuItem(entry.Name + (entry.Model == null ? "" : " · " + entry.Model) + (!entry.HasKey ? "" : " · key"), null, delegate { key.Box.Clear(); address.Box.Text = at; named.Box.Text = picked.Named ?? ""; owner.capri.UseBooked(at, picked.Named); });
+                    ToolStripMenuItem item = new ToolStripMenuItem(entry.Name + (entry.Model == null ? "" : " · " + entry.Model) + (!entry.HasKey ? "" : " · key"), null, delegate { key.Box.Clear(); address.Box.Text = at; named.Box.Text = picked.Named ?? ""; owner.neonApp.UseBooked(at, picked.Named); });
                     item.Checked = at == current && (picked.Named ?? "") == (currentName ?? "");
                     bookMenu.Items.Add(item);
                 }
@@ -8848,9 +8912,9 @@ namespace CapriDesktop
             {
                 List<ToolStripItem> rows = new List<ToolStripItem>();
                 string[] models = owner.OllamaModelsShown;
-                if (owner.capri.OllamaRunning && models != null && models.Length > 0 && !entries.Exists(one => one.Name == "Ollama"))
+                if (owner.neonApp.OllamaRunning && models != null && models.Length > 0 && !entries.Exists(one => one.Name == "Ollama"))
                     rows.Add(new ToolStripMenuItem("Ollama · running · " + models.Length + " model" + (models.Length == 1 ? "" : "s"), null, delegate { UseOllama(); }) { ToolTipText = Brain.ProgramTip("Ollama") });
-                foreach (Cloud server in owner.capri.FoundServers)
+                foreach (Cloud server in owner.neonApp.FoundServers)
                 {
                     Cloud found = server;
                     string at = Brain.ServerAddress(found.Host + "/v1");
@@ -8902,11 +8966,11 @@ namespace CapriDesktop
             internal void Fill()
             {
                 book.Text = "Saved providers";
-                address.Box.Text = owner.capri.ProviderAddress;
-                named.Box.Text = owner.capri.ProviderName ?? "";
+                address.Box.Text = owner.neonApp.ProviderAddress;
+                named.Box.Text = owner.neonApp.ProviderName ?? "";
                 key.Box.Clear();
                 Light();
-                Say(owner.capri.ProviderKeySaved ? "Address and key saved. Use saved to reconnect." : "Blank key means no key.");
+                Say(owner.neonApp.ProviderKeySaved ? "Address and key saved. Use saved to reconnect." : "Blank key means no key.");
             }
 
             internal void Say(string text)
@@ -8918,7 +8982,7 @@ namespace CapriDesktop
             private void Kept()
             {
                 if (saved == null) return;
-                string kept = owner.capri.ProviderAddress;
+                string kept = owner.neonApp.ProviderAddress;
                 saved.Enabled = kept.Length > 0 && kept == Brain.ServerAddress(address.Box.Text) && key.Box.Text.Length == 0;
             }
 
@@ -8944,8 +9008,8 @@ namespace CapriDesktop
             {
                 string url = address.Box.Text, secret = key.Box.Text;
                 key.Box.Clear();
-                owner.capri.BookingName = named.Box.Text;
-                owner.capri.UseProvider(url, secret);
+                owner.neonApp.BookingName = named.Box.Text;
+                owner.neonApp.UseProvider(url, secret);
             }
 
             // Ollama in one button: its port is 11434 unless OLLAMA_HOST says otherwise, and /api/tags tells a blank
@@ -8954,7 +9018,7 @@ namespace CapriDesktop
             private void Light()
             {
                 string[] models = owner.OllamaModelsShown;
-                bool running = owner.capri.OllamaRunning && models != null;
+                bool running = owner.neonApp.OllamaRunning && models != null;
                 bool installed = running || OllamaExe() != null;
                 ollama.Text = running ? "Ollama detected · " + models.Length + " model" + (models.Length == 1 ? "" : "s")
                     : installed ? "Ollama installed, not running" : "No Ollama on this PC";
@@ -9022,7 +9086,7 @@ namespace CapriDesktop
                             if (named.Length > 0) Connect();
                         });
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 });
             }
 
@@ -9031,7 +9095,7 @@ namespace CapriDesktop
             {
                 string set = null;
                 try { set = Environment.GetEnvironmentVariable("OLLAMA_HOST"); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 set = (set ?? "").Trim();
                 if (set.Length == 0) return "http://127.0.0.1:11434";
                 if (set.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || set.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
@@ -9040,9 +9104,9 @@ namespace CapriDesktop
                 return "http://" + set.TrimEnd('/');
             }
 
-            private static string OllamaExe() { return CapriDesktop.Brain.OllamaExe(); }
+            private static string OllamaExe() { return DesktopNeon.Brain.OllamaExe(); }
 
-            private static bool Serve(string exe) { return CapriDesktop.Brain.ServeOllama(exe); }
+            private static bool Serve(string exe) { return DesktopNeon.Brain.ServeOllama(exe); }
 
             private static string Asked(string url)
             {
@@ -9165,8 +9229,8 @@ namespace CapriDesktop
                 ForeColor = White;
                 DoubleBuffered = true;
                 ClientSize = new Size(Wide, 356);
-                Heading(this, "EXTRA REQUEST JSON >", new Point(24, 15), Display(14f), Rose, 0);
-                Key close = Make("", 330, 20, 26, delegate { Close(); });
+                Heading(this, "EXTRA REQUEST JSON >", new Point(24, TitleWordsTop), Display(14f), Rose, 0);
+                Key close = Make("", 330, TitleKeysTop, 26, delegate { Close(); });
                 close.Height = 22;
                 close.Glyph = 2;
                 close.AccessibleName = "Close";
@@ -9194,8 +9258,8 @@ namespace CapriDesktop
 
             internal void Fill()
             {
-                Source = owner.capri.ThinkingSource;
-                extra.Box.Text = owner.capri.ThinkingExtra ?? "";
+                Source = owner.neonApp.ThinkingSource;
+                extra.Box.Text = owner.neonApp.ThinkingExtra ?? "";
                 note.Text = "For " + Source.Substring(Source.IndexOf('|') + 1) + ".";
             }
 
@@ -9203,7 +9267,7 @@ namespace CapriDesktop
 
             internal void Save()
             {
-                string problem = owner.capri.SetThinkingExtra(extra.Box.Text);
+                string problem = owner.neonApp.SetThinkingExtra(extra.Box.Text);
                 note.Text = problem ?? (extra.Box.Text.Trim().Length == 0 ? "Cleared." : "Saved.");
             }
 
@@ -9312,8 +9376,8 @@ namespace CapriDesktop
                 ForeColor = White;
                 DoubleBuffered = true;
                 ClientSize = new Size(Wide, 420);
-                title = Heading(this, "", new Point(24, 15), Display(15f), Rose, 0);
-                Key shut = Make("", 330, 20, 26, 22, delegate { Close(); });
+                title = Heading(this, "", new Point(24, TitleWordsTop), Display(15f), Rose, 0);
+                Key shut = Make("", 330, TitleKeysTop, 26, 22, delegate { Close(); });
                 shut.Glyph = 2;
                 shut.AccessibleName = "Close";
                 hint = Caption("", 28, 52, Look.Mono(8.5f, FontStyle.Regular, GraphicsUnit.Point), Faint);
@@ -9335,7 +9399,7 @@ namespace CapriDesktop
                 keyName = Caption("Key", 28, 280, Font, Rose);
                 key = Input(28, 300, 244, "Optional", "Key. It goes only to this server, as a Bearer key");
                 key.Box.UseSystemPasswordChar = true;
-                forget = Make("Forget", 280, 300, 76, 28, delegate { owner.capri.ForgetServerKey(savedUrl, savedApi); savedTail = null; Kept(); Say("Key forgotten.", false); });
+                forget = Make("Forget", 280, 300, 76, 28, delegate { owner.neonApp.ForgetServerKey(savedUrl, savedApi); savedTail = null; Kept(); Say("Key forgotten.", false); });
                 forget.Accent = Hot;
                 // A model file has no key; Browse takes its place.
                 browse = Make("Browse...", 28, 300, 150, 28, delegate { Browse(); });
@@ -9363,7 +9427,7 @@ namespace CapriDesktop
             internal void Fill(bool cloud, string wanted)
             {
                 string api, address, name, voice, tail;
-                bool saved = owner.capri.SavedServer(cloud, out api, out address, out name, out voice, out tail);
+                bool saved = owner.neonApp.SavedServer(cloud, out api, out address, out name, out voice, out tail);
                 Text = cloud ? "Cloud voice" : "Custom local voice";
                 title.Text = (cloud ? "CLOUD VOICE" : "CUSTOM LOCAL") + " >";
                 ShowAddress(!cloud);
@@ -9497,7 +9561,7 @@ namespace CapriDesktop
             private void ListVoices()
             {
                 Say("Getting your Fish Audio voices...", false);
-                owner.capri.FishVoices(url.Box.Text, key.Box.Text, delegate(List<KeyValuePair<string, string>> found, string problem)
+                owner.neonApp.FishVoices(url.Box.Text, key.Box.Text, delegate(List<KeyValuePair<string, string>> found, string problem)
                 {
                     if (IsDisposed) return;
                     if (problem != null) { Say(problem, true); return; }
@@ -9531,7 +9595,7 @@ namespace CapriDesktop
             {
                 clip = Library.Keep(clip, Library.Voices);
                 Say("Making your Fish Audio voice...", false);
-                owner.capri.MakeFishVoice(url.Box.Text, key.Box.Text, clip, delegate(string id, string problem)
+                owner.neonApp.MakeFishVoice(url.Box.Text, key.Box.Text, clip, delegate(string id, string problem)
                 {
                     if (IsDisposed) return;
                     if (problem != null) { Say(problem, true); return; }
@@ -9634,7 +9698,7 @@ namespace CapriDesktop
             {
                 test.Enabled = false;
                 Say("Asking your server...", false);
-                owner.capri.TestVoiceServer(url.Box.Text, model.Box.Text, speaker.Box.Text, key.Box.Text, picked.Api, delegate(string said, bool problem)
+                owner.neonApp.TestVoiceServer(url.Box.Text, model.Box.Text, speaker.Box.Text, key.Box.Text, picked.Api, delegate(string said, bool problem)
                 {
                     if (IsDisposed) return;
                     test.Enabled = true;
@@ -9646,7 +9710,7 @@ namespace CapriDesktop
             {
                 owner.wantEleven = false;
                 owner.wantCloud = null;
-                owner.capri.UseVoiceServer(url.Box.Text, model.Box.Text, speaker.Box.Text, key.Box.Text, picked.Api);
+                owner.neonApp.UseVoiceServer(url.Box.Text, model.Box.Text, speaker.Box.Text, key.Box.Text, picked.Api);
                 Close();
             }
 
@@ -9807,7 +9871,7 @@ namespace CapriDesktop
                 Font small = Look.Mono(8.5f * zoom, FontStyle.Regular, GraphicsUnit.Point);
                 Heading(this, "SECURITY >", new Point(Z(24), Z(15)), Display(15f * zoom), Rose, 0);
                 Key shut = new Key();
-                shut.Bounds = Box(Wide - 54, 20, 26, 22);
+                shut.Bounds = Box(Wide - 54, TitleKeysTop, 26, 22);
                 shut.Glyph = 2;
                 shut.AccessibleName = "Close";
                 shut.Click += delegate { Close(); };
@@ -9887,7 +9951,7 @@ namespace CapriDesktop
                 presetName.ForeColor = preset == Security.Custom ? Neon.Amber : Cyan;
                 presetLine.Text = Security.PresetLine(preset);
                 presets.Torn = preset == Security.Blackwall;
-                presets.Storm = preset == Security.Blackwall && owner.capri.Moves;
+                presets.Storm = preset == Security.Blackwall && owner.neonApp.Moves;
                 presets.Ink = preset == Security.Blackwall ? BlackwallInk : Color.Empty;
                 for (int i = 0; i < Security.Count; i++) toggles[i].Checked = Security.On(i);
                 syncing = false;
@@ -10036,16 +10100,16 @@ namespace CapriDesktop
                 Font small = Look.Mono(8.5f * zoom, FontStyle.Regular, GraphicsUnit.Point);
                 Heading(this, "EXTRAS >", new Point(Z(24), Z(15)), Display(15f * zoom), Rose, 0);
                 Key shut = new Key();
-                shut.Bounds = Box(Wide - 54, 20, 26, 22);
+                shut.Bounds = Box(Wide - 54, TitleKeysTop, 26, 22);
                 shut.Glyph = 2;
                 shut.AccessibleName = "Close";
                 shut.Click += delegate { Close(); };
                 Controls.Add(shut);
                 Caption("", 28, 52, small, Faint);
-                Extra(0, "Watch my screen", "She glances at your screen and comments. Costs a little on a paid brain.", small, delegate { owner.capri.ToggleWatch(); });
-                Extra(1, "Comment on my games", "She talks about your game as you play. Costs a little on a paid brain.", small, delegate { owner.capri.SetCommentPace(toggles[1].Checked ? 2 : 0); owner.Sync(); });
-                Extra(2, "Clip my games", "Keeps the last two minutes of your game in memory. Say clip that to save it.", small, delegate { owner.capri.ToggleClips(); });
-                Extra(3, "Listen for Capri", "She keeps listening. Say her name, then just talk until you go quiet.", small, delegate { owner.capri.ToggleListenCapri(); });
+                Extra(0, "Watch my screen", "She glances at your screen and comments. Costs a little on a paid brain.", small, delegate { owner.neonApp.ToggleWatch(); });
+                Extra(1, "Comment on my games", "She talks about your game as you play. Costs a little on a paid brain.", small, delegate { owner.neonApp.SetCommentPace(toggles[1].Checked ? 2 : 0); owner.Sync(); });
+                Extra(2, "Clip my games", "Keeps the last two minutes of your game in memory. Say clip that to save it.", small, delegate { owner.neonApp.ToggleClips(); });
+                Extra(3, "Listen for Capri", "She keeps listening. Say her name, then just talk until you go quiet.", small, delegate { owner.neonApp.ToggleListenNeon(); });
                 Key done = new Key();
                 done.Text = "Done";
                 done.Font = Type(9f * zoom, true);
@@ -10093,10 +10157,10 @@ namespace CapriDesktop
             internal void Sync()
             {
                 syncing = true;
-                toggles[0].Checked = owner.capri.Watching;
-                toggles[1].Checked = owner.capri.CommentPace > 0;
-                toggles[2].Checked = owner.capri.ClipsOn;
-                toggles[3].Checked = owner.capri.ListenCapriOn;
+                toggles[0].Checked = owner.neonApp.Watching;
+                toggles[1].Checked = owner.neonApp.CommentPace > 0;
+                toggles[2].Checked = owner.neonApp.ClipsOn;
+                toggles[3].Checked = owner.neonApp.ListenNeonOn;
                 syncing = false;
             }
 
@@ -10227,7 +10291,7 @@ namespace CapriDesktop
                 Font small = Look.Mono(8.5f * zoom, FontStyle.Regular, GraphicsUnit.Point), head = Type(10f * zoom, true);
                 Heading(this, "VOICE SETTINGS >", new Point(Z(24), Z(15)), Display(15f * zoom), Rose, 0);
                 Key shut = new Key();
-                shut.Bounds = Box(Wide - 54, 20, 26, 22);
+                shut.Bounds = Box(Wide - 54, TitleKeysTop, 26, 22);
                 shut.Glyph = 2;
                 shut.AccessibleName = "Close";
                 shut.Click += delegate { Close(); };
@@ -10243,9 +10307,9 @@ namespace CapriDesktop
                 onOff.CheckedChanged += delegate
                 {
                     if (syncing) return;
-                    owner.capri.SetVoiceLayers(owner.capri.VoiceLayers.Turned(onOff.Checked));
+                    owner.neonApp.SetVoiceLayers(owner.neonApp.VoiceLayers.Turned(onOff.Checked));
                     owner.ShowLayers();
-                    owner.capri.HearVoiceStyle();
+                    owner.neonApp.HearVoiceStyle();
                 };
                 Controls.Add(onOff);
 
@@ -10262,11 +10326,11 @@ namespace CapriDesktop
                 mainPitch.Changed += delegate
                 {
                     if (syncing) return;
-                    owner.capri.SetVoicePitch(mainPitch.Value - VoiceFx.MostPitch);
+                    owner.neonApp.SetVoicePitch(mainPitch.Value - VoiceFx.MostPitch);
                     mainName.Text = PitchNames[mainPitch.Value];
                     owner.Sync();
                 };
-                mainPitch.Released += delegate { if (!syncing) owner.capri.HearVoiceStyle(); };
+                mainPitch.Released += delegate { if (!syncing) owner.neonApp.HearVoiceStyle(); };
                 Caption("", Right, 448, small, Faint);
                 for (int layer = 1; layer <= 2; layer++)
                 {
@@ -10285,19 +10349,19 @@ namespace CapriDesktop
                     pitches[at].Changed += delegate
                     {
                         if (syncing) return;
-                        VoiceFx.Layering now = owner.capri.VoiceLayers;
-                        owner.capri.SetVoiceLayers(now.With(which, pitches[which - 1].Value / 2.0 - VoiceFx.Layering.MostPitch, now.DelayOf(which)));
-                        pitchNames[which - 1].Text = VoiceFx.Layering.PitchName(owner.capri.VoiceLayers.PitchOf(which));
+                        VoiceFx.Layering now = owner.neonApp.VoiceLayers;
+                        owner.neonApp.SetVoiceLayers(now.With(which, pitches[which - 1].Value / 2.0 - VoiceFx.Layering.MostPitch, now.DelayOf(which)));
+                        pitchNames[which - 1].Text = VoiceFx.Layering.PitchName(owner.neonApp.VoiceLayers.PitchOf(which));
                     };
                     delays[at].Changed += delegate
                     {
                         if (syncing) return;
-                        VoiceFx.Layering now = owner.capri.VoiceLayers;
-                        owner.capri.SetVoiceLayers(now.With(which, now.PitchOf(which), delays[which - 1].Value * DelayStep));
-                        delayNames[which - 1].Text = VoiceFx.Layering.DelayName(owner.capri.VoiceLayers.DelayOf(which));
+                        VoiceFx.Layering now = owner.neonApp.VoiceLayers;
+                        owner.neonApp.SetVoiceLayers(now.With(which, now.PitchOf(which), delays[which - 1].Value * DelayStep));
+                        delayNames[which - 1].Text = VoiceFx.Layering.DelayName(owner.neonApp.VoiceLayers.DelayOf(which));
                     };
-                    pitches[at].Released += delegate { if (!syncing) owner.capri.HearVoiceStyle(); };
-                    delays[at].Released += delegate { if (!syncing) owner.capri.HearVoiceStyle(); };
+                    pitches[at].Released += delegate { if (!syncing) owner.neonApp.HearVoiceStyle(); };
+                    delays[at].Released += delegate { if (!syncing) owner.neonApp.HearVoiceStyle(); };
                 }
                 owner.Fit(this);
                 Sync();
@@ -10362,9 +10426,9 @@ namespace CapriDesktop
             internal void Sync()
             {
                 syncing = true;
-                VoiceFx.Layering layers = owner.capri.VoiceLayers;
+                VoiceFx.Layering layers = owner.neonApp.VoiceLayers;
                 onOff.Checked = layers.On;
-                Put(mainPitch, owner.capri.VoicePitch + VoiceFx.MostPitch);
+                Put(mainPitch, owner.neonApp.VoicePitch + VoiceFx.MostPitch);
                 mainName.Text = PitchNames[mainPitch.Value];
                 for (int at = 0; at < 2; at++)
                 {
@@ -10573,18 +10637,18 @@ namespace CapriDesktop
                     pitch.Value - VoiceFx.MostPitch, speed.Value + VoiceFx.Slowest, volume.Value, robot.Value, glitch.Value);
                 if (OnBaseline)
                 {
-                    owner.capri.SetVolume(made.Volume);
-                    owner.capri.SetVoicePitch(made.Pitch);
-                    owner.capri.SetVoiceSpeed(made.Speed);
+                    owner.neonApp.SetVolume(made.Volume);
+                    owner.neonApp.SetVoicePitch(made.Pitch);
+                    owner.neonApp.SetVoiceSpeed(made.Speed);
                     // Robot and glitch too. Without these two the baseline kept three of the five, and the sync
                     // underneath put the other two back to nought the instant they were moved, so the sliders
                     // read as dead: they went up and came straight back down.
-                    owner.capri.SetVoiceRobot(made.Robot);
-                    owner.capri.SetVoiceGlitch(made.Glitch);
+                    owner.neonApp.SetVoiceRobot(made.Robot);
+                    owner.neonApp.SetVoiceGlitch(made.Glitch);
                     owner.Sync();
                 }
                 else foreach (string who in Chosen()) VoiceProfiles.Save(who, made);
-                owner.capri.ApplyVoiceProfile();
+                owner.neonApp.ApplyVoiceProfile();
                 ShowValues();
             }
 
@@ -10592,7 +10656,7 @@ namespace CapriDesktop
             {
                 if (OnBaseline) return;
                 foreach (string who in Chosen()) VoiceProfiles.Forget(who);
-                owner.capri.ApplyVoiceProfile();
+                owner.neonApp.ApplyVoiceProfile();
                 Sync();
             }
 
@@ -10600,10 +10664,10 @@ namespace CapriDesktop
             // Dom made the button useless for the thing it is next to.
             private void HearPicked()
             {
-                if (OnBaseline) { owner.capri.HearVoiceStyle(); return; }
+                if (OnBaseline) { owner.neonApp.HearVoiceStyle(); return; }
                 List<string> who = Chosen();
-                if (who.Count == 0) { owner.capri.HearVoiceStyle(); return; }
-                owner.capri.HearAs(VoiceProfiles.For(who[0]));
+                if (who.Count == 0) { owner.neonApp.HearVoiceStyle(); return; }
+                owner.neonApp.HearAs(VoiceProfiles.For(who[0]));
             }
 
             private void ShowValues()
@@ -10621,8 +10685,8 @@ namespace CapriDesktop
             {
                 if (volume == null) return;
                 VoiceProfile has;
-                if (OnBaseline) has = new VoiceProfile(owner.capri.BaselinePitch, owner.capri.BaselineSpeed, owner.capri.BaselineVolume,
-                    owner.capri.BaselineRobot, owner.capri.BaselineGlitch);
+                if (OnBaseline) has = new VoiceProfile(owner.neonApp.BaselinePitch, owner.neonApp.BaselineSpeed, owner.neonApp.BaselineVolume,
+                    owner.neonApp.BaselineRobot, owner.neonApp.BaselineGlitch);
                 else
                 {
                     List<string> who = Chosen();
@@ -10638,9 +10702,9 @@ namespace CapriDesktop
 
             internal void Defaults()
             {
-                owner.capri.SetVoiceLayers(new VoiceFx.Layering(owner.capri.VoiceLayers.On, VoiceFx.Layering.HigherPitch, VoiceFx.Layering.Behind, VoiceFx.Layering.LowerPitch, VoiceFx.Layering.Behind));
+                owner.neonApp.SetVoiceLayers(new VoiceFx.Layering(owner.neonApp.VoiceLayers.On, VoiceFx.Layering.HigherPitch, VoiceFx.Layering.Behind, VoiceFx.Layering.LowerPitch, VoiceFx.Layering.Behind));
                 Sync();
-                owner.capri.HearVoiceStyle();
+                owner.neonApp.HearVoiceStyle();
             }
 
             // "On | Normal | +2, 25 ms | -2.5, 25 ms", as the window shows it, for the smoke test.
@@ -10779,7 +10843,7 @@ namespace CapriDesktop
                 Font small = Look.Mono(8.5f * zoom, FontStyle.Regular, GraphicsUnit.Point), head = Type(10f * zoom, true);
                 Heading(this, "VOICE IN YOUR MIC >", new Point(Z(24), Z(15)), Display(15f * zoom), Rose, 0);
                 Key shut = new Key();
-                shut.Bounds = Box(Wide - 54, 20, 26, 22);
+                shut.Bounds = Box(Wide - 54, TitleKeysTop, 26, 22);
                 shut.Glyph = 2;
                 shut.AccessibleName = "Close";
                 shut.Click += delegate { Close(); };
@@ -10792,7 +10856,7 @@ namespace CapriDesktop
                 onOff.Bounds = Box(28, 76, 300, 22);
                 onOff.AccessibleName = "Her voice in your mic";
                 // Drawn as every other switch; with no virtual mic yet it springs back off and the line under it says why.
-                onOff.CheckedChanged += delegate { if (syncing) return; owner.capri.ToggleVoiceInMic(); Sync(); };
+                onOff.CheckedChanged += delegate { if (syncing) return; owner.neonApp.ToggleVoiceInMic(); Sync(); };
                 Controls.Add(onOff);
                 Caption("Input", 28, 115, Font, Rose);
                 input = Make("", 120, 112, Wide - 148, 22, delegate { owner.ShowMixInputs(input); });
@@ -10867,11 +10931,11 @@ namespace CapriDesktop
             // looks at Windows found them.
             internal void Sync()
             {
-                Companion capri = owner.capri;
-                MixDevice there = capri.MixOutput;
-                bool cable = there != null, on = capri.VoiceInMic;
-                bool vb = capri.VbCableReady;
-                string problem = capri.VoiceInMicProblem, setup = capri.CableSetupLine, far = capri.MixFarName;
+                Companion neonApp = owner.neonApp;
+                MixDevice there = neonApp.MixOutput;
+                bool cable = there != null, on = neonApp.VoiceInMic;
+                bool vb = neonApp.VbCableReady;
+                string problem = neonApp.VoiceInMicProblem, setup = neonApp.CableSetupLine, far = neonApp.MixFarName;
                 CallApp app = CallApps.Current;
                 bool isDiscord = app.Name == "Discord";
                 Retext(callHead, "IN " + app.Caption + " >");
@@ -10892,7 +10956,7 @@ namespace CapriDesktop
                 onOff.Checked = on;
                 syncing = false;
                 Retext(note, cable && !vb ? CableSetup.Better + " Pick Output to get it." : "Your mic and her voice go into one virtual mic, and " + app.Name + " hears that.");
-                Retext(input, capri.MixInputName ?? "No mic found");
+                Retext(input, neonApp.MixInputName ?? "No mic found");
                 Retext(output, cable ? far : NoOutput);
                 Retext(pick, far);
                 pick.Left = pickStep.Right + (int)Math.Round(4 * ScaleOf(this));
@@ -10909,7 +10973,7 @@ namespace CapriDesktop
                 Retext(state, said);
                 state.Font = StateFont(said);
                 state.ForeColor = colour;
-                List<string> hearing = cable && on && there.Far != null ? capri.MixListeners : new List<string>();
+                List<string> hearing = cable && on && there.Far != null ? neonApp.MixListeners : new List<string>();
                 bool discord = hearing.Exists(delegate(string process) { return app.Has(process); });
                 string apps = Apps(hearing), verb = AppNames(hearing).Count > 1 ? " hear" : " hears";
                 Retext(live, !cable || !on || there.Far == null ? "" : discord ? apps + verb + " it now." : hearing.Count > 0 ? apps + verb + " it now. " + app.Name + " doesn't yet." : NotYet);

@@ -4,7 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Every 2 s in a steady loop on the desktop, still: her window shown, on a screen, its frame not empty, her own window
     // where she is drawn. Three misses in a row are said in her log, once per kind; nothing is changed.

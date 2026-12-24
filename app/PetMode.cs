@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her side of Tamagotchi mode: docked into her Mainframe's well the way Gaming Mode docks her on a game's
     // display, except that she keeps drawing, into the well rather than onto the desktop. Gaming Mode wins over it.
@@ -21,7 +21,7 @@ namespace CapriDesktop
         private bool PetSteady { get { return clip == idle || clip == perch || clip == laydown || clip == laydownSleep || clip == dance || clip == perchDance || clip == grin || clip == perchTalk || clip == laydownTalk; } }
 
         // The pet game running, for Tamagotchi mode's points.
-        internal ICapriPet Pet { get { return RunningPet; } }
+        internal INeonPet Pet { get { return RunningPet; } }
 
         // Into the well, or back out where she was.
         internal void PetDock(bool on)
@@ -186,7 +186,7 @@ namespace CapriDesktop
         // Gaming Mode winning both ways, no tile with no pet game.
         private void SmokePetMode(System.Collections.Generic.List<string> checks, string output)
         {
-            ICapriPet petWas = petStandIn;
+            INeonPet petWas = petStandIn;
             Func<System.Collections.Generic.List<string>> loadWas = PetStats.Load;
             Action<System.Collections.Generic.List<string>> storeWas = PetStats.Store;
             Func<bool> runningWas = PetStats.Running;

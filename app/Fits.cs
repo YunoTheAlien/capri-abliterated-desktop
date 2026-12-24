@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Every window of hers fits the screen it opens on: shrunk to the work area, never under a floor. A check sets a
     // stand-in work area, as Windows can't be asked for a smaller monitor.

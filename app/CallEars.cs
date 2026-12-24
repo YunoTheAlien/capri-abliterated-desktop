@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class CallApp
     {
@@ -196,7 +196,7 @@ namespace CapriDesktop
                     {
                         string name = null;
                         try { name = Everyday(sound.Id); }
-                        catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                         name = CleanName(exe, name);
                         lock (gate) { app.Name = name; app.Named = true; }
                     }
@@ -424,7 +424,7 @@ namespace CapriDesktop
                 running = true;
                 problem = CallApps.Current.NotOpen;
                 int mine = Interlocked.Increment(ref generation);
-                try { new Thread(delegate() { Listen(mine, stop); }) { IsBackground = true, Name = "Capri call ears" }.Start(); }
+                try { new Thread(delegate() { Listen(mine, stop); }) { IsBackground = true, Name = "DesktopNeon call ears" }.Start(); }
                 catch { running = false; stopped = null; stop.Dispose(); throw; }
             }
         }
@@ -463,7 +463,7 @@ namespace CapriDesktop
             {
                 int pid = 0;
                 try { pid = Find(); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (!Live(mine)) break;
                 if (pid == 0) { Say(mine, CallApps.Current.NotOpen); Rest(mine, 500, stop); continue; }
                 CallApp app = CallApps.Current;
@@ -716,7 +716,7 @@ namespace CapriDesktop
             public void Dispose()
             {
                 try { if (client != null) client.Stop(); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 Wasapi.Release(capture);
                 Wasapi.Release(client);
                 capture = null;
@@ -1043,12 +1043,12 @@ namespace CapriDesktop
                 if (chunks[i].Source != (user ? CallSource.User : CallSource.Discord)) throw new Exception("The call run lost its source at chunk " + i + ".");
             }
             if (ears.Split(new short[Ears.Chunk]).Source != CallSource.Quiet) throw new Exception("Quiet call audio gained a speaker.");
-            Func<short[], string> runWas = CapriDesktop.Hearing.Run;
+            Func<short[], string> runWas = DesktopNeon.Hearing.Run;
             try
             {
                 int decoded = 0;
                 string[] words = { "the", "in", "cat", "the" };
-                CapriDesktop.Hearing.Run = delegate(short[] samples)
+                DesktopNeon.Hearing.Run = delegate(short[] samples)
                 {
                     if (samples.Length != Ears.Chunk * 3 + Ears.Rate * 3 / 10 || decoded >= words.Length) throw new Exception("The recognizer got the wrong source run.");
                     return words[decoded++];
@@ -1058,7 +1058,7 @@ namespace CapriDesktop
                 line.Words(out user, out discord);
                 if (decoded != 4 || line.Text != "You: the\nDiscord: cat\nYou: in\nDiscord: the" || user != "the in" || discord != "cat the") throw new Exception("Recognized call runs lost their order or their speaker.");
             }
-            finally { CapriDesktop.Hearing.Run = runWas; }
+            finally { DesktopNeon.Hearing.Run = runWas; }
             checks.Add("PASS call sources: user, Discord, user, Discord and quiet keep their chunk labels, and fake recognition keeps each word in speaking order with separate user and Discord words");
             CallTranscript crosstalk = new CallTranscript();
             crosstalk.Parts.Add(new CallPart { Words = "open my notes", Echo = true, Chunks = 10, Echoes = 1 });

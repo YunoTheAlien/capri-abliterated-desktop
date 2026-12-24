@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Where the variety comes from: a line is [opener] + [core] + [tail] ("Oh-" "put me down" ", choom."), cores per
     // act and sentiment, openers and tails shared. Shuffle bags mean 110 fragments give tens of thousands of lines,
@@ -84,7 +84,7 @@ namespace CapriDesktop
                 lock (gate) { read = DateTime.MinValue; wasLong = -1; }
                 return said;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
         }
 
         // A line said within a week is passed over too while its pool has one not said that week, the one said longest
@@ -156,7 +156,7 @@ namespace CapriDesktop
         internal static void Flush()
         {
             try { lock (logGate) WriteHeld(true); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static void Voiced(string engine, string words, long ms, double seconds, string problem)
@@ -180,7 +180,7 @@ namespace CapriDesktop
                     voicedFirst.Add(new Held { Bare = bare, Line = alone, Voice = voiced, At = SimTime.UtcNow });
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static readonly object logGate = new object();
@@ -316,7 +316,7 @@ namespace CapriDesktop
             if (logPath == null || string.IsNullOrEmpty(said)) return;
             string who = "", mood = "";
             try { who = Who() ?? ""; mood = Feeling() ?? ""; }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             lock (logGate)
             {
                 unsaid.Add(new Waiting { Text = said, Who = who, Mood = mood, Source = source ?? SourceOf(said) ?? Unknown, At = SimTime.UtcNow });
@@ -395,7 +395,7 @@ namespace CapriDesktop
                 if (asWho == null)
                 {
                     try { who = Who() ?? ""; mood = Feeling() ?? ""; }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
                 string line = SimTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " | " + (who.Length == 0 ? "-" : who)
                     + " | " + (mood.Length == 0 ? "-" : mood) + " | " + (string.IsNullOrEmpty(source) ? Unknown : source) + " | " + Brain.Scrubbed(said).Replace("\r", " ").Replace("\n", " ");
@@ -418,11 +418,11 @@ namespace CapriDesktop
                     else held.Add(new Held { Bare = bare, Line = line, At = SimTime.UtcNow });
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Her lines log is written by her log's writer, in the order she said them, never on her window.
-        private static void Write(string line) { CapriDesktop.Brain.WriteLater(delegate { WriteNow(line); }); }
+        private static void Write(string line) { DesktopNeon.Brain.WriteLater(delegate { WriteNow(line); }); }
 
         private static void WriteNow(string line)
         {
@@ -440,7 +440,7 @@ namespace CapriDesktop
                 }
                 File.AppendAllText(logPath, line + Environment.NewLine, new UTF8Encoding(false));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static void LoadSaid()
@@ -466,7 +466,7 @@ namespace CapriDesktop
                     saidAt[print] = when;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
 #if CHECKS
@@ -689,7 +689,7 @@ namespace CapriDesktop
                     afterCheck.Clear();
                 }
                 if (lateTo > lateFrom && lateTo <= doneAfter.Count) doneAfter.RemoveRange(lateFrom, lateTo - lateFrom);
-                foreach (Action one in doneAfter) { try { one(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                foreach (Action one in doneAfter) { try { one(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 try { Directory.Delete(folder, true); } catch (Exception) { }
             }
         }
@@ -706,13 +706,13 @@ namespace CapriDesktop
                     foreach (KeyValuePair<ulong, DateTime> one in saidAt)
                         made.Append(one.Value.Ticks).Append('\t').AppendLine(one.Key.ToString("x16"));
                 string text = made.ToString();
-                CapriDesktop.Brain.WriteLater(delegate
+                DesktopNeon.Brain.WriteLater(delegate
                 {
                     try { File.WriteAllText(path, text, new UTF8Encoding(false)); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 });
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static bool Lately(string said, double hours = -1)
@@ -823,9 +823,9 @@ namespace CapriDesktop
                 if (rows != 4 || note.Length > 420 || note.Length / 4 > Brain.Window / 20) return "her don't-repeat note is " + rows + " lines, " + note.Length + " characters, against a " + Brain.Window + " token window";
                 // A restart forgets the rounds in code, not her memory: the next line is one she hasn't said.
                 string[] four = { "Round line one.", "Round line two.", "Round line three.", "Round line four." };
-                string a = CapriDesktop.Lines.Pick(four), b = CapriDesktop.Lines.Pick(four);
-                CapriDesktop.Lines.Forget();
-                string c = CapriDesktop.Lines.Pick(four);
+                string a = DesktopNeon.Lines.Pick(four), b = DesktopNeon.Lines.Pick(four);
+                DesktopNeon.Lines.Forget();
+                string c = DesktopNeon.Lines.Pick(four);
                 if (c == a || c == b) return "after a restart her round started over: " + a + ", " + b + ", then " + c;
                 return null;
             }
@@ -883,7 +883,7 @@ namespace CapriDesktop
         {
             Flush();
             try { sinceSave = 0; savedAt = SimTime.UtcNow; SaveSaid(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Builds a line, trying again when it lands on something she has said lately.
@@ -938,7 +938,7 @@ namespace CapriDesktop
         // times her personality's and mood's paces from dynamic.md, as her other timings.
         internal static Func<double> RestPace = delegate { return 1; };
 
-        internal static double RestHours { get { double pace = 1; try { pace = RestPace(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } return Math.Max(0, RecentHours) * Math.Max(0.1, pace); } }
+        internal static double RestHours { get { double pace = 1; try { pace = RestPace(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } return Math.Max(0, RecentHours) * Math.Max(0.1, pace); } }
 
         internal static string NotLately(Func<string> make) { return Unheard(make, true, RestHours); }
 
@@ -985,8 +985,8 @@ namespace CapriDesktop
         {
             // Once hers have gone round, a meme from the weekly search now and then (Cognition engine).
             string grown = null;
-            try { grown = CapriDesktop.Memes.Next((int)Count("funny")); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { grown = DesktopNeon.Memes.Next((int)Count("funny")); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (grown != null) return Mended(grown);
             return Mended(Unheard(delegate { Fresh(); return EitherWhere("funny", line => !IsMeme(line)); }, true));
         }
@@ -1002,7 +1002,7 @@ namespace CapriDesktop
             much = 0;
             past = false;
             try { much = Math.Max(0, Math.Min(100, Dynamics.Cringe + Personalities.Cringe)); past = Dynamics.OverNineThousand; }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // A line naming a part of the day is only said in that part of their day, as her small talk asks are:
@@ -1107,7 +1107,7 @@ namespace CapriDesktop
         {
             if (string.IsNullOrEmpty(said) || IsMeme(said)) return said;
             try { return Grammar.Mend(said, true); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return said; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return said; }
         }
 
         internal static string For(string act, bool liked, string[] hers)
@@ -1434,7 +1434,7 @@ namespace CapriDesktop
             if (Lint.Check(new Dictionary<string, string[]> { { "gift remembered", new[] { "still got that %gift% you gave me" } } }).Count != 0
                 || Lint.Check(new Dictionary<string, string[]> { { "funny", new[] { "still got that %gift% you gave me" } } }).Count != 1)
                 throw new Exception("The lint didn't take %gift% in gift remembered, or took it somewhere it is never filled.");
-            if (!CapriDesktop.Said.SameTokens("Good %boy%, %name%.", "Dobry %boy%, %name%.") || CapriDesktop.Said.SameTokens("Good %boy%, %name%.", "Dobry chlopiec, %name%.") || CapriDesktop.Said.SameTokens("Hi %name%.", "Hej %name% %mate%."))
+            if (!DesktopNeon.Said.SameTokens("Good %boy%, %name%.", "Dobry %boy%, %name%.") || DesktopNeon.Said.SameTokens("Good %boy%, %name%.", "Dobry chlopiec, %name%.") || DesktopNeon.Said.SameTokens("Hi %name%.", "Hej %name% %mate%."))
                 throw new Exception("A translation that lost or added a token would have been kept.");
             checks.Add("PASS a meme line (~) comes out of dressing, mending, the lint and her bubble exactly as written, and a translation that loses or adds a %token% is never kept");
         }
@@ -1474,7 +1474,7 @@ namespace CapriDesktop
             // a cartoon threatening your shins, and the second half is useful: it tells you that you are digging
             // rather than only that she is cross.
             int cross = 0;
-            try { cross = Mood.Upset; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { cross = Mood.Upset; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             bool furious = !liked && cross >= 15;
 
             if (!asking && furious && dice.Next(100) < 55)
@@ -1502,7 +1502,7 @@ namespace CapriDesktop
             // Her list woven into ordinary reactions now and then: senpai only, silent when empty. How often follows
             // her personality's interest level or the global override, shifted by her mood; 0 is never.
             int level = 0;
-            try { level = Personalities.SpecialInterest; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { level = Personalities.SpecialInterest; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             // Never onto a line that already took a tail. An opener, a core, a tail and a promise is four
             // fragments in one breath, and it reads as a run-on however good each piece is on its own.
             if (weaveHers && kind == Kind.Reply && !tailed && level > 0 && dice.Next(100) < level * 4)
@@ -1523,7 +1523,7 @@ namespace CapriDesktop
             // Two or more parts joined: its smoothed line when one is kept, tokens still tokens, so nothing of theirs is sent.
             string joined = null;
             if (dressedWith != null)
-                try { string smooth = Smooth.Of(said); if (smooth == said) joined = said; said = smooth; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { string smooth = Smooth.Of(said); if (smooth == said) joined = said; said = smooth; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             said = Finish(said, core);
             if (joined != null) Smooth.Finished(joined, said);
             return said;
@@ -1546,7 +1546,7 @@ namespace CapriDesktop
             // The last pass after every part is joined, for faults that only exist once the parts are together; Lint
             // checks the parts where they are written.
             try { said = core == null ? Grammar.Mend(said) : Grammar.Mend(said, core); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return said;
         }
 
@@ -1780,7 +1780,7 @@ namespace CapriDesktop
                 // Checked whenever the file changes, so an edit that will not join cleanly says so in errors.txt.
                 Lint.Sweep(pools, FileName);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // New stock sections for a lines.md they edited: each named one it hasn't got, added whole from stock at the end. Run
@@ -1844,7 +1844,7 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
-                string text = CapriDesktop.Notes.ReadAll(path);
+                string text = DesktopNeon.Notes.ReadAll(path);
                 string newline = text.Contains("\r\n") ? "\r\n" : "\n";
                 string[] rows = text.Replace("\r\n", "\n").Split('\n');
                 string under = null;
@@ -1867,9 +1867,9 @@ namespace CapriDesktop
                             changed = true;
                         }
                 }
-                if (changed) CapriDesktop.Notes.Put(path, string.Join(newline, rows));
+                if (changed) DesktopNeon.Notes.Put(path, string.Join(newline, rows));
             }
-            catch (Exception bad) { CapriDesktop.Notes.Failed("the rewording in Sayings.cs", bad); }
+            catch (Exception bad) { DesktopNeon.Notes.Failed("the rewording in Sayings.cs", bad); }
         }
 
         // A stock line reworded since it shipped reaches a lines.md written before, unless they edited it.
@@ -1927,7 +1927,7 @@ namespace CapriDesktop
                 if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) Directory.CreateDirectory(folder);
                 Notes.Put(Kept, Text);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // How many different lines the pools can currently make for one group. Used by her own checks and worth

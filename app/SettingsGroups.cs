@@ -6,7 +6,7 @@ using System.Drawing.Drawing2D;
 using System.Reflection;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Settings as a pick list (3786): a key per group on the left, the picked group's sections on the right. A group only
     // places the controls its panels built, so a row two groups name is one control and always shows the same setting.
@@ -35,15 +35,15 @@ namespace CapriDesktop
         private int designSeen;
 
         // The pick list's keys and how far a row's name moves right to clear them. Values keep the window's right edge.
-        private const int PickLeft = 34, PickWide = 120, PickTall = 36, PickPitch = 40, PickTop = 96;
+        private const int PickLeft = 34, PickWide = 120, PickTall = 36, PickPitch = 40, PickTop = 100;
         private const int NamesRight = 168;
         // Values stop this far inside the design's right edge, clear of the frame.
         private const int ValueIn = 12;
         // The armour over the pick list and the rows (2651): a title plate each over the room they head; no inner borders.
-        private const int PlateTop = 52, PlateTall = 28, WellTop = 84, WellLeft = 22, WellGap = 6, WellRim = 22;
+        private const int PlateTop = 56, PlateTall = 28, WellTop = 88, WellLeft = 22, WellGap = 6, WellRim = 22;
         // A control starting left of this is on a row's name side; at or right of it, on its value side.
         private const int ValueSide = 160;
-        private const int GroupTop = 104, BandToRow = 30, GroupGap = 12;
+        private const int GroupTop = 108, BandToRow = 30, GroupGap = 12;
 
         // A group's line: a row's name or a key's words ("Water"), "PANEL/words" when two panels share them, "^words" for a
         // line that starts with them, "*PANEL" for every row of a panel, or the control itself.
@@ -280,7 +280,7 @@ namespace CapriDesktop
             Label label = control as Label;
             if (label != null && string.IsNullOrEmpty(label.Text)) return false;
             try { return (bool)stateOf.Invoke(control, new object[] { 2 }); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return control.Visible; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return control.Visible; }
         }
 
         // A control's place in its panel, lifted as the panel lifts it.

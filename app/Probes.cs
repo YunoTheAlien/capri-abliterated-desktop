@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The questions she asks to learn about them, and when one is allowed; her line path says it and her brain stores
     // the answer with the remember tool. She asks about what she knows least, so the file fills out evenly.
@@ -201,7 +201,7 @@ namespace CapriDesktop
                 asked = SimTime.UtcNow;
                 Roll();
             }
-            try { Asked(question); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { Asked(question); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Written down, so she stops waiting on it. Called with the key that was saved: a note about something
@@ -262,7 +262,7 @@ namespace CapriDesktop
             if (high < low) { double swap = low; low = high; high = swap; }
             rolled = SimTime.UtcNow;
             next = rolled.AddHours(low + dice.NextDouble() * Math.Max(0, high - low));
-            try { Keep(next.Ticks); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { Keep(next.Ticks); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // The time from her settings, the first time it is wanted. A saved time further out than the longest the
@@ -271,7 +271,7 @@ namespace CapriDesktop
         {
             if (next != DateTime.MinValue) return;
             long had = 0;
-            try { had = Saved(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { had = Saved(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (had > 0)
             {
                 try
@@ -279,7 +279,7 @@ namespace CapriDesktop
                     DateTime when = new DateTime(had, DateTimeKind.Utc);
                     if (when <= SimTime.UtcNow.AddHours(Math.Max(Dynamics.ProbeLow, Dynamics.ProbeHigh))) { next = when; rolled = SimTime.UtcNow; return; }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             Roll();
         }
@@ -308,11 +308,11 @@ namespace CapriDesktop
                 // questions by something you are cross with is worse than silence.
                 int sore = 0;
                 string band = "steady";
-                try { sore = Upset(); band = Band() ?? "steady"; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { sore = Upset(); band = Band() ?? "steady"; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (sore >= 15 || band == "off") return false;
 
                 double since = 99999;
-                try { since = Quiet(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { since = Quiet(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 // Mid-conversation is the natural moment, so a flowing chat brings it forward; otherwise she waits
                 // out the whole window. Either way she never asks into silence.
                 bool flowing = since <= 90;
@@ -336,7 +336,7 @@ namespace CapriDesktop
                 if (question != null) return true;
                 // A schedule that moves is asked about week by week rather than once, so she keeps up with it.
                 bool moving = false;
-                try { moving = Irregular(Value("workHours")); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { moving = Irregular(Value("workHours")); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (moving && Asking("week", 24 * 6))
                 {
                     question = One(WeekAsks);
@@ -350,7 +350,7 @@ namespace CapriDesktop
                 for (int each = 0; each < Asks.GetLength(0); each++)
                 {
                     bool got = false;
-                    try { got = Known(Asks[each, 0]); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { got = Known(Asks[each, 0]); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     if (got) continue;
                     List<string> rows;
                     if (!blank.TryGetValue(Asks[each, 0], out rows)) blank[Asks[each, 0]] = rows = new List<string>();
@@ -366,7 +366,7 @@ namespace CapriDesktop
                     foreach (string line in one.Value)
                     {
                         double ago = double.MaxValue;
-                        try { ago = Ago(line); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        try { ago = Ago(line); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                         lastAsked = Math.Min(lastAsked, ago);
                     }
                     if (lastAsked < KeyRest) continue;
@@ -388,15 +388,15 @@ namespace CapriDesktop
         internal static string Chat(DateTime now)
         {
             string back = null;
-            try { back = Back(now); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { back = Back(now); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             int hour = now.Hour;
-            try { hour = DayHour(now); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { hour = DayHour(now); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             int clock = now.Hour;
             // Something they told her they were doing comes first: it is the most theirs of anything she can ask.
             string followed = FollowUp(now);
             if (followed != null) return followed;
             bool low = false, bright = false;
-            try { low = Feelings.Low; bright = Feelings.Bright; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { low = Feelings.Low; bright = Feelings.Bright; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (low && Asking("okay", 12)) return One(OkayAsks);
             if (bright && Asking("bright", 24)) return One(BrightAsks);
             if (back == "slept" && Asking("slept")) return One(SleptAsks);
@@ -479,7 +479,7 @@ namespace CapriDesktop
 
         private static bool Asking(string kind, double hours = 16)
         {
-            try { return Fresh("probe:" + kind, hours); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return false; }
+            try { return Fresh("probe:" + kind, hours); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
         }
 
         // Hours since she last asked a line, from the same store her other lines go in, so it survives a restart.
@@ -497,7 +497,7 @@ namespace CapriDesktop
             foreach (string line in pool)
             {
                 double ago = double.MaxValue;
-                try { ago = Ago(line); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { ago = Ago(line); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (ago > longest) { best = line; longest = ago; ties = 1; }
                 else if (ago == longest && dice.Next(++ties) == 0) best = line;
             }
@@ -560,7 +560,7 @@ namespace CapriDesktop
                 score = Math.Max(-8, Math.Min(8, had.Key));
                 at = new DateTime(had.Value, DateTimeKind.Utc);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static void Heard(string said)
@@ -582,7 +582,7 @@ namespace CapriDesktop
                 kept = score;
                 when = at.Ticks;
             }
-            try { Keep(kept, when); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { Keep(kept, when); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static void Decay(DateTime now)

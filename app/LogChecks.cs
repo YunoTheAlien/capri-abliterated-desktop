@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {

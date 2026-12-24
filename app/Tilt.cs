@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A second, slower timer on the extended side: one of two states, each twice a mood's span, leaning her mood draw
     // and moving her drifting level. All of it comes from Extended keys (tilt.personality, .states, .leans, .shift,
@@ -307,7 +307,7 @@ namespace CapriDesktop
                 Restart();
                 Recalled(savedWas);
                 try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif
@@ -323,8 +323,8 @@ namespace CapriDesktop
 #if CHECKS
         private void SmokeTiltRow(List<string> checks, string output)
         {
-            string owner = CapriDesktop.Tilt.Personality, words = Extended.Get("tilt.menu");
-            string[] states = CapriDesktop.Tilt.States;
+            string owner = DesktopNeon.Tilt.Personality, words = Extended.Get("tilt.menu");
+            string[] states = DesktopNeon.Tilt.States;
             if (owner == null || words == null || states.Length != 2 || Personalities.Senpais == null)
             {
                 checks.Add("PASS the second timer's row: nothing to picture on a build without its keys");
@@ -346,8 +346,8 @@ namespace CapriDesktop
                 if (made) { Directory.CreateDirectory(Personalities.Senpais); File.WriteAllText(stand, "# " + owner + "\n"); }
                 Personalities.Chosen = owner;
                 Personalities.Attitude = "Playful";
-                CapriDesktop.Tilt.Picked(owner);
-                CapriDesktop.Tilt.Pick(0);
+                DesktopNeon.Tilt.Picked(owner);
+                DesktopNeon.Tilt.Pick(0);
                 string want = owner + " (" + states[0] + "): Playful";
                 System.Drawing.Rectangle area = Screen.FromControl(this).WorkingArea;
                 Func<ToolStripItemCollection, string, ToolStripMenuItem> find = delegate(ToolStripItemCollection items, string starts)
@@ -412,14 +412,14 @@ namespace CapriDesktop
                 Personalities.Chosen = chosenWas;
                 Personalities.Attitude = moodWas;
                 Brain.SenpaiOn = sideWas;
-                CapriDesktop.Tilt.Restart();
+                DesktopNeon.Tilt.Restart();
                 PersonalityMenu();
                 mainframe.LayoutScale(0, 0);
                 mainframe.SizeMainframe(sizeWas);
                 mainframe.WindowState = stateWas;
                 if (!shownWas) mainframe.Hide();
                 try { if (made && File.Exists(stand)) File.Delete(stand); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif

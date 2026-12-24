@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Windows.Data.Pdf;
 using Windows.Storage.Streams;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A mod's books: a PDF they pick, read a page at a time by Windows' own text recognition on this PC. Only a book they
     // picked for that mod, or one in the mod's own folder, is read; nothing is sent anywhere.
@@ -54,9 +54,9 @@ namespace CapriDesktop
 
     internal sealed partial class Companion
     {
-        private sealed partial class ModHost : ICapriBooks
+        private sealed partial class ModHost : INeonBooks
         {
-            ICapriBooks ICapriHost.Books { get { Need("books"); return this; } }
+            INeonBooks INeonHost.Books { get { Need("books"); return this; } }
 
             private readonly HashSet<string> picked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -69,9 +69,9 @@ namespace CapriDesktop
                 return File.Exists(asked) ? asked : null;
             }
 
-            void ICapriBooks.Pick(string title, Action<string> chosen)
+            void INeonBooks.Pick(string title, Action<string> chosen)
             {
-                capri.Post(delegate
+                neonApp.Post(delegate
                 {
                     string path = null;
                     using (OpenFileDialog dialog = new OpenFileDialog { Filter = "PDF books (*.pdf)|*.pdf", Title = string.IsNullOrWhiteSpace(title) ? "Pick a book" : title })
@@ -83,19 +83,19 @@ namespace CapriDesktop
                 });
             }
 
-            int ICapriBooks.Pages(string pdf)
+            int INeonBooks.Pages(string pdf)
             {
                 string book = Readable(pdf);
                 return book == null ? -1 : Books.Pages(book);
             }
 
-            void ICapriBooks.Page(string pdf, int number, Action<string> read)
+            void INeonBooks.Page(string pdf, int number, Action<string> read)
             {
                 string book = Readable(pdf);
                 ThreadPool.QueueUserWorkItem(delegate
                 {
                     string words = book == null ? null : Books.Page(book, number);
-                    capri.Post(delegate
+                    neonApp.Post(delegate
                     {
                         if (over || read == null) return;
                         try { read(words); }

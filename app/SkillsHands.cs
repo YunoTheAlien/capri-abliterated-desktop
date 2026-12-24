@@ -5,7 +5,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her hands for reflexes: the same gate, held set and recovery helper as her own presses, so Esc, closing and the
     // helper let go of a reflex's keys too. Plain SendInput, marked as sent input the way Windows marks it.
@@ -24,7 +24,7 @@ namespace CapriDesktop
         {
             Interlocked.Increment(ref herOwn);
             try { SkillsJobs.LetGoHands(); }
-            catch (Exception caught) { CapriDesktop.Brain.Caught(caught); }
+            catch (Exception caught) { DesktopNeon.Brain.Caught(caught); }
             return new HerTurn();
         }
 
@@ -337,7 +337,7 @@ namespace CapriDesktop
             Ups++;
             Noted("up key 0x" + key.ToString("X2"));
             try { Computer.ReflexKey(key, true, null); }
-            catch (Exception caught) { CapriDesktop.Brain.Caught(caught); }
+            catch (Exception caught) { DesktopNeon.Brain.Caught(caught); }
         }
 
         private void UpButton(int down)
@@ -346,7 +346,7 @@ namespace CapriDesktop
             Ups++;
             Noted("up button 0x" + down.ToString("X4"));
             try { Computer.ReflexButton(down, true, null); }
-            catch (Exception caught) { CapriDesktop.Brain.Caught(caught); }
+            catch (Exception caught) { DesktopNeon.Brain.Caught(caught); }
         }
 
         private void GiveBack()

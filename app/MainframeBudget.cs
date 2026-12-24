@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The Budget window, under TOOLS > Productivity: their pay, bills and spending down the left, this week, the weeks
     // before and where it went on the right. Hers is her own, from the mod that keeps one.
@@ -151,13 +151,13 @@ namespace CapriDesktop
             // Their head switch: her brain reads the Yours tab only while it's on; Hers she always sees.
             internal void FlipHead()
             {
-                Budget.LetHerSee(!Budget.Book.CapriSees);
+                Budget.LetHerSee(!Budget.Book.NeonSees);
                 Refill();
             }
 
             internal void Refill()
             {
-                bool sees = Budget.Book.CapriSees;
+                bool sees = Budget.Book.NeonSees;
                 head.Off = !sees;
                 head.Visible = says.Visible = !onHers;
                 says.Text = Brain.HerName + (sees ? ": on" : ": off");
@@ -306,18 +306,18 @@ namespace CapriDesktop
 
             private void FillHers()
             {
-                CapriBudget mine = HerBudget.Now();
+                NeonBudget mine = HerBudget.Now();
                 List<BudgetRow>[] rows = { new List<BudgetRow>(), new List<BudgetRow>(), new List<BudgetRow>() };
                 if (mine != null)
                 {
                     string unit = " " + (mine.Unit ?? "points");
                     rows[0].Add(new BudgetRow { Name = "Pocket", Said = "hers now", Amount = Count(mine.Pocket) + unit, Into = true });
                     rows[0].Add(new BudgetRow { Name = "Pay", Said = "about a week", Amount = "+" + Count(mine.PerWeek) + unit, Into = true });
-                    foreach (CapriBudgetLine one in mine.Earned) rows[0].Add(new BudgetRow { Name = Title(one.Name), Said = "earned this week", Amount = "+" + Count(one.Amount) + unit, Into = true });
+                    foreach (NeonBudgetLine one in mine.Earned) rows[0].Add(new BudgetRow { Name = Title(one.Name), Said = "earned this week", Amount = "+" + Count(one.Amount) + unit, Into = true });
                     if (mine.Given > 0) rows[0].Add(new BudgetRow { Name = "From you", Said = "given this week", Amount = "+" + Count(mine.Given) + unit, Into = true });
-                    foreach (CapriBudgetLine one in mine.Bills) rows[1].Add(new BudgetRow { Name = Title(one.Name), Said = "this week", Amount = "-" + Count(one.Amount) + unit });
+                    foreach (NeonBudgetLine one in mine.Bills) rows[1].Add(new BudgetRow { Name = Title(one.Name), Said = "this week", Amount = "-" + Count(one.Amount) + unit });
                     if (mine.Owing > 0) rows[1].Add(new BudgetRow { Name = "Owing", Said = "from weeks before", Amount = "-" + Count(mine.Owing) + unit });
-                    foreach (CapriBudgetLine one in mine.Bought) rows[2].Add(new BudgetRow { Name = Title(one.Name), Said = "from her pocket", Amount = "-" + Count(one.Amount) + unit });
+                    foreach (NeonBudgetLine one in mine.Bought) rows[2].Add(new BudgetRow { Name = Title(one.Name), Said = "from her pocket", Amount = "-" + Count(one.Amount) + unit });
                 }
                 for (int i = 0; i < 3; i++) Fill(i, rows[i]);
             }
@@ -796,7 +796,7 @@ namespace CapriDesktop
 
             private void PaintHers(Graphics g, Rectangle box)
             {
-                CapriBudget hers = HerBudget.Now();
+                NeonBudget hers = HerBudget.Now();
                 Rectangle now = box, saving = box, went = box;
                 if (hers == null)
                 {
@@ -806,9 +806,9 @@ namespace CapriDesktop
                 }
                 string unit = " " + (hers.Unit ?? "points");
                 int billed = 0, spent = 0, earned = 0;
-                foreach (CapriBudgetLine one in hers.Bills) billed += one.Amount;
-                foreach (CapriBudgetLine one in hers.Bought) spent += one.Amount;
-                foreach (CapriBudgetLine one in hers.Earned) earned += one.Amount;
+                foreach (NeonBudgetLine one in hers.Bills) billed += one.Amount;
+                foreach (NeonBudgetLine one in hers.Bought) spent += one.Amount;
+                foreach (NeonBudgetLine one in hers.Earned) earned += one.Amount;
                 // In: her pay for your time, what her work earned and what you gave her this week.
                 int left = hers.PerWeek + earned + hers.Given - billed - spent;
                 if (part == 0) Figures(g, now, "HER WEEK", new[] { "In", "Bills", "Bought", "Left over", "Rainy day" },
@@ -829,10 +829,10 @@ namespace CapriDesktop
                 Bar(g, new Rectangle(inside.X, inside.Bottom + 60, inside.Width - 150, 16), hers.RainyDay / (double)Math.Max(1, hers.RainyDay + billed), Cyan, Count(hers.RainyDay) + unit);
             }
 
-            private void HerWeekGoes(Graphics g, Rectangle went, CapriBudget hers)
+            private void HerWeekGoes(Graphics g, Rectangle went, NeonBudget hers)
             {
                 List<KeyValuePair<string, double>> kinds = new List<KeyValuePair<string, double>>();
-                foreach (CapriBudgetLine one in hers.Bills) kinds.Add(new KeyValuePair<string, double>(BudgetSheet.Title(one.Name), one.Amount));
+                foreach (NeonBudgetLine one in hers.Bills) kinds.Add(new KeyValuePair<string, double>(BudgetSheet.Title(one.Name), one.Amount));
                 kinds.Sort(delegate(KeyValuePair<string, double> a, KeyValuePair<string, double> b) { return b.Value.CompareTo(a.Value); });
                 Went(g, went, kinds, "WHERE HER WEEK GOES", false);
             }

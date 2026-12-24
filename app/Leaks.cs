@@ -6,7 +6,7 @@ using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What a brain writes for itself, not for them: its thinking, and tool calls written as words (Lachy). Thinking
     // goes before anything reads a reply; written calls only from what she shows and says. Code in ``` or ` stays as

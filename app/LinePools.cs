@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her public stock lines carried as pool text (app\pools\<file>.txt), read through PoolText once a file and kept:
     // as C# literals they filled the exe's one string heap.

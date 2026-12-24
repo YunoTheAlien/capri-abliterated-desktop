@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her scenes: a long run of her talking (a poem, a story, her day, an interest, history; her other side's own). She
     // asks first; a yes starts it, a question pauses it, and only a clear stop, asked once more, ends it.
@@ -165,7 +165,7 @@ namespace CapriDesktop
             else if (other)
             {
                 string around = null;
-                try { around = SenpaiSubject(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { around = SenpaiSubject(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 topic = around ?? "";
                 subject = around == null ? "" : "around " + around;
             }

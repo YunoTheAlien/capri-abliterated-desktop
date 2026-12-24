@@ -11,7 +11,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A small listener's reading and writing of one HTTP request, for the sign-in's return to this PC.
     internal static class McpTiny
@@ -401,7 +401,7 @@ namespace CapriDesktop
             {
                 int status = (int)response.StatusCode;
                 if (status >= 200 && status <= 299) return false;
-                if (status != 401) throw new McpException(host + " answered HTTP " + status + " when Capri tried to sign in.");
+                if (status != 401) throw new McpException(host + " answered HTTP " + status + " when DesktopNeon tried to sign in.");
                 challenge = response.Headers["WWW-Authenticate"] ?? "";
             }
             Uri server = new Uri(spec.Url);
@@ -446,9 +446,9 @@ namespace CapriDesktop
                 }
                 if (meta != null) break;
             }
-            if (meta == null) throw new McpException("Capri couldn't find how to sign in to " + host + ".");
+            if (meta == null) throw new McpException("DesktopNeon couldn't find how to sign in to " + host + ".");
             string registration = PluginJson.Str(meta, "registration_endpoint");
-            if (registration == null || !McpHttp.Allowed(registration)) throw new McpException(host + " doesn't let apps like Capri sign in by themselves yet.");
+            if (registration == null || !McpHttp.Allowed(registration)) throw new McpException(host + " doesn't let apps like DesktopNeon sign in by themselves yet.");
             string authorizeUrl = PluginJson.Str(meta, "authorization_endpoint"), tokenUrl = PluginJson.Str(meta, "token_endpoint");
 
             TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
@@ -458,23 +458,23 @@ namespace CapriDesktop
                 int port = ((IPEndPoint)listener.LocalEndpoint).Port;
                 string redirect = "http://127.0.0.1:" + port + "/callback";
                 int regStatus;
-                object client = McpHttp.Post(registration, "application/json", PluginJson.Write(PluginJson.Make("client_name", "Capri", "redirect_uris", new List<object> { redirect }, "grant_types", new List<object> { "authorization_code", "refresh_token" }, "response_types", new List<object> { "code" }, "token_endpoint_auth_method", "none")), Quick, out regStatus);
+                object client = McpHttp.Post(registration, "application/json", PluginJson.Write(PluginJson.Make("client_name", "DesktopNeon", "redirect_uris", new List<object> { redirect }, "grant_types", new List<object> { "authorization_code", "refresh_token" }, "response_types", new List<object> { "code" }, "token_endpoint_auth_method", "none")), Quick, out regStatus);
                 string clientId = PluginJson.Str(client, "client_id");
-                if (regStatus < 200 || regStatus > 299 || clientId == null) throw new McpException(host + " wouldn't register Capri to sign in.");
+                if (regStatus < 200 || regStatus > 299 || clientId == null) throw new McpException(host + " wouldn't register DesktopNeon to sign in.");
 
                 string verifier = Secret(48), state = Secret(18);
                 string scope = scopeAt.Success ? scopeAt.Groups[1].Value : null;
                 string url = authorizeUrl + (authorizeUrl.IndexOf('?') >= 0 ? "&" : "?") + Form("response_type", "code", "client_id", clientId, "redirect_uri", redirect, "code_challenge", Challenge(verifier), "code_challenge_method", "S256", "state", state, "resource", resource, "scope", scope);
                 Action<string> open = Plugins.OpenBrowser;
-                if (open == null) throw new McpException("Capri can't open your browser here.");
+                if (open == null) throw new McpException("DesktopNeon can't open your browser here.");
                 try { open(url); }
-                catch (Exception error) { throw new McpException("Capri couldn't open your browser: " + McpHttp.Line(error.Message, 120)); }
+                catch (Exception error) { throw new McpException("DesktopNeon couldn't open your browser: " + McpHttp.Line(error.Message, 120)); }
 
                 string code = Callback(listener, state, DateTime.UtcNow.AddMilliseconds(ForUser));
                 int status;
                 object tokens = McpHttp.Post(tokenUrl, "application/x-www-form-urlencoded", Form("grant_type", "authorization_code", "code", code, "redirect_uri", redirect, "client_id", clientId, "code_verifier", verifier, "resource", resource), Quick, out status);
                 string access = PluginJson.Str(tokens, "access_token");
-                if (status < 200 || status > 299 || access == null) throw new McpException(host + " didn't let Capri in" + (PluginJson.Str(tokens, "error") == null ? "." : " (" + McpHttp.Line(PluginJson.Str(tokens, "error"), 60) + ")."));
+                if (status < 200 || status > 299 || access == null) throw new McpException(host + " didn't let DesktopNeon in" + (PluginJson.Str(tokens, "error") == null ? "." : " (" + McpHttp.Line(PluginJson.Str(tokens, "error"), 60) + ")."));
                 Grant made = new Grant { Client = clientId, Auth = authorizeUrl, Token = tokenUrl, Resource = resource, Url = spec.Url };
                 Load(plugin.Id);
                 Keep(made, tokens, access);
@@ -489,7 +489,7 @@ namespace CapriDesktop
         {
             while (true)
             {
-                if (DateTime.UtcNow > until) throw new McpException("Signing in took too long, so Capri stopped waiting. Try again when you're ready.");
+                if (DateTime.UtcNow > until) throw new McpException("Signing in took too long, so DesktopNeon stopped waiting. Try again when you're ready.");
                 if (!listener.Pending()) { Thread.Sleep(50); continue; }
                 using (TcpClient client = listener.AcceptTcpClient())
                 {

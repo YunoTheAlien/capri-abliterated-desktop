@@ -14,7 +14,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class ModListing
     {
@@ -217,7 +217,7 @@ namespace CapriDesktop
             [DataMember(Name = "author")] public string Author;
             [DataMember(Name = "about")] public string About;
             [DataMember(Name = "kind")] public string Kind;
-            // Pulled from this Capri: why, and the version it works again from (none for every version).
+            // Pulled from this DesktopNeon: why, and the version it works again from (none for every version).
             [DataMember(Name = "off")] public string Off;
             [DataMember(Name = "below")] public string Below;
         }
@@ -315,7 +315,7 @@ namespace CapriDesktop
             }
             try { ReadIndex(found, index); }
             catch (Exception) { }
-            // What stays off on this Capri isn't offered.
+            // What stays off on this DesktopNeon isn't offered.
             found.RemoveAll(listing => ModsOff.Why(Path.GetFileNameWithoutExtension(listing.FileName)) != null);
             return found;
         }
@@ -1287,7 +1287,7 @@ namespace CapriDesktop
                 + "3. Drop the zip into the form and send it.\n\n"
                 + "4. It's checked before it goes in the mods directory, and nothing goes in without our yes. Capri flags what she "
                 + "catches when a mod is installed or run."
-                + (mod.Code ? "\n\nThis is a code mod, so Capri will ask people before running it." : "");
+                + (mod.Code ? "\n\nThis is a code mod, so DesktopNeon will ask people before running it." : "");
         }
 
         internal static string BlobSha(byte[] bytes)
@@ -1307,7 +1307,7 @@ namespace CapriDesktop
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             HttpWebRequest request = NetPolicy.Open(NetPolicy.Mods, url);
-            request.UserAgent = CapriDesktop.Anon.Agent;
+            request.UserAgent = DesktopNeon.Anon.Agent;
             request.Accept = "application/octet-stream";
             request.Timeout = wait;
             request.ReadWriteTimeout = readWait;

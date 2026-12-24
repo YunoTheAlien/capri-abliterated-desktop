@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One opt-in, single-action objective per graph. No input or provider calls live here.
     internal sealed class SkillsLessons

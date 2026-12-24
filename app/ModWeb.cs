@@ -6,22 +6,22 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A mod's own page (API 24): its web folder's files through WebView2, JSON messages to and from the mod, every other
     // address blocked and logged, no way out to the network, and no object of hers given to the page.
     internal sealed partial class Companion
     {
-        private sealed partial class ModHost : ICapriWeb
+        private sealed partial class ModHost : INeonWeb
         {
-            ICapriWeb ICapriHost.Web { get { Need("web"); return this; } }
+            INeonWeb INeonHost.Web { get { Need("web"); return this; } }
 
             internal Action webClosed;
 
             // The page's folder: web inside the mod's data folder.
             internal string WebFolder { get { string web = Path.Combine(Folder, "web"); Directory.CreateDirectory(web); return web; } }
 
-            void ICapriWeb.Open(string title, string page, Action<string> heard)
+            void INeonWeb.Open(string title, string page, Action<string> heard)
             {
                 string shown = Clean(string.IsNullOrWhiteSpace(title) ? name : title, 40);
                 string start = ModWeb.PagePath(page);
@@ -29,35 +29,35 @@ namespace CapriDesktop
                 if (!ModWeb.Has(WebFolder, start))
                 {
                     Brain.Log("mod " + id, -1, "Its page " + start + " isn't in its web folder, so it didn't open.");
-                    capri.OnWindow(delegate
+                    neonApp.OnWindow(delegate
                     {
-                        Mod mod = capri.ModList.All.Find(one => one.File.Id == id);
+                        Mod mod = neonApp.ModList.All.Find(one => one.File.Id == id);
                         if (mod == null || !mod.On) return;
-                        capri.ModList.SwitchOff(mod, ModWeb.Missing);
-                        if (!capri.mainframe.IsDisposed) capri.mainframe.ModsChanged();
+                        neonApp.ModList.SwitchOff(mod, ModWeb.Missing);
+                        if (!neonApp.mainframe.IsDisposed) neonApp.mainframe.ModsChanged();
                     });
                     return;
                 }
-                capri.OnWindow(delegate
+                neonApp.OnWindow(delegate
                 {
-                    if (over || capri.mainframe.IsDisposed) return;
-                    capri.mainframe.OpenModWeb(id, shown, WebFolder, Path.Combine(Folder, "webview2"), start,
+                    if (over || neonApp.mainframe.IsDisposed) return;
+                    neonApp.mainframe.OpenModWeb(id, shown, WebFolder, Path.Combine(Folder, "webview2"), start,
                         delegate(string json) { if (over || heard == null) return; try { heard(json); } catch (Exception error) { Failed(error); } },
                         delegate { Action closing = webClosed; if (!over && closing != null) try { closing(); } catch (Exception error) { Failed(error); } });
                 });
             }
 
-            void ICapriWeb.Send(string json)
+            void INeonWeb.Send(string json)
             {
                 if (string.IsNullOrWhiteSpace(json)) throw new ArgumentException("Send takes JSON, like {\"say\":\"hi\"}.");
-                capri.OnWindow(delegate { if (!over && !capri.mainframe.IsDisposed) capri.mainframe.SendModWeb(id, json); });
+                neonApp.OnWindow(delegate { if (!over && !neonApp.mainframe.IsDisposed) neonApp.mainframe.SendModWeb(id, json); });
             }
 
-            bool ICapriWeb.IsOpen { get { return !capri.mainframe.IsDisposed && capri.mainframe.ModWebOpen(id); } }
+            bool INeonWeb.IsOpen { get { return !neonApp.mainframe.IsDisposed && neonApp.mainframe.ModWebOpen(id); } }
 
-            void ICapriWeb.Close() { capri.OnWindow(delegate { if (!capri.mainframe.IsDisposed) capri.mainframe.CloseModWeb(id); }); }
+            void INeonWeb.Close() { neonApp.OnWindow(delegate { if (!neonApp.mainframe.IsDisposed) neonApp.mainframe.CloseModWeb(id); }); }
 
-            event Action ICapriWeb.Closed { add { webClosed += value; } remove { webClosed -= value; } }
+            event Action INeonWeb.Closed { add { webClosed += value; } remove { webClosed -= value; } }
         }
     }
 
@@ -502,7 +502,8 @@ namespace CapriDesktop
         // right end, the page filling the rest inside her frame, titled "DesktopNeon <name>".
         private sealed class ModWebSheet : ModSheet
         {
-            internal const int Wide = 1280, Tall = 780, Bar = 50;
+            // Tall enough that the page inside the rails keeps the 727 it had when it reached her edge.
+            internal const int Wide = 1280, Tall = 797, Bar = 50;
             private readonly Key tuck, grow;
             private Key shut;
             private readonly Label line;
@@ -566,7 +567,9 @@ namespace CapriDesktop
                 shut.Left = right - Z(54);
                 grow.Bounds = new Rectangle(right - Z(84), shut.Top, shut.Width, shut.Height);
                 tuck.Bounds = new Rectangle(right - Z(114), shut.Top, shut.Width, shut.Height);
-                well.Bounds = new Rectangle(Z(3), Z(Bar), ClientSize.Width - Z(6), ClientSize.Height - Z(Bar) - Z(3));
+                // The page stays inside the frame's rails, as her plates and bands do, so none of it sits under her edge.
+                int rim = Armour.On ? (int)Math.Ceiling(Armour.Inside * Zoom) : Z(3);
+                well.Bounds = new Rectangle(rim, Z(Bar), ClientSize.Width - 2 * rim, ClientSize.Height - Z(Bar) - rim);
                 line.Bounds = new Rectangle(0, 0, well.Width, Z(60));
             }
 
@@ -627,7 +630,7 @@ namespace CapriDesktop
 #endif
 
 #if CHECKS && !CROSS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -642,7 +645,7 @@ namespace CapriDesktop
             {
                 string file = Path.Combine(output, id + Mods.CodeExtension);
                 File.WriteAllText(file, "// capri-mod: 1\n// id: " + id + "\n// name: " + id + "\n// version: 1\n// author: Smoke\n// description: A test.\n" + (permissions == null ? "" : "// permissions: " + permissions + "\n")
-                    + "using System; using System.IO; using CapriDesktop;\n" + body);
+                    + "using System; using System.IO; using DesktopNeon;\n" + body);
                 return file;
             };
             Func<Func<bool>, int, bool> until = delegate(Func<bool> done, int ms)
@@ -654,13 +657,13 @@ namespace CapriDesktop
             try
             {
                 // Her scan: a page mod whose code names a site gets the High row; one that names none, or only its own page, doesn't.
-                string head = "// capri-mod: 1\n// id: scan\n// name: scan\n// version: 1\n// author: Smoke\n// description: A test.\n// permissions: web\nusing System; using CapriDesktop;\n";
-                string tail = " public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }";
+                string head = "// capri-mod: 1\n// id: scan\n// name: scan\n// version: 1\n// author: Smoke\n// description: A test.\n// permissions: web\nusing System; using DesktopNeon;\n";
+                string tail = " public class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }";
                 ModFile reaching = Mods.ReadCode(head + "class P { string s = \"<img src='https://example.org/a.png'>\"; }" + tail), own = Mods.ReadCode(head + "class P { string s = \"https://mod.local/index.html\"; }" + tail);
                 if (Array.IndexOf(reaching.Reaches, Mods.PageReaches) < 0 || Array.IndexOf(own.Reaches, Mods.PageReaches) >= 0 || Array.IndexOf(own.Reaches, Mods.UntrustedSite) >= 0 || Mods.GroupOf(Mods.PageReaches) != 'H')
                     throw new Exception("Her scan didn't mark a page mod naming a site High: " + string.Join(", ", reaching.Reaches) + " / " + string.Join(", ", own.Reaches));
                 mods.Clear();
-                if (mainframe.ImportMod(write("webless", null, "public class M : ICapriMod { public void Start(ICapriHost h) { h.Web.Open(null, null, null); } public bool Heard(string w) { return false; } public void Stop() { } }"))
+                if (mainframe.ImportMod(write("webless", null, "public class M : INeonMod { public void Start(INeonHost h) { h.Web.Open(null, null, null); } public bool Heard(string w) { return false; } public void Stop() { } }"))
                     || mods.Running != 0 || mainframe.ModStatusText.IndexOf("didn't ask for the web permission", StringComparison.Ordinal) < 0)
                     throw new Exception("A mod without the web permission opened a page: " + mainframe.ModStatusText);
                 mods.Clear();
@@ -684,7 +687,7 @@ namespace CapriDesktop
                         File.SetLastWriteTimeUtc(zipped, fixedAt);
                     }
                     string code = Path.Combine(folder, "laidweb" + Mods.CodeExtension);
-                    File.Copy(write("laidweb", "web", "public class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }"), code, true);
+                    File.Copy(write("laidweb", "web", "public class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }"), code, true);
                     return code;
                 };
                 string first = version("one"), second = version("two");
@@ -708,8 +711,8 @@ namespace CapriDesktop
                 const string page = "<!doctype html><title>start</title><img src=\\\"https://example.org/a.png\\\"><script>"
                     + "chrome.webview.addEventListener('message',function(e){document.title=['got',JSON.stringify(e.data)].join(':');});"
                     + "chrome.webview.postMessage({hi:1});fetch('http://127.0.0.1:9/x').catch(function(){});</script>";
-                string body = "public class M : ICapriMod { ICapriHost c;\n"
-                    + "public void Start(ICapriHost h) { c = h; string web = Path.Combine(h.Folder, \"web\"); Directory.CreateDirectory(web);\n"
+                string body = "public class M : INeonMod { INeonHost c;\n"
+                    + "public void Start(INeonHost h) { c = h; string web = Path.Combine(h.Folder, \"web\"); Directory.CreateDirectory(web);\n"
                     + "File.WriteAllText(Path.Combine(web, \"index.html\"), \"" + page + "\");\n"
                     + "h.Web.Open(null, \"index.html\", json => { File.WriteAllText(Path.Combine(c.Folder, \"heard\"), json); c.Web.Send(\"{\\\"echo\\\":\" + json + \"}\"); }); }\n"
                     + "public bool Heard(string w) { return false; } public void Stop() { } }";

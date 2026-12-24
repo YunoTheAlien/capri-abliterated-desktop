@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One app's share of their PC over the sample: its program, how much of the whole processor it used and the memory its
     // processes hold.
@@ -40,7 +40,7 @@ namespace CapriDesktop
             foreach (Process process in Process.GetProcesses())
             {
                 try { before[process.Id] = process.TotalProcessorTime; }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 finally { process.Dispose(); }
             }
             Stopwatch clock = Stopwatch.StartNew();
@@ -60,7 +60,7 @@ namespace CapriDesktop
                     app.Cpu += used / spent * 100;
                     app.Memory += memory;
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 finally { process.Dispose(); }
             }
             use.Apps.AddRange(apps.Values);
@@ -90,7 +90,7 @@ namespace CapriDesktop
                     if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
                     use.Drives.Add(drive.Name.TrimEnd('\\') + " " + Size(drive.AvailableFreeSpace) + " free of " + Size(drive.TotalSize));
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             PowerStatus power = SystemInformation.PowerStatus;
             if ((power.BatteryChargeStatus & BatteryChargeStatus.NoSystemBattery) == 0 && power.BatteryChargeStatus != BatteryChargeStatus.Unknown)

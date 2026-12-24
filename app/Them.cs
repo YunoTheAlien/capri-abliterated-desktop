@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Fills her lines' tokens: from me.md %gender% %userPetName% %neonPetName% %he% %them% %their% %is% %name% %mate% %bits%
     // (and old %boy% %petname% %capriPetName%); %herName% is the worn model's name.
@@ -96,8 +96,8 @@ namespace CapriDesktop
                 said = Swap(said, "%herName%", Brain.HerName);
                 said = Swap(said, "%gender%", gender);
                 said = Swap(said, "%boy%", gender);
-                said = Swap(said, "%neonPetName%", CapriPet);
-                said = Swap(said, "%capriPetName%", CapriPet);
+                said = Swap(said, "%neonPetName%", NeonPet);
+                said = Swap(said, "%capriPetName%", NeonPet);
                 said = Swap(said, "%he%", he);
                 said = Swap(said, "%them%", them);
                 said = Swap(said, "%their%", their);
@@ -270,7 +270,7 @@ namespace CapriDesktop
             get
             {
                 string[] fond = null;
-                try { fond = Theirs() ?? Personalities.PetNames(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { fond = Theirs() ?? Personalities.PetNames(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 lock (gate)
                 {
                     if (fond != null && fond.Length > 0 && dice.Next(3) > 0) return fond[dice.Next(fond.Length)];
@@ -290,7 +290,7 @@ namespace CapriDesktop
             get
             {
                 string[] fond = null;
-                try { fond = Theirs() ?? Personalities.PetNames(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { fond = Theirs() ?? Personalities.PetNames(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 lock (gate)
                 {
                     if (fond != null && fond.Length > 0) return fond[dice.Next(fond.Length)];
@@ -312,7 +312,7 @@ namespace CapriDesktop
                 double words = LoveLanguages.Level(Personalities.Chosen, "Words of affirmation");
                 if (words > 0) odds += 0.1; else if (words < 0) odds -= 0.15;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             lock (gate) return dice.NextDouble() < Math.Max(0.1, Math.Min(1, odds));
         }
 
@@ -327,22 +327,22 @@ namespace CapriDesktop
         }
 
         // What they call her, for lines where she repeats it: her pool, from which each personality keeps its own.
-        internal static string[] CapriPets = { "girl", "kitten", "sweetheart", "princess" };
+        internal static string[] NeonPets = { "girl", "kitten", "sweetheart", "princess" };
         private const string OwnPetsKey = "her pet names ";
 
         // Her own pet names as this personality, rolled once and kept: more of the pool the more she likes Words of
         // affirmation, one if she doesn't want it. Theirs, what she calls them, are never rolled.
         internal static string[] OwnPets(string personality)
         {
-            if (string.IsNullOrEmpty(personality)) return CapriPets;
+            if (string.IsNullOrEmpty(personality)) return NeonPets;
             string[] kept = Topics.Saved(OwnPetsKey + personality);
             if (kept != null && kept.Length > 0) return kept;
             double words = 0;
-            try { words = LoveLanguages.Level(personality, "Words of affirmation"); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            int count = words >= 60 ? CapriPets.Length : words > 0 ? 3 : words < 0 ? 1 : 2;
-            List<string> pool = new List<string>(CapriPets), picked = new List<string>();
+            try { words = LoveLanguages.Level(personality, "Words of affirmation"); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+            int count = words >= 60 ? NeonPets.Length : words > 0 ? 3 : words < 0 ? 1 : 2;
+            List<string> pool = new List<string>(NeonPets), picked = new List<string>();
             lock (gate)
-                while (picked.Count < Math.Min(count, CapriPets.Length))
+                while (picked.Count < Math.Min(count, NeonPets.Length))
                 {
                     int at = dice.Next(pool.Count);
                     picked.Add(pool[at]);
@@ -354,12 +354,12 @@ namespace CapriDesktop
         }
         internal static string[] SenpaiCapriPets = new string[0];
 
-        internal static string[] CapriPetsNow
+        internal static string[] NeonPetsNow
         {
             get
             {
                 bool senpai = false;
-                try { senpai = Brain.SenpaiLive; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { senpai = Brain.SenpaiLive; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 string[] hers = OwnPets(Personalities.Chosen);
                 if (!senpai || SenpaiCapriPets.Length == 0) return hers;
                 List<string> all = new List<string>(hers);
@@ -368,7 +368,7 @@ namespace CapriDesktop
             }
         }
 
-        private static string CapriPet { get { string[] all = CapriPetsNow; lock (gate) return all[dice.Next(all.Length)]; } }
+        private static string NeonPet { get { string[] all = NeonPetsNow; lock (gate) return all[dice.Next(all.Length)]; } }
 
         // The words for a token in a phrase they might say to her, for matching what they said: her pet names for
         // %neonPetName% (or its old name %capriPetName%), boy and girl for %gender%. Null when the phrase holds neither.
@@ -378,7 +378,7 @@ namespace CapriDesktop
             List<string> made = new List<string> { phrase.ToLowerInvariant() };
             List<string> next = new List<string>();
             foreach (KeyValuePair<string, string[]> token in new[] {
-                new KeyValuePair<string, string[]>("%neonpetname%", CapriPetsNow), new KeyValuePair<string, string[]>("%capripetname%", CapriPetsNow),
+                new KeyValuePair<string, string[]>("%neonpetname%", NeonPetsNow), new KeyValuePair<string, string[]>("%capripetname%", NeonPetsNow),
                 new KeyValuePair<string, string[]>("%gender%", new[] { "boy", "girl" }),
                 new KeyValuePair<string, string[]>("%boy%", new[] { "boy", "girl" }) })
             {
@@ -413,7 +413,7 @@ namespace CapriDesktop
                 string[] heard = Heard("good %neonPetName%"), heardOld = Heard("good %capriPetName%");
                 string[] own = OwnPets(Personalities.Chosen);
                 bool right = she == "Good girl." && old == "Good girl." && they.IndexOf('%') < 0 && they != "Good one." && they != "Good they." && they.Length > 6
-                    && Array.Exists(CapriPets, n => hers == "Who's my good " + n + "?") && Array.Exists(CapriPets, n => oldName == "Who's my good " + n + "?") && theirs.IndexOf('%') < 0 && theirs.Length > 5
+                    && Array.Exists(NeonPets, n => hers == "Who's my good " + n + "?") && Array.Exists(NeonPets, n => oldName == "Who's my good " + n + "?") && theirs.IndexOf('%') < 0 && theirs.Length > 5
                     && heard != null && Array.IndexOf(heard, "good " + own[0]) >= 0 && heardOld != null && Array.IndexOf(heardOld, "good " + own[0]) >= 0 && Heard("thank you") == null;
                 if (!right) throw new Exception("Her tokens went wrong: she/her " + she + " and " + old + ", they/them " + they + ", her pet name " + hers + " (old name " + oldName + "), theirs " + theirs + ", heard " + (heard == null ? "none" : string.Join("|", heard)));
                 checks.Add("PASS %gender% is girl for she/her (%boy% the same) and one of their pet names for they/them (\"" + they + "\"), never \"one\" or \"they\"; %userPetName% and %neonPetName% filled, %capriPetName% read as its old name; \"good %neonPetName%\" matches one of hers");
@@ -436,7 +436,7 @@ namespace CapriDesktop
                 string last = Fill("Hi, %userPetName%."), first = Fill("Hi. %userPetName%, come here!"), built = Fill("I missed my %userPetName% today.");
                 string[] again = OwnPets(Personalities.Chosen);
                 bool step3 = last == "Hi." && first == "Hi. Come here!" && built.IndexOf('%') < 0 && built.Length > "I missed my  today.".Length
-                    && own.Length >= 1 && own.Length <= CapriPets.Length && string.Join("|", own) == string.Join("|", again) && Array.TrueForAll(own, n => Array.IndexOf(CapriPets, n) >= 0);
+                    && own.Length >= 1 && own.Length <= NeonPets.Length && string.Join("|", own) == string.Join("|", again) && Array.TrueForAll(own, n => Array.IndexOf(NeonPets, n) >= 0);
                 if (!step3) throw new Exception("Her pet names went wrong: dropped " + last + " / " + first + ", kept " + built + ", hers " + string.Join(", ", own) + " then " + string.Join(", ", again));
                 // "you" is never one of their names, whoever's list holds it: theirs in me.md, or a personality's own (Sassy's
                 // is one of nine that have it). Not for %gender% with they/them, %petname%, %mate%, or what her brain is told.
@@ -493,7 +493,7 @@ namespace CapriDesktop
             {
                 CallsForCheck = null;
                 Watch(was);
-                try { File.Delete(me); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { File.Delete(me); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif
@@ -505,7 +505,7 @@ namespace CapriDesktop
             get
             {
                 bool senpai = false;
-                try { senpai = Brain.SenpaiOn; } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { senpai = Brain.SenpaiOn; } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (!senpai) return "shins";
                 return Extended.Get("bits." + bits) ?? "shins";
             }
@@ -568,7 +568,7 @@ namespace CapriDesktop
                     wasStamp = stamp;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
     }
 }

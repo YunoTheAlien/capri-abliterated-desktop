@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // VOICE on Settings from its trees, on her grid, in two parts: her Hearing row and her hidden voice sliders are her code
     // between them, and the mix rows under Her voice in your mic stay her code after.
@@ -21,18 +21,18 @@ namespace CapriDesktop
         private void VoiceWiring(Dictionary<string, Action> commands, Dictionary<string, string[]> steps, Dictionary<string, Action<int>> levels)
         {
             commands["voice settings"] = delegate { OpenLayers(); };
-            commands["typing"] = delegate { capri.ToggleTyping(); };
-            commands["listen capri"] = delegate { capri.ToggleListenCapri(); };
+            commands["typing"] = delegate { neonApp.ToggleTyping(); };
+            commands["listen capri"] = delegate { neonApp.ToggleListenNeon(); };
             commands["languages"] = delegate { ShowLanguages(); };
             commands["answers"] = delegate { ShowAnswers(); };
-            commands["hd games"] = delegate { capri.ToggleHdGameRest(); };
-            commands["voice in mic"] = delegate { capri.ToggleVoiceInMic(); };
+            commands["hd games"] = delegate { neonApp.ToggleHdGameRest(); };
+            commands["voice in mic"] = delegate { neonApp.ToggleVoiceInMic(); };
             steps["volume"] = VolumeNames;
             steps["sounds"] = SoundNames;
             steps["listen window"] = ListenWindowNames;
-            levels["volume"] = delegate(int at) { volumeName.Text = VolumeNames[at]; capri.SetVolume(Volumes[at]); };
-            levels["sounds"] = delegate(int at) { soundsName.Text = SoundNames[at]; capri.SetSoundLevel(at * 10); };
-            levels["listen window"] = delegate(int at) { listenWindowName.Text = ListenWindowNames[at]; capri.SetListenWindow(Companion.ListenWindows[at]); };
+            levels["volume"] = delegate(int at) { volumeName.Text = VolumeNames[at]; neonApp.SetVolume(Volumes[at]); };
+            levels["sounds"] = delegate(int at) { soundsName.Text = SoundNames[at]; neonApp.SetSoundLevel(at * 10); };
+            levels["listen window"] = delegate(int at) { listenWindowName.Text = ListenWindowNames[at]; neonApp.SetListenWindow(Companion.ListenWindows[at]); };
         }
     }
 }

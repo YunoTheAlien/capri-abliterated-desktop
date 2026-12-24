@@ -4,10 +4,10 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Pool text as a resource, not C# literals, whose one 16 MB string heap her pools filled. Each app\pools file is
-    // gzipped by the build as Capri.Pool.<file>.gz. A pool starts on a line "=== <name>"; text before the first is a note.
+    // gzipped by the build as Neon.Pool.<file>.gz. A pool starts on a line "=== <name>"; text before the first is a note.
     internal static class PoolText
     {
         internal const string Mark = "=== ";
@@ -22,7 +22,7 @@ namespace CapriDesktop
         // A carried file's whole text, null when this build has none by that name.
         internal static string Carried(string file)
         {
-            using (Stream packed = typeof(PoolText).Assembly.GetManifestResourceStream("Capri.Pool." + file + ".gz"))
+            using (Stream packed = typeof(PoolText).Assembly.GetManifestResourceStream("Neon.Pool." + file + ".gz"))
             {
                 if (packed == null) return null;
                 using (GZipStream plain = new GZipStream(packed, CompressionMode.Decompress))

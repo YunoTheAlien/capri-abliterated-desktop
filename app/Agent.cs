@@ -7,7 +7,7 @@ using System.Runtime.Serialization;
 using System.Text;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     [DataContract]
     internal sealed class AgentMade
@@ -194,7 +194,7 @@ namespace CapriDesktop
         {
             worker = new Thread(delegate() { Run(url, voiceId); });
             worker.IsBackground = true;
-            worker.Name = "Capri voice link";
+            worker.Name = "DesktopNeon voice link";
             worker.Start();
         }
 
@@ -238,7 +238,7 @@ namespace CapriDesktop
                 // A link that stops taking what she sends is dropped after a few seconds, so it can't hold up her window, which
                 // sends from its own thread. Dropping it ends the voice link the way a lost connection does.
                 try { if (!socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, stop.Token).Wait(5000)) socket.Abort(); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 

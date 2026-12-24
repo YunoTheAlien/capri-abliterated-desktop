@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class Pick
     {
@@ -338,7 +338,7 @@ namespace CapriDesktop
                 try
                 {
                     HttpWebRequest request = NetPolicy.Open(NetPolicy.Models, url);
-                    request.UserAgent = CapriDesktop.Anon.Agent;
+                    request.UserAgent = DesktopNeon.Anon.Agent;
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 60000;
                     if (have > 0) request.AddRange(have);
@@ -627,7 +627,7 @@ namespace CapriDesktop
                 serverCpu = cpu;
                 serverWindow = window;
                 serverLimit = limit;
-                // The try is marked before it starts, so a load that takes Capri or the PC down with it leaves her on the CPU for
+                // The try is marked before it starts, so a load that takes DesktopNeon or the PC down with it leaves her on the CPU for
                 // this version.
                 if (retryGpu && !serverCpu) KeepCpu("trying the graphics card again");
                 if (cpu) adapter = null;

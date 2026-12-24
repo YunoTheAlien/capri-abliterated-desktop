@@ -7,7 +7,7 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 #endif
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal static class ArtColors
     {

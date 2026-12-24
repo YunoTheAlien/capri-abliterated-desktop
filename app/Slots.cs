@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her senpai files, named pack1, pack2 on disk so a listing says nothing. Each file says which pack it is in its
     // own first title line, so no mapping file can be lost and an update or reinstall leaves every pack readable.
@@ -64,10 +64,10 @@ namespace CapriDesktop
                 catch (IOException caughtOne)
                 {
                     if (attempt < 10 && !(caughtOne is FileNotFoundException) && !(caughtOne is DirectoryNotFoundException)) { System.Threading.Thread.Sleep(50); continue; }
-                    CapriDesktop.Brain.Caught(caughtOne);
+                    DesktopNeon.Brain.Caught(caughtOne);
                     return null;
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
             }
         }
 
@@ -127,7 +127,7 @@ namespace CapriDesktop
                     if (!File.Exists(path)) return path;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return System.IO.Path.Combine(folder, Stem + Guid.NewGuid().ToString("N").Substring(0, 6));
         }
 
@@ -144,7 +144,7 @@ namespace CapriDesktop
                 foreach (string file in files)
                 {
                     try { FileInfo about = new FileInfo(file); stamp += about.LastWriteTimeUtc.Ticks + about.Length; }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
                 lock (gate)
                 {
@@ -166,7 +166,7 @@ namespace CapriDesktop
                     stamps[folder] = stamp;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return found;
         }
 
@@ -190,7 +190,7 @@ namespace CapriDesktop
                 }
                 lock (gate) { known.Remove(folder); stamps.Remove(folder); }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // For her editor and anything else that shows one to a person: what the file calls itself, or its
@@ -220,7 +220,7 @@ namespace CapriDesktop
             }
             finally
             {
-                try { Directory.Delete(folder, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { Directory.Delete(folder, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif

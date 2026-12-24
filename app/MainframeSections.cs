@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Toggles' Sections side: each section with its grip, pen and X, its apps under it, Add at the bottom. A drag moves a
     // section, or an app within or across sections, the cyan line showing where, as panels move on Settings.
@@ -49,7 +49,7 @@ namespace CapriDesktop
                 sectionBar.Bounds = new Rectangle(sectionBox.Right + Z(3), sectionBox.Top + Z(2), Z(SlimBar.Thin), sectionBox.Height - Z(4));
                 sectionBar.BackColor = Ground;
                 sectionBox.Scrolled += delegate { sectionBar.Invalidate(); };
-                sectionList = new SectionList(Frame.capri, Zoom) { Font = Font, Location = Point.Empty };
+                sectionList = new SectionList(Frame.neonApp, Zoom) { Font = Font, Location = Point.Empty };
                 sectionList.Width = sectionBox.ClientSize.Width;
                 sectionList.Fill();
                 sectionList.Renaming += Rename;
@@ -68,10 +68,10 @@ namespace CapriDesktop
                 add.AccessibleName = "Add a section";
                 add.Click += delegate
                 {
-                    List<KeyValuePair<string, string>> all = Frame.capri.Sections;
-                    string id = Frame.capri.NewSectionId();
+                    List<KeyValuePair<string, string>> all = Frame.neonApp.Sections;
+                    string id = Frame.neonApp.NewSectionId();
                     all.Add(new KeyValuePair<string, string>(id, "New section"));
-                    Frame.capri.SaveSections(all);
+                    Frame.neonApp.SaveSections(all);
                     if (sectionList != null && !sectionList.IsDisposed) sectionList.BeginRename(id);
                 };
                 Controls.Add(add);
@@ -81,7 +81,7 @@ namespace CapriDesktop
             // The pen: the section's name becomes a box to type in; Enter keeps it, Esc puts it back.
             private void Rename(string id, Rectangle row)
             {
-                string was = Frame.capri.SectionName(id);
+                string was = Frame.neonApp.SectionName(id);
                 // A row out of the box's view, as a new one at the end of a long list, is scrolled in first.
                 if (sectionBox != null && !sectionBox.IsDisposed)
                 {
@@ -101,11 +101,11 @@ namespace CapriDesktop
                     side.Remove(box);
                     BeginInvoke((Action)delegate { box.Dispose(); });
                     if (named.Length == 0 || named == was) { if (sectionList != null && !sectionList.IsDisposed) sectionList.Invalidate(); return; }
-                    List<KeyValuePair<string, string>> all = Frame.capri.Sections;
+                    List<KeyValuePair<string, string>> all = Frame.neonApp.Sections;
                     int at = all.FindIndex(one => one.Key == id);
                     if (at < 0) return;
                     all[at] = new KeyValuePair<string, string>(id, named);
-                    Frame.capri.SaveSections(all);
+                    Frame.neonApp.SaveSections(all);
                 };
                 box.KeyDown += delegate(object sender, KeyEventArgs e)
                 {
@@ -201,8 +201,8 @@ namespace CapriDesktop
                 if (place + by >= 0 && place + by < mine.Count) { Drop(line, mine[place + by], by > 0); return; }
                 if (section + by < 0 || section + by >= heads.Count) return;
                 Line next = heads[section + by];
-                if (by > 0) capri.MoveApp(line.Id, next.Id, FirstIn(next.Id, line.Id));
-                else capri.MoveApp(line.Id, next.Id, null);
+                if (by > 0) neonApp.MoveApp(line.Id, next.Id, FirstIn(next.Id, line.Id));
+                else neonApp.MoveApp(line.Id, next.Id, null);
             }
 
             internal void ShiftBy(string id, int by)
@@ -211,7 +211,7 @@ namespace CapriDesktop
                 if (line != null) { PickLine(line); Shift(line, by); }
             }
 
-            private readonly Companion capri;
+            private readonly Companion neonApp;
             private readonly float zoom;
             private readonly List<Line> lines = new List<Line>();
             private Line dragging;
@@ -225,7 +225,7 @@ namespace CapriDesktop
 
             internal SectionList(Companion owner, float zoomed)
             {
-                capri = owner;
+                neonApp = owner;
                 zoom = zoomed;
                 SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.Selectable, true);
                 TabStop = true;
@@ -238,8 +238,8 @@ namespace CapriDesktop
             internal void Fill()
             {
                 lines.Clear();
-                List<Companion.SectionApp> apps = capri.SectionApps();
-                List<KeyValuePair<string, string>> sections = capri.Sections;
+                List<Companion.SectionApp> apps = neonApp.SectionApps();
+                List<KeyValuePair<string, string>> sections = neonApp.Sections;
                 sections.Add(new KeyValuePair<string, string>(Companion.Uncategorised, Companion.UncategorisedName));
                 int y = 0;
                 foreach (KeyValuePair<string, string> section in sections)
@@ -296,7 +296,7 @@ namespace CapriDesktop
                 Focus();
                 PickLine(line);
                 if (line.Section && !Fixed(line) && Near(Pen(line), Z(4)).Contains(e.Location)) { BeginRename(line.Id); return; }
-                if (line.Section && !Fixed(line) && Near(Cross(line), Z(4)).Contains(e.Location)) { capri.RemoveSection(line.Id); return; }
+                if (line.Section && !Fixed(line) && Near(Cross(line), Z(4)).Contains(e.Location)) { neonApp.RemoveSection(line.Id); return; }
                 if (Fixed(line)) return;
                 dragging = line;
                 pressedAt = e.Location;
@@ -350,17 +350,17 @@ namespace CapriDesktop
                 if (what == onto) return;
                 if (what.Section)
                 {
-                    List<KeyValuePair<string, string>> all = capri.Sections;
+                    List<KeyValuePair<string, string>> all = neonApp.Sections;
                     KeyValuePair<string, string> moving = all.Find(one => one.Key == what.Id);
                     all.RemoveAll(one => one.Key == what.Id);
                     int at = Fixed(onto) ? all.Count : all.FindIndex(one => one.Key == onto.Id) + (below ? 1 : 0);
                     all.Insert(Math.Max(0, Math.Min(all.Count, at)), moving);
-                    capri.SaveSections(all);
+                    neonApp.SaveSections(all);
                     return;
                 }
-                if (onto.Section) { capri.MoveApp(what.Id, onto.Id, FirstIn(onto.Id, what.Id)); return; }
+                if (onto.Section) { neonApp.MoveApp(what.Id, onto.Id, FirstIn(onto.Id, what.Id)); return; }
                 string before = below ? NextIn(onto) : onto.Id;
-                capri.MoveApp(what.Id, onto.Owner, before == what.Id ? NextIn(lines.Find(one => one.Id == what.Id && !one.Section)) : before);
+                neonApp.MoveApp(what.Id, onto.Owner, before == what.Id ? NextIn(lines.Find(one => one.Id == what.Id && !one.Section)) : before);
             }
 
             private string FirstIn(string section, string not)
@@ -386,7 +386,7 @@ namespace CapriDesktop
             {
                 Line line = lines.Find(one => one.Section && one.Id == id);
                 if (line == null || Fixed(line)) return;
-                if (remove) capri.RemoveSection(id); else BeginRename(id);
+                if (remove) neonApp.RemoveSection(id); else BeginRename(id);
             }
 
             protected override void OnPaint(PaintEventArgs e)

@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // DesktopNeon Remote's call (remote/PROTOCOL.md 8.2): a phone's 16 kHz audio goes through her ears to her like speech at
     // the PC, and her voice goes back in quarter-second parts. call.hush stops her answer. Joined to the devices in
@@ -183,7 +183,7 @@ namespace CapriDesktop
                 return;
             }
             try { interrupted(device, re); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (listen) End(device, "ended");
         }
 
@@ -227,9 +227,9 @@ namespace CapriDesktop
             if (busy) { if (removed) RaiseChanged(); return; }
             bool voice = true, hearing = true;
             try { voice = VoiceOn(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             try { hearing = !listen && EarsOn(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             Send(device, StateMessage(true, voice, hearing, null));
             if (fresh || removed) RaiseChanged();
         }
@@ -325,7 +325,7 @@ namespace CapriDesktop
         private void Hear(string device, string id, short[] samples, long ended, Caller accepted)
         {
             try { HearLine(device, id, samples, ended, accepted); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private void HearLine(string device, string id, short[] samples, long ended, Caller accepted)
@@ -361,7 +361,7 @@ namespace CapriDesktop
                     }
                 }
                 try { said(device, id, words); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 
@@ -414,7 +414,7 @@ namespace CapriDesktop
                     ThreadPool.QueueUserWorkItem(delegate
                     {
                         try { told(each.Key, "her first words went to the phone " + each.Key + " ms after its line ended: her ears took " + each.Value + " ms, her brain and voice the rest"); }
-                        catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     });
                 }
         }
@@ -423,7 +423,7 @@ namespace CapriDesktop
         private void Flush(object unused)
         {
             try { Flushed(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private void Flushed()
@@ -470,7 +470,7 @@ namespace CapriDesktop
                 if (sending != null)
                 {
                     try { sending(device, message); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
                 link.SendLive(device, new[] { message }, null);
             }
@@ -673,7 +673,7 @@ namespace CapriDesktop
             Action changed = Changed;
             if (changed == null) return;
             try { changed(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
     }
 }

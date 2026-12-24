@@ -8,7 +8,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her red alert prank's own copy of the screensaver mod's drawing, used only as hexes, so it works with that mod off.
 
@@ -27,7 +27,7 @@ namespace CapriDesktop
         // How hard it may flash: 0 holds steady, 1 is fastest, and no hexagon ever passes three flashes a second.
         internal float Flash = 1f;
 
-        internal static AlertLook From(CapriSaverAsk ask, Color colour, Color alert, Color ground)
+        internal static AlertLook From(NeonSaverAsk ask, Color colour, Color alert, Color ground)
         {
             AlertLook look = new AlertLook();
             foreach (string one in Styles) if (string.Equals(one, (ask.Look ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) look.Style = one;
@@ -953,7 +953,7 @@ namespace CapriDesktop
         private static string loaded;
         private static int loadedAt;
 
-        internal static Action<string> Log = delegate(string line) { CapriDesktop.Brain.Log("prank", -1, line); };
+        internal static Action<string> Log = delegate(string line) { DesktopNeon.Brain.Log("prank", -1, line); };
 
         internal static bool Playing { get { return playing != null; } }
 

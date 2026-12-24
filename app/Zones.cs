@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Named places in what she says that a mod can take over without touching her source: a zone is one pool, named by
     // file and heading, so every pool is claimable. Each keeps its default, so a removed mod leaves her as shipped.
@@ -87,7 +87,7 @@ namespace CapriDesktop
                 more = true;
             }
             foreach (KeyValuePair<string, Func<string[]>> one in asking)
-                try { Offer(one.Key, one.Value()); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { Offer(one.Key, one.Value()); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // The mod holding a zone, or null while it is hers.
@@ -132,7 +132,7 @@ namespace CapriDesktop
                 }
             foreach (string one in fought)
                 try { Brain.Log("mods", -1, mod + " took the zone " + one + "."); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static void Drop(string mod)
@@ -188,7 +188,7 @@ namespace CapriDesktop
                 if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) Directory.CreateDirectory(folder);
                 File.WriteAllText(Listed, made.ToString(), new UTF8Encoding(false));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
     }
 
@@ -361,7 +361,7 @@ namespace CapriDesktop
             Func<string, bool> setting = delegate(string line)
             {
                 string one = (line ?? "").Trim();
-                if (one.StartsWith(CapriDesktop.Notes.ResetKey, StringComparison.OrdinalIgnoreCase)) return true;
+                if (one.StartsWith(DesktopNeon.Notes.ResetKey, StringComparison.OrdinalIgnoreCase)) return true;
                 // "name: value" with a short lower-case name, which is how every settings line of hers reads.
                 return System.Text.RegularExpressions.Regex.IsMatch(one, @"^[a-z][a-z0-9 '/-]{0,40}:[ \t]*\S");
             };
@@ -388,12 +388,12 @@ namespace CapriDesktop
             if (read == 0) throw new Exception("No line file was on disk, so nothing was checked.");
             if (wrong.Count > 0) throw new Exception("A settings line is in a pool she speaks from: " + string.Join(" | ", wrong.ToArray()));
             checks.Add("PASS pool lines: every pool of her " + read + " line files on disk was read back through her own reader, and none of the "
-                + pooled + " holds a settings line, so nothing she says can be a \"" + CapriDesktop.Notes.ResetKey + "\" flag or any other name and value");
+                + pooled + " holds a settings line, so nothing she says can be a \"" + DesktopNeon.Notes.ResetKey + "\" flag or any other name and value");
 
             // The rule readers rely on: settings sit above the first "## heading", and a section opens only on "##",
             // since a bare "#" would put the preamble in scope and a title matching a section name would make it
             // readable.
-            string made = "# Rainy days\n\n>! A note.\n\n" + CapriDesktop.Notes.ResetKey + ": 0\n\n## rainy days\n\npuzzles\n";
+            string made = "# Rainy days\n\n>! A note.\n\n" + DesktopNeon.Notes.ResetKey + ": 0\n\n## rainy days\n\npuzzles\n";
             Dictionary<string, string[]> got = LineFile.Parsed(made);
             string[] right;
             if (!got.TryGetValue("rainy days", out right) || right == null || right.Length != 1 || right[0] != "puzzles")
@@ -413,28 +413,28 @@ namespace CapriDesktop
         {
             string folder = Path.Combine(output, "spares");
             Directory.CreateDirectory(folder);
-            string program = Path.Combine(folder, CapriSetup.Program.AppFile);
+            string program = Path.Combine(folder, NeonSetup.Program.AppFile);
             File.WriteAllText(program, "build 1");
-            if (CapriSetup.Program.SpareForTest(Path.Combine(folder, "NotHere.exe")) != null) throw new Exception("A program that is not there was spared.");
+            if (NeonSetup.Program.SpareForTest(Path.Combine(folder, "NotHere.exe")) != null) throw new Exception("A program that is not there was spared.");
 
             List<string> made = new List<string>();
             for (int update = 1; update <= 6; update++)
             {
-                string spare = CapriSetup.Program.SpareForTest(program);
+                string spare = NeonSetup.Program.SpareForTest(program);
                 if (spare == null) throw new Exception("Update " + update + " kept no spare of the old program.");
                 if (!File.Exists(spare) || File.ReadAllText(spare) != "build " + update) throw new Exception("A spare did not hold the build it replaced.");
                 made.Add(Path.GetFileName(spare));
-                string[] left = CapriSetup.Program.SparesForTest(program);
-                if (left.Length > CapriSetup.Program.MostSpares) throw new Exception("After " + update + " updates there were " + left.Length + " spares, more than the " + CapriSetup.Program.MostSpares + " kept.");
+                string[] left = NeonSetup.Program.SparesForTest(program);
+                if (left.Length > NeonSetup.Program.MostSpares) throw new Exception("After " + update + " updates there were " + left.Length + " spares, more than the " + NeonSetup.Program.MostSpares + " kept.");
                 File.WriteAllText(program, "build " + (update + 1));
                 System.Threading.Thread.Sleep(30);
             }
-            string[] kept = CapriSetup.Program.SparesForTest(program);
-            if (kept.Length != CapriSetup.Program.MostSpares) throw new Exception("Six updates left " + kept.Length + " spares instead of " + CapriSetup.Program.MostSpares + ".");
+            string[] kept = NeonSetup.Program.SparesForTest(program);
+            if (kept.Length != NeonSetup.Program.MostSpares) throw new Exception("Six updates left " + kept.Length + " spares instead of " + NeonSetup.Program.MostSpares + ".");
 
             List<string> names = new List<string>();
             foreach (string one in kept) names.Add(Path.GetFileName(one));
-            for (int back = 0; back < CapriSetup.Program.MostSpares; back++)
+            for (int back = 0; back < NeonSetup.Program.MostSpares; back++)
                 if (!names.Contains(made[made.Count - 1 - back])) throw new Exception("The spares kept are not the newest: " + string.Join(", ", names.ToArray()));
             foreach (string one in kept)
             {
@@ -442,7 +442,7 @@ namespace CapriDesktop
                 if (said == "build 1" || said == "build 2" || said == "build 3") throw new Exception("An old build was kept instead of a recent one: " + said);
             }
             if (File.ReadAllText(program) != "build 7") throw new Exception("Sparing changed the program itself.");
-            checks.Add("PASS update spares: every update keeps the build it replaced as a .bak, the newest " + CapriSetup.Program.MostSpares
+            checks.Add("PASS update spares: every update keeps the build it replaced as a .bak, the newest " + NeonSetup.Program.MostSpares
                 + " are kept and older ones go on their own, so six updates leave three recoverable builds rather than six");
 
             // A spare they put back by hand is theirs: it must not be taken for the oldest and removed.
@@ -450,15 +450,15 @@ namespace CapriDesktop
             File.WriteAllText(theirs, "theirs");
             File.SetLastWriteTimeUtc(theirs, DateTime.UtcNow.AddDays(1));
             File.WriteAllText(program, "build 8");
-            CapriSetup.Program.SpareForTest(program);
+            NeonSetup.Program.SpareForTest(program);
             if (!File.Exists(theirs) || File.ReadAllText(theirs) != "theirs") throw new Exception("A spare they had put back themselves was removed as the oldest.");
             checks.Add("PASS update spares: which ones go is decided by when each was written, so one put back or copied in by hand outlives the ones she made");
 
             // "Updater.exe --close" with no folder closed her, rewrote her programs and started her again.
             string named = Path.Combine(output, "Capri");
-            if (CapriSetup.Program.Closing(new[] { "--close" }) != CapriSetup.Program.InstallPath
-                || CapriSetup.Program.Closing(new[] { "--close", named }) != named
-                || CapriSetup.Program.Closing(new[] { "--apply-update" }) != null || CapriSetup.Program.Closing(new string[0]) != null)
+            if (NeonSetup.Program.Closing(new[] { "--close" }) != NeonSetup.Program.InstallPath
+                || NeonSetup.Program.Closing(new[] { "--close", named }) != named
+                || NeonSetup.Program.Closing(new[] { "--apply-update" }) != null || NeonSetup.Program.Closing(new string[0]) != null)
                 throw new Exception("\"--close\" was not read as closing her, or another command was.");
             checks.Add("PASS updater --close: with or without a folder it only closes her and is decided before any update, so an updater never takes it for one");
         }

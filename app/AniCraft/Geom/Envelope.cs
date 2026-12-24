@@ -2,7 +2,7 @@
 // MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE and NOTICE in app\AniCraft).
 using System;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // Envelope (ADR 0080): bending outlines by a bicubic Bezier patch, as Animate's Modify >
     // Transform > Envelope does.

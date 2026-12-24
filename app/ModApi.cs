@@ -6,13 +6,13 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 #endif
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
-    // The code mod API, the same on Windows, Mac and Linux, on ICapriHost so first-API mods still compile. Hooks run on
+    // The code mod API, the same on Windows, Mac and Linux, on INeonHost so first-API mods still compile. Hooks run on
     // her window's thread; a throwing mod is only logged. Windows-only parts are refused at import elsewhere, and a
     // missing feature answers as on a PC without it.
 
-    public interface ICapriHost
+    public interface INeonHost
     {
         string Folder { get; }
         void Say(string line);
@@ -23,48 +23,48 @@ namespace CapriDesktop
         void PlayIntro();
         void Sound(string name);
         int Api { get; }
-        string CapriVersion { get; }
+        string NeonVersion { get; }
         // Her name, from her personality's name= line; Capri when it gives none. API 23.
         string Name { get; }
         bool Has(string permission);
-        ICapriChat Chat { get; }
-        ICapriMemory Memory { get; }
-        ICapriUi Ui { get; }
-        ICapriMainframe Mainframe { get; }
-        ICapriScreen Screen { get; }
-        ICapriVoice Voice { get; }
-        ICapriTimers Timers { get; }
-        ICapriPersonality Personality { get; }
-        ICapriSettings Settings { get; }
-        ICapriSkins Skins { get; }
-        ICapriBody Her { get; }
-        ICapriBrain Brain { get; }
-        ICapriStore Store { get; }
-        ICapriSystem System { get; }
-        ICapriMods Mods { get; }
-        ICapriKeys Keys { get; }
-        ICapriSounds Sounds { get; }
-        ICapriMusic Music { get; }
-        ICapriActs Acts { get; }
-        ICapriMood Mood { get; }
-        ICapriSlots Slots { get; }
-        ICapriToggles Toggles { get; }
-        ICapriBudget Budget { get; }
+        INeonChat Chat { get; }
+        INeonMemory Memory { get; }
+        INeonUi Ui { get; }
+        INeonMainframe Mainframe { get; }
+        INeonScreen Screen { get; }
+        INeonVoice Voice { get; }
+        INeonTimers Timers { get; }
+        INeonPersonality Personality { get; }
+        INeonSettings Settings { get; }
+        INeonSkins Skins { get; }
+        INeonBody Her { get; }
+        INeonBrain Brain { get; }
+        INeonStore Store { get; }
+        INeonSystem System { get; }
+        INeonMods Mods { get; }
+        INeonKeys Keys { get; }
+        INeonSounds Sounds { get; }
+        INeonMusic Music { get; }
+        INeonActs Acts { get; }
+        INeonMood Mood { get; }
+        INeonSlots Slots { get; }
+        INeonToggles Toggles { get; }
+        INeonBudget Budget { get; }
         // OpenSCAD for 3D models; needs the models permission. API 17.
-        ICapriModels Models { get; }
+        INeonModels Models { get; }
 #if !CROSS
-        ICapriPetHost Pet { get; }
+        INeonPetHost Pet { get; }
         // Books they pick, read a page at a time on this PC; needs the books permission. API 22.
-        ICapriBooks Books { get; }
+        INeonBooks Books { get; }
         // A page of the mod's own in a window, from the web folder in its data folder, talking to it by JSON; needs the
         // web permission. API 24.
-        ICapriWeb Web { get; }
+        INeonWeb Web { get; }
 #endif
     }
 
     // The mod's page from Folder\web in a window of its own; only that folder is served (https://mod.local/), every
     // other address refused and logged. The page talks by chrome.webview's postMessage and "message" events. API 24.
-    public interface ICapriWeb
+    public interface INeonWeb
     {
         // Opens the window on page (a file in Folder\web, "index.html" when null), or brings it forward; heard gets each
         // message the page posts, as JSON.
@@ -78,7 +78,7 @@ namespace CapriDesktop
 
     // A PDF book they pick for the mod, read a page at a time by Windows' own text recognition; only that book, or one in
     // the mod's own folder, is read, and nothing is sent anywhere. API 22.
-    public interface ICapriBooks
+    public interface INeonBooks
     {
         // Their pick in a file window: chosen(its path) on her thread, or null when they didn't pick one.
         void Pick(string title, Action<string> chosen);
@@ -89,7 +89,7 @@ namespace CapriDesktop
     }
 
     // Her acts: a new one the mod defines, one done, and each as it lands with what it was worth. API 6, "mood".
-    public interface ICapriActs
+    public interface INeonActs
     {
         void Define(string name, string kind, int like);
         void Did(string name);
@@ -107,7 +107,7 @@ namespace CapriDesktop
 
     // Her act maths: a term added to an act's worth (-3 to 3) or a multiplier on it (0.25 to 2), each named, gone with
     // the mod; and how she feels now. API 6, "mood".
-    public interface ICapriMood
+    public interface INeonMood
     {
         void Add(string term, string act, int value);
         void Multiply(string term, string act, double value);
@@ -128,7 +128,7 @@ namespace CapriDesktop
 
     // Her slots, as slots.md names them: take one over, let it go, and who holds it. A pack's conflict box asks the
     // same way. API 6, "slots".
-    public interface ICapriSlots
+    public interface INeonSlots
     {
         bool Override(string slot, string text);
         void Release(string slot);
@@ -137,7 +137,7 @@ namespace CapriDesktop
 
     // Toggles: a setting for the whole group (no item) sits at the top of the mod's group; one for an item lives only in
     // that item's side area. Her settings keep each and hand it back. Switches API 6, the rest 9.
-    public interface ICapriToggles
+    public interface INeonToggles
     {
         void Add(string name, bool on, Action<bool> changed);
         // One of the mod's own switch rows turned on or off, as a click on it would: saved, and its changed told. API 17.
@@ -153,16 +153,16 @@ namespace CapriDesktop
 #if !CROSS
     // A screensaver mod: its looks by name, one shown when she asks with what her settings say, and taken down when she
     // says. She keeps the rules: the idle wait, never over full screen, a stream or a job of hers. API 8.
-    public interface ICapriScreensaver
+    public interface INeonScreensaver
     {
         string[] Looks { get; }
-        bool Show(CapriSaverAsk ask);
+        bool Show(NeonSaverAsk ask);
         void Hide();
         bool Showing { get; }
     }
 
     // What she asks a screensaver for: the look, and her settings for it as sys.md and her sound switch have them.
-    public sealed class CapriSaverAsk
+    public sealed class NeonSaverAsk
     {
         public string Look;
         // Seconds before a key may end it, so the click that asked for it doesn't; nought to stay until sent away.
@@ -185,7 +185,7 @@ namespace CapriDesktop
 
     // A pet game mod: what her food costs and paying for it, its line at the top of her Tamagotchi menu, and whether
     // feeding is on. She keeps feeding and hunger; it keeps the game. API 9.
-    public interface ICapriPet
+    public interface INeonPet
     {
         // Shown first in her Tamagotchi menu, like "Points: 412", in its colour; empty for none.
         string Heading { get; }
@@ -201,13 +201,13 @@ namespace CapriDesktop
 
     // Meals a pet game offers in Feed, each "name|size|price" with size snack, small meal or big meal; her own
     // offers stand when it names none. API 21.
-    public interface ICapriPetDishes
+    public interface INeonPetDishes
     {
         string[] Meals { get; }
     }
 
     // Her side of a pet game: how fed she is, each feed as it lands, and her Tamagotchi menu. API 9, "pet".
-    public interface ICapriPetHost
+    public interface INeonPetHost
     {
         // Hours since she was fed, time at a desk counting for less, or -1 when she never has been; and "fed", "peckish"
         // or "hungry".
@@ -216,7 +216,7 @@ namespace CapriDesktop
         // The food's act name, as she is fed.
         event Action<string> Fed;
         // Her Tamagotchi menu: what the mod puts in goes when it stops.
-        ICapriMenu Menu { get; }
+        INeonMenu Menu { get; }
         // One of her six needs, 0 to 100: energy, fullness, stimulation, social, comfort, cleanliness; and told as they move.
         // API 10.
         int Stat(string need);
@@ -238,7 +238,7 @@ namespace CapriDesktop
         double RestFaster { get; set; }
     }
 
-    public interface ICapriIntro
+    public interface INeonIntro
     {
         double Seconds { get; }
         void Begin(Bitmap desktop, Rectangle screen, Rectangle her);
@@ -247,32 +247,32 @@ namespace CapriDesktop
 
     // An intro mod with more than one, named, so her test menu lists what the mod has rather than what the build
     // knew of. Optional: an intro mod without it is listed by her own names.
-    public interface ICapriIntroNames
+    public interface INeonIntroNames
     {
         string[] Intros { get; }
     }
 
     // An intro mod that can stop early, when they press Esc: it closes its own windows and timers. Optional; an intro
     // without it still ends, with her sound for it cut.
-    public interface ICapriIntroStops
+    public interface INeonIntroStops
     {
         void StopIntro();
     }
 #endif
 
-    public interface ICapriMod
+    public interface INeonMod
     {
-        void Start(ICapriHost capri);
+        void Start(INeonHost neonApp);
         bool Heard(string words);
         void Stop();
     }
 
-    public sealed class CapriPermissionException : InvalidOperationException
+    public sealed class NeonPermissionException : InvalidOperationException
     {
-        public CapriPermissionException(string message) : base(message) { }
+        public NeonPermissionException(string message) : base(message) { }
     }
 
-    public sealed class CapriMessage
+    public sealed class NeonMessage
     {
         // Sending, Replying and Speaking can change Text. Cancel on Sending means she ignores it; on Speaking she only shows it.
         public string Text;
@@ -284,7 +284,7 @@ namespace CapriDesktop
     }
 
 #if !CROSS
-    public sealed class CapriFrame
+    public sealed class NeonFrame
     {
         public Graphics Graphics { get; internal set; }
         // Her whole window and her body in it, in the window's own pixels.
@@ -300,7 +300,7 @@ namespace CapriDesktop
 
     // One row of her list with more than words (Ui.List with rows): a picture before them, a note after them in a colour
     // of the mod's own (or hers when empty), and a small mark at its end. API 13.
-    public sealed class CapriRow
+    public sealed class NeonRow
     {
         // Line: a dim second line under Text, for a row tall enough for two. API 16.
         public string Text, Note, Line;
@@ -313,13 +313,13 @@ namespace CapriDesktop
     }
 #endif
 
-    public interface ICapriTimer
+    public interface INeonTimer
     {
         bool Running { get; }
         void Cancel();
     }
 
-    public sealed class CapriToolCall
+    public sealed class NeonToolCall
     {
         // The tool she's about to use, like "open_app", and what it does in plain words, like "open Spotify".
         public string Tool { get; internal set; }
@@ -332,13 +332,13 @@ namespace CapriDesktop
         public string Reason;
     }
 
-    public interface ICapriChat
+    public interface INeonChat
     {
-        event Action<CapriMessage> Sending;
-        event Action<CapriMessage> Replying;
-        event Action<CapriMessage> Replied;
+        event Action<NeonMessage> Sending;
+        event Action<NeonMessage> Replying;
+        event Action<NeonMessage> Replied;
         event Action<string, string> ToolUsed;
-        event Action<CapriToolCall> ToolUsing;
+        event Action<NeonToolCall> ToolUsing;
         void AddContext(Func<string> context);
         void ClearContext();
         string LastHeard { get; }
@@ -350,7 +350,7 @@ namespace CapriDesktop
         string Transcript(DateTime day);
     }
 
-    public interface ICapriMemory
+    public interface INeonMemory
     {
         string[] Notes { get; }
         string Remember(string fact);
@@ -363,19 +363,19 @@ namespace CapriDesktop
 
 #if !CROSS
     // A mod's own menu: up to 30 items, each up to 60 characters. API 4.
-    public interface ICapriMenu
+    public interface INeonMenu
     {
-        ICapriMenuItem Add(string text, Action clicked);
+        INeonMenuItem Add(string text, Action clicked);
         // An item with a tick, ticked or not to start with; changed gets the new state on each click.
-        ICapriMenuItem AddCheck(string text, bool on, Action<bool> changed);
+        INeonMenuItem AddCheck(string text, bool on, Action<bool> changed);
         // A list inside it, dressed as her own the moment it is made. API 9.
-        ICapriMenu AddMenu(string text);
+        INeonMenu AddMenu(string text);
         void AddLine();
         void Clear();
         void Remove();
     }
 
-    public interface ICapriMenuItem
+    public interface INeonMenuItem
     {
         string Text { get; set; }
         bool Checked { get; set; }
@@ -387,10 +387,10 @@ namespace CapriDesktop
     }
 #endif
 
-    public interface ICapriUi
+    public interface INeonUi
     {
 #if !CROSS
-        event Action<CapriFrame> Drawing;
+        event Action<NeonFrame> Drawing;
 #endif
         void Redraw();
         void AddMenuItem(string text, Action clicked);
@@ -400,7 +400,7 @@ namespace CapriDesktop
         void ShowOptions();
         // A menu of the mod's own under Mods in her right-click menu, with items, ticks and lines it can change later.
         // It goes when the mod stops. API 4.
-        ICapriMenu AddMenu(string text);
+        INeonMenu AddMenu(string text);
         // Just before her right-click menu opens, so a menu's ticks and words can be brought up to date. API 4.
         event Action MenuOpening;
         // How much bigger she draws, 1 to 1.15, about her seat or feet like her own beat pulse and on top of it, never her
@@ -436,8 +436,8 @@ namespace CapriDesktop
         Control List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked);
         // The same, each row with a small picture at its right end from marks(i), or none when it gives null. API 13.
         Control List(Func<string[]> items, bool ticks, Func<int, bool> on, Action<int> clicked, Func<int, Image> marks);
-        // The same with rows of more than words (CapriRow; a null row is a small break) at a height of 22 to 60. API 13.
-        Control List(Func<CapriRow[]> rows, bool ticks, Func<int, bool> on, Action<int> clicked, int high);
+        // The same with rows of more than words (NeonRow; a null row is a small break) at a height of 22 to 60. API 13.
+        Control List(Func<NeonRow[]> rows, bool ticks, Func<int, bool> on, Action<int> clicked, int high);
         // Her lists' two row heights, one for every list: a row of one line, and a row of two (or with a picture). API 16.
         int RowOne { get; }
         int RowTwo { get; }
@@ -454,7 +454,7 @@ namespace CapriDesktop
     }
 
 #if !CROSS
-    public interface ICapriDive
+    public interface INeonDive
     {
         byte[] ReadArt(string name);
         string[] FoodLists();
@@ -468,7 +468,7 @@ namespace CapriDesktop
     }
 #endif
 
-    public interface ICapriMainframe
+    public interface INeonMainframe
     {
         event Action Opened;
         event Action Closed;
@@ -502,7 +502,7 @@ namespace CapriDesktop
     }
 
     // Empty on Mac and Linux, where screenshots would be Bitmaps, but still there, so a mod reaching for it is told which part.
-    public interface ICapriScreen
+    public interface INeonScreen
     {
 #if !CROSS
         event Action<Bitmap> Looked;
@@ -511,9 +511,9 @@ namespace CapriDesktop
 #endif
     }
 
-    public interface ICapriVoice
+    public interface INeonVoice
     {
-        event Action<CapriMessage> Speaking;
+        event Action<NeonMessage> Speaking;
         event Action<string> Started;
         event Action Finished;
         event Action<string, bool> Heard;
@@ -528,14 +528,14 @@ namespace CapriDesktop
         bool Reading { get; }
     }
 
-    public interface ICapriTimers
+    public interface INeonTimers
     {
-        ICapriTimer After(double seconds, Action run);
-        ICapriTimer Every(double seconds, Action run);
-        ICapriTimer At(DateTime when, Action run);
+        INeonTimer After(double seconds, Action run);
+        INeonTimer Every(double seconds, Action run);
+        INeonTimer At(DateTime when, Action run);
     }
 
-    public interface ICapriPersonality
+    public interface INeonPersonality
     {
         string[] Notes { get; }
         void Add(string note);
@@ -567,7 +567,7 @@ namespace CapriDesktop
         event Action SenpaiChanged;
     }
 
-    public interface ICapriSettings
+    public interface INeonSettings
     {
         event Action Changed;
         string[] Switches { get; }
@@ -580,7 +580,7 @@ namespace CapriDesktop
         int Size { get; set; }
     }
 
-    public interface ICapriSkins
+    public interface INeonSkins
     {
         string[] Installed { get; }
         string Current { get; }
@@ -590,7 +590,7 @@ namespace CapriDesktop
         bool Equip(string id, bool on);
     }
 
-    public interface ICapriBody
+    public interface INeonBody
     {
         event Action<string> StateChanged;
         event Action Clicked;
@@ -613,7 +613,7 @@ namespace CapriDesktop
         Dictionary<string, string> Colours { get; }
     }
 
-    public interface ICapriBrain
+    public interface INeonBrain
     {
         bool Ready { get; }
         void Ask(string instructions, string question, Action<string> answered);
@@ -654,7 +654,7 @@ namespace CapriDesktop
 
     // OpenSCAD for a mod's 3D models (needs models): fetched only once Get is called, from its own site, its size and
     // sha256 checked, unpacked into her folder. API 17.
-    public interface ICapriModels
+    public interface INeonModels
     {
         // Laid and ready to make models.
         bool Ready { get; }
@@ -672,14 +672,14 @@ namespace CapriDesktop
 
     // Her own budget, from a mod that keeps one: the Budget window's Hers tab reads it each time it shows. Amounts are in
     // the mod's own unit (Neoni's points). API 14.
-    public interface ICapriBudget
+    public interface INeonBudget
     {
-        void Report(Func<CapriBudget> read);
+        void Report(Func<NeonBudget> read);
         // Her Budget window, opened on the Hers tab. Needs API 19.
         void Show();
     }
 
-    public sealed class CapriBudget
+    public sealed class NeonBudget
     {
         public string Unit = "points";
         // What she has now, and about what comes in a week.
@@ -689,23 +689,23 @@ namespace CapriDesktop
         // What she is saving for and its price, or null when she isn't.
         public string SavingFor;
         public int SavingPrice;
-        public List<CapriBudgetLine> Bills = new List<CapriBudgetLine>();
-        public List<CapriBudgetLine> Bought = new List<CapriBudgetLine>();
+        public List<NeonBudgetLine> Bills = new List<NeonBudgetLine>();
+        public List<NeonBudgetLine> Bought = new List<NeonBudgetLine>();
         // What she earned this week by kind of work, on top of PerWeek. Needs API 19.
-        public List<CapriBudgetLine> Earned = new List<CapriBudgetLine>();
+        public List<NeonBudgetLine> Earned = new List<NeonBudgetLine>();
         // What was given to her this week, on top of PerWeek and Earned. Needs API 28.
         public int Given;
     }
 
-    public sealed class CapriBudgetLine
+    public sealed class NeonBudgetLine
     {
         public string Name;
         public int Amount;
-        public CapriBudgetLine() { }
-        public CapriBudgetLine(string name, int amount) { Name = name; Amount = amount; }
+        public NeonBudgetLine() { }
+        public NeonBudgetLine(string name, int amount) { Name = name; Amount = amount; }
     }
 
-    public interface ICapriStore
+    public interface INeonStore
     {
         string[] Keys { get; }
         string Get(string key);
@@ -718,7 +718,7 @@ namespace CapriDesktop
         bool Remove(string key);
     }
 
-    public interface ICapriSystem
+    public interface INeonSystem
     {
         event Action Away;
         event Action Back;
@@ -742,7 +742,7 @@ namespace CapriDesktop
 #endif
     }
 
-    public interface ICapriMods
+    public interface INeonMods
     {
         string Id { get; }
         string[] Running { get; }
@@ -752,13 +752,13 @@ namespace CapriDesktop
         event Action<string, string, string> Received;
     }
 
-    public interface ICapriKeys
+    public interface INeonKeys
     {
         bool Hotkey(string keys, Action pressed);
         void Remove(string keys);
     }
 
-    public interface ICapriSounds
+    public interface INeonSounds
     {
         bool Play(string file);
         bool Play(string file, double volume);
@@ -766,7 +766,7 @@ namespace CapriDesktop
     }
 
     // A song or video playing in an app, as Windows' media session told it at a read, about once a second.
-    public sealed class CapriTrack
+    public sealed class NeonTrack
     {
         public string Title { get; internal set; }
         public string Artist { get; internal set; }
@@ -803,15 +803,15 @@ namespace CapriDesktop
     // What's playing on the PC and presses back to its app, the session her mini player reads; presses go off her
     // thread and the next read shows them. On Mac and Linux nothing reads yet: Now null, presses false, Levels 0, no
     // events.
-    public interface ICapriMusic
+    public interface INeonMusic
     {
         // A new song, or null when nothing has a title any more.
-        event Action<CapriTrack> Changed;
+        event Action<NeonTrack> Changed;
         // Every read, about once a second, and soon after a press.
-        event Action<CapriTrack> Updated;
-        CapriTrack Now { get; }
+        event Action<NeonTrack> Updated;
+        NeonTrack Now { get; }
         // Every app with something in Windows' media session, Windows' own pick first.
-        CapriTrack[] Sessions { get; }
+        NeonTrack[] Sessions { get; }
         // Follows one app's session by its AppId, or null for whatever Windows picks.
         string Following { get; }
         void Follow(string appId);
@@ -843,10 +843,9 @@ namespace CapriDesktop
 
     internal sealed partial class Mods
     {
-        // API 35 adds signed BlockPlacer artwork to the API 34 native package.
-        // API 36 installs separately signed native House, Town and World games.
-        // API 37 adds CapriRow.Struck: a row dimmed with a line through it, kept once done with.
-        internal const int Api = 37;
+        // API 35: signed BlockPlacer art. 36: signed native House, Town and World games. 37: NeonRow.Struck, a row
+        // dimmed and struck through once done. 38: the DesktopNeon and INeon names, so an older build refuses such a mod.
+        internal const int Api = 38;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =
@@ -921,7 +920,7 @@ namespace CapriDesktop
             string name = mod.Name ?? mod.Id ?? "This mod";
             string why = mod.Unreadable ?? "it can't be read";
             if (mod.Tidy == null)
-                return read + name + "'s code can't be read as it is: " + why + ". It can also start programs, call Windows directly or call code by its name, which is how packed data gets run, so what Capri listed about it may not be what it really does.\n\n"
+                return read + name + "'s code can't be read as it is: " + why + ". It can also start programs, call Windows directly or call code by its name, which is how packed data gets run, so what DesktopNeon listed about it may not be what it really does.\n\n"
                     + "Mods sometimes carry a picture or a sound this way, but packed data can hide anything. If you didn't expect it from this mod, don't run it.\n\nRun it anyway?";
             string copy = null;
             try
@@ -930,7 +929,7 @@ namespace CapriDesktop
                 System.IO.File.WriteAllText(copy, mod.Tidy);
             }
             catch (Exception caughtOne) { Brain.Caught(caughtOne); copy = null; }
-            return read + name + "'s code can't be read as it is: " + why + ". What Capri listed about it, and what you'd see opening the file, may not be what it really does.\n\n"
+            return read + name + "'s code can't be read as it is: " + why + ". What DesktopNeon listed about it, and what you'd see opening the file, may not be what it really does.\n\n"
                 + (copy == null ? "" : "She laid it back out so it can be read, and saved that copy here:\n" + copy + "\n\nRead that before saying yes. ")
                 + "Generated code can look like this too, so it isn't proof of anything. If you didn't expect it from this mod, don't run it.\n\nRun it anyway?";
         }
@@ -1015,7 +1014,7 @@ namespace CapriDesktop
                 + Grouped(mod)
                 + (mod.Colours ? "Has custom colours: you can change them under GENERAL SETTINGS > Custom colours.\n\n" : "")
                 + ChangedSince(mod)
-                + "Code mods run as part of Capri with full access to your PC: your files, your accounts and the API keys she has saved. Nothing limits what it can do, and Capri doesn't check whether it's safe.\n\n"
+                + "Code mods run as part of DesktopNeon with full access to your PC: your files, your accounts and the API keys she has saved. Nothing limits what it can do, and DesktopNeon doesn't check whether it's safe.\n\n"
                 + "Only run it if you wrote it, or you've read it and trust who did.\n\nFile fingerprint (SHA-256):\n" + hash + "\n\nRun this code?";
         }
     }
@@ -1081,7 +1080,7 @@ namespace CapriDesktop
     }
 
     // A code mod's own saved values, kept in store.json in its folder between runs. The same on every platform.
-    internal sealed class ModStore : ICapriStore
+    internal sealed class ModStore : INeonStore
     {
         private readonly object gate = new object();
         private readonly Func<string> folder;

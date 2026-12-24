@@ -10,7 +10,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her artist's second panel, drawn in code from the art's measurements (PanelArt) so text stays sharp and big
     // enough to edit (Lachy). Three windows move together: this one plays the art, the page above draws the text, and
@@ -19,7 +19,7 @@ namespace CapriDesktop
     {
         // The panel's names, a line each (Lachy).
         internal const string ProjectName = "HER FILES";            // Her artist's PROJECT NOTES NAME.
-        internal const string TitleFace = "Capri.Font.Title.ttf";   // Capri Mainframe Bold, the font: the title, the labels and the buttons.
+        internal const string TitleFace = "Neon.Font.Title.ttf";   // Capri Mainframe Bold, the font: the title, the labels and the buttons.
         internal const float BodySize = 17;                         // Share Tech Mono in px at 100%: Look.Mono in Page.Style.
         internal const float Zoom = 1.6f;                           // The panel's size against the art's frames, at 100%, on a big enough screen.
         // Its frame, titles and buttons, from the File editor fold in Custom colours.
@@ -155,7 +155,7 @@ namespace CapriDesktop
                 // Her stories, while a size anybody would open: this editor lays a whole document out as pages and
                 // would hang on megabytes. Absent rather than greyed out, since an unusable tab is noise.
                 new Doc(Lore.FileName, delegate { return Lore.Open(); }, delegate { return Lore.Editable; }),
-                new Doc(CapriDesktop.Touch.FileName, delegate { return CapriDesktop.Touch.Open(); }),
+                new Doc(DesktopNeon.Touch.FileName, delegate { return DesktopNeon.Touch.Open(); }),
                 // Her check-ins, which had no tab at all, which is why the button for them went to Notepad.
                 // Absent until her settings folder is known, since there is no file to offer before that.
                 new Doc("check-ins.md", delegate { return CareLines.Open.Note(); }, delegate { return CareLines.Open != null; }),
@@ -495,7 +495,7 @@ namespace CapriDesktop
             page.Mark(docs[current]);
         }
 
-        // Keeps unsaved changes beside their file when Capri goes down with no chance to ask, like a Windows shutdown. They come
+        // Keeps unsaved changes beside their file when DesktopNeon goes down with no chance to ask, like a Windows shutdown. They come
         // back as unsaved changes the next time that file opens here.
         internal void KeepDrafts()
         {
@@ -711,9 +711,9 @@ namespace CapriDesktop
         {
             string problem = doc.Note.Save(doc.ForFile());
             if (problem != null) return problem;
-            if (Stocked != null) { try { Stocked(doc.Note.Path); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+            if (Stocked != null) { try { Stocked(doc.Note.Path); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
             // A copy in their language: its settings and lines go into her English file now.
-            try { LangCopies.Saved(doc.Note.Path); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { LangCopies.Saved(doc.Note.Path); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             doc.Revert();
             ForgetDraft(doc);
             // Her personality key reads personality.md, so it is told whenever that file saves, in either editor.
@@ -1516,7 +1516,7 @@ namespace CapriDesktop
                 ShowInTaskbar = true;
                 BackColor = Paper;
                 ForeColor = Solid(Salmon);
-                using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.Chip.ico")) if (source != null) Icon = new Icon(source);
+                using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.Chip.ico")) if (source != null) Icon = new Icon(source);
                 SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
                 box = new WordBox { Multiline = true, AcceptsReturn = true, WordWrap = true, ScrollBars = ScrollBars.None, MaxLength = int.MaxValue, BorderStyle = BorderStyle.None, BackColor = Paper, ForeColor = Solid(Salmon), HideSelection = false };
                 bar = new Bar(box);

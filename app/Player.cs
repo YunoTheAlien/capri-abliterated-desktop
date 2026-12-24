@@ -14,7 +14,7 @@ using System.Windows.Automation;
 using System.Windows.Forms;
 using Windows.Media.Control;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What's playing, as Windows' media session has it: the title and artist the volume flyout shows.
     internal sealed class Tune
@@ -81,7 +81,7 @@ namespace CapriDesktop
 
         internal static double Now { get { return clock.Elapsed.TotalSeconds; } }
 
-        // Set by Capri: her folder playlist's current song, or null when it is not the thing playing.
+        // Set by her: her folder playlist's current song, or null when it is not the thing playing.
         internal static Func<Tune> Own;
 
         // What's playing, or null. Tests swap it out.
@@ -354,7 +354,7 @@ namespace CapriDesktop
                             }
                     }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             // A song whose cover hasn't come through yet is asked again on a later read.
             if (read == null) return null;
             lock (covers)
@@ -460,14 +460,14 @@ namespace CapriDesktop
                         if (sending.Wait(3000) && sending.Result) return true;
                     }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             // An app that won't take it from either session still hears the media keys, which go to the app Windows picked.
             byte key = what == "previous" ? (byte)0xB1 : what == "next" ? (byte)0xB0 : what == "play" || what == "pause" ? (byte)0xB3 : (byte)0;
             // Said once per press that got this far, because a button that does nothing with nothing in the log is the
             // hardest kind of fault to report: on a PC whose media keys go nowhere, this is the whole story.
             try { Brain.Log("player", -1, what + " was refused by " + (tries.Count == 0 ? "no session at all" : tries.Count + " session(s)") + " for " + (tune == null ? "nothing" : Tunes.AppName(tune.App)) + (key == 0 ? "; no media key for it" : "; falling back to the media key")); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (key == 0) return false;
             Hands.Press(key);
             return true;
@@ -616,11 +616,11 @@ namespace CapriDesktop
         // They let go of it somewhere new: its plate's bottom-left on screen, to keep.
         internal event Action<Point> Moved;
 
-        internal MiniPlayer() : base("Capri mini player")
+        internal MiniPlayer() : base("DesktopNeon mini player")
         {
             SizeWatched = "Her mini player";
             Regrow = delegate { if (Visible && Image != null) Present(Image, Location); };
-            AccessibleName = "Capri mini player";
+            AccessibleName = "DesktopNeon mini player";
             Cursor = Look.Pointer;
             ticks.Interval = 500;
             ticks.Tick += delegate { Step(); };

@@ -6,7 +6,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A control that paints what sits behind its children, so a key or a field on it reads as cut out of the same panel.
     internal interface WorkGround { void PaintGround(Graphics graphics, Rectangle area); }
@@ -674,7 +674,7 @@ namespace CapriDesktop
                         dialog.SetFolder(folder);
                         Marshal.ReleaseComObject(folder);
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
                 int shown = dialog.Show(owner == null ? IntPtr.Zero : owner.Handle);
                 if (shown != 0) return new string[0];

@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal enum GameMood { Idle, Focus, Talk, Happy, Hit, Surprise }
 
@@ -230,7 +230,7 @@ namespace CapriDesktop
                         }
                         catch (Exception clipError) { Brain.Log("clip", -1, clipError.GetType().Name + ": " + clipError.Message); }
                     });
-                    saving.Name = "Capri moment save";
+                    saving.Name = "DesktopNeon moment save";
                     saving.IsBackground = true;
                     saving.Priority = ThreadPriority.BelowNormal;
                     saving.Start();
@@ -258,7 +258,7 @@ namespace CapriDesktop
             ask.Append(pace >= Chatty ? " You're in a chatty mood, so say something unless there's really nothing there." : " Only say something if something really happened; otherwise SKIP.");
             // The same steer her glances get, for the same reason: one fixed instruction gives one shape of line.
             string angle = null;
-            try { angle = Glances.Steer(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { angle = Glances.Steer(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (!string.IsNullOrEmpty(angle)) ask.Append(" This one only: ").Append(angle).Append('.');
             return ask + ")";
         }

@@ -8,7 +8,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -57,7 +57,7 @@ namespace CapriDesktop
                 throw new Exception("The mood's own ends went wrong in 400 dressings: both " + both + ", a mood opener " + opened + ", a mood tail " + tailed + ", her opener with the mood's tail " + mixed);
             checks.Add("PASS the mood's own opener and its own tail never go round one core (400 tries: " + opened + " with its opener, " + tailed + " with its tail, none with both), while her opener with the mood's tail still does (" + mixed + " in 400)");
 
-            CapriDesktop.Touch.Line(CapriDesktop.Touch.Head, 0);
+            DesktopNeon.Touch.Line(DesktopNeon.Touch.Head, 0);
             string source = Sayings.LastSource;
             if (source == null || source == Sayings.Unknown || source.IndexOf("When you touch her head", StringComparison.Ordinal) < 0)
                 throw new Exception("A touch line was logged without its source: " + source);

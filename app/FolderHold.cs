@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Where her data folder really is, noted at start. A folder reached through a link can be pointed somewhere else
     // while she runs; her settings are then not written there, so another folder's never take the place of hers.
@@ -84,8 +84,8 @@ namespace CapriDesktop
             {
                 held = heldWas;
                 heldAs = heldAsWas;
-                try { if (Directory.Exists(link)) Directory.Delete(link); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-                try { Directory.Delete(root, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { if (Directory.Exists(link)) Directory.Delete(link); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+                try { Directory.Delete(root, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif

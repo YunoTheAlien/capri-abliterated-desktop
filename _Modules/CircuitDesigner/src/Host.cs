@@ -20,7 +20,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 #if !STANDALONE
-using CapriDesktop;
+using DesktopNeon;
 #endif
 
 namespace CircuitLab
@@ -53,12 +53,12 @@ namespace CircuitLab
         }
     }
 #else
-    public class CircuitDesigner : ICapriMod
+    public class CircuitDesigner : INeonMod
     {
         Bench window;
         Ink palette;
-        ICapriHost host;
-        public void Start(ICapriHost h)
+        INeonHost host;
+        public void Start(INeonHost h)
         {
             host=h;
             Colours();

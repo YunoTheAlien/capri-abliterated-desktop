@@ -8,7 +8,7 @@ using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One look at the PC while a game is in front: what is free, how busy it is, and the game's own share. -1 is unknown.
     internal sealed class LoadRead
@@ -310,7 +310,7 @@ namespace CapriDesktop
                 catch (ArgumentException) { read = null; }
                 catch (InvalidOperationException) { read = null; }
                 catch (System.ComponentModel.Win32Exception) { read = null; }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); read = null; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); read = null; }
                 finally { Interlocked.Exchange(ref busyReading, 0); }
                 if (read != null) Post(delegate { if (ForGame) LoadDecide(game, read, clock.Elapsed.TotalSeconds); });
             });

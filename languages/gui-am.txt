@@ -8,7 +8,7 @@ Chess	ቼስ
 Connect four	አራት በመስመር
 Tic-tac-toe	ቲክ-ታክ-ቶ
 Rock, paper, scissors	ድንጋይ፣ ወረቀት፣ መቀስ
-Hide DesktopNeon	Capriን ደብቅ
+Hide DesktopNeon	DesktopNeonን ደብቅ
 Hologram	ሆሎግራም
 Normal	ተራ
 Small	ትንሽ
@@ -38,7 +38,7 @@ Help page	የእገዛ ገጽ
 Join the Discord	Discord ተቀላቀል
 Copy error details	የስህተት ዝርዝሮችን ቅዳ
 Check for updates	ዝማኔዎችን ይፈትሹ
-Quit DesktopNeon	Capriን ውጣ
+Quit DesktopNeon	DesktopNeonን ውጣ
 MAINFRAME	MAINFRAME
 Settings	ቅንብሮች
 Mods	ሞዶች
@@ -221,4 +221,4 @@ Quiet until turned off	እስኪጠፋ ድረስ ጸጥታ
 Export settings	ቅንብሮችን ላክ
 Import settings	ቅንብሮችን አስገባ
 Save Mainframe position	የMainframe ቦታን አስቀምጥ
-DesktopNeon options	የCapri አማራጮች
+DesktopNeon options	የDesktopNeon አማራጮች

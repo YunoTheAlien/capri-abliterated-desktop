@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
@@ -25,7 +25,7 @@ namespace CapriDesktop
             string heading = (String.IsNullOrWhiteSpace(title) ? id : title.Trim()).ToUpperInvariant();
             // A distinct key keeps a mod's own custom panel intact, even with the same title.
             string key = "options/" + id;
-            string priorOrder = capri.PanelsSaved;
+            string priorOrder = neonApp.PanelsSaved;
             RemoveModPanel(key, null);
             List<ToolStripMenuItem> items = new List<ToolStripMenuItem>();
             foreach (ToolStripItem row in rows)
@@ -86,7 +86,7 @@ namespace CapriDesktop
                 {
                     int need = i;
                     OptionSlider(panel, Companion.PetRates.Needs[i], steps, ref y,
-                        delegate { return capri.PetRate(need) - 1; }, delegate(int at) { capri.SetPetRate(need, at + 1); });
+                        delegate { return neonApp.PetRate(need) - 1; }, delegate(int at) { neonApp.SetPetRate(need, at + 1); });
                 }
             }
             panel.Span = y - 6 + panelGap;
@@ -144,11 +144,11 @@ namespace CapriDesktop
                     foreach (string name in Companion.PetRates.Needs)
                         if (!options.Exists(c => c is Slider && c.AccessibleName == name)) throw new Exception("Missing rate " + name);
                     Slider energy = (Slider)options.Find(c => c.AccessibleName == "Energy");
-                    int rate = capri.PetRate(0);
+                    int rate = neonApp.PetRate(0);
                     try
                     {
                         energy.Slide(rate == 1 ? 1 : 0);
-                        if (capri.PetRate(0) == rate) throw new Exception("Energy rate did not change");
+                        if (neonApp.PetRate(0) == rate) throw new Exception("Energy rate did not change");
                     }
                     finally { energy.Slide(rate - 1); }
                 }

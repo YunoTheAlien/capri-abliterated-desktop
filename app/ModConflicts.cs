@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // MODS CONFLICT: two packs that take over the same slots, one pair at a time. Each file has Keep for either pack, and
     // its headings open below it so one can come from each; Keep all takes every slot from one. Done keeps the choice.
@@ -165,7 +165,7 @@ namespace CapriDesktop
             internal void Done()
             {
                 foreach (FileSlots.Contest one in pair) FileSlots.Keep(one.Key, keepFirst[one.Slot] ? one.FirstId : one.SecondId);
-                Frame.capri.ModList.Reapply();
+                Frame.neonApp.ModList.Reapply();
                 Frame.FillMods();
                 Close();
                 Frame.BeginInvoke((MethodInvoker)delegate { Frame.AskConflicts(); });

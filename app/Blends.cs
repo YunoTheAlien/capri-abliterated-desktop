@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Mood blends: a personality's voice coloured by today's mood, written once by her brain per pair into
     // "<personality> when <mood>.md". Tokens stay tokens and no gated word is sent; a refusal or a wrong reply is
@@ -90,7 +90,7 @@ namespace CapriDesktop
                     else File.Delete(file);
                     moved++;
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             return moved;
         }
@@ -117,7 +117,7 @@ namespace CapriDesktop
                 lines = Array.FindAll(lines, line => !RunsOn(line));
                 return lines.Length > 0 ? lines : null;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
         }
 
         // A mood rolled on a personality: its blend is asked for in the background, once a session, when there is none.
@@ -136,7 +136,7 @@ namespace CapriDesktop
                     Dictionary<string, KeyValuePair<string[], string[]>> sources = Personalities.BlendSources(out character);
                     Make(path, personality, mood, character, sources);
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             });
         }
 
@@ -167,7 +167,7 @@ namespace CapriDesktop
             words.Append("\nReply with only a JSON object and nothing else: each situation's name as a key, and an array of its lines as the value.\n");
             string reply = null;
             try { reply = ask("You write short dialogue lines for a companion character in a desktop role-playing game. Reply with only the JSON asked for.", words.ToString()); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             Dictionary<string, string[]> made = Kept(reply, sets);
             // A line the brain copied from the examples it was shown is already hers, so it is not a blend.
             foreach (string set in new List<string>(made.Keys))
@@ -412,7 +412,7 @@ namespace CapriDesktop
                 bool sweptRight = swept == 2 && File.Exists(Path.Combine(senpaiRoot, "Zorbqother when Sleepy fond 2.md")) && !File.Exists(Path.Combine(root, "Zorbqother when Sleepy fond 2.md")) && File.Exists(PathFor("Emo", "Mischievous"));
                 File.WriteAllText(Path.Combine(root, "Zorbqother when Hyper fond 1.md"), "x");
                 sweptOff = Sweep(root, null);
-                try { Directory.Delete(senpaiRoot, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { Directory.Delete(senpaiRoot, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (!sweptRight || sweptOff != 1 || File.Exists(Path.Combine(root, "Zorbqother when Hyper fond 1.md"))) throw new Exception("Senpai pairs in the plain folder weren't moved over, or taken off with no senpai side: " + swept + ", " + sweptOff);
                 checks.Add("PASS a senpai personality or mood never gets a blend in the plain folder, and one already there moves to the senpai side's or goes with no senpai side, the plain ones left; a mood blend is asked for as role-play lines in a JSON block with tokens as tokens and nothing gated or named, read only inside the block with labels, quotes and lead-ins taken off, kept per personality and mood with her memes and never asked twice; a lost token, a gated word, a refusal, chatter outside the block or fewer than three good lines is not kept, and two sentences run together (\"Sit down i've been busy being feral\") are neither kept nor said from a blend file");
             }
@@ -420,7 +420,7 @@ namespace CapriDesktop
             {
                 Folder = folderWas; Ask = askWas; Ready = readyWas; Gated = gatedWas; Feeling = feelingWas; OtherSide = otherWas;
                 lock (gate) { read.Clear(); tried.Clear(); }
-                try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             NoBrainCheck(checks);
         }

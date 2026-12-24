@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Dynamic: she picks her own mood on a timer. A mood shifts what she wants rather than who she is, its weights
     // added to her personality's. dynamic.md sets the personality underneath, timing and the moods in play.
@@ -31,7 +31,7 @@ namespace CapriDesktop
             {
                 if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) continue;
                 try { foreach (string file in Directory.GetFiles(folder)) if (Notes.IsPack(file)) found.Add(file); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             return found;
         }
@@ -263,7 +263,7 @@ namespace CapriDesktop
                 if (Renew.Replace(file, text)) return;
                 Renew.Adopt(file, text);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static bool SenpaiOnly(string named)
@@ -296,7 +296,7 @@ namespace CapriDesktop
                     if (senpai != null) return senpai;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return path;
         }
 
@@ -322,9 +322,9 @@ namespace CapriDesktop
         {
             if (howOften <= 0) return 0;
             double weight = 1;
-            if (Weigh != null) { try { weight = Weigh(named); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+            if (Weigh != null) { try { weight = Weigh(named); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
             // Her needs while a pet game runs lean some moods up too, on top of whatever else weighs them (her tilt's state).
-            try { weight *= PetStats.MoodWeight(named); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { weight *= PetStats.MoodWeight(named); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return howOften * weight;
         }
 
@@ -369,7 +369,7 @@ namespace CapriDesktop
 
             Personalities.Attitude = next;
             Remember();
-            if (MoodChanged != null) { try { MoodChanged(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+            if (MoodChanged != null) { try { MoodChanged(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
             if (!string.Equals(next, was, StringComparison.OrdinalIgnoreCase))
                 Brain.Log("mood", -1, "Dynamic: she is " + (next.Length == 0 ? "herself" : next.ToLowerInvariant())
                     + " for the next " + hours.ToString("0.#") + "h, over " + Under + ".");
@@ -398,7 +398,7 @@ namespace CapriDesktop
                     + (Held ? "held" : "rolled") + Environment.NewLine
                     + (MoreKept == null ? "" : MoreKept() ?? "") + Environment.NewLine, new UTF8Encoding(false));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Her mood from last time, while it still has time left on it. Anything unreadable, expired or naming a
@@ -410,7 +410,7 @@ namespace CapriDesktop
                 if (string.IsNullOrEmpty(MoodKept) || !File.Exists(MoodKept)) return;
                 string[] rows = Notes.ReadLines(MoodKept);
                 // Its own deadline, whether or not the mood's has passed.
-                if (rows.Length > 3 && MoreRecalled != null) { try { MoreRecalled(rows[3]); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                if (rows.Length > 3 && MoreRecalled != null) { try { MoreRecalled(rows[3]); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 long ticks;
                 if (rows.Length < 2 || !long.TryParse(rows[0].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out ticks)) return;
                 DateTime ends = new DateTime(Math.Max(0, Math.Min(DateTime.MaxValue.Ticks, ticks)), DateTimeKind.Utc);
@@ -425,7 +425,7 @@ namespace CapriDesktop
                 Personalities.Attitude = mood;
                 Held = rows.Length > 2 && rows[2].Trim().Equals("held", StringComparison.OrdinalIgnoreCase);
                 lock (gate) until = ends;
-                if (MoodChanged != null) { try { MoodChanged(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                if (MoodChanged != null) { try { MoodChanged(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 Brain.Log("mood", -1, "Back as " + (mood.Length == 0 ? "herself" : mood.ToLowerInvariant()) + (Held ? ", set by hand" : "")
                     + ", with " + (ends - SimTime.UtcNow).TotalHours.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "h left on it.");
             }
@@ -570,7 +570,7 @@ namespace CapriDesktop
                 Held = wasHeld;
                 lock (gate) until = wasUntil;
                 try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif
@@ -637,7 +637,7 @@ namespace CapriDesktop
         {
             Held = true;
             Personalities.Attitude = mood ?? "";
-            if (MoodChanged != null) { try { MoodChanged(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+            if (MoodChanged != null) { try { MoodChanged(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
             double least = Least, most = Most;
             if (most < least) { double swap = least; least = most; most = swap; }
             double hours = least + new Random().NextDouble() * Math.Max(0.0, most - least);
@@ -824,7 +824,7 @@ namespace CapriDesktop
                     wasLong = size;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Sets the personality she sways around. A pick from her menu is a setting with a control, so it is kept with her
@@ -839,7 +839,7 @@ namespace CapriDesktop
                 if (own != null) own(Personalities.Dynamic, BaseSection, "base", named);
                 else
                 {
-                    string had = CapriDesktop.Notes.ReadAll(Kept);
+                    string had = DesktopNeon.Notes.ReadAll(Kept);
                     string now = Regex.IsMatch(had, @"(?mi)^\s*base\s*:.*$")
                         ? Regex.Replace(had, @"(?mi)^\s*base\s*:.*$", "base: " + named)
                         : "base: " + named + Environment.NewLine + had;
@@ -847,7 +847,7 @@ namespace CapriDesktop
                 }
                 lock (gate) { under = named; read = DateTime.MinValue; wasLong = -1; }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal const string BaseSection = "Who she is underneath";
@@ -863,7 +863,7 @@ namespace CapriDesktop
                 // As she reads it, its settings from the side's stock under the file: they no longer sit in the .md.
                 if (path != null && File.Exists(path)) text = FileSlots.ReadText(path);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (text == null) text = MoodText(named);
             return Personalities.LeansIn(text);
         }
@@ -875,7 +875,7 @@ namespace CapriDesktop
             if (SenpaiMoodFor != null)
             {
                 try { return Legacy.Modern(SenpaiMoodFor(named)); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             return null;
         }
@@ -950,7 +950,7 @@ namespace CapriDesktop
                 }
                 if (any) File.WriteAllLines(noted, new List<string>(done).ToArray());
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static void Install()
@@ -984,7 +984,7 @@ namespace CapriDesktop
                     if (SenpaiPartFor != null)
                     {
                         try { string part = Legacy.Modern(SenpaiPartFor(named)); if (!string.IsNullOrEmpty(part)) whole = whole.TrimEnd() + Environment.NewLine + Environment.NewLine + part; }
-                        catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     }
                     Personalities.Split(whole, out plainText, out senpaiText);
                     Keep(PlainPathOf(named), plainText, whole);
@@ -1008,7 +1008,7 @@ namespace CapriDesktop
             catch (Exception bad)
             {
                 try { Brain.Log("moods", -1, "Her moods could not be installed: " + bad.GetType().Name + ": " + bad.Message); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             // After the files exist, since this changes what is in them rather than putting them there, and
             // outside the catch above, because a number that has since changed must still be fixed in a file
@@ -1027,7 +1027,7 @@ namespace CapriDesktop
             {
                 if (string.IsNullOrEmpty(Kept) || !File.Exists(Kept) || string.IsNullOrEmpty(Folder)) return;
                 Notes.Refresh(Kept, Settings);
-                string had = CapriDesktop.Notes.ReadAll(Kept);
+                string had = DesktopNeon.Notes.ReadAll(Kept);
                 bool hasList = Regex.IsMatch(had, @"(?mi)^#+\s*(attitudes|moods)");
                 // Switched off, those names come out of the list. The chance goes with the line and returns
                 // at stock.
@@ -1354,7 +1354,7 @@ namespace CapriDesktop
                 {
                     string part = null;
                     try { part = Legacy.Modern(SenpaiPartFor(Moods[mood, 0])); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     if (!string.IsNullOrEmpty(part)) found.Add(part);
                 }
             return found;

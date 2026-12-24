@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class MailSmtp : IDisposable
     {
@@ -155,7 +155,7 @@ namespace CapriDesktop
                 if (!list.Contains(p)) list.Add(p);
             }
             if (list.Count == 0) throw new MailException("Say who the email is going to.");
-            if (list.Count > 10) throw new MailException("That's more than 10 recipients. Capri sends to 10 at most.");
+            if (list.Count > 10) throw new MailException("That's more than 10 recipients. DesktopNeon sends to 10 at most.");
             return list;
         }
 

@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What her ears hear from the mic, for the meter: the level now, the room's level, the level of their last line and the
     // line where talk starts. Levels are 0 to 1, as her ears measure them; a level never measured is negative.
@@ -105,7 +105,7 @@ namespace CapriDesktop
             if (Read == null || IsDisposed) return;
             MicReading next;
             try { next = Read(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return; }
             // A peak that falls back slowly, so a word shows long enough to read.
             peak = next.Live ? Math.Max(next.Now, peak * 0.86) : 0;
             if (!always && next.Now == shown.Now && next.Room == shown.Room && next.Voice == shown.Voice && next.Gate == shown.Gate && next.Auto == shown.Auto && next.Live == shown.Live && peak < 0.0001) return;

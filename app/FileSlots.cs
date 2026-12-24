@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Every part of her files a pack can take over: a file and one of its headings, or a whole file. Read from what she
     // ships, so the list is always what she has; slots.md in the mods folder shows modders.
@@ -186,7 +186,7 @@ namespace CapriDesktop
                         if (held.TryGetValue(one.Slot, out had) && had.Pack != name && by.TryGetValue(one.Slot, out first))
                         {
                             string key = PairOf(first, pack) + "|" + one.Slot, pick = null;
-                            try { pick = PickOf(key); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                            try { pick = PickOf(key); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                             bool keepFirst = pick == first.File.Id;
                             contests.Add(new Contest { Slot = one.Slot, First = had.Pack, Second = name, FirstId = first.File.Id, SecondId = pack.File.Id, Key = key, Keeper = keepFirst ? had.Pack : name, Picked = pick != null });
                             if (pick == null) fought.Add(one.Slot + " from " + had.Pack + " to " + name);
@@ -204,9 +204,9 @@ namespace CapriDesktop
                     Clash clash = new Clash { Slot = slot, Joins = Joins(slot) };
                     foreach (KeyValuePair<Mod, Held> side in sides) clash.Mods.Add(new KeyValuePair<string, string>(side.Key.File.Id, side.Key.File.Name ?? side.Key.File.Id));
                     string pick = null;
-                    try { pick = PartPick(slot); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { pick = PartPick(slot); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     string edited = null;
-                    if (pick == EditPick) try { edited = PartText(slot); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    if (pick == EditPick) try { edited = PartText(slot); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     KeyValuePair<Mod, Held> chosen = sides.Find(side => side.Key.File.Id == pick);
                     bool senpai = sides.Exists(side => side.Value.Senpai);
                     if (pick == MergePick && clash.Joins) held[slot] = new Held { Pack = MergedName, Text = Merged(sides), Senpai = senpai };
@@ -223,7 +223,7 @@ namespace CapriDesktop
                 generation++;
             }
             foreach (string one in fought)
-                try { Brain.Log("mods", -1, "Two packs take over " + one + "."); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { Brain.Log("mods", -1, "Two packs take over " + one + "."); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             // A model worn or switched may name her anew.
             Brain.Rename();
         }
@@ -383,11 +383,11 @@ namespace CapriDesktop
             foreach (KeyValuePair<string, Func<string>> one in named)
             {
                 string text = null;
-                try { text = one.Value(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { text = one.Value(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (text != null) all.AddRange(Of(one.Key, text));
             }
-            all.Add(new Slot { File = ActsFile, Kind = "whole list", Rows = CapriDesktop.Acts.Stock.Length });
-            foreach (CapriDesktop.Acts.Act act in CapriDesktop.Acts.Stock) all.Add(new Slot { File = ActsFile, Heading = act.Name, Kind = act.Kind + " act", Rows = 1 });
+            all.Add(new Slot { File = ActsFile, Kind = "whole list", Rows = DesktopNeon.Acts.Stock.Length });
+            foreach (DesktopNeon.Acts.Act act in DesktopNeon.Acts.Stock) all.Add(new Slot { File = ActsFile, Heading = act.Name, Kind = act.Kind + " act", Rows = 1 });
             return all;
         }
 
@@ -408,7 +408,7 @@ namespace CapriDesktop
                 stock = files[at].Value;
             }
             string text = null;
-            try { text = stock(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { text = stock(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (text == null) return null;
             text = text.Replace("\r\n", "\n");
             if (slot.Heading == null) return text;
@@ -453,7 +453,7 @@ namespace CapriDesktop
                         made.AppendLine();
                     }
                     string by = null;
-                    try { by = HolderOf(one); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { by = HolderOf(one); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     string what = one.Heading == null ? one.Kind : one.Heading + " (" + (one.Kind.EndsWith(" act", StringComparison.Ordinal) ? one.Kind
                         : one.Kind + ", " + one.Rows + (one.Rows == 1 ? " row" : " rows")) + ")";
                     made.AppendLine("- " + what + (by == null ? "" : ", held by " + by));
@@ -462,7 +462,7 @@ namespace CapriDesktop
                 if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) Directory.CreateDirectory(folder);
                 File.WriteAllText(Listed, made.ToString(), new UTF8Encoding(false));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
     }
 
@@ -558,7 +558,7 @@ namespace CapriDesktop
             System.IO.Directory.CreateDirectory(folder);
             string pathWas = Brain.PersonalityPath;
             Func<string> codeWas = LangCopies.Code;
-            Func<string, string> translateWas = CapriDesktop.Notes.Translate;
+            Func<string, string> translateWas = DesktopNeon.Notes.Translate;
             Func<ModFile, string, bool> askWas = mainframe.ModAsk;
             bool switchWas = Brain.SenpaiOn;
             Mods mods = ModList;
@@ -604,7 +604,7 @@ namespace CapriDesktop
                 bool safe = Brain.Persona.StartsWith(missing + "\n" + Brain.Holds + "\n" + Brain.Safety, StringComparison.Ordinal);
                 string older = (Brain.PersonalityHead + Brain.DefaultPersonality.Replace("\n", "\n\n") + "\n").Replace("\n", Environment.NewLine);
                 System.IO.File.WriteAllText(file, older);
-                CapriDesktop.Notes.Shipped(file, older);
+                DesktopNeon.Notes.Shipped(file, older);
                 string untouched = Brain.Personality;
                 System.IO.File.WriteAllText(file, "You are mine.\r\n");
                 string edited = Brain.Personality;
@@ -613,9 +613,9 @@ namespace CapriDesktop
 
                 string english = Brain.PersonalityFile;
                 System.IO.File.WriteAllText(file, english);
-                CapriDesktop.Notes.Shipped(file, english);
+                DesktopNeon.Notes.Shipped(file, english);
                 LangCopies.Code = delegate { return "fr"; };
-                CapriDesktop.Notes.Translate = delegate(string line) { return "[fr] " + line; };
+                DesktopNeon.Notes.Translate = delegate(string line) { return "[fr] " + line; };
                 LangCopies.Whole(file, english, "fr");
                 string french = Brain.Personality;
                 LangCopies.Code = delegate { return null; };
@@ -639,7 +639,7 @@ namespace CapriDesktop
             {
                 mods.Clear();
                 LangCopies.Code = codeWas;
-                CapriDesktop.Notes.Translate = translateWas;
+                DesktopNeon.Notes.Translate = translateWas;
                 Brain.PersonalityPath = pathWas;
                 Brain.SenpaiOn = switchWas;
                 mainframe.ModAsk = askWas;

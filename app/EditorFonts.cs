@@ -5,7 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The MD editor pictured on every tab at 100 and 150%, and every control's font listed by family, size and style, a font
     // already let go marked: compared with ci/editor-fonts.txt, the fonts it shipped with.

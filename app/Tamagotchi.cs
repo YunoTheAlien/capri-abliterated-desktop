@@ -4,7 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her side of a pet game, which is a mod (tamagotchi, laid in off). With one running she gets hungry and it
     // prices her food; without one, Feed is a free kindness like a headpat and nothing is kept.
@@ -16,21 +16,21 @@ namespace CapriDesktop
         private ToolStripSeparator pointsRule;
         private int feedsSinceNudge;
         // For the checks: a pet game without a mod.
-        private ICapriPet petStandIn;
+        private INeonPet petStandIn;
 
         // The food only Emo and Bratty are offered, in their own lower case.
         internal const string Nuggies = "chimpken nuggies";
 
         // The pet game running now, or null.
-        private ICapriPet RunningPet { get { return petStandIn ?? (ModList == null ? null : ModList.Pet); } }
+        private INeonPet RunningPet { get { return petStandIn ?? (ModList == null ? null : ModList.Pet); } }
 
         // A question to the pet game; its own fault counts as no answer.
-        private T AskPet<T>(Func<ICapriPet, T> ask, T otherwise)
+        private T AskPet<T>(Func<INeonPet, T> ask, T otherwise)
         {
-            ICapriPet pet = RunningPet;
+            INeonPet pet = RunningPet;
             if (pet == null) return otherwise;
             try { return ask(pet); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return otherwise; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return otherwise; }
         }
 
         // Her hunger counts only while a pet game runs with its feeding on.
@@ -51,7 +51,7 @@ namespace CapriDesktop
         private string[] HungerPool(bool hungry)
         {
             string[] shared = hungry ? Moments.WornPool(Moments.Hungry, HungryLines) : Moments.WornPool(Moments.Peckish, PeckishLines), hers = null;
-            try { hers = Personalities.Lines(hungry ? "hungry" : "peckish", shared); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { hers = Personalities.Lines(hungry ? "hungry" : "peckish", shared); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return hers != null && hers.Length > 0 ? hers : shared;
         }
 
@@ -125,7 +125,7 @@ namespace CapriDesktop
         {
             foreach (ToolStripMenuItem gone in dishItems) feedItem.DropDownItems.Remove(gone);
             dishItems.Clear();
-            string[] meals = on ? AskPet(pet => { ICapriPetDishes dishes = pet as ICapriPetDishes; return dishes == null ? null : dishes.Meals; }, null) : null;
+            string[] meals = on ? AskPet(pet => { INeonPetDishes dishes = pet as INeonPetDishes; return dishes == null ? null : dishes.Meals; }, null) : null;
             List<string[]> named = new List<string[]>();
             foreach (string meal in meals ?? new string[0])
             {
@@ -255,7 +255,7 @@ namespace CapriDesktop
             }
             if (need != "comfort" || ModList == null || ModList.PetId != TamagotchiMod) return "";
             ModHost host = Array.Find(LiveHosts(), one => one.Id == TamagotchiMod);
-            string gifts = host == null ? "" : ((ICapriHost)host).Store.Get("gifts", "") ?? "";
+            string gifts = host == null ? "" : ((INeonHost)host).Store.Get("gifts", "") ?? "";
             List<string> said = new List<string>();
             string favourite = null;
             int bestWorth = 0, bestCount = 0;
@@ -344,15 +344,15 @@ namespace CapriDesktop
                 was.Gifts = null;
                 SavePreferences();
             }
-            catch (IOException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            catch (UnauthorizedAccessException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (IOException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+            catch (UnauthorizedAccessException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // ---------- Checks ----------
 
 #if CHECKS
         // A pet game for the checks: food at its act list's price from 50 points, feeding on or off.
-        private sealed class StandInPet : ICapriPet, ICapriPetDishes
+        private sealed class StandInPet : INeonPet, INeonPetDishes
         {
             // Its dishes for Feed, "name|size|price"; none by default, as a pet game with no cookbook.
             internal string[] Named;
@@ -376,7 +376,7 @@ namespace CapriDesktop
         private void SmokePetOff(List<string> checks)
         {
             long fedWas = preferences.FedAt, treatedWas = preferences.TreatedAt;
-            ICapriPet standInWas = petStandIn;
+            INeonPet standInWas = petStandIn;
             try
             {
                 petStandIn = null;
@@ -525,7 +525,7 @@ namespace CapriDesktop
         {
             long fedWas = preferences.FedAt, treatedWas = preferences.TreatedAt;
             string chosenWas = Personalities.Chosen;
-            ICapriPet standInWas = petStandIn;
+            INeonPet standInWas = petStandIn;
             // Hunger here is by the clock throughout: the fullness ring, filled by the feeds checked on the way, is fed
             // whatever the clock says, and that rule has its own check.
             Func<bool> ringHeld = PetStats.Running;

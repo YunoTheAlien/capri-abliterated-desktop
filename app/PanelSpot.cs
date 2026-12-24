@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Where the Mainframe comes up when it is opened from her right-click menu: beside her on her own screen, or where they
     // pinned it with Save Mainframe position.
@@ -332,12 +332,12 @@ namespace CapriDesktop
                 if (!pageLeft.Exists(entry => entry.Key == order[i] && entry.Value >= Column)) return order[i].Text + " isn't in the right column.";
                 if (i > 0 && top <= built[order[i - 1]]) return order[i].Text + " isn't under " + order[i - 1].Text + ".";
             }
-            int capriTop = built[capriHead], settingsEnd = built[customColours] + customColours.Height;
+            int neonTop = built[capriHead], settingsEnd = built[customColours] + customColours.Height;
             foreach (KeyValuePair<Control, int> entry in pageLeft)
             {
                 if (entry.Value < Column || Array.IndexOf(order, entry.Key) >= 0 || !built.TryGetValue(entry.Key, out top)) continue;
                 // Only SETTINGS' own rows, their names and readouts, sit above CAPRI.
-                if (top >= settingsEnd && top < capriTop) return entry.Key.Text + " (" + entry.Key.GetType().Name + " at " + top + ") sits between SETTINGS and CAPRI.";
+                if (top >= settingsEnd && top < neonTop) return entry.Key.Text + " (" + entry.Key.GetType().Name + " at " + top + ") sits between SETTINGS and CAPRI.";
             }
             SettingHint tip;
             if (!hints.TryGetValue(rememberPanel, out tip) || tip.Exact != PanelTip) return "Save Mainframe position's tip isn't the owner's words.";

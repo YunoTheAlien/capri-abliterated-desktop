@@ -10,7 +10,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Forms.Automation;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal enum TalkState { Off, Thinking, Talking, Online, Dormant }
 
@@ -24,18 +24,18 @@ namespace CapriDesktop
 
         internal static void Mirror()
         {
-            Panel = CapriDesktop.Neon.Sheet; Cyan = CapriDesktop.Neon.SpokenEdge; Red = CapriDesktop.Neon.SpokenTitle; Yellow = CapriDesktop.Neon.Amber;
-            Neon = CapriDesktop.Neon.SpokenInk; Ink = CapriDesktop.Neon.SheetInk; Dim = CapriDesktop.Neon.SheetDim; Pink = CapriDesktop.Neon.SpokenAccent;
+            Panel = DesktopNeon.Neon.Sheet; Cyan = DesktopNeon.Neon.SpokenEdge; Red = DesktopNeon.Neon.SpokenTitle; Yellow = DesktopNeon.Neon.Amber;
+            Neon = DesktopNeon.Neon.SpokenInk; Ink = DesktopNeon.Neon.SheetInk; Dim = DesktopNeon.Neon.SheetDim; Pink = DesktopNeon.Neon.SpokenAccent;
         }
         // Her music player's, set apart from her bubble's.
-        internal static Color PlayerEdge { get { return CapriDesktop.Neon.PlayerEdge; } }
-        internal static Color PlayerAccent { get { return CapriDesktop.Neon.PlayerAccent; } }
-        internal static Color PlayerTitle { get { return CapriDesktop.Neon.PlayerTitle; } }
-        internal static Color PlayerRail { get { return CapriDesktop.Neon.PlayerRail; } }
-        internal static Color PlayerGround { get { return CapriDesktop.Neon.PlayerGround; } }
+        internal static Color PlayerEdge { get { return DesktopNeon.Neon.PlayerEdge; } }
+        internal static Color PlayerAccent { get { return DesktopNeon.Neon.PlayerAccent; } }
+        internal static Color PlayerTitle { get { return DesktopNeon.Neon.PlayerTitle; } }
+        internal static Color PlayerRail { get { return DesktopNeon.Neon.PlayerRail; } }
+        internal static Color PlayerGround { get { return DesktopNeon.Neon.PlayerGround; } }
         private static readonly PrivateFontCollection fonts = new PrivateFontCollection();
         private static IntPtr fontMemory;
-        private static readonly FontFamily embedded = Embedded("Capri.Font.Mono.ttf");
+        private static readonly FontFamily embedded = Embedded("Neon.Font.Mono.ttf");
         private static Cursor pointer;
 
         [StructLayout(LayoutKind.Sequential)] private struct IconInfo { internal bool Icon; internal int X; internal int Y; internal IntPtr Mask; internal IntPtr Colour; }
@@ -73,7 +73,7 @@ namespace CapriDesktop
         // Her artist's cursor, with its tip where the old arrow's was, so her clicks land the same place.
         private static Bitmap ArtistPointer(int size)
         {
-            using (System.IO.Stream stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.Cursor.png"))
+            using (System.IO.Stream stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.Cursor.png"))
             {
                 if (stream == null) return null;
                 using (Bitmap source = new Bitmap(stream))
@@ -107,7 +107,7 @@ namespace CapriDesktop
                     using (Brush red = new SolidBrush(Color.FromArgb(170, Red))) graphics.FillPolygon(red, Shift(arrow, -1.1f, -0.3f, s));
                     PointF[] body = Shift(arrow, 0, 0, s);
                     using (Brush pink = new SolidBrush(Pink)) graphics.FillPolygon(pink, body);
-                    using (Pen edge = new Pen(CapriDesktop.Neon.BubbleTone(20, 6, 14), 1.3f * s)) { edge.LineJoin = LineJoin.Round; graphics.DrawPolygon(edge, body); }
+                    using (Pen edge = new Pen(DesktopNeon.Neon.BubbleTone(20, 6, 14), 1.3f * s)) { edge.LineJoin = LineJoin.Round; graphics.DrawPolygon(edge, body); }
                     using (Pen shine = new Pen(Color.FromArgb(150, 255, 214, 236), 1f * s)) graphics.DrawLine(shine, 3.6f * s, 5.5f * s, 3.6f * s, 17 * s);
                 }
                 using (Graphics graphics = Graphics.FromImage(art))
@@ -729,7 +729,7 @@ namespace CapriDesktop
                 if (!armed.Contains(this)) armed.Add(this);
                 if (counter == null)
                 {
-                    counter = new System.Threading.Thread(Count) { IsBackground = true, Name = "Capri beat", Priority = System.Threading.ThreadPriority.AboveNormal };
+                    counter = new System.Threading.Thread(Count) { IsBackground = true, Name = "DesktopNeon beat", Priority = System.Threading.ThreadPriority.AboveNormal };
                     counter.Start();
                 }
                 System.Threading.Monitor.Pulse(armed);
@@ -929,9 +929,9 @@ namespace CapriDesktop
         internal const int TearFrames = 4;
         // Segments in each of the wave's five bars when it's full: the wave's shape, and the top of the mic level.
         internal static readonly int[] Bars = { 2, 4, 5, 3, 2 };
-        internal static Color Fill { get { return Color.FromArgb(246, CapriDesktop.Neon.BubbleTone(9, 11, 15)); } }
-        internal static Color Unlit { get { return CapriDesktop.Neon.BubbleTone(46, 52, 64); } }
-        internal static Color Caption { get { return CapriDesktop.Neon.BubbleTone(168, 174, 184); } }
+        internal static Color Fill { get { return Color.FromArgb(246, DesktopNeon.Neon.BubbleTone(9, 11, 15)); } }
+        internal static Color Unlit { get { return DesktopNeon.Neon.BubbleTone(46, 52, 64); } }
+        internal static Color Caption { get { return DesktopNeon.Neon.BubbleTone(168, 174, 184); } }
         private const int WashAlpha = 40;
         private static readonly Random random = new Random();
         private readonly Clock.Frames ticks = new Clock.Frames("TalkPill");
@@ -946,7 +946,7 @@ namespace CapriDesktop
         private int seed;
         internal bool Motion = true;
 
-        internal TalkPill() : base("Talk to Capri")
+        internal TalkPill() : base("Talk to DesktopNeon")
         {
             Cursor = Look.Pointer;
             ticks.Interval = 45;
@@ -1132,7 +1132,7 @@ namespace CapriDesktop
                 Rectangle lit = hover == 1 ? Rectangle.FromLTRB(body.Left, body.Top, mid, body.Bottom) : hover == 2 ? Rectangle.FromLTRB(mid, body.Top, body.Right, body.Bottom) : Rectangle.Empty;
                 Plate(graphics, body, s, lit, Look.Pink, Look.Cyan);
                 // A slanted seam where the two halves' hit areas meet.
-                using (Pen seam = new Pen(CapriDesktop.Neon.BubbleTone(66, 72, 86), Math.Max(1, (int)Math.Round(s))))
+                using (Pen seam = new Pen(DesktopNeon.Neon.BubbleTone(66, 72, 86), Math.Max(1, (int)Math.Round(s))))
                     graphics.DrawLine(seam, mid + 1.5f * s, body.Top + 10 * s, mid - 1.5f * s, body.Bottom - 10 * s);
                 // Her glitch, like her mini player: slivers of the edge torn loose, cyan at the top right and pink at the bottom left.
                 int sliver = Math.Max(1, (int)Math.Round(s));
@@ -1489,7 +1489,7 @@ namespace CapriDesktop
         private Point? core;
         private IntPtr under;
 
-        internal Tear() : base("Capri glitch")
+        internal Tear() : base("DesktopNeon glitch")
         {
             ticks.Interval = 33;
             ticks.Tick += delegate { Step(); };
@@ -1890,7 +1890,7 @@ namespace CapriDesktop
         private int seed;
         private int used;
 
-        internal Shatter() : base("Capri shatter")
+        internal Shatter() : base("DesktopNeon shatter")
         {
             ticks.Interval = 33;
             ticks.Tick += delegate { Step(); };
@@ -2305,7 +2305,7 @@ namespace CapriDesktop
         private int seed;
         private float scale = 1;
 
-        internal Takeover() : base("Capri control")
+        internal Takeover() : base("DesktopNeon control")
         {
             ticks.Interval = 33;
             ticks.Tick += delegate { Step(); };
@@ -2704,7 +2704,7 @@ namespace CapriDesktop
         private double tapped = -1;
         internal readonly CursorBolts Bolts = new CursorBolts();
 
-        internal HerPointer() : base("Capri pointer")
+        internal HerPointer() : base("DesktopNeon pointer")
         {
             ticks.Interval = UsualTick;
             ticks.Tick += delegate { Step(); };
@@ -3058,7 +3058,7 @@ namespace CapriDesktop
         // Space it leaves above itself on screen, so she fits sitting on it.
         internal int Room;
 
-        internal TaskPanel() : base("Capri task")
+        internal TaskPanel() : base("DesktopNeon task")
         {
             Cursor = Cursors.SizeAll;
             ticks.Interval = 50;
@@ -3452,7 +3452,7 @@ namespace CapriDesktop
         private const int Columns = 34;
         private static string Speaker { get { return Brain.HerName.ToUpperInvariant() + ": "; } }
 
-        internal SpeechBox() : base("Capri says") { Cursor = Look.Pointer; }
+        internal SpeechBox() : base("DesktopNeon says") { Cursor = Look.Pointer; }
 
         internal Rectangle PanelOnScreen { get { return panelOnScreen; } }
         internal bool Scrollable { get { return totalLines > visibleLines; } }
@@ -3729,10 +3729,10 @@ namespace CapriDesktop
                     graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                     // Theirs as Custom colours keeps them, or hers; drawn at her alpha either way, since glow and fill aren't meant
                     // solid. Eight digits set it solid on purpose.
-                    Color edgeColour = CapriDesktop.Neon.SpokenEdge;
-                    Color backColour = CapriDesktop.Neon.BubbleBack;
-                    Color titleColour = CapriDesktop.Neon.SpokenTitle;
-                    Color inkColour = CapriDesktop.Neon.SpokenInk;
+                    Color edgeColour = DesktopNeon.Neon.SpokenEdge;
+                    Color backColour = DesktopNeon.Neon.BubbleBack;
+                    Color titleColour = DesktopNeon.Neon.SpokenTitle;
+                    Color inkColour = DesktopNeon.Neon.SpokenInk;
                     using (Pen glow = new Pen(Color.FromArgb(edgeColour.A < 255 ? edgeColour.A : 46, edgeColour), 7 * s)) graphics.DrawPath(glow, path);
                     using (Brush fill = new SolidBrush(Color.FromArgb(backColour.A < 255 ? backColour.A : 238, backColour))) graphics.FillPath(fill, path);
                     graphics.SetClip(path);

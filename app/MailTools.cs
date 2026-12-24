@@ -6,7 +6,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Owned by the Email starter. The companion only receives an unread count, never mail text or credentials.
     internal sealed class InboxWatch
@@ -84,7 +84,7 @@ namespace CapriDesktop
         }
     }
 
-    // Capri's own mail tools, which only her Email plug-in reaches (Plugins.BuiltIns): check, search and read mail, list
+    // DesktopNeon's own mail tools, which only her Email plug-in reaches (Plugins.BuiltIns): check, search and read mail, list
     // folders, and send, which always asks first. None takes a path or touches her settings, security or mods.
     internal static class MailTools
     {
@@ -243,7 +243,7 @@ namespace CapriDesktop
                     case "send_mail": return Result(Send(a, args), false);
                     case "mail_folders": return Result(Folders(a), false);
                 }
-                return Result("Capri's email has no tool called " + name + ".", true);
+                return Result("DesktopNeon's email has no tool called " + name + ".", true);
             }
             catch (MailException ex) { return Result(Hide(a, ex.Message), true); }
             catch (Exception ex) { return Result(Hide(a, "Email didn't work: " + ex.Message), true); }

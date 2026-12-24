@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Every font she draws with, made once per family, size, style and unit and never freed: a font freed while a paint
     // or a menu still holds it fails inside GDI. The cost is one small GDI object per size she has drawn at.
@@ -73,13 +73,13 @@ namespace CapriDesktop
                 Font found;
                 // Another thread may have made the same one while this was being built. Theirs is the one
                 // everybody else already has, so this one goes rather than replacing it.
-                if (held.TryGetValue(key, out found)) { try { made.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } return found; }
+                if (held.TryGetValue(key, out found)) { try { made.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } return found; }
                 held[key] = made;
                 if (held.Count > Many && !warned)
                 {
                     warned = true;
                     try { Brain.Log("fonts", -1, "She is holding " + held.Count + " fonts, which is more sizes than her windows should ever ask for."); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
                 return made;
             }

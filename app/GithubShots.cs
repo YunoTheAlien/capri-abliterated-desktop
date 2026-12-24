@@ -6,7 +6,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -87,7 +87,7 @@ namespace CapriDesktop
         }
 
         // Words from the PC the pictures are taken on, put as a clean install shows them: no device names, her keys free
-        // (another Capri on this PC holds them), no check build's version. What was there before is given back.
+        // (another DesktopNeon on this PC holds them), no check build's version. What was there before is given back.
         private Dictionary<Control, string> PlainLabels(Control under)
         {
             Dictionary<Control, string> was = new Dictionary<Control, string>();

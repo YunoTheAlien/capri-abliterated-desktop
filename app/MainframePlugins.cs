@@ -5,7 +5,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Every row in Mods > INSTALLED has a cog for its security overrides: per SECURITY level follow (/), allowed or
     // stopped, one click to the next (PluginSettings). Runs and added tools have cells; websites are listed. Per side.
@@ -28,7 +28,7 @@ namespace CapriDesktop
         private List<Mod> Installed(bool fresh)
         {
             Func<List<Mod>> listed = ModsListed;
-            List<Mod> rows = new List<Mod>(listed != null ? listed() : capri.ModList.All);
+            List<Mod> rows = new List<Mod>(listed != null ? listed() : neonApp.ModList.All);
             foreach (PluginInfo plugin in PluginsNow(fresh))
                 rows.Add(new Mod { File = new ModFile { Id = plugin.Id, Name = plugin.Name ?? plugin.Id, Version = plugin.Version, Author = plugin.Author, Description = plugin.Description }, Path = plugin.Root, Plugin = plugin, On = !plugin.Off, Changed = plugin.Changed || plugin.Stopped });
             return rows;
@@ -40,7 +40,7 @@ namespace CapriDesktop
             try
             {
                 if (listed != null) return listed();
-                Mods mods = capri.ModList;
+                Mods mods = neonApp.ModList;
                 if (fresh || ModInline || InvokeRequired) return mods.InstalledPlugins();
                 List<PluginInfo> kept = mods.PluginsKeptNow();
                 if (kept != null) return kept;
@@ -66,7 +66,7 @@ namespace CapriDesktop
                 finally { System.Threading.Interlocked.Exchange(ref pluginsReading, 0); }
                 Clock.PostTo(this, "the plug-in list read", delegate
                 {
-                    if (IsDisposed || mods != capri.ModList) return;
+                    if (IsDisposed || mods != neonApp.ModList) return;
                     if (problem != null) ModSays("Couldn't read your plug-ins: " + problem, true);
                     else if (mods.PluginsKeptNow() != null) FillMods();
                 });
@@ -135,7 +135,7 @@ namespace CapriDesktop
                 string id = Mods.CogId(mod.File.Id);
                 rows.Add(new[] { "RUNS", null, null });
                 rows.Add(new[] { "Runs", PluginSettings.Run, Mods.RunsRow });
-                List<string> tools = new List<string>(capri.ModToolNames(mod.File.Id));
+                List<string> tools = new List<string>(neonApp.ModToolNames(mod.File.Id));
                 foreach (string kept in PluginSettings.Named(id, PluginSettings.Tool)) if (!tools.Contains(kept)) tools.Add(kept);
                 if (tools.Count > 0)
                 {
@@ -163,7 +163,7 @@ namespace CapriDesktop
             if (plugSheet != null && !plugSheet.IsDisposed && plugSheet.PluginId == plugin.Id) plugSheet.Close();
             try
             {
-                capri.ModList.RemovePlugin(plugin.Id);
+                neonApp.ModList.RemovePlugin(plugin.Id);
                 FillMods();
                 ModSays((plugin.Name ?? plugin.Id) + " is removed.", false);
             }
@@ -297,7 +297,7 @@ namespace CapriDesktop
             private void SignIn()
             {
                 string named = plugin.Name ?? plugin.Id;
-                if (!Question.Ask(this, "Sign in to " + named + "? Its server gets a key to your account. Capri keeps it sealed, for this plug-in only.", "Sign in")) return;
+                if (!Question.Ask(this, "Sign in to " + named + "? Its server gets a key to your account. DesktopNeon keeps it sealed, for this plug-in only.", "Sign in")) return;
                 signIn.Enabled = false;
                 signIn.Text = "Signing in";
                 Plugins.SignIn(PluginId, delegate(string problem)
@@ -362,7 +362,7 @@ namespace CapriDesktop
             List<string> shots = new List<string>();
             FormWindowState stateWas = WindowState;
             Mod running = null;
-            bool pickWas = capri.ModsPlugins;
+            bool pickWas = neonApp.ModsPlugins;
             try
             {
                 // Drawn where it can be seen: a minimised Mainframe draws as its title bar alone.
@@ -383,7 +383,7 @@ namespace CapriDesktop
                 PluginToolsListed = delegate(string id) { return id == "smoke-notes" ? tools : new List<PluginTool>(); };
                 // A code mod whose code names a website, the front door as this build carries it, and a skin.
                 Mod code = new Mod { File = Mods.ReadCode("// capri-mod: 1\n// id: smoke-weather\n// name: Smoke weather\n// version: 1.0.0\n// author: Smoke\n// description: Says the weather.\n// permissions: chat\n"
-                    + "using System; using CapriDesktop;\npublic class M : ICapriMod { string at = \"https://api.example-weather.invalid/today\"; public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }"), Path = "smoke-weather" + Mods.CodeExtension, Code = true, On = true };
+                    + "using System; using DesktopNeon;\npublic class M : INeonMod { string at = \"https://api.example-weather.invalid/today\"; public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }"), Path = "smoke-weather" + Mods.CodeExtension, Code = true, On = true };
                 byte[] doorBytes = Mods.CarriedBytes(Mods.DoorId);
                 Mod door = doorBytes == null ? null : new Mod { File = Mods.ReadCode(Mods.Words(doorBytes)), Path = Mods.DoorId + Mods.CodeExtension, Code = true, On = true };
                 Mod skin = new Mod { File = new ModFile { Id = "smoke-skin", Name = "Smoke skin", Version = "1.0", Author = "Smoke", Description = "A test skin.", WakeNames = new string[0] }, Path = "smoke-skin" + Mods.SkinExtension, Skin = true };
@@ -465,11 +465,11 @@ namespace CapriDesktop
                 // again once the cross is taken off.
                 ModsListed = modsWas;
                 PluginsListed = listedWas;
-                Mods mods = capri.ModList;
+                Mods mods = neonApp.ModList;
                 ModAsk = delegate { return true; };
                 string file = Path.Combine(folder, "cog-runs" + Mods.CodeExtension);
                 File.WriteAllText(file, "// capri-mod: 1\n// id: cog-runs\n// name: Cog Runs\n// version: 1.0.0\n// author: Smoke\n// description: A test.\n// permissions: chat\n"
-                    + "using System; using CapriDesktop;\npublic class M : ICapriMod { public void Start(ICapriHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }");
+                    + "using System; using DesktopNeon;\npublic class M : INeonMod { public void Start(INeonHost h) { } public bool Heard(string w) { return false; } public void Stop() { } }");
                 int before = mods.Running;
                 if (!ImportMod(file)) throw new Exception("The Runs check's mod was refused: " + ModStatusText);
                 running = mods.All.Find(each => each.File.Id == "cog-runs");
@@ -496,7 +496,7 @@ namespace CapriDesktop
             }
             finally
             {
-                capri.ModsPlugins = pickWas;
+                neonApp.ModsPlugins = pickWas;
                 PluginsListed = listedWas;
                 ModsListed = modsWas;
                 PluginToolsListed = toolsWas;
@@ -504,7 +504,7 @@ namespace CapriDesktop
                 if (running != null)
                 {
                     PluginSettings.Set(Mods.CogId("cog-runs"), PluginSettings.Run, Mods.RunsRow, Security.Preset, PluginSettings.Follows);
-                    try { capri.ModList.Remove(running); } catch (Exception) { }
+                    try { neonApp.ModList.Remove(running); } catch (Exception) { }
                 }
                 PluginSettings.Settings = settingsWas;
                 PluginSettings.SecondSide = sideWas;

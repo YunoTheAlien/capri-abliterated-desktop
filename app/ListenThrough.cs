@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Win32;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Windows' own "Listen to this device" on a mic or the cable's far end plays it out of a speaker all the time, so a screen
     // share or recording carries it as if a mic were left on. She only reads it and says so; she never changes a device.
@@ -37,7 +37,7 @@ namespace CapriDesktop
                             found.Add(new Found { Mic = Named(said) ?? "a recording device", Target = Played(said.GetValue(ListenTo) as string) });
                         }
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             return found;
         }
@@ -82,13 +82,13 @@ namespace CapriDesktop
         {
             List<Found> found;
             try { found = Read(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
             string first = null;
             lock (told)
                 foreach (Found one in found)
                 {
                     if (!told.Add(one.Mic + " > " + one.Target)) continue;
-                    CapriDesktop.Brain.Log("mic", -1, "Listen to this device is on: " + one.Mic + " plays out of " + one.Target + ".");
+                    DesktopNeon.Brain.Log("mic", -1, "Listen to this device is on: " + one.Mic + " plays out of " + one.Target + ".");
                     if (first == null) first = Line(one);
                 }
             return first;

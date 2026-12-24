@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her quiet, two ways: Mute her lasts until turned off; the Quiet timer, her Quiet key and an ask last a random time
     // between the timer's min and max hours, unless they name a time. Each switch shows only its own.
@@ -45,9 +45,9 @@ namespace CapriDesktop
         // their settings window. Mute her joins over the Quiet timer from GAMES when the page is regrouped.
         private void BuildQuiet(int c, int top)
         {
-            quietSwitch = Switch("Quiet timer", c, top, delegate { if (!syncing) capri.SetQuiet(quietSwitch.Checked); });
+            quietSwitch = Switch("Quiet timer", c, top, delegate { if (!syncing) neonApp.SetQuiet(quietSwitch.Checked); });
             quietSwitch.AccessibleName = "Quiet timer. She stops talking on her own for a while and only answers when you talk to her, the same as her Quiet key";
-            focusSwitch = Switch("Focus mode", c, top + Row, delegate { if (!syncing) capri.SetFocus(focusSwitch.Checked); });
+            focusSwitch = Switch("Focus mode", c, top + Row, delegate { if (!syncing) neonApp.SetFocus(focusSwitch.Checked); });
             focusSwitch.AccessibleName = "Focus mode. While an app you added is in front, her timers and chatter slow by While working";
             focusKey = Make(FocusLabel, 28 + c, top + Row * 2 + 3, 328, 22, delegate { OpenWorkApps(); });
             focusKey.AccessibleName = FocusLabel + ": focus and quiet, each with its own switch and settings, and which apps count as work";
@@ -55,8 +55,8 @@ namespace CapriDesktop
 
         private void UseCallApps()
         {
-            capri.SetCallApps(callApps.Box.Text);
-            callApps.Box.Text = capri.CallAppsSaid;
+            neonApp.SetCallApps(callApps.Box.Text);
+            callApps.Box.Text = neonApp.CallAppsSaid;
         }
 
         // Focus's controls live in the Focus / Quiet settings window; one is made, unshown, when they're asked for before it opens.
@@ -79,21 +79,21 @@ namespace CapriDesktop
 
         private void SyncFocus()
         {
-            whileWorking.Value = capri.WhileWorking - Working.Least;
+            whileWorking.Value = neonApp.WhileWorking - Working.Least;
             whileWorkingName.Text = WhileWorkingNames[whileWorking.Value];
             if (modTimers != null && !modTimers.IsDisposed)
             {
-                modTimers.Value = capri.ModTimers - Working.Least;
+                modTimers.Value = neonApp.ModTimers - Working.Least;
                 modTimersName.Text = WhileWorkingNames[modTimers.Value];
             }
-            quietMin.Value = capri.QuietMinHours - 1;
+            quietMin.Value = neonApp.QuietMinHours - 1;
             quietMinName.Text = QuietMinNames[quietMin.Value];
-            int max = capri.QuietMaxHours;
+            int max = neonApp.QuietMaxHours;
             quietMax.Value = max <= 0 ? QuietMaxNames.Length - 1 : max - 2;
             quietMaxName.Text = QuietMaxNames[quietMax.Value];
-            quietCalls.Checked = capri.QuietOnCalls;
-            quietVideos.Checked = capri.QuietOnVideos;
-            if (!callApps.Box.Focused) callApps.Box.Text = capri.CallAppsSaid;
+            quietCalls.Checked = neonApp.QuietOnCalls;
+            quietVideos.Checked = neonApp.QuietOnVideos;
+            if (!callApps.Box.Focused) callApps.Box.Text = neonApp.CallAppsSaid;
         }
 
         private int quietShownAt;
@@ -104,26 +104,26 @@ namespace CapriDesktop
         internal void QuietTick()
         {
             if (quietSwitch == null) return;
-            bool timed = capri.QuietTimed, muted = capri.MuteOn;
-            if (quietSwitch.Checked == timed && gameMute.Checked == muted && focusSwitch.Checked == capri.FocusOn && (quietSaid != QuietTimer) == timed && unchecked(Environment.TickCount - quietShownAt) < 1000) return;
+            bool timed = neonApp.QuietTimed, muted = neonApp.MuteOn;
+            if (quietSwitch.Checked == timed && gameMute.Checked == muted && focusSwitch.Checked == neonApp.FocusOn && (quietSaid != QuietTimer) == timed && unchecked(Environment.TickCount - quietShownAt) < 1000) return;
             QuietShow();
         }
 
         private void QuietShow()
         {
             quietShownAt = Environment.TickCount;
-            bool flipped = quietSwitch.Checked != capri.QuietTimed || gameMute.Checked != capri.MuteOn || focusSwitch.Checked != capri.FocusOn;
+            bool flipped = quietSwitch.Checked != neonApp.QuietTimed || gameMute.Checked != neonApp.MuteOn || focusSwitch.Checked != neonApp.FocusOn;
             bool was = syncing;
             syncing = true;
             try
             {
-                quietSwitch.Checked = capri.QuietTimed;
-                gameMute.Checked = capri.MuteOn;
-                focusSwitch.Checked = capri.FocusOn;
-                if (FocusBuilt) { quietBox.Checked = capri.QuietTimed; focusBox.Checked = capri.FocusOn; }
+                quietSwitch.Checked = neonApp.QuietTimed;
+                gameMute.Checked = neonApp.MuteOn;
+                focusSwitch.Checked = neonApp.FocusOn;
+                if (FocusBuilt) { quietBox.Checked = neonApp.QuietTimed; focusBox.Checked = neonApp.FocusOn; }
             }
             finally { syncing = was; }
-            string said = capri.QuietLeft;
+            string said = neonApp.QuietLeft;
             if (quietSaid != said) quietSwitch.Text = quietSaid = said;
             // The Toggles window's Mute, Quiet timer and Focus rows follow too, when it is open and one of them flipped. Not on
             // the countdown's every second: its sync opens each of her menus to tick them, and once a second left every window stuttering.
@@ -141,7 +141,7 @@ namespace CapriDesktop
         {
             FocusMade();
             Press(max ? quietMax : quietMin, steps);
-            capri.SetQuietHours(quietMin.Value + 1, MaxHoursAt(quietMax.Value));
+            neonApp.SetQuietHours(quietMin.Value + 1, MaxHoursAt(quietMax.Value));
         }
     }
 
@@ -400,7 +400,7 @@ namespace CapriDesktop
             bool foreverWas = preferences.QuietForever, callsWas = preferences.NoQuietCalls, videosWas = preferences.NoQuietVideos;
             string appsWas = preferences.CallApps;
             long fedWas = preferences.FedAt;
-            ICapriPet petWas = petStandIn;
+            INeonPet petWas = petStandIn;
             Func<Sight> aheadWas = Working.Ahead;
             string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "capri-quiet-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
@@ -580,7 +580,7 @@ namespace CapriDesktop
                 {
                     string tool;
                     ToolArguments args;
-                    if (!Hands.Heard(words[i, 0], out tool, out args) || tool != "capri_settings" || args.Name != words[i, 1] || args.Action != words[i, 2])
+                    if (!Hands.Heard(words[i, 0], out tool, out args) || tool != "neon_settings" || args.Name != words[i, 1] || args.Action != words[i, 2])
                         wrong.Add("\"" + words[i, 0] + "\" went to " + tool + " " + (args == null ? "" : args.Name + " " + args.Action));
                 }
                 foreach (string pc in new[] { "mute pc", "mute the pc", "mute my computer", "mute sound", "mute it", "mute everything", "Capri, mute the PC", "silence the pc" })
@@ -600,17 +600,17 @@ namespace CapriDesktop
                 if (MuteOn) SetMute(false);
                 mainframe.OpenToggles();
                 Application.DoEvents();
-                string said = Hands.Do("capri_settings", new ToolArguments { Action = "on", Name = "mute_her" });
+                string said = Hands.Do("neon_settings", new ToolArguments { Action = "on", Name = "mute_her" });
                 mainframe.Sync();
                 Application.DoEvents();
                 if (!MuteOn || !mainframe.MuteShown || !(mainframe.TogglesText ?? "").Contains("Mute her on") || said != "Turned Mute her on.") wrong.Add("mute_her on: " + MuteOn + " / " + mainframe.MuteShown + " / " + said);
-                said = Hands.Do("capri_settings", new ToolArguments { Action = "off", Name = "mute_her" });
+                said = Hands.Do("neon_settings", new ToolArguments { Action = "off", Name = "mute_her" });
                 mainframe.Sync();
                 Application.DoEvents();
                 if (MuteOn || mainframe.MuteShown || !(mainframe.TogglesText ?? "").Contains("Mute her off")) wrong.Add("mute_her off: " + MuteOn + " / " + said);
                 foreach (bool on in new[] { !focusWas, focusWas })
                 {
-                    said = Hands.Do("capri_settings", new ToolArguments { Action = on ? "on" : "off", Name = "focus_mode" });
+                    said = Hands.Do("neon_settings", new ToolArguments { Action = on ? "on" : "off", Name = "focus_mode" });
                     mainframe.Sync();
                     Application.DoEvents();
                     if (FocusOn != on || LoadPreferences().NoFocus == on || !(mainframe.TogglesText ?? "").Contains("Focus mode " + (on ? "on" : "off"))) wrong.Add("focus_mode " + on + ": " + FocusOn + " / " + said);

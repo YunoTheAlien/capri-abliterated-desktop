@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her window tool's moves (Lachy): maximize, restore, snap, send to another monitor, move and resize, on any
     // monitor. What she says is where the window really ended up, read back afterwards.

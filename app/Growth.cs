@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Growth by feedback: talking to her or a kind act gives the personality and mood she is in a
     // point, drift-joined ones half, one set on purpose two. It never fades, and only sets how far their lines grow.

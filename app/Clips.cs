@@ -12,7 +12,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class ClipBuffer : IDisposable
     {
@@ -88,7 +88,7 @@ namespace CapriDesktop
                 if (!on) { Clear(); game = null; }
                 if (on && capture == null)
                 {
-                    capture = Worker(Pump, "Capri clip buffer");
+                    capture = Worker(Pump, "DesktopNeon clip buffer");
                     try { capture.Start(); }
                     catch { capture = null; enabled = false; throw; }
                 }
@@ -172,7 +172,7 @@ namespace CapriDesktop
                             long heardAt;
                             bool read = false;
                             try { read = tap.Read(null, null, out heardAt, delegate(byte[] pcm, long at, int rate) { AddSound(pcm, at, rate, true); }); }
-                            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                             if (!read) { tap.Dispose(); tap = null; }
                         }
                         if (tick >= nextAt)
@@ -212,7 +212,7 @@ namespace CapriDesktop
                     }
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             finally
             {
                 frames.Close("switched off");
@@ -462,7 +462,7 @@ namespace CapriDesktop
                         if (reuse) { recent = save.Done.Task; recentAt = clock(); recentSession = capturedSession; recentSeconds = seconds; recentSettings = chosen; }
                         if (writer == null)
                         {
-                            writer = Worker(Write, "Capri clip writer");
+                            writer = Worker(Write, "DesktopNeon clip writer");
                             try { writer.Start(); } catch { writer = null; throw; }
                         }
                     }
@@ -505,8 +505,24 @@ namespace CapriDesktop
         // After a clip saves, off the UI thread: its path, how many seconds, and the game.
         internal Action<string, double, string, string> Saved;
 
-        // Where clips go: Videos\Capri Clips, wherever Windows keeps their Videos.
-        internal static string Folder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Capri Clips"); } }
+        // Where clips go: Videos\DesktopNeon Clips, wherever Windows keeps their Videos. The folder from before DesktopNeon
+        // is moved there once; one that can't be moved stays where it is and is still used.
+        internal static string Folder { get { return folder ?? (folder = Moved()); } }
+        private static string folder;
+
+        private static string Moved()
+        {
+            string videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), now = Path.Combine(videos, "DesktopNeon Clips"), old = Path.Combine(videos, "Capri Clips");
+#if CHECKS
+            // A check build never moves this PC's own folder.
+            return Directory.Exists(old) && !Directory.Exists(now) ? old : now;
+#else
+            try { if (Directory.Exists(old) && !Directory.Exists(now)) Directory.Move(old, now); }
+            catch (IOException caughtOne) { Brain.Caught(caughtOne); return old; }
+            catch (UnauthorizedAccessException caughtOne) { Brain.Caught(caughtOne); return old; }
+            return now;
+#endif
+        }
 
         // What she says for a saved clip: how long and of what, without the file's path, which the CLIP SAVED popup shows.
         internal static string Spoken(string result)
@@ -854,7 +870,7 @@ namespace CapriDesktop
             catch (Exception error) { return new ClipResult { Problem = "Couldn't save that clip: " + Brain.Plainly("clips", error) }; }
             finally
             {
-                if (temporary != null) { try { File.Delete(temporary); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                if (temporary != null) { try { File.Delete(temporary); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 if (started) MFShutdown();
                 if (initialized) CoUninitialize();
             }

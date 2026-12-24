@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.Serialization;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The learner's cards as rounds of three: each with its romaji, then matched to it without; a test of every card
     // passes a set (hiragana, katakana), then words, matched to their romaji.

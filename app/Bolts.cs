@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Everything her cursor's electricity can be tuned by, in pixels at 100% scale and seconds.
     internal sealed class BoltLook

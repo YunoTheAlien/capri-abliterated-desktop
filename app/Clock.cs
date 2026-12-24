@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her one clock: every timed thing is a named entry on one due list, and one thread sleeps to the soonest, a second
     // at most. Window work is posted, which a busy window can't starve; off-thread work goes to the pool.
@@ -147,7 +147,7 @@ namespace CapriDesktop
                 job.Thread = window ? SynchronizationContext.Current as System.Windows.Forms.WindowsFormsSynchronizationContext : null;
                 if (counter == null)
                 {
-                    counter = new System.Threading.Thread(Count) { IsBackground = true, Name = "Capri clock", Priority = ThreadPriority.AboveNormal };
+                    counter = new System.Threading.Thread(Count) { IsBackground = true, Name = "DesktopNeon clock", Priority = ThreadPriority.AboveNormal };
                     counter.Start();
                 }
                 Monitor.PulseAll(gate);
@@ -233,8 +233,8 @@ namespace CapriDesktop
             catch (Exception caughtOne)
             {
                 // Which job threw, for her log: the caught line alone names only this file.
-                CapriDesktop.Brain.Log("clock", -1, "The job " + job.Name + " threw " + caughtOne.GetType().Name + ".");
-                CapriDesktop.Brain.Caught(caughtOne);
+                DesktopNeon.Brain.Log("clock", -1, "The job " + job.Name + " threw " + caughtOne.GetType().Name + ".");
+                DesktopNeon.Brain.Caught(caughtOne);
             }
             // Run: counted back in. A window repeat waits YieldMs before the next, so her window's queue empties now
             // and then: Windows only sends a window timer's tick (Door 2's other screens) when nothing waits.
@@ -367,7 +367,7 @@ namespace CapriDesktop
                 say = !stallSaid.TryGetValue(name, out said) || now - said > Stopwatch.Frequency * 60;
                 if (say) stallSaid[name] = now;
             }
-            if (say) CapriDesktop.Brain.Log("stall", -1, name + " held her window " + Math.Round(ms) + " ms");
+            if (say) DesktopNeon.Brain.Log("stall", -1, name + " held her window " + Math.Round(ms) + " ms");
         }
 
         internal static long Stalls { get { lock (stalls) return stallCount; } }
@@ -518,7 +518,7 @@ namespace CapriDesktop
                             if (inner != null) return DelegateName(inner, depth + 1);
                         }
                 }
-                return (work.Method.DeclaringType != null ? Plain(work.Method.DeclaringType) + "." : "") + CapriDesktop.Companion.Sender(work);
+                return (work.Method.DeclaringType != null ? Plain(work.Method.DeclaringType) + "." : "") + DesktopNeon.Companion.Sender(work);
             }
 
             // A type's name without the compiler's: "<Load>d__5" is Load in its class, a closure is its class.
@@ -725,8 +725,8 @@ namespace CapriDesktop
             if (loggedAt == 0) loggedAt = now;
             if ((now - loggedAt) / Stopwatch.Frequency < 300) return;
             loggedAt = now;
-            CapriDesktop.Brain.Log("clock", -1, Summary(5));
-            CapriDesktop.Brain.Log("memory", -1, MemorySaid());
+            DesktopNeon.Brain.Log("clock", -1, Summary(5));
+            DesktopNeon.Brain.Log("memory", -1, MemorySaid());
         }
 
         // Her memory and Windows' objects, a line every five minutes, so growth over a long session shows.

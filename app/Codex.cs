@@ -7,10 +7,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 #if CROSS
-using Companion = CapriDesktop.Pet;
+using Companion = DesktopNeon.Pet;
 #endif
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her codex: named text sections fetched from the release, deflated so nothing reads as text, with their SHA-256
     // first so a changed byte isn't read. Written by a build with the sections attached, read by any.
@@ -82,14 +82,14 @@ namespace CapriDesktop
                 foreach (string one in Both(shipped, moods))
                 {
                     try { if (Dynamics.OffByDefaultFor(one)) off.Add(one); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             s["off"] = string.Join("\n", off.ToArray());
             if (Dynamics.SenpaiRetunedFor != null)
             {
                 string[,] rows = null;
                 try { rows = Dynamics.SenpaiRetunedFor(); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 if (rows != null) s["retune"] = Grid(rows);
             }
             Put(s, "body", Ask(Interests.BodyFor));
@@ -107,7 +107,7 @@ namespace CapriDesktop
                 {
                     string story = null;
                     try { story = Lore.StoryMoodFor(one); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     if (!string.IsNullOrEmpty(story)) stories.Add(one + "\t" + story);
                 }
                 s["storymood"] = string.Join("\n", stories.ToArray());
@@ -117,7 +117,7 @@ namespace CapriDesktop
                 for (int i = 0; i < 5; i++)
                 {
                     try { Put(s, "lines/" + i, Sayings.SenpaiSectionFor(i)); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             Put(s, "touch", Touch.SenpaiTouch);
             Put(s, "extended", Extended.Text);
@@ -130,7 +130,7 @@ namespace CapriDesktop
                 {
                     VoiceProfile v = null;
                     try { v = VoiceProfiles.SenpaiVoice(one); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     if (v != null) s["voice/" + one] = v.Pitch + "," + v.Speed + "," + v.Volume + "," + v.Robot + "," + v.Glitch;
                 }
             if (Personalities.RepairData != null && Personalities.RepairData.Length == 3) s["repair"] = string.Join("\n", Personalities.RepairData);
@@ -154,7 +154,7 @@ namespace CapriDesktop
             }
             Dictionary<string, string> s = null;
             try { s = Sections(Unpacked(File.ReadAllBytes(path))); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (s == null)
             {
                 Brain.Log("files", -1, "Her codex could not be read, so it was not used.");
@@ -307,7 +307,7 @@ namespace CapriDesktop
             foreach (string pattern in Every)
             foreach (string one in Directory.GetFiles(data, pattern))
                 if (keep == null || !string.Equals(System.IO.Path.GetFileName(one), keep, StringComparison.OrdinalIgnoreCase))
-                    try { File.Delete(one); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { File.Delete(one); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static bool Fine(string path) { return ReleaseFile.Matches(path, CodexSum.Sha, CodexSum.Size); }
@@ -341,7 +341,7 @@ namespace CapriDesktop
                     return;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static string MendedName(string[] data, string chosen)
@@ -472,7 +472,7 @@ namespace CapriDesktop
             {
                 ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
                 HttpWebRequest request = NetPolicy.Open(NetPolicy.Models, Address(name));
-                request.UserAgent = CapriDesktop.Anon.Agent;
+                request.UserAgent = DesktopNeon.Anon.Agent;
                 request.Timeout = 30000;
                 request.ReadWriteTimeout = 60000;
                 using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
@@ -500,7 +500,7 @@ namespace CapriDesktop
             finally
             {
                 try { if (File.Exists(part)) File.Delete(part); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 

@@ -2,7 +2,7 @@ using System;
 using System.Drawing;
 using System.Globalization;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One log line per try at a pat, from the cursor coming onto her until it leaves or a pat lands, so a missed pat
     // says why in numbers: where, how long, how far, how many turns, what the level wanted, her head band.

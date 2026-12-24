@@ -14,7 +14,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // An explicit, local-only game session. No general computer tools, browser, text entry or shell.
     internal sealed partial class OfflineGame

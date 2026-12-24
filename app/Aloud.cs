@@ -10,7 +10,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // "say <words>" says exactly their words, and "read this aloud" reads the text in a window: what is selected, else the
     // file the window has open from the top, else the line the caret is on, or all of it when they ask for all of it.
@@ -190,7 +190,7 @@ namespace CapriDesktop
                     if (value.IndexOf('\n') < 0 && value.Length < 2048 && (Regex.IsMatch(value, @"^(?:file|https?)://", Loose) || Regex.IsMatch(value, @"^[A-Za-z]:[\\/]") || Regex.IsMatch(value, @"^[\w-]+(?:\.[\w-]+)+(?:/|$)"))) return value.Trim();
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return null;
         }
 
@@ -224,7 +224,7 @@ namespace CapriDesktop
                 foreach (string pattern in new[] { name + ".lnk", name + ".*.lnk" })
                     foreach (string link in Directory.GetFiles(recent, pattern)) links.Add(new FileInfo(link));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
             links.Sort(delegate(FileInfo one, FileInfo other) { return other.LastWriteTimeUtc.CompareTo(one.LastWriteTimeUtc); });
             foreach (FileInfo link in links)
             {
@@ -247,7 +247,7 @@ namespace CapriDesktop
                 string target = shortcut.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, shortcut, null) as string;
                 return string.IsNullOrEmpty(target) ? null : target;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
             finally
             {
                 if (shortcut != null && Marshal.IsComObject(shortcut)) Marshal.ReleaseComObject(shortcut);
@@ -417,7 +417,7 @@ namespace CapriDesktop
                 AutomationElement valued = root.FindFirst(TreeScope.Subtree, new PropertyCondition(AutomationElement.IsValuePatternAvailableProperty, true));
                 return valued == null ? null : Clean(((ValuePattern)valued.GetCurrentPattern(ValuePattern.Pattern)).Current.Value);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return null; }
         }
 
         private static string Clean(string text)
@@ -494,7 +494,7 @@ namespace CapriDesktop
             {
                 string read = null, problem = null, file = null;
                 try { read = AloudText(reading, out problem, out file); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); problem = "I couldn't read that."; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); problem = "I couldn't read that."; }
                 Post(delegate
                 {
                     if (ticket != asking) return;
@@ -529,7 +529,7 @@ namespace CapriDesktop
             string clip = null;
             Func<string> clipboard = AloudClipboard;
             if (clipboard != null) clip = clipboard();
-            else Invoke(new Action(delegate { try { if (Clipboard.ContainsText()) clip = Clipboard.GetText(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }));
+            else Invoke(new Action(delegate { try { if (Clipboard.ContainsText()) clip = Clipboard.GetText(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }));
             if (!string.IsNullOrWhiteSpace(clip)) return clip.Trim();
             string named = window == IntPtr.Zero ? "the window in front" : Aloud.Title(window);
             problem = reading.Whole ? "There's no text I can read in " + named + ", and nothing on the clipboard." : "There's nothing selected in " + named + " and no line to read, and nothing on the clipboard.";
@@ -639,7 +639,7 @@ namespace CapriDesktop
                 string text = null, problem = null;
                 Aloud.Place next = null;
                 try { text = Aloud.Piece(at, out next, out problem); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); problem = "I couldn't read " + Path.GetFileName(at.Path) + "."; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); problem = "I couldn't read " + Path.GetFileName(at.Path) + "."; }
                 Post(delegate
                 {
                     aloudFetching = false;
@@ -745,7 +745,7 @@ namespace CapriDesktop
             finally
             {
                 Aloud.FileOf = fileWas; Aloud.FrontWindow = frontWas; StopAloud(); aloudKept.Clear(); aloudLastFile = null;
-                try { Directory.Delete(folder, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { Directory.Delete(folder, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             checks.Add("PASS with nothing selected the file a window has open is read whole from the top, a piece at a time to its end; stopped part way it keeps its place, and \"carry on\" reads again from the part it stopped on");
         }

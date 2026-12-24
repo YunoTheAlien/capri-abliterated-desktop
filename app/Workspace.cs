@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class WorkspaceItem
     {
@@ -130,7 +130,7 @@ namespace CapriDesktop
         internal static readonly string[] Models = { "Default", "Opus", "Sonnet", "Haiku" };
         internal readonly string Root, Pipe;
         internal string Executable;
-        // Her own folder for chats started without picking one: Capri\Workspace in their profile, the same on every PC,
+        // Her own folder for chats started without picking one: DesktopNeon\Workspace in their profile, the same on every PC,
         // never Documents, which is often in OneDrive, where Claude Code's small fast writes would sync. Made on first
         // need, never emptied.
         private static readonly string defaultHome = HomeFolder(), defaultFallback = Spare();
@@ -174,7 +174,7 @@ namespace CapriDesktop
                 try
                 {
                     // Read sharing, so a last save still being written as she reopens is waited out rather than lost.
-                    Dictionary<string, object> row = HuskJson.Read(CapriDesktop.Notes.ReadAll(file)) as Dictionary<string, object>;
+                    Dictionary<string, object> row = HuskJson.Read(DesktopNeon.Notes.ReadAll(file)) as Dictionary<string, object>;
                     string id = HuskJson.Text(row, "id");
                     if (!Key(id) || !string.Equals(Path.GetFileNameWithoutExtension(file), id, StringComparison.Ordinal)) throw new FormatException("Invalid chat id.");
                     WorkspaceChat chat = new WorkspaceChat { Id = id, Title = HuskJson.Text(row, "title"), Folder = HuskJson.Text(row, "folder"), Session = HuskJson.Text(row, "session"),
@@ -214,7 +214,7 @@ namespace CapriDesktop
                 catch (Exception error) { Problems.Add("Couldn't load " + Path.GetFileName(file) + ": " + error.Message); }
             }
             if (chats.Count > 0) Listen();
-            saver = new Thread(SaveLoop) { IsBackground = true, Name = "Capri Workspace saves" };
+            saver = new Thread(SaveLoop) { IsBackground = true, Name = "DesktopNeon Workspace saves" };
             saver.Start();
         }
 
@@ -390,12 +390,20 @@ namespace CapriDesktop
         internal static string HomeFolder()
         {
             string profile = "";
-            try { profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (string.IsNullOrEmpty(profile) || !Path.IsPathRooted(profile)) return Spare();
-            return Path.Combine(profile, "Capri", "Workspace");
+            return Kept(profile);
         }
 
-        private static string Spare() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Capri", "Workspace"); }
+        private static string Spare() { return Kept(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)); }
+
+        // DesktopNeon\Workspace, or the folder from before DesktopNeon where one exists: Claude Code keeps each chat's
+        // session by its folder's path, so a moved folder would lose them.
+        private static string Kept(string under)
+        {
+            string old = Path.Combine(under, "Capri", "Workspace");
+            return Directory.Exists(old) ? old : Path.Combine(under, "DesktopNeon", "Workspace");
+        }
 
         private string FallbackHome()
         {
@@ -994,7 +1002,7 @@ namespace CapriDesktop
                     return false;
                 }
                 string prompt = Compose(text, turn.Files);
-                new Thread(delegate() { Run(turn, exe, prompt); }) { IsBackground = true, Name = "Capri Workspace turn" }.Start();
+                new Thread(delegate() { Run(turn, exe, prompt); }) { IsBackground = true, Name = "DesktopNeon Workspace turn" }.Start();
             }
             Notify(chat, null);
             return true;
@@ -1527,7 +1535,7 @@ namespace CapriDesktop
                 turn.Cancel.Set();
                 End(turn);
             }
-            new Thread(delegate() { try { RecordStop(turn); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }) { IsBackground = true, Name = "Capri Workspace stop" }.Start();
+            new Thread(delegate() { try { RecordStop(turn); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }) { IsBackground = true, Name = "DesktopNeon Workspace stop" }.Start();
         }
 
         private void RecordStop(WorkspaceTurn turn)
@@ -1584,7 +1592,7 @@ namespace CapriDesktop
                 if (file.Exists && file.Length > 64 * 1024) file.Delete();
                 File.AppendAllText(log, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) + " " + key + ": " + outcome + Environment.NewLine);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal bool Answer(WorkspaceChat chat, WorkspaceApproval ask, bool allow, bool always, string reason)
@@ -1836,7 +1844,7 @@ namespace CapriDesktop
             {
                 if (closed || server != null) return;
                 waiting = MakePipe(true);
-                server = new Thread(Serve) { IsBackground = true, Name = "Capri Workspace" };
+                server = new Thread(Serve) { IsBackground = true, Name = "DesktopNeon Workspace" };
                 server.Start();
             }
         }
@@ -1897,9 +1905,9 @@ namespace CapriDesktop
                             byte[] bytes = Encoding.UTF8.GetBytes(answer);
                             WorkspaceHook.Write(pipe, bytes, 5000);
                         }
-                        catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                         finally { lock (pipeGate) clients.Remove(pipe); pipe.Dispose(); }
-                    }) { IsBackground = true, Name = "Capri Workspace approval" }.Start();
+                    }) { IsBackground = true, Name = "DesktopNeon Workspace approval" }.Start();
                 }
             }
             catch (Exception error)
@@ -1998,7 +2006,7 @@ namespace CapriDesktop
             if (!covered)
             {
                 turn.Uncovered = true;
-                Add(turn.Chat, new WorkspaceItem { Kind = "note", Text = "Undo can't cover this edit: Capri's approval hook didn't run.", Turn = turn.Id });
+                Add(turn.Chat, new WorkspaceItem { Kind = "note", Text = "Undo can't cover this edit: DesktopNeon's approval hook didn't run.", Turn = turn.Id });
             }
         }
 
@@ -2072,7 +2080,7 @@ namespace CapriDesktop
                     if (!seen.Add(WorkspacePaths.Final(path))) { saved["done"] = true; continue; }
                     bool same = false;
                     try { same = WorkspacePaths.Matches(path, HuskJson.Get(saved, "end") as Dictionary<string, object>); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     if (!same) changed.Add(path);
                     else Restore(file, row, saved, restored, removed);
                 }
@@ -2186,8 +2194,8 @@ namespace CapriDesktop
                         if (pending) WriteChat(chat, true);
                     }
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            }) { IsBackground = true, Name = "Capri Workspace last saves" };
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+            }) { IsBackground = true, Name = "DesktopNeon Workspace last saves" };
             last.Start();
             last.Join(3000);
             lock (pipeGate)

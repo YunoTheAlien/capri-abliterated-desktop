@@ -9,7 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
@@ -74,7 +74,7 @@ namespace CapriDesktop
             modLooking = true;
             ShowUpdateKey();
             if (!quiet) ModSays("Looking in the mods directory for updates...", false);
-            List<Mod> installed = new List<Mod>(capri.ModList.All);
+            List<Mod> installed = new List<Mod>(neonApp.ModList.All);
             ModsSheet open = !quiet && browser != null && browser.Visible ? browser : null;
             int ticket = open == null ? 0 : open.LoadTicket;
             ModRun(delegate
@@ -141,7 +141,7 @@ namespace CapriDesktop
             next = delegate
             {
                 // A mod removed since the look isn't put back.
-                while (pending.Count > 0 && !capri.ModList.All.Exists(mod => string.Equals(mod.File.Id, pending[0].Id, StringComparison.OrdinalIgnoreCase)))
+                while (pending.Count > 0 && !neonApp.ModList.All.Exists(mod => string.Equals(mod.File.Id, pending[0].Id, StringComparison.OrdinalIgnoreCase)))
                 {
                     ModDirectory.Forget(new List<ModListing> { pending[0] });
                     pending.RemoveAt(0);
@@ -163,7 +163,7 @@ namespace CapriDesktop
                 ModSays("Updating " + listing.Title + "...", false);
                 string ready = listing.Fetched != null && File.Exists(listing.Fetched) ? listing.Fetched : null;
                 listing.Fetched = null;
-                Mods mods = capri.ModList;
+                Mods mods = neonApp.ModList;
                 List<Mod> listed = new List<Mod>(mods.All);
                 ModRun(delegate
                 {
@@ -188,7 +188,7 @@ namespace CapriDesktop
                             {
                                 try
                                 {
-                                    if (capri.ModList.Update(file, ModAsk) != null) done.Add(listing);
+                                    if (neonApp.ModList.Update(file, ModAsk) != null) done.Add(listing);
                                     else kept.Add(listing);
                                 }
                                 catch (Exception error)
@@ -290,7 +290,7 @@ namespace CapriDesktop
                 {
                     Heading(this, heading, new Point(Z(24), Z(15)), Display(15f * zoom), Rose, 0);
                     Key shut = new Key();
-                    shut.Bounds = Box(wide - 54, 20, 26, 22);
+                    shut.Bounds = Box(wide - 54, TitleKeysTop, 26, 22);
                     shut.Glyph = 2;
                     shut.AccessibleName = "Close";
                     shut.Click += delegate { Close(); };
@@ -305,7 +305,7 @@ namespace CapriDesktop
             protected Key Tucks(Action before)
             {
                 Key tuck = new Key();
-                tuck.Bounds = Box(designWide - 84, 20, 26, 22);
+                tuck.Bounds = Box(designWide - 84, TitleKeysTop, 26, 22);
                 tuck.Glyph = 1;
                 tuck.AccessibleName = "Minimize";
                 tuck.Click += delegate { if (before != null) before(); Hide(); };
@@ -606,7 +606,7 @@ namespace CapriDesktop
 
             private bool Have(ModListing listing)
             {
-                return Frame.capri.ModList.All.Exists(installed => string.Equals(installed.File.Id, listing.Id, StringComparison.OrdinalIgnoreCase));
+                return Frame.neonApp.ModList.All.Exists(installed => string.Equals(installed.File.Id, listing.Id, StringComparison.OrdinalIgnoreCase));
             }
 
             internal void LoadMods()
@@ -667,7 +667,7 @@ namespace CapriDesktop
                 {
                     Image picture = null;
                     try { picture = ModDirectory.Picture(ModDirectory.Preview(listing, ModDirectory.PreviewFolder)); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     Back(delegate
                     {
                         loading.Remove(sha);
@@ -736,7 +736,7 @@ namespace CapriDesktop
                 Says((update ? "Updating " : "Downloading ") + listing.Title + "...", false);
                 Fill();
                 string under = ModDownloads;
-                Mods mods = Frame.capri.ModList;
+                Mods mods = Frame.neonApp.ModList;
                 List<Mod> listed = new List<Mod>(mods.All);
                 Run(delegate
                 {
@@ -849,7 +849,7 @@ namespace CapriDesktop
                 {
                     List<string> lines = null;
                     try { lines = ModDirectory.Readme(listing); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     Back(delegate { ShowLines(lines); });
                 });
             }

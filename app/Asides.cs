@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal enum AsideKind { Add, Change, Stop, Chat, Status, Screen, Tool }
 
@@ -823,7 +823,7 @@ namespace CapriDesktop
             overHeld = false;
             // Listen for Capri waits to hear whether the line was for her. On a call every line is, so talking over her stops
             // her there and then (Lachy).
-            if (preferences.ListenCapri && !CallModeOn)
+            if (preferences.ListenNeon && !CallModeOn)
             {
                 nameOver = true;
                 return true;
@@ -963,7 +963,7 @@ namespace CapriDesktop
             if (CallModeOn) { if (problem != null) mainframe.VoiceNote(problem, true); else if (line != null) HearCall(line, true); return; }
             if (problem != null) { mainframe.VoiceNote(problem, true); return; }
             if (string.IsNullOrEmpty(text)) { mainframe.VoiceNote(NoWords, false); return; }
-            mainframe.VoiceNote(chatting && local && preferences.ListenCapri ? LocalListening : "Heard you.", false);
+            mainframe.VoiceNote(chatting && local && preferences.ListenNeon ? LocalListening : "Heard you.", false);
             Commentary.Stage.Hear(text, true);
             Hear(text, text, "> you: ", 0, false, null, true);
         }

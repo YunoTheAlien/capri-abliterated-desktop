@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {

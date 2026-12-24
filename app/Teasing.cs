@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Teasing when she's wanting: now and then a teasing line of her own, and the scene she offers is a
     // teasing one. Playful and romantic here; her other side's own comes from its own file.

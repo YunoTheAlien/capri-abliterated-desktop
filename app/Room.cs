@@ -5,17 +5,17 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
-    // The Room camera: the Room page in its own window, its frames going to Capri Camera, one feed at a time with Capri
+    // The Room camera: the Room page in its own window, its frames going to DesktopNeon Camera, one feed at a time with Capri
     // only. Nothing leaves this PC: RoomHost serves the page from 127.0.0.1, so it runs with no relay, counting or free
     // brain.
     internal sealed partial class Companion
     {
         private RoomHost roomHost;
-        private CapriCamera roomCamera;
+        private NeonCamera roomCamera;
         private readonly object roomGate = new object();
-        // True while the Room feed is the one on Capri Camera.
+        // True while the Room feed is the one on DesktopNeon Camera.
         private volatile bool roomFeed;
 
         internal static string RemotePage
@@ -31,7 +31,7 @@ namespace CapriDesktop
 
         internal const string NoRoom = "Room isn't available until we have our own server.";
 
-        // Room on Capri Camera. Her own picture stops feeding it first, so the two never fight over the device.
+        // Room on DesktopNeon Camera. Her own picture stops feeding it first, so the two never fight over the device.
         internal void OpenRoomWindow()
         {
             if (string.IsNullOrEmpty(RemotePage)) { Remark("", NoRoom, true); return; }
@@ -46,8 +46,8 @@ namespace CapriDesktop
                 try
                 {
                     roomHost = new RoomHost(RemotePage);
-                    roomHost.CameraState = delegate { return CapriCamera.State; };
-                    roomHost.CameraInstall = CapriCamera.AskInstall;
+                    roomHost.CameraState = delegate { return NeonCamera.State; };
+                    roomHost.CameraInstall = NeonCamera.AskInstall;
                     roomHost.Frame = RoomFrame;
                 }
                 catch (ArgumentException) { }
@@ -57,31 +57,31 @@ namespace CapriDesktop
             StreamLabel();
         }
 
-        // A frame from the Room page, onto Capri Camera while Room is the feed; dropped otherwise.
+        // A frame from the Room page, onto DesktopNeon Camera while Room is the feed; dropped otherwise.
         private void RoomFrame(byte[] jpeg)
         {
             if (!roomFeed || jpeg == null || jpeg.Length == 0) return;
-            CapriCamera camera;
+            NeonCamera camera;
             lock (roomGate)
             {
                 if (!roomFeed) return;
-                if (roomCamera == null) roomCamera = new CapriCamera();
+                if (roomCamera == null) roomCamera = new NeonCamera();
                 camera = roomCamera;
             }
             camera.Send(jpeg);
         }
 
-        // Room off Capri Camera, so Capri only can have it.
+        // Room off DesktopNeon Camera, so Capri only can have it.
         private void RoomOff()
         {
-            CapriCamera camera;
+            NeonCamera camera;
             lock (roomGate)
             {
                 roomFeed = false;
                 camera = roomCamera;
                 roomCamera = null;
             }
-            try { if (camera != null) camera.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            try { if (camera != null) camera.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Ticked in her menu while Room is the feed and its window is open.
@@ -187,7 +187,7 @@ namespace CapriDesktop
                     if (fetched.Count != 1 || fetched[0] != "https://room.example/remote/index.html")
                         throw new Exception("RoomHost fetched more than the page's own file, or fetched it twice: " + string.Join(" ", fetched.ToArray()));
             }
-            checks.Add("PASS RoomHost serves the Room page from 127.0.0.1 behind its token, fetching only the page's own files once each with a GET, refuses a wrong token or a climbing path, answers Capri Camera's state and install, and hands the frames on");
+            checks.Add("PASS RoomHost serves the Room page from 127.0.0.1 behind its token, fetching only the page's own files once each with a GET, refuses a wrong token or a climbing path, answers DesktopNeon Camera's state and install, and hands the frames on");
 
             // The two feeds take turns: a Room frame is dropped once Capri only has the camera.
             try
@@ -196,10 +196,10 @@ namespace CapriDesktop
                 RoomFrame(new byte[] { 1, 2, 3 });
                 bool none;
                 lock (roomGate) none = roomCamera == null;
-                if (!none) throw new Exception("A Room frame reached Capri Camera while Room wasn't the feed.");
+                if (!none) throw new Exception("A Room frame reached DesktopNeon Camera while Room wasn't the feed.");
             }
             finally { roomFeed = feedWas; }
-            checks.Add("PASS Room and Capri only take turns on Capri Camera: a Room frame is dropped while Room isn't the feed");
+            checks.Add("PASS Room and Capri only take turns on DesktopNeon Camera: a Room frame is dropped while Room isn't the feed");
         }
 #endif
     }

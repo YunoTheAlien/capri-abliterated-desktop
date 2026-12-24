@@ -2,7 +2,7 @@ using System;
 using System.Drawing;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class ClipSettings
     {

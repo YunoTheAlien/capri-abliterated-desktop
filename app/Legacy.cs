@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Names her files used in earlier versions, so a file or folder written under one is still read and renamed.
     internal static class Legacy
@@ -214,23 +214,90 @@ namespace CapriDesktop
             {
                 Personalities.RenamedFolder(settings);
                 foreach (string dir in System.IO.Directory.GetDirectories(settings)) Personalities.RenamedFolder(dir);
+                // Files this build already looked over and left unchanged since are not read again: read every start,
+                // they held her start up by most of a second.
+                string marks = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(settings)) ?? settings, CheckedName), build = typeof(Legacy).Module.ModuleVersionId.ToString();
+                Dictionary<string, string> seen = Seen(marks, build), now = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (string file in System.IO.Directory.GetFiles(settings, "*", System.IO.SearchOption.AllDirectories))
                 {
+                    if (string.Equals(file, marks, StringComparison.OrdinalIgnoreCase)) continue;
                     if (file.EndsWith(".bak", StringComparison.OrdinalIgnoreCase)) continue;
                     try
                     {
                         System.IO.FileInfo about = new System.IO.FileInfo(file);
+                        string stamp = about.Length + " " + about.LastWriteTimeUtc.Ticks, was;
+                        if (seen.TryGetValue(Named(file), out was) && was == stamp) { now[Named(file)] = stamp; continue; }
                         if (about.Length > 4 * 1024 * 1024) continue;
                         string had = System.IO.File.ReadAllText(file);
                         if (had.IndexOf('\0') >= 0) continue;
                         bool plain = file.IndexOf(System.IO.Path.DirectorySeparatorChar + Personalities.SenpaiName + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) < 0;
                         string made = Modern(had, plain);
                         if (!ReferenceEquals(made, had) && made != had) System.IO.File.WriteAllText(file, made, new UTF8Encoding(false));
+                        about.Refresh();
+                        now[Named(file)] = about.Length + " " + about.LastWriteTimeUtc.Ticks;
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+                }
+                List<string> lines = new List<string> { build };
+                foreach (KeyValuePair<string, string> one in now) lines.Add(one.Value + " " + one.Key);
+                System.IO.File.WriteAllLines(marks, lines.ToArray());
+            }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+        }
+
+        // The list of files looked over, kept in her data folder beside personalSettings; one from another build counts for nothing.
+        internal const string CheckedName = "legacy-checked.txt";
+
+#if CHECKS
+        // A file this build looked over and left as it was is not read again, and one changed since is.
+        internal static void CheckSkips(List<string> checks, string folder)
+        {
+            string settings = System.IO.Path.Combine(folder, "personalSettings");
+            if (System.IO.Directory.Exists(folder)) System.IO.Directory.Delete(folder, true);
+            System.IO.Directory.CreateDirectory(settings);
+            string one = System.IO.Path.Combine(settings, "one.md"), two = System.IO.Path.Combine(settings, "two.md"), marks = System.IO.Path.Combine(folder, CheckedName);
+            System.IO.File.WriteAllText(one, "# Notes\nnothing old here\n");
+            System.IO.File.WriteAllText(two, "# More\nnor here\n");
+            Migrate(settings);
+            if (!System.IO.File.Exists(marks) || System.IO.File.ReadAllLines(marks).Length != 3) throw new Exception("The files looked over weren't listed.");
+            if (System.IO.File.ReadAllText(marks).IndexOf("one.md", StringComparison.OrdinalIgnoreCase) >= 0) throw new Exception("The list names a file.");
+            // Held shut, a file read again would fail and drop from the list; skipped, it stays.
+            using (new System.IO.FileStream(one, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.None))
+                Migrate(settings);
+            if (System.IO.File.ReadAllLines(marks).Length != 3) throw new Exception("A file unchanged since was read again.");
+            System.IO.File.WriteAllText(two, "# More\nchanged\n");
+            System.IO.File.SetLastWriteTimeUtc(two, DateTime.UtcNow.AddMinutes(1));
+            using (new System.IO.FileStream(two, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.None))
+                Migrate(settings);
+            if (System.IO.File.ReadAllLines(marks).Length != 2) throw new Exception("A file changed since wasn't read again.");
+            System.IO.Directory.Delete(folder, true);
+            checks.Add("PASS old words on start: a file already looked over by this build and unchanged is skipped, a changed one is read again, and the list names no file");
+        }
+#endif
+
+        // A file by a hash of its path, so the list names no file.
+        private static string Named(string file)
+        {
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(file.ToLowerInvariant()))).Replace("-", "").Substring(0, 24);
+        }
+
+        private static Dictionary<string, string> Seen(string marks, string build)
+        {
+            Dictionary<string, string> seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (!System.IO.File.Exists(marks)) return seen;
+                string[] lines = System.IO.File.ReadAllLines(marks);
+                if (lines.Length == 0 || lines[0] != build) return seen;
+                for (int i = 1; i < lines.Length; i++)
+                {
+                    string[] parts = lines[i].Split(new[] { ' ' }, 3);
+                    if (parts.Length == 3) seen[parts[2]] = parts[0] + " " + parts[1];
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+            return seen;
         }
 
         // Whether text says any of what a fresh sys.md must not, word by word and in pairs.

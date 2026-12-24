@@ -8,14 +8,14 @@ using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mods
     {
         // A running code mod's object, for the checks.
-        internal ICapriMod RunningMod(string id)
+        internal INeonMod RunningMod(string id)
         {
-            ICapriMod mod;
+            INeonMod mod;
             return running.TryGetValue(id ?? "", out mod) ? mod : null;
         }
     }
@@ -37,12 +37,12 @@ namespace CapriDesktop
             string folder = Path.Combine(output, "dragon-story");
             Directory.CreateDirectory(folder);
             string file = Path.Combine(folder, "dragon-story" + Mods.CodeExtension);
-            using (Stream carried = Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.CheckMod.dragon-story.neon-code"))
+            using (Stream carried = Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.CheckMod.dragon-story.neon-code"))
             {
                 if (carried == null) { checks.Add("LIMIT DragonStory: this build doesn't carry it"); return; }
                 using (FileStream laid = File.Create(file)) carried.CopyTo(laid);
             }
-            using (Stream page = Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.CheckMod.dragon-story-web.zip"))
+            using (Stream page = Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.CheckMod.dragon-story-web.zip"))
                 if (page != null) using (FileStream laid = File.Create(Path.Combine(folder, Mods.WebZip))) page.CopyTo(laid);
             Mods mods = ModList;
             Func<ModFile, string, bool> askWas = mainframe.ModAsk;
@@ -53,7 +53,7 @@ namespace CapriDesktop
             try
             {
                 if (!mainframe.ImportMod(file)) throw new Exception("DragonStory was refused: " + mainframe.ModStatusText);
-                ICapriMod story = null;
+                INeonMod story = null;
                 for (int i = 0; i < 400 && (story = mods.RunningMod("dragon-story")) == null; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                 if (story == null) throw new Exception("DragonStory didn't start: " + mainframe.ModStatusText);
                 Type type = story.GetType();
@@ -245,7 +245,7 @@ namespace CapriDesktop
 
         // Her area laid by seed and reached throughout; her AREA, ROOM, TRAP and CHOICE; a save loaded the same; the
         // page's state with its credit; the page adding one to the party and writing their sheet.
-        private void DragonStoryArea(List<string> checks, ICapriMod story, object game, string folder)
+        private void DragonStoryArea(List<string> checks, INeonMod story, object game, string folder)
         {
             Type type = story.GetType(), gameType = game.GetType();
             BindingFlags every = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;

@@ -5,7 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mods
     {
@@ -113,7 +113,7 @@ namespace CapriDesktop
             string root = Path.Combine(Path.GetTempPath(), "capri-starters-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
-                var own = CapriDesktop.OwnFiles.Both;
+                var own = DesktopNeon.OwnFiles.Both;
                 Func<string, byte[]> resource = delegate(string name)
                 {
                     using (Stream from = own.GetManifestResourceStream(name))
@@ -145,8 +145,8 @@ namespace CapriDesktop
                     using (System.IO.Compression.ZipArchive zipped = new System.IO.Compression.ZipArchive(made, System.IO.Compression.ZipArchiveMode.Create, true))
                         foreach (string name in own.GetManifestResourceNames())
                         {
-                            if (!name.StartsWith("Capri.NeoniArt.", StringComparison.Ordinal)) continue;
-                            string file = name.Substring("Capri.NeoniArt.".Length);
+                            if (!name.StartsWith("Neon.NeoniArt.", StringComparison.Ordinal)) continue;
+                            string file = name.Substring("Neon.NeoniArt.".Length);
                             pictureNames.Add(file);
                             using (Stream into = zipped.CreateEntry(file).Open()) into.Write(resource(name), 0, resource(name).Length);
                         }

@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // FOCUS / QUIET SETTINGS, from its key in CAPRI: While working, the Quiet timer's hours, quiet on calls and in videos and the
     // call windows, then the apps she has seen, the Added apps and what While working slows.
@@ -40,7 +40,7 @@ namespace CapriDesktop
         // right, else what didn't, with the size.
         internal string WorkAppsAt(float zoomAt, string picture)
         {
-            string appsWas = capri.WorkAppsSaid, holdsWas = Working.HoldsSaid;
+            string appsWas = neonApp.WorkAppsSaid, holdsWas = Working.HoldsSaid;
             CloseWorkApps();
             try
             {
@@ -58,9 +58,9 @@ namespace CapriDesktop
             }
             finally
             {
-                capri.SetWorkApps(appsWas == null ? null : appsWas.Split('\n'));
+                neonApp.SetWorkApps(appsWas == null ? null : appsWas.Split('\n'));
                 Working.HoldsSaid = holdsWas;
-                capri.SaveWorkHolds();
+                neonApp.SaveWorkHolds();
             }
         }
 
@@ -140,14 +140,14 @@ namespace CapriDesktop
             private void BuildSettings()
             {
                 Mainframe main = Frame;
-                main.focusBox = Switch("Focus mode", 28, 50, delegate { if (!main.syncing) main.capri.SetFocus(main.focusBox.Checked); });
+                main.focusBox = Switch("Focus mode", 28, 50, delegate { if (!main.syncing) main.neonApp.SetFocus(main.focusBox.Checked); });
                 main.focusBox.AccessibleName = "Focus mode, this section's switch. While an app you added is in front, her timers and chatter slow by While working";
-                main.quietBox = Switch("Quiet timer", 470, 50, delegate { if (!main.syncing) main.capri.SetQuiet(main.quietBox.Checked); });
+                main.quietBox = Switch("Quiet timer", 470, 50, delegate { if (!main.syncing) main.neonApp.SetQuiet(main.quietBox.Checked); });
                 main.quietBox.AccessibleName = "Quiet timer, this section's switch. She stops talking on her own for a while and only answers when you talk to her";
                 main.whileWorking = Setting("While working", WhileWorkingNames, 28, 80, "While working: her timers and random talk stretch out while a work app or site is in front, so you're interrupted less. A multiplier on her usual timings");
                 main.whileWorkingName = new Readout(main.whileWorking);
                 main.whileWorking.Changed += delegate { if (!main.syncing) main.whileWorkingName.Text = WhileWorkingNames[main.whileWorking.Value]; };
-                main.whileWorking.Released += delegate { if (!main.syncing) main.capri.SetWhileWorking(main.whileWorking.Value + Working.Least); };
+                main.whileWorking.Released += delegate { if (!main.syncing) main.neonApp.SetWhileWorking(main.whileWorking.Value + Working.Least); };
                 main.quietMin = Setting("Quiet min", QuietMinNames, 470, 80, "Quiet min: the shortest the Quiet timer lasts, from 1 to 8 hours");
                 main.quietMinName = new Readout(main.quietMin);
                 main.quietMax = Setting("Quiet max", QuietMaxNames, 470, 110, "Quiet max: the longest the Quiet timer lasts, at least an hour over Quiet min, or until you turn it off");
@@ -166,10 +166,10 @@ namespace CapriDesktop
                     main.quietMaxName.Text = QuietMaxNames[main.quietMax.Value];
                 };
                 foreach (Slider hours in new[] { main.quietMin, main.quietMax })
-                    hours.Released += delegate { if (!main.syncing) main.capri.SetQuietHours(main.quietMin.Value + 1, MaxHoursAt(main.quietMax.Value)); };
-                main.quietCalls = Switch("Quiet on calls", 470, 140, delegate { if (!main.syncing) main.capri.SetQuietCalls(main.quietCalls.Checked); });
+                    hours.Released += delegate { if (!main.syncing) main.neonApp.SetQuietHours(main.quietMin.Value + 1, MaxHoursAt(main.quietMax.Value)); };
+                main.quietCalls = Switch("Quiet on calls", 470, 140, delegate { if (!main.syncing) main.neonApp.SetQuietCalls(main.quietCalls.Checked); });
                 main.quietCalls.AccessibleName = "Quiet on calls. She goes quiet on her own during a call in a window named under Call apps";
-                main.quietVideos = Switch("Quiet in videos", 470, 170, delegate { if (!main.syncing) main.capri.SetQuietVideos(main.quietVideos.Checked); });
+                main.quietVideos = Switch("Quiet in videos", 470, 170, delegate { if (!main.syncing) main.neonApp.SetQuietVideos(main.quietVideos.Checked); });
                 main.quietVideos.AccessibleName = "Quiet in videos. She goes quiet on her own while a video fills the screen";
                 // The call windows as one comma list, kept as before; Call apps below shows and edits it a name a row.
                 main.callApps = new Entry();
@@ -240,7 +240,7 @@ namespace CapriDesktop
 
             internal void FillAll()
             {
-                Frame.capri.KeepWorkMods();
+                Frame.neonApp.KeepWorkMods();
                 FillSeen();
                 FillAdded();
                 FillSlows();
@@ -359,7 +359,7 @@ namespace CapriDesktop
                 int y = 0;
                 y = Slow(Working.Chatter, "Her chatter", "Pop-ins, jokes, feeling ignored", y);
                 // Only while a pet game runs with its feeding on: without one there is no hunger to slow.
-                if (Frame.capri.HungerOn) y = Slow(Working.Pet, "Tamagotchi", "Hunger and points", y);
+                if (Frame.neonApp.HungerOn) y = Slow(Working.Pet, "Tamagotchi", "Hunger and points", y);
                 y = Slow(Working.CheckIns, "Check-ins", "Water, stretch, eyes", y);
                 y = Slow(Working.Wandering, "Her wandering", "Walks, perches, screen hops", y);
                 // Every mod's timers by one value, the same steps as While working's.
@@ -372,10 +372,10 @@ namespace CapriDesktop
                 main.modTimers.AccessibleName = "Mod timers: every mod's After and Every timers stretch by this while a work app is in front";
                 slows.Controls.Add(main.modTimers);
                 main.modTimersName = new Readout(main.modTimers);
-                main.modTimers.Value = Frame.capri.ModTimers - Working.Least;
+                main.modTimers.Value = Frame.neonApp.ModTimers - Working.Least;
                 main.modTimersName.Text = WhileWorkingNames[main.modTimers.Value];
                 main.modTimers.Changed += delegate { if (!main.syncing) main.modTimersName.Text = WhileWorkingNames[main.modTimers.Value]; };
-                main.modTimers.Released += delegate { if (!main.syncing) main.capri.SetModTimers(main.modTimers.Value + Working.Least); };
+                main.modTimers.Released += delegate { if (!main.syncing) main.neonApp.SetModTimers(main.modTimers.Value + Working.Least); };
                 slows.ResumeLayout();
             }
 
@@ -475,7 +475,7 @@ namespace CapriDesktop
 
             internal void SetHold(string row, string name, Working.Hold hold)
             {
-                Frame.capri.SetWorkHold(row, hold);
+                Frame.neonApp.SetWorkHold(row, hold);
                 FillSlows();
                 Says(name + ": " + Said(row, hold) + (hold == Working.Hold.Extend ? ", by While working's times." : hold == Working.Hold.Leave ? ", at its own pace." : ", while a work app is in front."), false);
             }
@@ -492,7 +492,7 @@ namespace CapriDesktop
 
             private void Use(List<string> apps, string said)
             {
-                Frame.capri.SetWorkApps(apps.ToArray());
+                Frame.neonApp.SetWorkApps(apps.ToArray());
                 FillSeen();
                 FillAdded();
                 Says(said, false);
@@ -648,11 +648,11 @@ namespace CapriDesktop
                 TakeAll();
                 Mainframe main = Frame;
                 if (main.whileWorking == null || main.whileWorking.Parent != this || main.callApps.Parent != this || main.quietCalls.Parent != this || main.focusBox.Parent != this || main.quietBox.Parent != this
-                    || main.WhileWorkingShown != main.capri.WhileWorking || main.quietCalls.Checked != main.capri.QuietOnCalls || main.focusBox.Checked != main.capri.FocusOn || main.quietBox.Checked != main.capri.QuietTimed)
+                    || main.WhileWorkingShown != main.neonApp.WhileWorking || main.quietCalls.Checked != main.neonApp.QuietOnCalls || main.focusBox.Checked != main.neonApp.FocusOn || main.quietBox.Checked != main.neonApp.QuietTimed)
                     return "Focus's and quiet's settings aren't in their window, or don't show hers.";
-                main.capri.SetFocus(false);
+                main.neonApp.SetFocus(false);
                 bool focusOff = !main.focusBox.Checked && !main.focusSwitch.Checked && !Working.On;
-                main.capri.SetFocus(true);
+                main.neonApp.SetFocus(true);
                 if (!focusOff || !main.focusBox.Checked || !Working.On) return "Focus mode's switch didn't turn focus off and on, both switches following.";
                 string scrolled = ScrollCheck();
                 if (scrolled != null) return scrolled;
@@ -688,9 +688,9 @@ namespace CapriDesktop
                 AddExe(@"C:\Tools\Program.exe");
                 if (!Has(Working.Apps, "Program") || !Working.Is(new Sight { Program = "program.exe" }) || NamesIn(added).Exists(one => one.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
                     return "An .exe wasn't kept by its name: " + string.Join(", ", Working.Apps);
-                if (Frame.capri.WorkAppsSaid == null || Frame.capri.WorkAppsSaid.IndexOf("Program", StringComparison.Ordinal) < 0) return "The work apps weren't kept in her settings.";
+                if (Frame.neonApp.WorkAppsSaid == null || Frame.neonApp.WorkAppsSaid.IndexOf("Program", StringComparison.Ordinal) < 0) return "The work apps weren't kept in her settings.";
                 TakeAll();
-                if (Working.Apps.Length != 0 || Working.Is(new Sight { Program = "Spotify" }) || NamesIn(added).Count != 0 || Frame.capri.WorkAppsSaid != null) return "<< didn't take every app off.";
+                if (Working.Apps.Length != 0 || Working.Is(new Sight { Program = "Spotify" }) || NamesIn(added).Count != 0 || Frame.neonApp.WorkAppsSaid != null) return "<< didn't take every app off.";
                 if (Choices(Working.CheckIns).Length != 2 || Said(Working.Wandering, Working.HoldOf(Working.Wandering)) != "Lock" || Working.HoldOf(Working.CheckIns) != Working.Hold.Leave || Working.HoldOf(Working.Chatter) != Working.Hold.Extend)
                     return "Hers don't start as Extend, Leave for check-ins and Lock for her wandering.";
                 Key chatter = null;
@@ -700,17 +700,17 @@ namespace CapriDesktop
                 int items = holdMenu.Items.Count;
                 holdMenu.Items[1].PerformClick();
                 holdMenu.Close();
-                if (items != 3 || Working.HoldOf(Working.Chatter) != Working.Hold.Pause || (Frame.capri.WorkHoldsSaid ?? "").IndexOf("chatter=Pause", StringComparison.Ordinal) < 0)
-                    return "Her chatter's dropdown didn't set Pause and keep it: " + Frame.capri.WorkHoldsSaid;
+                if (items != 3 || Working.HoldOf(Working.Chatter) != Working.Hold.Pause || (Frame.neonApp.WorkHoldsSaid ?? "").IndexOf("chatter=Pause", StringComparison.Ordinal) < 0)
+                    return "Her chatter's dropdown didn't set Pause and keep it: " + Frame.neonApp.WorkHoldsSaid;
                 SetHold(Working.Chatter, "Her chatter", Working.Hold.Extend);
                 // Call apps: a name added under the list shows as its own row and is kept; its key takes it off again.
                 string callsWas = Frame.callApps.Box.Text;
                 AddCall("check call window");
                 bool callListed = false;
                 foreach (Control one in calls.Controls) if (one is Note && one.Text == "check call window") callListed = true;
-                bool kept = (Frame.capri.CallAppsSaid ?? "").IndexOf("check call window", StringComparison.Ordinal) >= 0;
+                bool kept = (Frame.neonApp.CallAppsSaid ?? "").IndexOf("check call window", StringComparison.Ordinal) >= 0;
                 TakeCall("check call window");
-                bool gone = (Frame.capri.CallAppsSaid ?? "").IndexOf("check call window", StringComparison.Ordinal) < 0;
+                bool gone = (Frame.neonApp.CallAppsSaid ?? "").IndexOf("check call window", StringComparison.Ordinal) < 0;
                 foreach (Control one in calls.Controls) if (one is Note && one.Text == "check call window") gone = false;
                 Frame.callApps.Box.Text = callsWas;
                 Frame.UseCallApps();
@@ -803,7 +803,7 @@ namespace CapriDesktop
             Func<DateTime> realWas = Working.Real;
             int timesWas = preferences.WhileWorking;
             long fedWas = preferences.FedAt;
-            ICapriPet petWas = petStandIn;
+            INeonPet petWas = petStandIn;
             string kept = Path.Combine(output, "work-apps-used.txt");
             Sight work = new Sight { Program = "Code.exe" }, play = new Sight { Program = "SpaceGame.exe" };
             Action<Sight> front = delegate(Sight sight) { Working.Ahead = delegate { return sight; }; Working.Forget(); Working.Now(SimTime.UtcNow); };
@@ -849,21 +849,21 @@ namespace CapriDesktop
                 petStandIn = new StandInPet();
                 preferences.FedAt = SimTime.UtcNow.AddHours(-4).Ticks;
                 // The row by the clock alone, her rings left out; with them, a full fullness ring means no hunger at all.
-                Func<bool> ringsWas = CapriDesktop.PetStats.Running;
+                Func<bool> ringsWas = DesktopNeon.PetStats.Running;
                 string extended, left, paused, fullRing;
                 try
                 {
-                    CapriDesktop.PetStats.Running = delegate { return false; };
+                    DesktopNeon.PetStats.Running = delegate { return false; };
                     extended = Hunger("snack", out add);
                     SetWorkHold(Working.Pet, Working.Hold.Leave);
                     left = Hunger("snack", out add);
-                    CapriDesktop.PetStats.Running = delegate { return true; };
-                    fullRing = CapriDesktop.PetStats.Low("fullness") ? "low" : Hunger("snack", out add);
-                    CapriDesktop.PetStats.Running = delegate { return false; };
+                    DesktopNeon.PetStats.Running = delegate { return true; };
+                    fullRing = DesktopNeon.PetStats.Low("fullness") ? "low" : Hunger("snack", out add);
+                    DesktopNeon.PetStats.Running = delegate { return false; };
                     SetWorkHold(Working.Pet, Working.Hold.Pause);
                     paused = Hunger("snack", out add);
                 }
-                finally { CapriDesktop.PetStats.Running = ringsWas; }
+                finally { DesktopNeon.PetStats.Running = ringsWas; }
                 if (!held || extended != null || left != "peckish" || paused != null || fullRing != null)
                     throw new Exception("A row's Pause or Leave didn't hold, or her hunger didn't follow the Tamagotchi row, or a full ring still said hungry: " + held + ", " + extended + ", " + left + ", " + paused + ", full ring " + fullRing);
                 SetWhileWorking(Working.Never);
@@ -946,8 +946,8 @@ namespace CapriDesktop
             {
                 string file = Path.Combine(output, id + Mods.CodeExtension);
                 File.WriteAllText(file, "// capri-mod: 1\n// id: " + id + "\n// name: Work Timer\n// version: 1\n// author: Smoke\n// description: A test.\n"
-                    + "using System; using System.IO; using CapriDesktop;\n"
-                    + "public class M : ICapriMod { ICapriHost c; public void Start(ICapriHost h) { c = h; h.Timers.Every(0.1, () => File.AppendAllText(Path.Combine(c.Folder, \"ticks\"), \"x\")); }"
+                    + "using System; using System.IO; using DesktopNeon;\n"
+                    + "public class M : INeonMod { INeonHost c; public void Start(INeonHost h) { c = h; h.Timers.Every(0.1, () => File.AppendAllText(Path.Combine(c.Folder, \"ticks\"), \"x\")); }"
                     + " public bool Heard(string w) { return false; } public void Stop() { } }");
                 front(play);
                 if (!mainframe.ImportMod(file)) throw new Exception("The timer mod was refused: " + mainframe.ModStatusText);

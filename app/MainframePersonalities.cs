@@ -6,7 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
@@ -161,13 +161,13 @@ namespace CapriDesktop
                 { "rotate min hours", new double[] { 4, 0.25, 24, 0.25 } }, { "rotate max hours", new double[] { 8, 0.25, 24, 0.25 } },
                 { "forward min", new double[] { 2, 0, 10, 1 } }, { "forward max", new double[] { 8, 0, 10, 1 } },
                 { "mood share", new double[] { 50, 0, 100, 5 } }, { "forget after", new double[] { 0, 0, 600, 10 } },
-                { SceneFrom, new double[] { CapriDesktop.Scenes.FromStock, CapriDesktop.Scenes.OftenLeast, CapriDesktop.Scenes.OftenMost, 1 } },
-                { SceneTo, new double[] { CapriDesktop.Scenes.ToStock, CapriDesktop.Scenes.OftenLeast, CapriDesktop.Scenes.OftenMost, 1 } }, { SceneMinutes, new double[] { SceneMinutesStock, 1, CapriDesktop.Scenes.MostMinutes, 1 } }
+                { SceneFrom, new double[] { DesktopNeon.Scenes.FromStock, DesktopNeon.Scenes.OftenLeast, DesktopNeon.Scenes.OftenMost, 1 } },
+                { SceneTo, new double[] { DesktopNeon.Scenes.ToStock, DesktopNeon.Scenes.OftenLeast, DesktopNeon.Scenes.OftenMost, 1 } }, { SceneMinutes, new double[] { SceneMinutesStock, 1, DesktopNeon.Scenes.MostMinutes, 1 } }
             };
 
             // Her scenes' two settings, kept with the personality's own settings.
-            internal const string Scenes = "Scenes", SceneFrom = CapriDesktop.Scenes.FromKey, SceneTo = CapriDesktop.Scenes.ToKey, SceneMinutes = CapriDesktop.Scenes.RuntimeKey, SceneOn = "scenes on";
-            internal const double SceneMinutesStock = CapriDesktop.Scenes.MinutesStock;
+            internal const string Scenes = "Scenes", SceneFrom = DesktopNeon.Scenes.FromKey, SceneTo = DesktopNeon.Scenes.ToKey, SceneMinutes = DesktopNeon.Scenes.RuntimeKey, SceneOn = "scenes on";
+            internal const double SceneMinutesStock = DesktopNeon.Scenes.MinutesStock;
             internal const string SceneNote = "She can start a scene that involves her interests or desires for a while, starts with her asking you.";
 
             internal PersonalitySheet(Mainframe owner, float zoom)
@@ -190,7 +190,7 @@ namespace CapriDesktop
                 ClientSize = new Size(Z(Wide), Z(Tall));
                 Heading(this, "PERSONALITY SETTINGS >", new Point(Z(24), Z(15)), Display(15f * zoom), Rose, 0);
                 Key shut = new Key();
-                shut.Bounds = Box(Wide - 54, 20, 26, 22);
+                shut.Bounds = Box(Wide - 54, TitleKeysTop, 26, 22);
                 shut.Glyph = 2;
                 shut.AccessibleName = "Close";
                 shut.Click += delegate { Close(); };
@@ -201,7 +201,7 @@ namespace CapriDesktop
                 parts[1] = Make("Topics", 376, 17, 110, 24, delegate { ShowPart(true); });
                 parts[1].AccessibleName = "Her topics: what each personality of hers is into";
                 pageKeys.Add(Make("Hear her", Edge - 220, 78, 100, 22, delegate { HearPicked(); }));
-                pageKeys.Add(Make("Defaults", Edge - 100, 78, 100, 22, delegate { owner.capri.ResetYourOwn(picked); Fill(); }));
+                pageKeys.Add(Make("Defaults", Edge - 100, 78, 100, 22, delegate { owner.neonApp.ResetYourOwn(picked); Fill(); }));
                 // Its band from the list's box at the left to the end of Default all, the box's right edge.
                 capriHead = Heading(this, "CAPRI >", new Point(Z(38), Z(84)), Type(10f * zoom, true), White, Picks + 6);
                 // Topics' own line, at the right edge: a personality and a mood to roll by, then Reroll Capri.
@@ -219,7 +219,7 @@ namespace CapriDesktop
                 Disposed += delegate { whoMenu.Dispose(); moodMenu.Dispose(); };
                 FillRollMenus();
                 // Ends on the column's frame.
-                pageKeys.Add(Make("Default all", LeftColumn.Rim - 88, 78, 88, 22, delegate { owner.capri.ResetYourOwn(null); Fill(); }));
+                pageKeys.Add(Make("Default all", LeftColumn.Rim - 88, 78, 88, 22, delegate { owner.neonApp.ResetYourOwn(null); Fill(); }));
                 ShowPart(false);
                 Boxed(whoBox, whoBar, Box(28, Top, Picks, Tall - Top - 28));
                 Boxed(setBox, setBar, Box(Right + 4, Top, Panel, Tall - Top - 28));
@@ -287,7 +287,7 @@ namespace CapriDesktop
                 OwnSet.Reroll(who, mood);
                 if (rollWho == RandomPick)
                 {
-                    owner.capri.PickPersonality(who);
+                    owner.neonApp.PickPersonality(who);
                     Dynamics.Hold(mood ?? "");
                     owner.ShowPersonality();
                     Rolled = who + (mood == null ? "" : " | " + mood);
@@ -482,7 +482,7 @@ namespace CapriDesktop
                     string path = Personalities.PathOf(named);
                     return path != null && File.Exists(path) ? FileSlots.ReadText(path) : Personalities.Written(named);
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return ""; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return ""; }
             }
 
             // Each name with its % where the fold's middle column reads it.
@@ -575,7 +575,7 @@ namespace CapriDesktop
                                 bar.Changed += delegate
                                 {
                                     if (refilling || mine.Topic == null) return;
-                                    CapriDesktop.Dpi.Set(mine.Topic, which, bar.Value * 5);
+                                    DesktopNeon.Dpi.Set(mine.Topic, which, bar.Value * 5);
                                     bar.Shown = "";
                                     DpiTip(bar, which, bar.Value * 5);
                                 };
@@ -607,7 +607,7 @@ namespace CapriDesktop
                     {
                         // Between this week and Remove, three alike, each its number in its tip.
                         int from = 186 + 64 + 86, each = Math.Max(30, (wide - 88 - 8 - from - 12) / 3);
-                        int[] now = CapriDesktop.Dpi.Of(one);
+                        int[] now = DesktopNeon.Dpi.Of(one);
                         bool was = refilling;
                         refilling = true;
                         for (int k = 0; k < 3; k++)
@@ -806,7 +806,7 @@ namespace CapriDesktop
                     string path = Personalities.PathOf(picked);
                     return path != null && File.Exists(path) ? FileSlots.ReadText(path) : Personalities.Written(picked);
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return ""; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return ""; }
             }
 
 #if CHECKS
@@ -1090,7 +1090,7 @@ namespace CapriDesktop
                     // Her scenes first, a personality's own on both sides: a long run of her talking (a poem, a story, history, one
                     // of her interests, on her other side a scene); on or off, how often, how long.
                     if (!pickedMood && picked != Personalities.Dynamic)
-                        Section(Scenes, new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>(SceneFrom, Number(CapriDesktop.Scenes.FromStock)), new KeyValuePair<string, string>(SceneTo, Number(CapriDesktop.Scenes.ToStock)), new KeyValuePair<string, string>(SceneMinutes, Number(SceneMinutesStock)), new KeyValuePair<string, string>(SceneOn, "yes") }, false, ref y, wide);
+                        Section(Scenes, new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>(SceneFrom, Number(DesktopNeon.Scenes.FromStock)), new KeyValuePair<string, string>(SceneTo, Number(DesktopNeon.Scenes.ToStock)), new KeyValuePair<string, string>(SceneMinutes, Number(SceneMinutesStock)), new KeyValuePair<string, string>(SceneOn, "yes") }, false, ref y, wide);
                     // A mood shows every setting too, 0 (or off) where it changes nothing, so every row sits in the same place.
                     // A personality's own boredom where her settings say nothing: her rolled trait.
                     string rolledFor = picked;
@@ -1413,7 +1413,7 @@ namespace CapriDesktop
                 if (!likes && (string.Equals(value, "yes", StringComparison.OrdinalIgnoreCase) || string.Equals(value, "no", StringComparison.OrdinalIgnoreCase)))
                 {
                     Toggle flip = new Toggle { Text = Shown(name), Font = Font, Checked = string.Equals(value, "yes", StringComparison.OrdinalIgnoreCase), Bounds = new Rectangle(Z(2), Z(y), Z(wide - 2), Z(22)) };
-                    flip.CheckedChanged += delegate { if (refilling) return; foreach (string key in targets) owner.capri.SetYourOwn(picked, kept, key, flip.Checked ? "yes" : "no"); };
+                    flip.CheckedChanged += delegate { if (refilling) return; foreach (string key in targets) owner.neonApp.SetYourOwn(picked, kept, key, flip.Checked ? "yes" : "no"); };
                     Into.Controls.Add(flip);
                     KeepRow(signature, had, rowAt, 28, delegate(string again, string mine) { flip.Checked = string.Equals(again, "yes", StringComparison.OrdinalIgnoreCase); });
                     y += 28;
@@ -1451,7 +1451,7 @@ namespace CapriDesktop
                             endShown.ForeColor = Rose;
                             endBar.Shown = "";
                             int low = int.Parse(ends[0], CultureInfo.InvariantCulture), high = int.Parse(ends[1], CultureInfo.InvariantCulture);
-                            foreach (string key in targets) owner.capri.SetYourOwn(picked, kept, key, Math.Min(low, high) + " to " + Math.Max(low, high));
+                            foreach (string key in targets) owner.neonApp.SetYourOwn(picked, kept, key, Math.Min(low, high) + " to " + Math.Max(low, high));
                         };
                         endBar.AccessibleName = Shown(name) + (end == 0 ? " from" : " to");
                         Into.Controls.Add(endBar);
@@ -1512,7 +1512,7 @@ namespace CapriDesktop
                 }
                 // Its number in a column of its own beside the slider, so the thumb never covers it, the same in every row.
                 const int column = SliderAt - ValueAt;
-                Func<string, string> said = delegate(string step) { double m; return (name == SceneFrom || name == SceneTo) && double.TryParse(step, NumberStyles.Float, CultureInfo.InvariantCulture, out m) ? CapriDesktop.Scenes.Time(m) : step; };
+                Func<string, string> said = delegate(string step) { double m; return (name == SceneFrom || name == SceneTo) && double.TryParse(step, NumberStyles.Float, CultureInfo.InvariantCulture, out m) ? DesktopNeon.Scenes.Time(m) : step; };
                 Label shown = new Note { Text = said(steps[at]), Font = Font, ForeColor = Cyan, BackColor = Ground,
                     AutoSize = false, TextAlign = ContentAlignment.MiddleRight, Bounds = new Rectangle(Z(from), Z(y), Z(column - 10), Z(22)) };
                 shown.UseMnemonic = false;
@@ -1527,7 +1527,7 @@ namespace CapriDesktop
                     shown.Text = said(steps[bar.Value]);
                     bar.Shown = "";
                     shown.ForeColor = Rose;
-                    foreach (string key in targets) owner.capri.SetYourOwn(picked, kept, key, steps[bar.Value]);
+                    foreach (string key in targets) owner.neonApp.SetYourOwn(picked, kept, key, steps[bar.Value]);
                 };
                 bar.AccessibleName = Shown(name);
                 Into.Controls.Add(bar);
@@ -1547,7 +1547,7 @@ namespace CapriDesktop
             {
                 List<KeyValuePair<string, string>> pet = picked.Length == 0 || picked == Personalities.Dynamic ? null : Find(Sections(FileText()), "When you pet her");
                 string line = pet != null && pet.Count > 0 ? pet[new Random().Next(pet.Count)].Key : null;
-                if (line == null) owner.capri.HearVoiceStyle(); else owner.capri.HearLine(line);
+                if (line == null) owner.neonApp.HearVoiceStyle(); else owner.neonApp.HearLine(line);
             }
 
             private static string Shown(string name) { return name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name.Substring(1); }

@@ -4,7 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -26,29 +26,29 @@ namespace CapriDesktop
             if (pushing) PushDone();
         }
 
-        private sealed partial class ModHost : ICapriDive
+        private sealed partial class ModHost : INeonDive
         {
             private DiveSession dive;
             private Func<Bitmap> walking;
             private Func<string, int, string> stock;
             private Func<string, Bitmap> groceryPicture;
-            byte[] ICapriDive.ReadArt(string name)
+            byte[] INeonDive.ReadArt(string name)
             {
                 if (over || (id != "neoni" && id != "neoni-house") || string.IsNullOrEmpty(name) || ModWeb.PagePath(name) != name || name.Contains("/")) return null;
                 return ModWeb.Read(Path.Combine(Folder, "art"), name);
             }
 
-            string[] ICapriDive.FoodLists()
+            string[] INeonDive.FoodLists()
             {
                 return over || (id != "neoni" && id != "neoni-house") ? new string[0] : ModWeb.FoodLists(Path.Combine(Folder, "art"));
             }
 
-            void ICapriDive.Household(Func<string, int, string> read, Func<string, Bitmap> icon)
+            void INeonDive.Household(Func<string, int, string> read, Func<string, Bitmap> icon)
             {
                 if (!over && (id == "neoni" || id == "neoni-house")) { stock = read; groceryPicture = icon; }
             }
 
-            void ICapriDive.Prepare(Func<Bitmap> sheet)
+            void INeonDive.Prepare(Func<Bitmap> sheet)
             {
                 if (id != "neoni" || over) return;
                 walking = sheet;
@@ -65,9 +65,9 @@ namespace CapriDesktop
                         DiveWorld town = new DiveWorld(Folder);
                         town.BindKitchen(stock, store.CommitFridge, store.Get("dive receipt", ""));
                         dive = new DiveSession(town, walking) { FoodPicture = groceryPicture,
-                            StockCompanion = delegate { return capri.ModelWorn == Mods.OwnModel; } };
+                            StockCompanion = delegate { return neonApp.ModelWorn == Mods.OwnModel; } };
                     }
-                    if (open) dive.Open(capri);
+                    if (open) dive.Open(neonApp);
                 }
                 catch (Exception error)
                 {
@@ -76,18 +76,18 @@ namespace CapriDesktop
                 }
             }
 
-            void ICapriDive.OpenDive() { PrepareDive(true); }
+            void INeonDive.OpenDive() { PrepareDive(true); }
 #if CHECKS
             // Her Dive for its checks, with no tile to open it since Neoni House.
             internal void OpenDiveChecked(Func<Bitmap> sheet) { walking = sheet; PrepareDive(true); }
 #endif
-            void ICapriDive.HeadFor(string place)
+            void INeonDive.HeadFor(string place)
             {
                 if (!over && id=="neoni" && dive!=null && dive.World.S.Look>=0) dive.World.HeadFor(place);
             }
-            bool ICapriDive.Visiting { get { return dive != null && dive.Opened; } }
-            bool ICapriDive.HasTown { get { return dive != null && dive.World.S.Look >= 0; } }
-            void ICapriDive.DrawTown(Graphics g, Size size, float zoom, ref PointF offset, bool follow)
+            bool INeonDive.Visiting { get { return dive != null && dive.Opened; } }
+            bool INeonDive.HasTown { get { return dive != null && dive.World.S.Look >= 0; } }
+            void INeonDive.DrawTown(Graphics g, Size size, float zoom, ref PointF offset, bool follow)
             {
                 if (dive != null) dive.Compact(g, size, zoom, ref offset, follow);
             }

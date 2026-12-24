@@ -6,7 +6,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What she holds while idle, and how fast her most used windows open: the numbers the unloading is measured by.
     internal sealed partial class Mainframe
@@ -41,7 +41,7 @@ namespace CapriDesktop
                 System.Reflection.FieldInfo tick = typeof(Timer).GetField("onTimer", hidden) ?? typeof(Timer).GetField("_onTimer", hidden);
                 Delegate runs = tick == null ? null : tick.GetValue(timer) as Delegate;
                 List<string> names = new List<string>();
-                if (runs != null) foreach (Delegate one in runs.GetInvocationList()) names.Add(one.Method.DeclaringType.FullName.Replace("CapriDesktop.", "") + "." + one.Method.Name);
+                if (runs != null) foreach (Delegate one in runs.GetInvocationList()) names.Add(one.Method.DeclaringType.FullName.Replace("DesktopNeon.", "") + "." + one.Method.Name);
                 return "every " + timer.Interval + " ms: " + string.Join(", ", names.ToArray());
             }
             catch (Exception caughtOne) { return "unnamed (" + caughtOne.GetType().Name + ")"; }
@@ -102,8 +102,8 @@ namespace CapriDesktop
                 new KeyValuePair<string, Action>("Mix", OpenMix), new KeyValuePair<string, Action>("Provider", OpenProvider),
                 new KeyValuePair<string, Action>("Extra request JSON", OpenThinkingExtra), new KeyValuePair<string, Action>("Remote", OpenRemote),
                 new KeyValuePair<string, Action>("Her GIFs", OpenGifs), new KeyValuePair<string, Action>("Log", OpenLog),
-                new KeyValuePair<string, Action>("MD editor", delegate { capri.OpenFiles("me.md"); }),
-                new KeyValuePair<string, Action>("Workspace", capri.OpenWorkspace),
+                new KeyValuePair<string, Action>("MD editor", delegate { neonApp.OpenFiles("me.md"); }),
+                new KeyValuePair<string, Action>("Workspace", neonApp.OpenWorkspace),
                 new KeyValuePair<string, Action>("Voice server", delegate { OpenServer(false, null); }), new KeyValuePair<string, Action>("Mods", BrowseMods),
             };
             windows = opens.Length;
@@ -240,7 +240,7 @@ namespace CapriDesktop
                 Idle(300);
                 List<KeyValuePair<string, ToolStripDropDown>> menus = new List<KeyValuePair<string, ToolStripDropDown>>();
                 foreach (ContextMenuStrip strip in Dropdowns) menus.Add(new KeyValuePair<string, ToolStripDropDown>(strip.AccessibleName ?? "(unnamed)", strip));
-                ContextMenuStrip herMenu = typeof(Companion).GetField("menu", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(capri) as ContextMenuStrip;
+                ContextMenuStrip herMenu = typeof(Companion).GetField("menu", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(neonApp) as ContextMenuStrip;
                 if (herMenu != null) menus.Add(new KeyValuePair<string, ToolStripDropDown>("her right-click menu", herMenu));
                 foreach (KeyValuePair<string, ToolStripDropDown> one in menus)
                 {
@@ -278,7 +278,7 @@ namespace CapriDesktop
                 new KeyValuePair<string, Action>("Custom colours", OpenColours),
                 new KeyValuePair<string, Action>("Personality", OpenPersonalitySettings),
                 new KeyValuePair<string, Action>("Memory", OpenMemory),
-                new KeyValuePair<string, Action>("MD editor", delegate { capri.OpenFiles("me.md"); }),
+                new KeyValuePair<string, Action>("MD editor", delegate { neonApp.OpenFiles("me.md"); }),
             };
             Func<string, string> idle = delegate(string when)
             {
@@ -318,7 +318,7 @@ namespace CapriDesktop
                 foreach (ContextMenuStrip strip in Dropdowns) { strips++; if (strip.IsHandleCreated) made++; }
                 report.AppendLine("Mainframe dropdowns: " + strips + ", " + made + " with their window made");
                 // Her right-click menu: its items and how many of its menus have a window made.
-                ContextMenuStrip herMenu = typeof(Companion).GetField("menu", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(capri) as ContextMenuStrip;
+                ContextMenuStrip herMenu = typeof(Companion).GetField("menu", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(neonApp) as ContextMenuStrip;
                 int items = 0, menus = 0, menusMade = 0;
                 Action<ToolStrip> walk = null;
                 walk = delegate(ToolStrip strip)

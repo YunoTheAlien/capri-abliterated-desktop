@@ -5,7 +5,7 @@ using System.Runtime.Serialization;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Preferences
     {
@@ -295,7 +295,7 @@ namespace CapriDesktop
             remindMe.AccessibleName = "Remind me: she reminds you of your calendar's events, read from My calendar";
         }
 
-        private void SyncRemindMe() { remindMe.Checked = capri.RemindMeOn; }
+        private void SyncRemindMe() { remindMe.Checked = neonApp.RemindMeOn; }
 
         internal bool RemindShown { get { return remindMe.Checked; } }
     }

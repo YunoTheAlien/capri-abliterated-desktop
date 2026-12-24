@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The language she answers in, apart from the one they speak: Same, Auto to match each message, or one of hers;
     // and the language a line is in, worked out on this PC (Lachu). The I speak row in VOICE is upstream's.

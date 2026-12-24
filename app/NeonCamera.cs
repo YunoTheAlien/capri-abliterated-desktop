@@ -8,10 +8,10 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
 #if !CROSS
-    internal sealed class CapriCamera : IDisposable
+    internal sealed class NeonCamera : IDisposable
     {
         internal const string ClassId = "{6F1C2A7E-4D0B-4B8E-9A51-C4A7E2B13D90}";
         private const string Resource64 = "Capri.Camera64.dll";
@@ -32,7 +32,10 @@ namespace CapriDesktop
         private bool closed;
         private Thread worker;
 
-        internal static string Folder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Capri Camera"); } }
+        internal static string Folder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "DesktopNeon Camera"); } }
+
+        // Where the camera was installed before DesktopNeon: unregistered and removed when the new one goes in, or on removal.
+        private static string OldFolder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Capri Camera"); } }
 
         internal static bool Bundled
         {
@@ -60,7 +63,7 @@ namespace CapriDesktop
             }
         }
 
-        internal static string State { get { return !Bundled ? "missing" : Registered && File.Exists(Path.Combine(Folder, "CapriCamera64.dll")) ? "ready" : "needs-install"; } }
+        internal static string State { get { return !Bundled ? "missing" : Registered && File.Exists(Path.Combine(Folder, "DesktopNeonCamera64.dll")) ? "ready" : "needs-install"; } }
 
         internal static string AskInstall()
         {
@@ -80,9 +83,10 @@ namespace CapriDesktop
         {
             try
             {
+                RemoveFolder(OldFolder, "CapriCamera");
                 string folder = Folder;
                 Directory.CreateDirectory(folder);
-                string dll64 = Path.Combine(folder, "CapriCamera64.dll"), dll32 = Path.Combine(folder, "CapriCamera32.dll");
+                string dll64 = Path.Combine(folder, "DesktopNeonCamera64.dll"), dll32 = Path.Combine(folder, "DesktopNeonCamera32.dll");
                 Extract(Resource64, dll64);
                 Extract(Resource32, dll32);
                 string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -98,9 +102,15 @@ namespace CapriDesktop
 
         internal static int Remove()
         {
-            string folder = Folder;
+            int old = RemoveFolder(OldFolder, "CapriCamera");
+            return RemoveFolder(Folder, "DesktopNeonCamera") | old;
+        }
+
+        // One install's two libraries unregistered and its folder deleted; 1 when the folder stays.
+        private static int RemoveFolder(string folder, string named)
+        {
             string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-            string dll64 = Path.Combine(folder, "CapriCamera64.dll"), dll32 = Path.Combine(folder, "CapriCamera32.dll");
+            string dll64 = Path.Combine(folder, named + "64.dll"), dll32 = Path.Combine(folder, named + "32.dll");
             if (File.Exists(dll64)) Register(Path.Combine(windows, Environment.Is64BitProcess ? "System32" : "Sysnative", "regsvr32.exe"), dll64, true);
             if (File.Exists(dll32) && Environment.Is64BitOperatingSystem) Register(Path.Combine(windows, "SysWOW64", "regsvr32.exe"), dll32, true);
             try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
@@ -113,7 +123,7 @@ namespace CapriDesktop
         {
             using (Stream from = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
             {
-                if (from == null) throw new IOException("Capri Camera isn't in this build.");
+                if (from == null) throw new IOException("DesktopNeon Camera isn't in this build.");
                 using (FileStream to = File.Create(path)) from.CopyTo(to);
             }
         }
@@ -146,7 +156,7 @@ namespace CapriDesktop
                 lastFrame = Environment.TickCount;
                 if (worker == null)
                 {
-                    worker = new Thread(Run) { IsBackground = true, Name = "Capri Camera" };
+                    worker = new Thread(Run) { IsBackground = true, Name = "DesktopNeon Camera" };
                     worker.Start();
                 }
             }
@@ -155,7 +165,7 @@ namespace CapriDesktop
 
         private void Run()
         {
-            IntPtr module = LoadLibraryW(Path.Combine(Folder, Environment.Is64BitProcess ? "CapriCamera64.dll" : "CapriCamera32.dll"));
+            IntPtr module = LoadLibraryW(Path.Combine(Folder, Environment.Is64BitProcess ? "DesktopNeonCamera64.dll" : "DesktopNeonCamera32.dll"));
             if (module == IntPtr.Zero) { Stop(); return; }
             IntPtr create = GetProcAddress(module, "scCreateCamera"), delete = GetProcAddress(module, "scDeleteCamera"), send = GetProcAddress(module, "scSendFrame");
             if (create == IntPtr.Zero || delete == IntPtr.Zero || send == IntPtr.Zero) { Stop(); return; }

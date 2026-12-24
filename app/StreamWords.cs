@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her reply's words shown as they arrive, a finished sentence at a time without tags or cues, and its first piece voiced
     // ahead so her voice plays as the reply lands. Not in another language, on a call, or for a meme.
@@ -73,7 +73,7 @@ namespace CapriDesktop
                     aheadWav = wav;
                     aheadProblem = problem;
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 finally { done.Set(); }
             });
         }

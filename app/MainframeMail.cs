@@ -2,7 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Setting up her Email plug-in: their address and an app password, and the servers for an address she doesn't know.
     // Opened from Email's cog, and when Email is turned on with no account. Connect signs in to both servers before
@@ -61,11 +61,11 @@ namespace CapriDesktop
 #if CHECKS
         internal void CheckStarterRows(System.Collections.Generic.List<string> checks, string folder)
         {
-            Mods mods = capri.ModList;
+            Mods mods = neonApp.ModList;
             FormWindowState wasState = WindowState;
             mods.AddStarters();
             // The starters are plug-ins, so they are listed under Plug-ins.
-            bool pickWas = capri.ModsPlugins;
+            bool pickWas = neonApp.ModsPlugins;
             try
             {
                 Restore();
@@ -102,7 +102,7 @@ namespace CapriDesktop
             finally
             {
                 foreach (string id in new[] { Mods.MailStarter, "notion", "linear" }) mods.RemovePlugin(id);
-                capri.ModsPlugins = pickWas;
+                neonApp.ModsPlugins = pickWas;
                 ShowMods(false);
                 if (WindowState != wasState) WindowState = wasState;
             }

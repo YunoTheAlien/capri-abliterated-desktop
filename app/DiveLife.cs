@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.Serialization;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     [DataContract]
     internal sealed class DiveAnimal

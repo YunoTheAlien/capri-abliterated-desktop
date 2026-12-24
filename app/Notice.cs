@@ -6,9 +6,9 @@ using System.Media;
 using System.Reflection;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
-    // A note from Capri or her installer in her look, instead of Windows' grey box: its title in rose, or hot red when
+    // A note from DesktopNeon or her installer in her look, instead of Windows' grey box: its title in rose, or hot red when
     // something went wrong, the message under it and OK. Enter or Esc closes it, and Ctrl + C copies it like Windows' own.
     internal sealed class Notice : Form, LookWindow
     {
@@ -55,7 +55,7 @@ namespace CapriDesktop
                     if (from == null || !from.Visible || from.WindowState == FormWindowState.Minimized)
                     {
                         notice.StartPosition = FormStartPosition.Manual;
-                        notice.Location = CapriDesktop.WindowPlace.Middle(notice.Size, CapriDesktop.WindowPlace.Area());
+                        notice.Location = DesktopNeon.WindowPlace.Middle(notice.Size, DesktopNeon.WindowPlace.Area());
                     }
                     if (error) SystemSounds.Hand.Play(); else SystemSounds.Asterisk.Play();
                     notice.ShowDialog(owner);
@@ -86,7 +86,7 @@ namespace CapriDesktop
             DoubleBuffered = true;
             float s = DeviceDpi / 96f;
             Font = Neon.Type(10.5f);
-            using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.Chip.ico")) if (source != null) Icon = new Icon(source);
+            using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.Chip.ico")) if (source != null) Icon = new Icon(source);
             int wide = Px(Wide, s);
             int inset = Px(26, s);
             title = new Neon.Caption();
@@ -105,10 +105,10 @@ namespace CapriDesktop
             body.Location = new Point(inset, title.Bottom + Px(12, s));
             Controls.Add(body);
             // Kept on the screen it opens on with OK always showing: a body taller than the room left scrolls.
-            Rectangle area = CapriDesktop.WindowPlace.Area();
+            Rectangle area = DesktopNeon.WindowPlace.Area();
             // In its own pixels: a check's stand-in screen may be drawn at another scale than this one.
-            float ratio = CapriDesktop.Fits.Device(this) / s;
-            int room = (int)((area.Height - CapriDesktop.Fits.Margin) / ratio) - body.Top - Px(30 + 44, s);
+            float ratio = DesktopNeon.Fits.Device(this) / s;
+            int room = (int)((area.Height - DesktopNeon.Fits.Margin) / ratio) - body.Top - Px(30 + 44, s);
             if (body.PreferredSize.Height > room && room > Px(60, s))
             {
                 int thin = Math.Max(4, Px(SlimBar.Thin, s));
@@ -268,7 +268,7 @@ namespace CapriDesktop
             heading = Sized(Neon.Display(15f));
             keys = Sized(Neon.Type(10f, true));
             Font = words;
-            using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.Chip.ico")) if (source != null) Icon = new Icon(source);
+            using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.Chip.ico")) if (source != null) Icon = new Icon(source);
             title = new Neon.Caption();
             title.Text = caption.ToUpperInvariant();
             title.AccessibleName = caption;
@@ -353,7 +353,7 @@ namespace CapriDesktop
             Rectangle over = Rectangle.Empty;
             Form form = owner as Form;
             if (form != null && form.Visible && form.WindowState != FormWindowState.Minimized) over = form.Bounds;
-            Rectangle area = over.IsEmpty ? CapriDesktop.WindowPlace.Area() : CapriDesktop.WindowPlace.AreaOf(over);
+            Rectangle area = over.IsEmpty ? DesktopNeon.WindowPlace.Area() : DesktopNeon.WindowPlace.AreaOf(over);
             if (handle == IntPtr.Zero) ShowInTaskbar = true;
             else TopMost = (Native.GetWindowLong(handle, -20) & 8) != 0;
             Lay(area, over);

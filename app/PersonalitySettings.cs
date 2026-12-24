@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her personalities' and moods' numbers and switches live in stock data per side, not in their .md files: a file keeps
     // only her lines and words, and the side's stock settings are laid under it as it is read, before mods, then their own.

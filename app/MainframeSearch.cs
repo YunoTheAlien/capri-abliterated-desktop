@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The search box beside Mods on Settings: typing lists settings whose name, translated name, panel or tip
     // match; picking one scrolls to it, marks it and flashes a line under it. The list sits inside her window, so
@@ -20,7 +20,7 @@ namespace CapriDesktop
 
         private void BuildSearch()
         {
-            settingsSearch = Input(446, 20, 184, 22);
+            settingsSearch = Input(446, TitleKeysTop, 184, 22);
             settingsSearch.Cue = "Search settings";
             settingsSearch.Box.AccessibleName = "Search settings";
             settingsSearch.Box.AccessibleDescription = "Type part of a setting's name; Enter goes to the first";
@@ -70,7 +70,7 @@ namespace CapriDesktop
                 string shown = hint.Label != null ? hint.Label.Text : control.Text;
                 if (Has(shown, want) || Has(hint.Title, want)) named.Add(control);
                 else if (Has(panel.Head.Shown, want) || Has(panel.Id, want)) paneled.Add(control);
-                else if (Has(hint.Text, want)) tipped.Add(control);
+                else if (Has(HintText(hint), want)) tipped.Add(control);
             }
             foreach (List<Control> group in new[] { named, paneled, tipped })
                 foreach (Control control in group)

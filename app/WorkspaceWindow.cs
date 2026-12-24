@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
@@ -20,11 +20,11 @@ namespace CapriDesktop
         private void MakeWorkspaceKey()
         {
             // The key says WORKSPACE alone, since its window shows BETA itself, which frees the row's end for LOG.
-            workspaceKey = Make("WORKSPACE", 168, 57, 128, 18, delegate { capri.OpenWorkspace(); });
+            workspaceKey = Make("WORKSPACE", 168, 57, 128, 18, delegate { neonApp.OpenWorkspace(); });
             workspaceKey.Accent = Cyan;
             workspaceKey.AccessibleName = "Workspace: Claude Code chats in your folders";
             Explain(workspaceKey, "WORKSPACE", "WorkspaceWindow.cs", null, "Workspace");
-            logKey = Make(Mainframe.LogKeyText, 302, 57, 54, 18, delegate { capri.ShowLog(); });
+            logKey = Make(Mainframe.LogKeyText, 302, 57, 54, 18, delegate { neonApp.ShowLog(); });
             logKey.Accent = Cyan;
             logKey.AccessibleName = "Her log: the lines she builds and the faults she hits, as they happen";
             Explain(logKey, Mainframe.LogKeyText, "MainframeLog.cs", null, "Her log");
@@ -1166,7 +1166,7 @@ namespace CapriDesktop
                     maximized = true.Equals(HuskJson.Get(row, "maximized"));
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             bool kept = false;
             if (saved.Width >= 300 && saved.Height >= 300)
             {

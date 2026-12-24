@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: door-intro
 // name: Door Intro
-// version: 2.0.0
+// version: 2.0.1
 // author: Yuno
 // description: Two doors for her to arrive through, each switched on in Toggles > Intros. Door: hexagons build a door from the middle out where she lands while alerts pop up on every screen. Door 2: hexagons grow like vines in from her screen's edges, leaving a red circle where she lands. Each opens and she wakes in it.
 // intro: yes
@@ -15,23 +15,23 @@ using System.Drawing.Imaging;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
-using CapriDesktop;
+using DesktopNeon;
 
 // Both doors in one mod. Each plays when its switch in Toggles > Intros is on, one of them at random when both are, or
 // when it is asked for by name.
-public class DoorIntro : ICapriMod, ICapriIntro, ICapriIntroNames, ICapriIntroStops
+public class DoorIntro : INeonMod, INeonIntro, INeonIntroNames, INeonIntroStops
 {
     private readonly DoorOne door = new DoorOne();
     private readonly DoorTwo door2 = new DoorTwo();
-    private ICapriIntro current;
+    private INeonIntro current;
 
     public string[] Intros { get { return new[] { "Door", "Door2" }; } }
 
-    public void Start(ICapriHost host)
+    public void Start(INeonHost host)
     {
         door.Start(host);
         door2.Start(host);
-        List<ICapriIntro> on = new List<ICapriIntro>();
+        List<INeonIntro> on = new List<INeonIntro>();
         if (door.Seconds > 0) on.Add(door);
         if (door2.Seconds > 0) on.Add(door2);
         current = on.Count == 0 ? null : on[new Random().Next(on.Count)];
@@ -58,12 +58,12 @@ public class DoorIntro : ICapriMod, ICapriIntro, ICapriIntroNames, ICapriIntroSt
 
     public void StopIntro()
     {
-        ICapriIntroStops stops = current as ICapriIntroStops;
+        INeonIntroStops stops = current as INeonIntroStops;
         if (stops != null) stops.StopIntro();
     }
 }
 
-internal sealed class DoorOne : ICapriIntro, ICapriIntroStops
+internal sealed class DoorOne : INeonIntro, INeonIntroStops
 {
     // The door's shape: a sideways pill with a larger circle through its middle that bulges above and below it, and an
     // opening in that circle where she comes through. Sizes are shares of her height.
@@ -100,7 +100,7 @@ internal sealed class DoorOne : ICapriIntro, ICapriIntroStops
         internal double Rate, Phase;
     }
 
-    private ICapriHost capri;
+    private INeonHost neonApp;
     // Switched on in Toggles > Intros, and the test menu's one-shot play.
     private bool on, once;
     private readonly List<Hex> door = new List<Hex>();
@@ -113,22 +113,22 @@ internal sealed class DoorOne : ICapriIntro, ICapriIntroStops
     private Timer popupBeat;
     private readonly System.Diagnostics.Stopwatch popupClock = new System.Diagnostics.Stopwatch();
 
-    public void Start(ICapriHost host)
+    public void Start(INeonHost host)
     {
-        capri = host;
+        neonApp = host;
         on = Switched();
         Tint();
         host.Ui.ColoursChanged += Tint;
     }
 
     // Its colours, named for Custom colours and read back, as any mod's are.
-    private void Tint() { Alert = capri.Ui.Colour("Hexagons", AlertUsual); }
+    private void Tint() { Alert = neonApp.Ui.Colour("Hexagons", AlertUsual); }
 
     // Toggles > Intros in her settings.
     private bool Switched()
     {
-        try { return capri.Settings.IsOn("intro_door") == true; }
-        catch (Exception error) { capri.Log(error.Message); return false; }
+        try { return neonApp.Settings.IsOn("intro_door") == true; }
+        catch (Exception error) { neonApp.Log(error.Message); return false; }
     }
 
     public bool Heard(string words)
@@ -138,7 +138,7 @@ internal sealed class DoorOne : ICapriIntro, ICapriIntroStops
         // Door 2 takes its own name.
         if (said.Contains("door2") || said.Contains("door 2") || said.Contains("door two")) return false;
         once = true;
-        capri.PlayIntro();
+        neonApp.PlayIntro();
         return true;
     }
 
@@ -213,9 +213,9 @@ internal sealed class DoorOne : ICapriIntro, ICapriIntroStops
                 one.Hard = flashes && seed.Next(2) == 0;
                 door.Add(one);
             }
-        if (sleepArt == null) sleepArt = capri.Art("sleep");
-        if (wakeArt == null) wakeArt = capri.Art("wake");
-        if (idleArt == null) idleArt = capri.Art("idle");
+        if (sleepArt == null) sleepArt = neonApp.Art("sleep");
+        if (wakeArt == null) wakeArt = neonApp.Art("wake");
+        if (idleArt == null) idleArt = neonApp.Art("idle");
     }
 
     // A pill lying on its side: a band with a round cap at each end.
@@ -326,7 +326,7 @@ internal sealed class DoorOne : ICapriIntro, ICapriIntroStops
     {
         try
         {
-            string folder = Path.Combine(capri.Folder, "sounds");
+            string folder = Path.Combine(neonApp.Folder, "sounds");
             if (!Directory.Exists(folder)) return;
             List<string> found = new List<string>();
             foreach (string file in Directory.GetFiles(folder))
@@ -334,9 +334,9 @@ internal sealed class DoorOne : ICapriIntro, ICapriIntroStops
                 string kind = Path.GetExtension(file).ToLowerInvariant();
                 if (kind == ".wav" || kind == ".mp3" || kind == ".m4a" || kind == ".wma") found.Add(file);
             }
-            if (found.Count > 0) capri.Sounds.Play(found[new Random().Next(found.Count)], 0.35);
+            if (found.Count > 0) neonApp.Sounds.Play(found[new Random().Next(found.Count)], 0.35);
         }
-        catch (Exception error) { capri.Log(error.Message); }
+        catch (Exception error) { neonApp.Log(error.Message); }
     }
 
     // ---- Pop-ups: little alert screens landing all over every monitor while the door builds, flashing, then all
@@ -442,7 +442,7 @@ internal sealed class DoorOne : ICapriIntro, ICapriIntroStops
             popupBeat.Tick += delegate { PopupFrame(); };
             popupBeat.Start();
         }
-        catch (Exception error) { capri.Log(error.Message); EndPopups(); }
+        catch (Exception error) { neonApp.Log(error.Message); EndPopups(); }
     }
 
     private void PopupFrame()
@@ -461,7 +461,7 @@ internal sealed class DoorOne : ICapriIntro, ICapriIntroStops
                 popup.Opacity = popup.Hard ? (turn > 0 ? 1 : 0.3) : 0.45 + 0.55 * (0.5 + 0.5 * turn);
             }
         }
-        catch (Exception error) { capri.Log(error.Message); EndPopups(); }
+        catch (Exception error) { neonApp.Log(error.Message); EndPopups(); }
     }
 
     // Esc during the intro: its pop-ups on every screen close now, not when its time runs out.
@@ -475,7 +475,7 @@ internal sealed class DoorOne : ICapriIntro, ICapriIntroStops
         if (popupBeat != null) { popupBeat.Stop(); popupBeat.Dispose(); popupBeat = null; }
         foreach (Popup popup in popups)
             try { if (!popup.IsDisposed) { popup.Close(); popup.Dispose(); } }
-            catch (Exception error) { capri.Log(error.Message); }
+            catch (Exception error) { neonApp.Log(error.Message); }
         popups.Clear();
     }
 
@@ -492,14 +492,14 @@ internal sealed class DoorOne : ICapriIntro, ICapriIntroStops
     private void LoadPopupArt()
     {
         if (popupArt.Count > 0) return;
-        string folder = Path.Combine(capri.Folder, "art");
+        string folder = Path.Combine(neonApp.Folder, "art");
         if (Directory.Exists(folder))
             foreach (string file in Directory.GetFiles(folder))
             {
                 string kind = Path.GetExtension(file).ToLowerInvariant();
                 if (kind != ".png" && kind != ".jpg" && kind != ".jpeg" && kind != ".bmp" && kind != ".gif") continue;
                 try { using (Bitmap read = new Bitmap(file)) popupArt.Add(new Bitmap(read)); }
-                catch (Exception error) { capri.Log(Path.GetFileName(file) + ": " + error.Message); }
+                catch (Exception error) { neonApp.Log(Path.GetFileName(file) + ": " + error.Message); }
             }
         if (popupArt.Count > 0) return;
         foreach (string word in new[] { "ALERT", "DANGER", "WARNING" }) popupArt.Add(Panel(word));
@@ -531,7 +531,7 @@ internal sealed class DoorOne : ICapriIntro, ICapriIntroStops
     private static double Clamp(double value) { return value < 0 ? 0 : value > 1 ? 1 : value; }
 }
 
-internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
+internal sealed class DoorTwo : INeonIntro, INeonIntroStops
 {
     // The door's shape: a sideways pill with a larger circle through its middle that bulges above and below it, and an
     // opening in that circle where she comes through. Sizes are shares of her height.
@@ -618,7 +618,7 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
         internal bool Grown;
     }
 
-    private ICapriHost capri;
+    private INeonHost neonApp;
     // Switched on in Toggles > Intros, and the test menu's one-shot play.
     private bool on, once;
     private readonly List<Hex> door = new List<Hex>();
@@ -636,22 +636,22 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
     private Timer spillBeat;
     private readonly System.Diagnostics.Stopwatch spillClock = new System.Diagnostics.Stopwatch();
 
-    public void Start(ICapriHost host)
+    public void Start(INeonHost host)
     {
-        capri = host;
+        neonApp = host;
         on = Switched();
         Tint();
         host.Ui.ColoursChanged += Tint;
     }
 
     // Its colours, named for Custom colours and read back, as any mod's are.
-    private void Tint() { Alert = capri.Ui.Colour("Hexagons", AlertUsual); }
+    private void Tint() { Alert = neonApp.Ui.Colour("Hexagons", AlertUsual); }
 
     // Toggles > Intros in her settings.
     private bool Switched()
     {
-        try { return capri.Settings.IsOn("intro_door2") == true; }
-        catch (Exception error) { capri.Log(error.Message); return false; }
+        try { return neonApp.Settings.IsOn("intro_door2") == true; }
+        catch (Exception error) { neonApp.Log(error.Message); return false; }
     }
 
     public bool Heard(string words)
@@ -659,7 +659,7 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
         string said = (words ?? "").ToLowerInvariant();
         if (!said.Contains("intro") || !(said.Contains("door2") || said.Contains("door 2") || said.Contains("door two"))) return false;
         once = true;
-        capri.PlayIntro();
+        neonApp.PlayIntro();
         return true;
     }
 
@@ -694,10 +694,10 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
         once = false;
         try
         {
-            Directory.CreateDirectory(capri.Folder);
-            File.WriteAllText(Path.Combine(capri.Folder, ShownFile), DateTime.UtcNow.ToString("o"));
+            Directory.CreateDirectory(neonApp.Folder);
+            File.WriteAllText(Path.Combine(neonApp.Folder, ShownFile), DateTime.UtcNow.ToString("o"));
         }
-        catch (Exception error) { capri.Log(error.Message); }
+        catch (Exception error) { neonApp.Log(error.Message); }
         pattern = new Random().Next(1, 1000000);
         home = HomeScreen(screen);
         MakeField(new Rectangle(her.X + home.X, her.Y + home.Y, her.Width, her.Height));
@@ -743,13 +743,13 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
     {
         try
         {
-            if (capri != null && capri.Her != null)
+            if (neonApp != null && neonApp.Her != null)
             {
-                Rectangle hers = Screen.FromRectangle(capri.Her.Screen).Bounds;
+                Rectangle hers = Screen.FromRectangle(neonApp.Her.Screen).Bounds;
                 if (hers.Size == screen.Size) return hers;
             }
         }
-        catch (Exception error) { capri.Log(error.Message); }
+        catch (Exception error) { neonApp.Log(error.Message); }
         return DoorScreen(screen);
     }
 
@@ -769,7 +769,7 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
                 spill.Show();
             }
         }
-        catch (Exception error) { capri.Log(error.Message); }
+        catch (Exception error) { neonApp.Log(error.Message); }
         if (spills.Count == 0) return;
         spillBeat = new Timer { Interval = 16 };
         spillBeat.Tick += delegate
@@ -793,7 +793,7 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
         foreach (Spill spill in spills)
         {
             try { spill.Close(); spill.Dispose(); }
-            catch (Exception error) { if (capri != null) capri.Log(error.Message); }
+            catch (Exception error) { if (neonApp != null) neonApp.Log(error.Message); }
         }
         spills.Clear();
         spillClock.Stop();
@@ -902,9 +902,9 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
                 Dress(one, seed);
                 door.Add(one);
             }
-        if (sleepArt == null) sleepArt = capri.Art("sleep");
-        if (wakeArt == null) wakeArt = capri.Art("wake");
-        if (idleArt == null) idleArt = capri.Art("idle");
+        if (sleepArt == null) sleepArt = neonApp.Art("sleep");
+        if (wakeArt == null) wakeArt = neonApp.Art("wake");
+        if (idleArt == null) idleArt = neonApp.Art("idle");
         Grow(new Random(pattern));
         foreach (Hex one in door) darkDone = Math.Max(darkDone, one.Born - DarkLead + Darkening);
     }
@@ -1307,15 +1307,15 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
         double fadeFrom = Filled + FadeAt, gone = Filled + FadeAt + FadeTakes + WarnLinger;
         double level = BeepLevel * (1 - Clamp((at - fadeFrom) / (gone - fadeFrom)));
         if (level <= 0.002) return;
-        try { capri.Sounds.Play(beepFiles[warnLuck.Next(beepFiles.Count)], level); }
-        catch (Exception error) { capri.Log(error.Message); }
+        try { neonApp.Sounds.Play(beepFiles[warnLuck.Next(beepFiles.Count)], level); }
+        catch (Exception error) { neonApp.Log(error.Message); }
     }
 
     private void DoorSound()
     {
         try
         {
-            string folder = Path.Combine(capri.Folder, "sounds");
+            string folder = Path.Combine(neonApp.Folder, "sounds");
             if (!Directory.Exists(folder)) return;
             List<string> found = new List<string>();
             foreach (string file in Directory.GetFiles(folder))
@@ -1333,9 +1333,9 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
                     || name.Equals(Fallback, StringComparison.OrdinalIgnoreCase) && !Path.GetFileName(main).Equals(MainSound, StringComparison.OrdinalIgnoreCase)) main = file;
             }
             if (main != null && Path.GetFileName(main).Equals(MainSound, StringComparison.OrdinalIgnoreCase)) beepFiles.Clear();
-            if (main != null) capri.Sounds.Play(main, 0.35);
+            if (main != null) neonApp.Sounds.Play(main, 0.35);
         }
-        catch (Exception error) { capri.Log(error.Message); }
+        catch (Exception error) { neonApp.Log(error.Message); }
     }
 
     // ---- Pop-ups: little alert screens landing all over every monitor while the door builds, flashing, then all
@@ -1445,7 +1445,7 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
             popupBeat.Tick += delegate { WarnFrame(); };
             popupBeat.Start();
         }
-        catch (Exception error) { capri.Log(error.Message); EndPopups(); }
+        catch (Exception error) { neonApp.Log(error.Message); EndPopups(); }
     }
 
     // Each frame: a pop-up starting a new flash takes a new place, or stays hidden for that flash when there is none;
@@ -1483,7 +1483,7 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
                 popup.Opacity = flash * (1 - Clamp((at - popup.Closes + WarnFadeOut) / WarnFadeOut));
             }
         }
-        catch (Exception error) { capri.Log(error.Message); EndPopups(); }
+        catch (Exception error) { neonApp.Log(error.Message); EndPopups(); }
     }
 
     // A place on its own screen where the fill has freshly reached and no other pop-up there is in the way.
@@ -1546,7 +1546,7 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
                 popup.Opacity = popup.Hard ? (turn > 0 ? 1 : 0.3) : 0.45 + 0.55 * (0.5 + 0.5 * turn);
             }
         }
-        catch (Exception error) { capri.Log(error.Message); EndPopups(); }
+        catch (Exception error) { neonApp.Log(error.Message); EndPopups(); }
     }
 
     private void EndPopups()
@@ -1554,7 +1554,7 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
         if (popupBeat != null) { popupBeat.Stop(); popupBeat.Dispose(); popupBeat = null; }
         foreach (Popup popup in popups)
             try { if (!popup.IsDisposed) { popup.Close(); popup.Dispose(); } }
-            catch (Exception error) { capri.Log(error.Message); }
+            catch (Exception error) { neonApp.Log(error.Message); }
         popups.Clear();
     }
 
@@ -1571,14 +1571,14 @@ internal sealed class DoorTwo : ICapriIntro, ICapriIntroStops
     private void LoadPopupArt()
     {
         if (popupArt.Count > 0) return;
-        string folder = Path.Combine(capri.Folder, "art");
+        string folder = Path.Combine(neonApp.Folder, "art");
         if (Directory.Exists(folder))
             foreach (string file in Directory.GetFiles(folder))
             {
                 string kind = Path.GetExtension(file).ToLowerInvariant();
                 if (kind != ".png" && kind != ".jpg" && kind != ".jpeg" && kind != ".bmp" && kind != ".gif") continue;
                 try { using (Bitmap read = new Bitmap(file)) popupArt.Add(new Bitmap(read)); }
-                catch (Exception error) { capri.Log(Path.GetFileName(file) + ": " + error.Message); }
+                catch (Exception error) { neonApp.Log(Path.GetFileName(file) + ": " + error.Message); }
             }
         if (popupArt.Count > 0) return;
         foreach (string word in new[] { "ALERT", "DANGER", "WARNING" }) popupArt.Add(Panel(word));

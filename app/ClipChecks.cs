@@ -9,7 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal partial class Companion
     {

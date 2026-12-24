@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class WatchMemory
     {
@@ -129,7 +129,7 @@ namespace CapriDesktop
         {
             Thread capture = new Thread(Capture);
             capture.IsBackground = true;
-            capture.Name = "Capri watch-along sound";
+            capture.Name = "DesktopNeon watch-along sound";
             capture.SetApartmentState(ApartmentState.MTA);
             capture.Start();
         }

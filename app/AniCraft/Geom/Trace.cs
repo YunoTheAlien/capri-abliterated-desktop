@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // Mask -> outlines: closed iso-contours of a grid of values (Paint Bucket regions).
     //

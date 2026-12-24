@@ -1,6 +1,6 @@
 using System;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class DiveChat
     {

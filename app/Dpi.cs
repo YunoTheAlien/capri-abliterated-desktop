@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Drive, passion and interest on each of her topics, kept in dpi.txt: drive climbs while it is left and drops as she
     // does it, passion follows her energy and mood, interest grows with it and fades slowly. Rolled once, leaned by her.

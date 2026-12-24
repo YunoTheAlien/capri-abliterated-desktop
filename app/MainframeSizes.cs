@@ -5,7 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One size for each kind of control in her windows' right panels: a key, a slider and a switch each as tall as
     // Settings' rows have them, a slider and a full switch as wide as Settings' value box.
@@ -99,8 +99,8 @@ namespace CapriDesktop
             string folder = Path.Combine(output, "top");
             Directory.CreateDirectory(folder);
             List<string> wrong = new List<string>();
-            string savedWas = capri.PanelsSaved;
-            bool pagedWas = paged, voiceFolded = capri.FoldedNow("VOICE");
+            string savedWas = neonApp.PanelsSaved;
+            bool pagedWas = paged, voiceFolded = neonApp.FoldedNow("VOICE");
             try
             {
                 if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
@@ -108,7 +108,7 @@ namespace CapriDesktop
                 foreach (int percent in new[] { 100, 150 })
                 {
                     LayoutScale(percent * 96 / 100, 100);
-                    capri.SavePanels(owner);
+                    neonApp.SavePanels(owner);
                     SavedOrder();
                     Restack();
                     Action<string> look = delegate(string step)
@@ -140,11 +140,11 @@ namespace CapriDesktop
                     ShowSettings(true);
                     look("page-switched");
                     ScrollPage(Scaled(250));
-                    capri.SetFolded("VOICE", true);
+                    neonApp.SetFolded("VOICE", true);
                     FoldsChanged();
                     ScrollPage(0);
                     look("folded");
-                    capri.SetFolded("VOICE", false);
+                    neonApp.SetFolded("VOICE", false);
                     FoldsChanged();
                     look("unfolded");
                     // A notch down and straight back up is one slide that ends where it began.
@@ -167,16 +167,16 @@ namespace CapriDesktop
             }
             finally
             {
-                capri.SetFolded("VOICE", voiceFolded);
+                neonApp.SetFolded("VOICE", voiceFolded);
                 ApplyFolds();
                 // An empty saved order is the stock one, which SavedOrder leaves alone, so it is laid back here.
                 if (string.IsNullOrEmpty(savedWas)) SetPanels(StockLeft, StockRight);
-                capri.SavePanels(savedWas);
+                neonApp.SavePanels(savedWas);
                 SavedOrder();
                 Neighbours();
                 LayoutScale(0, 0);
                 Restack();
-                capri.SavePanels(savedWas);
+                neonApp.SavePanels(savedWas);
                 ShowSettings(pagedWas);
             }
             return wrong.Count == 0 ? null : string.Join("; ", wrong.ToArray());
@@ -195,7 +195,7 @@ namespace CapriDesktop
                 new KeyValuePair<string, Func<Form>>("security", delegate { OpenSecurity(); return guard; }),
                 new KeyValuePair<string, Func<Form>>("memory", delegate { OpenMemory(); return memorySheet; }),
                 new KeyValuePair<string, Func<Form>>("growth", delegate { OpenGrowth(); return growthSheet; }),
-                new KeyValuePair<string, Func<Form>>("streaming", delegate { StreamingSheet sheet = new StreamingSheet(this, SheetZoom(StreamingSheet.Wide, StreamingSheet.Tall), capri.StreamMenu, null); sheet.StartPosition = FormStartPosition.Manual; sheet.Location = Location; sheet.Show(this); return sheet; }),
+                new KeyValuePair<string, Func<Form>>("streaming", delegate { StreamingSheet sheet = new StreamingSheet(this, SheetZoom(StreamingSheet.Wide, StreamingSheet.Tall), neonApp.StreamMenu, null); sheet.StartPosition = FormStartPosition.Manual; sheet.Location = Location; sheet.Show(this); return sheet; }),
                 new KeyValuePair<string, Func<Form>>("layers", delegate { OpenLayers(); return layered; }),
                 new KeyValuePair<string, Func<Form>>("mix", delegate { OpenMix(); return mixSheet; }),
                 new KeyValuePair<string, Func<Form>>("extras", delegate { ShowExtras(); return extras; }),

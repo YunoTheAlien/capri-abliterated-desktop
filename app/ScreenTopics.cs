@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Their topics from what they do on screen, read through what is in front of her only, never the
     // browser's own files. Searches come from a results page's title; a private window or a skipped kind is never read.

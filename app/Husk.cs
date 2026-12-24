@@ -9,7 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class HuskNumber
     {
@@ -441,13 +441,13 @@ namespace CapriDesktop
                             }
                         }
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 });
                 worker.IsBackground = true;
                 worker.Start();
                 worker.Join(1900);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return 0;
         }
     }
@@ -479,7 +479,7 @@ namespace CapriDesktop
                 listener.Start(16);
                 Port = ((IPEndPoint)listener.LocalEndpoint).Port;
                 Publish();
-                Thread thread = new Thread(Accept) { IsBackground = true, Name = "Capri husk" };
+                Thread thread = new Thread(Accept) { IsBackground = true, Name = "DesktopNeon husk" };
                 thread.Start();
             }
             catch { Dispose(); throw; }
@@ -527,7 +527,7 @@ namespace CapriDesktop
 
         private void Serve(TcpClient client)
         {
-            Clock.OffTimer deadline = new Clock.OffTimer("Husk deadline", delegate { try { client.Close(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }, null, 1200, Timeout.Infinite);
+            Clock.OffTimer deadline = new Clock.OffTimer("Husk deadline", delegate { try { client.Close(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }, null, 1200, Timeout.Infinite);
             try
             {
                 client.ReceiveTimeout = client.SendTimeout = 800;
@@ -579,7 +579,7 @@ namespace CapriDesktop
                     Reply(stream, 200);
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             finally { deadline.Dispose(); lock (gate) clients.Remove(client); Finish(client); }
         }
 
@@ -620,7 +620,7 @@ namespace CapriDesktop
             {
                 if (File.Exists(file) && HuskJson.Text(HuskJson.Read(File.ReadAllText(file)) as Dictionary<string, object>, "token") == Token) File.Delete(file);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
     }
 
@@ -734,7 +734,7 @@ export default {
         internal static string Executable(string process, string image)
         {
             string exe = string.IsNullOrWhiteSpace(image) ? process : image;
-            if (string.IsNullOrWhiteSpace(exe) || !exe.StartsWith("/", StringComparison.Ordinal) || exe.IndexOfAny(new[] { '\0', '\r', '\n' }) >= 0) throw new BrainException("I need Capri's full app path to set up hooks.");
+            if (string.IsNullOrWhiteSpace(exe) || !exe.StartsWith("/", StringComparison.Ordinal) || exe.IndexOfAny(new[] { '\0', '\r', '\n' }) >= 0) throw new BrainException("I need DesktopNeon's full app path to set up hooks.");
             // A Mac app opened straight from Downloads can run from a temporary copy, and hooks pointing there break after a restart.
             if (exe.IndexOf("/AppTranslocation/", StringComparison.Ordinal) >= 0) throw new BrainException("Move Capri into Applications and open her from there, then turn Code/Husk Mode on.");
             return exe;
@@ -857,7 +857,7 @@ export default {
 #if CROSS
             return Executable(exe, null);
 #else
-            if (exe == null || exe.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0 || !(string.Equals(Path.GetFileName(exe), CapriSetup.Program.AppFile, StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFileName(exe), CapriSetup.Program.OldAppFile, StringComparison.OrdinalIgnoreCase))) throw new BrainException("I need the installed DesktopNeon.exe path to set up hooks.");
+            if (exe == null || exe.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0 || !(string.Equals(Path.GetFileName(exe), NeonSetup.Program.AppFile, StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFileName(exe), NeonSetup.Program.OldAppFile, StringComparison.OrdinalIgnoreCase))) throw new BrainException("I need the installed DesktopNeon.exe path to set up hooks.");
             return Path.GetFullPath(exe);
 #endif
         }
@@ -1211,7 +1211,7 @@ export default {
                 string file = Path.Combine(folder, "husk-day.json");
                 if (File.Exists(file) && new FileInfo(file).Length < 65536) day = HuskJson.Read(File.ReadAllText(file)) as Dictionary<string, object> ?? HuskJson.Map();
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Whether the last Change rewrote a hooks file, like after an update moved her.
@@ -1287,7 +1287,7 @@ export default {
             string[] fresh = HuskHooks.TakeUnlinked();
             List<string> all = new List<string>();
             try { if (File.Exists(file) && new FileInfo(file).Length < 65536) all.AddRange(File.ReadAllLines(file)); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             all.RemoveAll(string.IsNullOrWhiteSpace);
             foreach (string path in fresh) if (!all.Contains(path)) all.Add(path);
             try
@@ -1295,7 +1295,7 @@ export default {
                 if (off) { if (File.Exists(file)) File.Delete(file); }
                 else if (fresh.Length > 0) { Directory.CreateDirectory(folder); File.WriteAllLines(file, all.ToArray()); }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return off ? all.ToArray() : fresh;
         }
 #endif
@@ -1368,8 +1368,8 @@ export default {
                 else File.Move(temp, file);
                 dirty = false;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-            finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+            finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
         }
 
         private HuskAct Act(HuskSession session, string kind, string line, bool aloud)

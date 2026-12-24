@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Smoke checks for how her error lines read: what she says, what the Mainframe shows, and what only errors.txt keeps.
     internal sealed partial class Companion
@@ -521,7 +521,7 @@ namespace CapriDesktop
             };
             foreach (object[] row in table)
                 if ((ThinkingLevels.Why((string)row[0], (string)row[1], (int)row[2], false) != null) != (bool)row[3]) throw new Exception("Thinking read " + row[0] + " " + row[1] + " " + ThinkingLevels.Names[(int)row[2]] + " wrong.");
-            if (ThinkingLevels.Why("anthropic", "claude-haiku-5-5", high, true) == null || ThinkingLevels.Why("openai", "gpt-5.6", ThinkingLevels.Default, false) != null) throw new Exception("Thinking opened a Capri code or greyed Default.");
+            if (ThinkingLevels.Why("anthropic", "claude-haiku-5-5", high, true) == null || ThinkingLevels.Why("openai", "gpt-5.6", ThinkingLevels.Default, false) != null) throw new Exception("Thinking opened a DesktopNeon code or greyed Default.");
             CloudModel router = new CloudModel { ReasoningRead = true, Reasoning = new CloudModelReasoning { Mandatory = true, Efforts = new[] { "max", "high", "low", "none" } } };
             if (ThinkingLevels.Why("openrouter", "a/b", off, false, router) == null || ThinkingLevels.Why("openrouter", "a/b", medium, false, router) != "Low or High only" || ThinkingLevels.Why("openrouter", "a/b", high, false, router) != null
                 || ThinkingLevels.Why("openrouter", "a/b", high, false, new CloudModel { ReasoningRead = true }) == null || ThinkingLevels.Why("openrouter", "a/b", high, false, new CloudModel()) != null || ThinkingLevels.Why("openrouter", "a/b", high, false, null) != null)
@@ -1098,7 +1098,7 @@ namespace CapriDesktop
                     new IOException("The process cannot access the file because it is being used by another process.", unchecked((int)0x80070020)), new FileNotFoundException("Could not find file 'C:\\gone.wav'."),
                     new System.ComponentModel.Win32Exception(225), new System.Net.WebException("The remote name could not be resolved: 'api.elevenlabs.io'"), new InvalidOperationException("Collection was modified; enumeration operation may not execute.")
                 };
-                string[] plain = { "Windows didn't allow it. If your antivirus blocked it, allow Capri there.", "your storage is full. Free up space, then try again.", "another app is using the file. Close it, then try again.", "a file or folder it needs isn't there anymore.", "your antivirus blocked it.", "the connection failed. Check your internet.", "something in Windows failed." };
+                string[] plain = { "Windows didn't allow it. If your antivirus blocked it, allow DesktopNeon there.", "your storage is full. Free up space, then try again.", "another app is using the file. Close it, then try again.", "a file or folder it needs isn't there anymore.", "your antivirus blocked it.", "the connection failed. Check your internet.", "something in Windows failed." };
                 for (int i = 0; i < raw.Length; i++)
                 {
                     string said = Brain.Plainly("wording", raw[i]);

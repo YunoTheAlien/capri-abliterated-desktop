@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her six needs: an hour runs each down by her pack's Her needs with her mood's added, a repeated act fills less, each low
     // mark changes what it names, a Your Own rate is used, and with no pet game nothing is kept.
@@ -201,14 +201,14 @@ namespace CapriDesktop
                 // but still disliked: comfort and social end lower. Food she dislikes still fills her a little, and is disliked too.
                 rows.Clear();
                 foreach (string need in PetStats.Names) rows.Add(need + "=50");
-                string gift = Array.Find(CapriDesktop.Acts.Names(), one => { CapriDesktop.Acts.Act a = CapriDesktop.Acts.Find(one); return a != null && a.Kind == "gift"; });
+                string gift = Array.Find(DesktopNeon.Acts.Names(), one => { DesktopNeon.Acts.Act a = DesktopNeon.Acts.Find(one); return a != null && a.Kind == "gift"; });
                 if (gift == null) wrong.Add("no gift act to give");
                 else
                 {
                     PetStats.Took(gift, -2);
                     double hit = Math.Min(PetStats.MostHit, 2 * PetStats.Rate("needs gain") * PetStats.BadWeighs);
                     if (Math.Abs(PetStats.Level("comfort") - (50 - hit / 2)) > 0.6 || PetStats.Level("social") >= 50) wrong.Add("a gift at -2 took comfort to " + PetStats.Level("comfort") + " (wanted " + (50 - hit / 2) + ", half its dislike given back as the thought) and social to " + PetStats.Level("social"));
-                    string food = Array.Find(CapriDesktop.Acts.Names(), one => PetStats.NeedOf(one) == "fullness");
+                    string food = Array.Find(DesktopNeon.Acts.Names(), one => PetStats.NeedOf(one) == "fullness");
                     if (food != null)
                     {
                         rows.Clear();

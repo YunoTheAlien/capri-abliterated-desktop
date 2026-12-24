@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -6,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Watch and learn: her own program runs again as a pilot that only watches the game, never pressing
     // a key. Her windows let clicks through while it runs, and what it learned joins the game's notes.
@@ -94,7 +95,7 @@ namespace CapriDesktop
                 { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(self) } };
             // The pilot ends itself once she is gone, so a quit or an update never leaves it recording.
             child.StartInfo.EnvironmentVariables[ParentVariable] = parent;
-            child.Exited += delegate { Ended(child, game, folder); };
+            child.Exited += delegate { Ended(child, game, folder, root); };
             DateTime asked = DateTime.UtcNow;
             lock (gate) { pilot = child; watching = game; watchFolder = folder; stopName = null; }
             // Her reflexes stand down while she watches, so only the player's moves are on the game.
@@ -103,7 +104,7 @@ namespace CapriDesktop
             bool began;
             try { began = Begin(child); }
             catch (Exception error) { if (!(error is InvalidOperationException || error is System.ComponentModel.Win32Exception)) throw; began = false; }
-            if (!began) { Ended(child, game, folder); return "I couldn't start watching " + game + "."; }
+            if (!began) { Ended(child, game, folder, root); return "I couldn't start watching " + game + "."; }
             string stop = StopKey(child, folder, game, asked);
             if (stop == null) return "I couldn't start watching " + game + ".";
             lock (gate) if (pilot == child) stopName = stop;
@@ -151,7 +152,7 @@ namespace CapriDesktop
         }
 
         // Ended runs once whichever way the pilot stops, so a crash or a kill gives her windows back too.
-        private static void Ended(Process child, string game, string folder)
+        private static void Ended(Process child, string game, string folder, string root)
         {
             bool began;
             lock (gate)
@@ -163,7 +164,7 @@ namespace CapriDesktop
                 watching = watchFolder = stopName = null;
             }
             Changed();
-            try { Keep(game, folder); }
+            try { Keep(game, folder, root); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             if (!began) return;
@@ -172,12 +173,56 @@ namespace CapriDesktop
         }
 
         // The pilot's lessons from watching join the game's own notes, which every later game job reads.
-        private static void Keep(string game, string folder)
+        private static void Keep(string game, string folder, string root)
         {
             string notes = Path.Combine(folder, "notes", Path.GetFileName(GameNotes.Place(game)));
             if (!File.Exists(notes)) return;
+            Dictionary<string, string> recipes = Recipes(game, root);
             foreach (string line in File.ReadAllLines(notes))
-                if (line.StartsWith("- Watched the player: ", StringComparison.Ordinal)) GameNotes.Learn(game, line.Substring(2));
+                if (line.StartsWith("- Watched the player: ", StringComparison.Ordinal))
+                {
+                    string kept = Checked(line.Substring(2), recipes);
+                    if (kept != null) GameNotes.Learn(game, kept);
+                }
+        }
+
+        // The game's own recipes, read only from its data, by a name with no spaces or dashes, each
+        // as "5x stone". Empty for a game without readable recipe data.
+        internal static Dictionary<string, string> Recipes(string game, string root)
+        {
+            var found = new Dictionary<string, string>();
+            string file = root == null || game != "Factorio" ? null : Path.Combine(root, @"data\base\prototypes\recipe.lua");
+            if (file == null || !File.Exists(file)) return found;
+            string text;
+            try { text = File.ReadAllText(file); }
+            catch (IOException) { return found; }
+            catch (UnauthorizedAccessException) { return found; }
+            foreach (Match recipe in Regex.Matches(text, @"type\s*=\s*""recipe"",\s*name\s*=\s*""([^""]+)""[^{}]*?ingredients\s*=\s*\{\s*((?:\{[^{}]*\}\s*,?\s*)*)\}"))
+            {
+                var parts = Regex.Matches(recipe.Groups[2].Value, @"name\s*=\s*""([^""]+)""\s*,\s*amount\s*=\s*(\d+)").Cast<Match>()
+                    .Select(m => m.Groups[2].Value + "x " + m.Groups[1].Value.Replace('-', ' ')).ToList();
+                if (parts.Count > 0) found[Key(recipe.Groups[1].Value)] = string.Join(" and ", parts);
+            }
+            return found;
+        }
+
+        private static string Key(string name) { return Regex.Replace((name ?? "").ToLowerInvariant(), @"[^a-z0-9]", ""); }
+
+        // A watched line that says what a craft takes is checked against the game's recipe: right
+        // as it is, put right from the recipe, or kept as it was when the game has no such recipe.
+        internal static string Checked(string line, Dictionary<string, string> recipes)
+        {
+            Match claim = Regex.Match(line, @"craft ([A-Za-z][A-Za-z \-]*?) using ([^>]+)");
+            if (claim.Success && recipes != null && recipes.Count > 0)
+            {
+                string product = claim.Groups[1].Value.Trim(), real;
+                if (!recipes.TryGetValue(Key(product), out real) && !recipes.TryGetValue(Key(product).TrimEnd('s'), out real)) return line;
+                var said = Regex.Matches(claim.Groups[2].Value, @"(\d+)\s*x\s*([A-Za-z][A-Za-z \-]*?)(?=\s+and\b|\s*[,(]|\s*$)").Cast<Match>().Select(m => m.Groups[1].Value + Key(m.Groups[2].Value)).OrderBy(x => x);
+                var truth = Regex.Matches(real, @"(\d+)x ([a-z0-9 ]+)").Cast<Match>().Select(m => m.Groups[1].Value + Key(m.Groups[2].Value)).OrderBy(x => x);
+                if (said.SequenceEqual(truth)) return line;
+                return line.Substring(0, claim.Groups[2].Index) + real + line.Substring(claim.Groups[2].Index + claim.Groups[2].Length);
+            }
+            return line;
         }
 
         // The game nearest the front that she has a pilot for, by its program's own name.

@@ -4,7 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Every dragged window follows the screen's pace. A slow compositor switches that drag to the refresh clock instead
     // of blocking the window thread for several frames.
@@ -202,7 +202,7 @@ namespace CapriDesktop
                 new KeyValuePair<string, Func<Form>>("Notice", delegate { return new Notice("Check", "Check", false); }),
                 new KeyValuePair<string, Func<Form>>("Question", delegate { return new Question("Check", "Check", 1f); }),
                 new KeyValuePair<string, Func<Form>>("Call panel", delegate { return new CallPanel(null, null, 1f); }),
-                new KeyValuePair<string, Func<Form>>("Setup", delegate { return new CapriSetup.SetupWindow(false); }),
+                new KeyValuePair<string, Func<Form>>("Setup", delegate { return new NeonSetup.SetupWindow(false); }),
                 new KeyValuePair<string, Func<Form>>("First run", delegate { return new FirstRunCard(this, 1f); }),
             };
             Rectangle area = Screen.FromControl(this).WorkingArea;

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Nodes as data, past the built-ins: one a host ships, or one made of other nodes, loaded with no new build.
     // Refusals start with a code (unknown-node: ...) so a check reads the code, not the wording.

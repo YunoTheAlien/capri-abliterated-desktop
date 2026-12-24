@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Settings' sections as panels: a heading and its rows are one panel, and each column stacks its panels, so moving
     // one moves those under it. Carve cuts the built page into panels, Graft moves rows between them, SetPanels sets
@@ -256,13 +256,13 @@ namespace CapriDesktop
         // Chat & Reactions takes its rows (ChatPanel).
         private void Regroup()
         {
-            Panel habits = FindPanel("HABITS"), capri = FindPanel("CAPRI"), general = FindPanel("GENERAL SETTINGS"), games = FindPanel("GAMES");
-            if (habits == null || capri == null || general == null) return;
-            if (games != null && panelOf.ContainsKey(gameMute)) Graft(games, RowAt(gameMute), RowAt(gameMute) + Row, capri, RowAt(quietSwitch));
+            Panel habits = FindPanel("HABITS"), neonApp = FindPanel("CAPRI"), general = FindPanel("GENERAL SETTINGS"), games = FindPanel("GAMES");
+            if (habits == null || neonApp == null || general == null) return;
+            if (games != null && panelOf.ContainsKey(gameMute)) Graft(games, RowAt(gameMute), RowAt(gameMute) + Row, neonApp, RowAt(quietSwitch));
             int under = RowAt(focusKey) + Row;
             int away = RowAt(playerFullScreen);
-            Graft(habits, away, RowAt(exploreAway) + Row, capri, under);
-            Graft(habits, RowAt(exploreAfter), RowAt(exploreAfter) + Row, capri, under + Row * 2);
+            Graft(habits, away, RowAt(exploreAway) + Row, neonApp, under);
+            Graft(habits, RowAt(exploreAfter), RowAt(exploreAfter) + Row, neonApp, under + Row * 2);
             // The rest of HABITS, from the keys on its heading's row down, under Custom colours.
             int first = int.MaxValue, last = 0;
             foreach (KeyValuePair<Control, int> row in habits.Offsets)
@@ -350,7 +350,7 @@ namespace CapriDesktop
             Named("Pranks", 0, y + Row * 3);
             pranksKey = Make("Choose pranks", ValueAt, y + Row * 3 + 3, ValueWide, 22, delegate { OpenPranks(); }, "Pranks");
             pranksKey.AccessibleName = "Pranks: " + Companion.PranksTip;
-            moodPranks = Switch("Mood pranks", 0, y + Row * 4, delegate { if (!syncing) capri.SetMoodPranks(moodPranks.Checked); });
+            moodPranks = Switch("Mood pranks", 0, y + Row * 4, delegate { if (!syncing) neonApp.SetMoodPranks(moodPranks.Checked); });
             moodPranks.AccessibleName = "Mood pranks. A mischievous mood sets off a prank on its own now and then";
         }
 
@@ -402,7 +402,7 @@ namespace CapriDesktop
         private string orderBeforeMods;
         private void SavedOrder()
         {
-            string saved = capri.PanelsSaved;
+            string saved = neonApp.PanelsSaved;
             orderBeforeMods = saved;
             if (string.IsNullOrEmpty(saved)) return;
             string[] halves = saved.Split('|');
@@ -430,10 +430,10 @@ namespace CapriDesktop
             foreach (Panel panel in columns[1]) right.Add(panel.Key);
             string now = string.Join(";", left.ToArray()) + "|" + string.Join(";", right.ToArray());
             string stock = string.Join(";", StockLeft) + "|" + string.Join(";", StockRight);
-            capri.SavePanels(now == stock ? null : now);
+            neonApp.SavePanels(now == stock ? null : now);
         }
 
-        // A code mod's own panel (ICapriMainframe.AddPanel): title and control at the slot it asks for (1 is the top),
+        // A code mod's own panel (INeonMainframe.AddPanel): title and control at the slot it asks for (1 is the top),
         // or after an earlier mod's. A saved order wins, so a reorder survives a restart.
         internal void AddModPanel(string mod, string title, int column, int slot, Control made)
         {
@@ -476,7 +476,7 @@ namespace CapriDesktop
             int column = panel.Column;
             List<Panel> list = columns[column];
             int at = -1;
-            string saved = priorOrder ?? capri.PanelsSaved;
+            string saved = priorOrder ?? neonApp.PanelsSaved;
             // The first mod to load saves its own layout before the others have registered.
             if (!string.IsNullOrEmpty(orderBeforeMods) &&
                 Array.IndexOf((saved ?? "").Split(';', '|'), panel.Key) < 0) saved = orderBeforeMods;
@@ -747,7 +747,7 @@ namespace CapriDesktop
 #if CHECKS
         internal void CheckPanelDrag(List<string> checks)
         {
-            string savedWas = capri.PanelsSaved;
+            string savedWas = neonApp.PanelsSaved;
             bool pagedWas = paged;
             try
             {
@@ -767,7 +767,7 @@ namespace CapriDesktop
                 DragTo(new Point(Scaled(120), Scaled(PanelTop(games) - pageScroll) + 2));
                 bool marked = dropMark != null && dropMark.Visible && dropMark.Left < Scaled(Column);
                 DropPanel();
-                string after = PanelOrder, saved = capri.PanelsSaved ?? "";
+                string after = PanelOrder, saved = neonApp.PanelsSaved ?? "";
                 if (!marked || after != before.Replace(" KEYS ", " ").Replace(" GAMES ", " KEYS GAMES ") || !saved.Contains("MOVES;KEYS;GAMES"))
                     throw new Exception("Dragging KEYS onto GAMES didn't put it there and save it: marked " + marked + ", " + after + ", saved " + saved);
                 string sound = PanelsSound();
@@ -779,11 +779,11 @@ namespace CapriDesktop
             finally
             {
                 if (panelsUnlocked) TogglePanelLock();
-                capri.SavePanels(savedWas);
+                neonApp.SavePanels(savedWas);
                 SetPanels(StockLeft, StockRight);
                 Neighbours();
                 Restack();
-                capri.SavePanels(savedWas);
+                neonApp.SavePanels(savedWas);
                 ShowSettings(pagedWas);
             }
         }
@@ -821,29 +821,29 @@ namespace CapriDesktop
 #if CHECKS
         internal void CheckModPanels(List<string> checks)
         {
-            string savedWas = capri.PanelsSaved;
+            string savedWas = neonApp.PanelsSaved;
             string startingOrder = PanelOrder;
             string beforeWas = orderBeforeMods;
-            int capriAt = PanelTop(FindPanel("CAPRI"));
+            int neonAt = PanelTop(FindPanel("CAPRI"));
             try
             {
-                capri.SavePanels(null);
+                neonApp.SavePanels(null);
                 AddModPanel("check-a", "Alpha", 1, 2, new Label { Text = "Alpha's row", Height = 60 });
                 AddModPanel("check-b", "Beta", 1, 2, new Label { Text = "Beta's row", Height = 40 });
                 string order = PanelOrder;
-                Panel alpha = FindPanel("ALPHA"), beta = FindPanel("BETA"), capriPanel = FindPanel("CAPRI");
+                Panel alpha = FindPanel("ALPHA"), beta = FindPanel("BETA"), neonPanel = FindPanel("CAPRI");
                 if (order != startingOrder.Replace("| GENERAL SETTINGS ", "| GENERAL SETTINGS ALPHA BETA "))
                     throw new Exception("Two mods asking for slot 2 didn't take it in load order, pushing CAPRI down: " + order);
-                if (PanelTop(capriPanel) != capriAt + alpha.Span + beta.Span)
-                    throw new Exception("CAPRI didn't move down by the mods' panels: " + PanelTop(capriPanel) + " for " + capriAt + " + " + alpha.Span + " + " + beta.Span);
-                string saved = capri.PanelsSaved ?? "";
+                if (PanelTop(neonPanel) != neonAt + alpha.Span + beta.Span)
+                    throw new Exception("CAPRI didn't move down by the mods' panels: " + PanelTop(neonPanel) + " for " + neonAt + " + " + alpha.Span + " + " + beta.Span);
+                string saved = neonApp.PanelsSaved ?? "";
                 if (!saved.Contains("GENERAL SETTINGS;mod:check-a:ALPHA;mod:check-b:BETA;")) throw new Exception("The panel order wasn't saved with the mods' panels in it: " + saved);
                 RemoveModPanels("check-a");
-                if (PanelOrder != startingOrder.Replace("| GENERAL SETTINGS ", "| GENERAL SETTINGS BETA ") || (capri.PanelsSaved ?? "").Contains("check-a"))
-                    throw new Exception("A mod taken out didn't give its slot back: " + PanelOrder + ", saved " + capri.PanelsSaved);
+                if (PanelOrder != startingOrder.Replace("| GENERAL SETTINGS ", "| GENERAL SETTINGS BETA ") || (neonApp.PanelsSaved ?? "").Contains("check-a"))
+                    throw new Exception("A mod taken out didn't give its slot back: " + PanelOrder + ", saved " + neonApp.PanelsSaved);
                 // A saved place beats the slot asked for: Beta saved under WATCH comes back there.
                 RemoveModPanels("check-b");
-                capri.SavePanels("YOU;VOICE;SOUNDS;CLIPS;MOVES;GAMES;WEATHER|GENERAL SETTINGS;CAPRI;DOOMSCROLL;WATCH;mod:check-b:BETA;CALENDAR;BRAIN;KEYS");
+                neonApp.SavePanels("YOU;VOICE;SOUNDS;CLIPS;MOVES;GAMES;WEATHER|GENERAL SETTINGS;CAPRI;DOOMSCROLL;WATCH;mod:check-b:BETA;CALENDAR;BRAIN;KEYS");
                 AddModPanel("check-b", "Beta", 1, 2, new Label { Text = "Beta's row", Height = 40 });
                 if (PanelOrder != startingOrder.Replace(" WATCH CALENDAR ", " WATCH BETA CALENDAR "))
                     throw new Exception("A mod's panel didn't come back to its saved place: " + PanelOrder);
@@ -854,14 +854,14 @@ namespace CapriDesktop
                 if (PanelOrder != startingOrder.Replace("YOU VOICE ", "YOU BETA VOICE ") || FindPanel("BETA").Column != 0)
                     throw new Exception("The saved panel moved back to the wrong column: " + PanelOrder);
                 RemoveModPanels("check-b");
-                if (PanelOrder != startingOrder || PanelTop(FindPanel("CAPRI")) != capriAt) throw new Exception("The page didn't go back once the mods' panels went: " + PanelOrder);
+                if (PanelOrder != startingOrder || PanelTop(FindPanel("CAPRI")) != neonAt) throw new Exception("The page didn't go back once the mods' panels went: " + PanelOrder);
             }
             finally
             {
                 orderBeforeMods = beforeWas;
                 RemoveModPanels("check-a");
                 RemoveModPanels("check-b");
-                capri.SavePanels(savedWas);
+                neonApp.SavePanels(savedWas);
             }
             checks.Add("PASS a mod's panel (AddPanel) takes the slot it asks for and pushes the panels under it down; two asking for one slot take it in load order; the order is saved with it, a saved place beats the slot asked for, and a mod taken out gives its slot back");
             CheckGroupPanels(checks);
@@ -873,10 +873,10 @@ namespace CapriDesktop
 #if CHECKS
         private void CheckGroupPanels(List<string> checks)
         {
-            string savedWas = capri.PanelsSaved;
+            string savedWas = neonApp.PanelsSaved;
             try
             {
-                capri.SavePanels(null);
+                neonApp.SavePanels(null);
                 string startingOrder = PanelOrder;
                 AddGroupPart("check-a", "Yuno Mods", "Door 1 settings", 1, 2, new Label { Text = "Door's row", Height = 40 });
                 AddGroupPart("check-b", "Yuno Mods", "Screensavers", 1, 2, new Label { Text = "Saver's row", Height = 30 });
@@ -907,7 +907,7 @@ namespace CapriDesktop
             {
                 RemoveModPanels("check-a");
                 RemoveModPanels("check-b");
-                capri.SavePanels(savedWas);
+                neonApp.SavePanels(savedWas);
             }
             checks.Add("PASS two mods naming one group (AddPanel with a group) share one panel in the slot the first asked for, each part under its own sub-heading in big text; a mod taken out takes its part and the panel closes up, and goes with its last part");
         }
@@ -918,7 +918,7 @@ namespace CapriDesktop
         internal void CheckTitleFixed(List<string> checks)
         {
             bool pagedWas = paged;
-            int sizeWas = capri.MainframeSize, heldAt = 0;
+            int sizeWas = neonApp.MainframeSize, heldAt = 0;
             try
             {
                 foreach (int size in new[] { 100, 150, 200 })
@@ -998,7 +998,7 @@ namespace CapriDesktop
 #if CHECKS
         internal void CheckPanelOrders(List<string> checks)
         {
-            string savedWas = capri.PanelsSaved;
+            string savedWas = neonApp.PanelsSaved;
             bool pagedWas = paged;
             List<string[][]> orders = new List<string[][]>();
             List<string> right = new List<string>(StockRight);
@@ -1049,11 +1049,11 @@ namespace CapriDesktop
             }
             finally
             {
-                capri.SavePanels(savedWas);
+                neonApp.SavePanels(savedWas);
                 SetPanels(StockLeft, StockRight);
                 Neighbours();
                 Restack();
-                capri.SavePanels(savedWas);
+                neonApp.SavePanels(savedWas);
                 ShowSettings(pagedWas);
             }
             checks.Add("PASS panels moved while Settings is scrolled (WATCH dropped under WEATHER, WATCH at each place in the left column, the left column turned round and backwards) keep the page where it was, every row in its own panel and where its panel puts it, nothing overlapping, before and after a turn of the wheel");
@@ -1073,9 +1073,9 @@ namespace CapriDesktop
         {
             string folder = System.IO.Path.Combine(output, "panelsweep");
             System.IO.Directory.CreateDirectory(folder);
-            string savedWas = capri.PanelsSaved;
+            string savedWas = neonApp.PanelsSaved;
             bool pagedWas = paged, topWas = TopMost;
-            int sizeWas = capri.MainframeSize;
+            int sizeWas = neonApp.MainframeSize;
             FormWindowState stateWas = WindowState;
             List<string> failed = new List<string>();
             List<System.Drawing.Bitmap> sheet = new List<System.Drawing.Bitmap>();
@@ -1165,11 +1165,11 @@ namespace CapriDesktop
             {
                 RemoveModPanels("sweep-check");
                 if (panelsUnlocked) TogglePanelLock();
-                capri.SavePanels(savedWas);
+                neonApp.SavePanels(savedWas);
                 SetPanels(StockLeft, StockRight);
                 Neighbours();
                 Restack();
-                capri.SavePanels(savedWas);
+                neonApp.SavePanels(savedWas);
                 LayoutScale(0, 0);
                 SizeMainframe(sizeWas);
                 ShowSettings(pagedWas);
@@ -1251,7 +1251,7 @@ namespace CapriDesktop
                     shot.Save(path, System.Drawing.Imaging.ImageFormat.Png);
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private System.Drawing.Bitmap Thumb(string named)
@@ -1292,7 +1292,7 @@ namespace CapriDesktop
                     sheet.Save(path, System.Drawing.Imaging.ImageFormat.Png);
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             finally { foreach (System.Drawing.Bitmap one in pictures) one.Dispose(); }
         }
 

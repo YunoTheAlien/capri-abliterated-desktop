@@ -11,7 +11,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Pictures of a window as the screen shows it: Windows' copy cut to its real outline over a light backdrop, any
     // open menu on top. The light backdrop shows a frame that disagrees with its outline, as slivers at the corners.
@@ -82,7 +82,7 @@ namespace CapriDesktop
         // The window and its open menus over the light backdrop, saved as a PNG.
         [DllImport("dwmapi.dll")] private static extern int DwmFlush();
 
-        internal static void Flush() { try { DwmFlush(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+        internal static void Flush() { try { DwmFlush(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
 
         internal static bool CueMissing(WorkspaceWindow window) { using (Bitmap copy = Copy(window)) return window.CueMissing(copy); }
 
@@ -162,8 +162,8 @@ namespace CapriDesktop
             File.WriteAllText(markup, "picture");
             List<string> saved = new List<string>(), crowded = new List<string>(), cueless = new List<string>();
             // The pictures show the stand-in folders where a person's projects would be, never the test's own temp path.
-            // Her folder in the pictures is a stand-in for the profile's Capri\Workspace, never the real one.
-            string standinProfile = Path.Combine(folder, "profile"), standinHome = Path.Combine(standinProfile, "Capri", "Workspace");
+            // Her folder in the pictures is a stand-in for the profile's DesktopNeon\Workspace, never the real one.
+            string standinProfile = Path.Combine(folder, "profile"), standinHome = Path.Combine(standinProfile, "DesktopNeon", "Workspace");
             Func<string, string> alias = delegate(string path)
             {
                 int at = path.IndexOf(projects, StringComparison.OrdinalIgnoreCase);
@@ -408,7 +408,7 @@ namespace CapriDesktop
 #if CHECKS
         private void SmokeWorkspaceTitles(List<string> checks, string folder, string projects, string pipe, Func<string, string> alias, Action<WorkspaceWindow, string, ToolStripDropDown> shoot)
         {
-            string box = Path.Combine(folder, "titles"), home = Path.Combine(folder, "profile", "Capri", "Workspace");
+            string box = Path.Combine(folder, "titles"), home = Path.Combine(folder, "profile", "DesktopNeon", "Workspace");
             bool realHome = Directory.Exists(Workspace.HomeFolder());
             string notes = Path.Combine(projects, "notes for the workspace window rebuild"), markup = Path.Combine(notes, "attempt-1-lachys-markup.png");
             Directory.CreateDirectory(box);
@@ -513,7 +513,7 @@ namespace CapriDesktop
         private void SmokeWorkspaceAttachments(List<string> checks, string folder, string projects, string pipe, Func<string, string> alias, Action<WorkspaceWindow, string, ToolStripDropDown> shoot)
         {
             string box = Path.Combine(folder, "att"), data = Path.Combine(box, "data");
-            string home = Path.Combine(folder, "profile", "Capri", "Workspace");
+            string home = Path.Combine(folder, "profile", "DesktopNeon", "Workspace");
             string notes = Path.Combine(projects, "notes for the workspace window rebuild"), other = Path.Combine(projects, "metis-orchestrator");
             Directory.CreateDirectory(box);
             Directory.CreateDirectory(notes);
@@ -1201,7 +1201,7 @@ namespace CapriDesktop
                     WorkspaceItem said = new WorkspaceItem { Kind = "text", Text = "I found the file.\n```cs\n" + code + "\n```\nHere is what changed." };
                     work.Add(layout, new WorkspaceItem { Kind = "user", Text = "Check this project." });
                     work.Add(layout, said);
-                    work.Add(layout, new WorkspaceItem { Kind = "tool", Id = "layout-tool", Name = "Edit", Text = "Edit app/Capri.cs" });
+                    work.Add(layout, new WorkspaceItem { Kind = "tool", Id = "layout-tool", Name = "Edit", Text = "Edit app/DesktopNeon.cs" });
                     work.Add(layout, new WorkspaceItem { Kind = "result", Id = "layout-tool", Text = "Saved the edit." });
                     WorkspaceItem approval = new WorkspaceItem { Kind = "approval", Name = "Bash", Text = "Bash: npm test", Input = HuskJson.Write(HuskJson.Map("command", "npm test", "description", "Run the tests")) };
                     approval.Ask = new WorkspaceApproval { Item = approval };
@@ -1642,7 +1642,7 @@ namespace CapriDesktop
                 say(chat, "user", "Hey Capri, code me a Cyberpunk style clock mod that sits in the corner of the screen.");
                 say(chat, "text", "I'll look at how mods load first, then write it.");
                 call(chat, "p", "p1", "Bash", bash1, "  1 namespace Capri\n315     internal static string HomeFolder()", "allow");
-                call(chat, "p", "p2", "Bash", bash2, "Capri.cs:2210:            ModList = new Mods(folder);", "allow");
+                call(chat, "p", "p2", "Bash", bash2, "DesktopNeon.cs:2210:            ModList = new Mods(folder);", "allow");
                 call(chat, "p", "p3", "Grep", app, "Found 6 files", "allow");
                 call(chat, "p", "p4", "Grep", app + @"\ModApi.cs", "Found 1 file", "allow");
                 call(chat, "p", "p5", "Read", mods + @"\hello-code.capri-code", "     1\t// Hello, from a code mod.", "allow");
@@ -1703,7 +1703,7 @@ namespace CapriDesktop
                     say(live, "user", "Hey Capri, code me a Cyberpunk style clock mod that sits in the corner of the screen.");
                     live.Title = "Clock mod, second try";
                     say(live, "text", "I'll look at how mods load first, then write it.");
-                    call(live, turn.Id, "r1", "Bash", bash2, "Capri.cs:2210:            ModList = new Mods(folder);", "allow");
+                    call(live, turn.Id, "r1", "Bash", bash2, "DesktopNeon.cs:2210:            ModList = new Mods(folder);", "allow");
                     call(live, turn.Id, "r2", "Grep", app, "Found 6 files", "allow");
                     call(live, turn.Id, "r3", "Read", mods + @"\hello-code.capri-code", null, "");
                     live.Live = turn;
@@ -1925,7 +1925,7 @@ namespace CapriDesktop
             private static Dictionary<string, KeyValuePair<object, Microsoft.Win32.RegistryValueKind>> Read()
             {
                 Dictionary<string, KeyValuePair<object, Microsoft.Win32.RegistryValueKind>> values = new Dictionary<string, KeyValuePair<object, Microsoft.Win32.RegistryValueKind>>();
-                try { Walk(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Root), "", values); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { Walk(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Root), "", values); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 return values;
             }
 
@@ -2544,7 +2544,7 @@ namespace CapriDesktop
         private void SmokeWorkspacePickers(List<string> checks, string folder)
         {
             // Windows remembers where a program's open dialogs went, by program name, so this run's picks would be where their own
-            // Capri's dialogs open next. The history goes back as it was found.
+            // DesktopNeon's dialogs open next. The history goes back as it was found.
             DialogMemory memory = new DialogMemory();
             try { PickersOnce(checks, folder); }
             finally
@@ -2610,7 +2610,7 @@ namespace CapriDesktop
                         }
                         catch (Exception error) { problem = name + ": " + error.Message; }
                         finally { foreach (IntPtr left in WorkspaceDialogs.Open()) WorkspaceDialogs.Press(left, 2); }
-                    }) { IsBackground = true, Name = "Capri picker driver" };
+                    }) { IsBackground = true, Name = "DesktopNeon picker driver" };
                     driver.Start();
                     open();
                     if (!driver.Join(40000)) return name + ": the driver didn't finish.";

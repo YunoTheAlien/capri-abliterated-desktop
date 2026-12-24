@@ -2,7 +2,7 @@
 // MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE and NOTICE in app\AniCraft).
 using System;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // SVG geometry that AniCraft's path model needs: elliptical arcs as cubic Beziers, using the
     // endpoint-to-centre conversion of the SVG implementation notes (W3C SVG 1.1 Appendix F.6,

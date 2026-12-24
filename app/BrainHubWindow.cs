@@ -10,7 +10,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class BrainHub
     {
@@ -377,11 +377,11 @@ namespace CapriDesktop
                 Assembly own = typeof(Companion).Assembly;
                 foreach (string name in own.GetManifestResourceNames())
                 {
-                    if (!name.StartsWith("Capri.BrainHub.", StringComparison.Ordinal)) continue;
+                    if (!name.StartsWith("Neon.BrainHub.", StringComparison.Ordinal)) continue;
                     byte[] bytes;
                     using (Stream from = own.GetManifestResourceStream(name))
                     using (MemoryStream copy = new MemoryStream()) { from.CopyTo(copy); bytes = copy.ToArray(); }
-                    string to = Path.Combine(web, name.Substring("Capri.BrainHub.".Length));
+                    string to = Path.Combine(web, name.Substring("Neon.BrainHub.".Length));
                     if (!File.Exists(to) || !SameBytes(File.ReadAllBytes(to), bytes)) File.WriteAllBytes(to, bytes);
                 }
             }

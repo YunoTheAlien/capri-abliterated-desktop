@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What an update sets aside: mods built into her now, ones that break this build, and ones the fix book refuses or
     // holds. Each goes to mods/_old with its folders, so she never reads it; she herself keeps no such list.
@@ -89,7 +89,7 @@ namespace CapriDesktop
     // directory it isn't listed.
     internal static class ModsOff
     {
-        internal const string Breaks = "it doesn't work with this Capri";
+        internal const string Breaks = "it doesn't work with this DesktopNeon";
 
         private static readonly Dictionary<string, string> pulled = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly object gate = new object();
@@ -122,7 +122,7 @@ namespace CapriDesktop
             catch (UnauthorizedAccessException) { }
         }
 
-        // From the repo's index: "off" with its reason, for every Capri or for those below "below".
+        // From the repo's index: "off" with its reason, for every DesktopNeon or for those below "below".
         internal static bool Pulls(string reason, string below)
         {
             if (string.IsNullOrEmpty(reason)) return false;

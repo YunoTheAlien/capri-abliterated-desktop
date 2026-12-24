@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal enum CareKind { Water, Stretch, Eyes, Late, Meal, Game, Bored }
 

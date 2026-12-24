@@ -11,7 +11,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A picture of one of her windows as Windows draws it, cut to the window's own outline over a light backdrop, so a frame
     // whose corners don't match the window's shape shows up. DrawToBitmap misses the window's shape and some controls.
@@ -728,7 +728,7 @@ namespace CapriDesktop
                     using (MemoryStream zipped = new MemoryStream())
                     {
                         using (System.IO.Compression.ZipArchive zip = new System.IO.Compression.ZipArchive(zipped, System.IO.Compression.ZipArchiveMode.Create, true))
-                        using (Bitmap flat = new Bitmap(ArtSize("Capri.Sprite.idle.png").Width, ArtSize("Capri.Sprite.idle.png").Height, PixelFormat.Format32bppArgb))
+                        using (Bitmap flat = new Bitmap(ArtSize("Neon.Sprite.idle.png").Width, ArtSize("Neon.Sprite.idle.png").Height, PixelFormat.Format32bppArgb))
                         using (MemoryStream art = new MemoryStream())
                         {
                             using (Graphics g = Graphics.FromImage(flat)) g.Clear(Color.Red);

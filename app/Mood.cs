@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // How willing she is and how fast feelings move (adapted from the Named Emotions mod): a cooldown and hourly
     // ceiling per act, apologies that name what they did as real repair, and willingness told to her brain in words.
@@ -540,7 +540,7 @@ namespace CapriDesktop
         // The things she does whatever mood she is in. A mood must never be able to trap them in their own app.
         private static readonly string[] Always =
         {
-            "quit", "new_chat", "capri_settings", "mainframe", "speech", "listen", "voice_chat",
+            "quit", "new_chat", "neon_settings", "mainframe", "speech", "listen", "voice_chat",
             "mini_player", "fake_crash", "clone", "desktop_icons", "playlist", "nap"
         };
 

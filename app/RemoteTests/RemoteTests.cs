@@ -7,7 +7,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // DesktopNeon Remote's tests, built apart from Capri.exe by run.ps1 from the Remote files. Modes: vectors <file>, units,
     // qr <folder>, pc <relay> <state> [beat ms], forget <state> <device>, live <relay> <state> [beat ms].

@@ -9,7 +9,7 @@ using System.Runtime.Serialization.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class FileMatch
     {

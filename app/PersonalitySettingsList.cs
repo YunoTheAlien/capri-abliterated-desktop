@@ -1,5 +1,5 @@
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Every personality's and mood's settings on Personality settings, as the page shows them, kept so a setting gone or new
     // is noticed: change this list on purpose when a setting changes.

@@ -8,14 +8,14 @@ using System.Threading;
 using System.Windows.Forms;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
         internal void SmokeTips(List<string> checks, string output)
         {
             bool wasSettings = paged;
-            int wasSize = capri.MainframeSize;
+            int wasSize = neonApp.MainframeSize;
             Point wasAt = Spot;
             Control wasFocus = ActiveControl;
             // Restore() brings the Mainframe up, so it goes back down after: a minimized start stays minimized.
@@ -261,14 +261,14 @@ namespace CapriDesktop
         private void LegacyTipChecks(List<string> checks, string output)
         {
             const string Words = "Incase it broke your mod, soz!";
-            bool standWas = capri.LegacyStand;
+            bool standWas = neonApp.LegacyStand;
             try
             {
                 SettingHint row = hints[legacyStand];
                 if (Mods.LegacyTip != Words || row.Exact != Words || row.Title.Length != 0 || row.Text != Words || legacyStand.AccessibleDescription != Words)
                     throw new Exception("Legacy stand's row isn't set to his line: " + row.Text);
                 if (SelfKnow.Setting("Mainframe.cs", "Legacy stand") != row.Topic || row.Topic.Facts.Contains(Words)) throw new Exception("Legacy stand's help and its tip got mixed up.");
-                if (!standWas) capri.ToggleLegacyStand();
+                if (!standWas) neonApp.ToggleLegacyStand();
                 {
                     foreach (int percent in new[] { 100, 150, 200 })
                     {
@@ -296,7 +296,7 @@ namespace CapriDesktop
             finally
             {
                 DismissHint();
-                if (capri.LegacyStand != standWas) capri.ToggleLegacyStand();
+                if (neonApp.LegacyStand != standWas) neonApp.ToggleLegacyStand();
                 ShowSettings(paged);
             }
         }

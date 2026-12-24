@@ -261,7 +261,7 @@ The directory has our own mods: Tamagotchi, her Screensaver, Planning in the Pla
 - **Tamagotchi:** earn points, feed her and give gifts (Toggles > Tamagotchi)
 - **Custom colours:** her bubble, Mainframe and Player, presets, recent colours and a dropper
 - **Plug-ins:** tools and skills, with Email, Notion and Linear starters, off until you turn them on
-- **Streaming:** Twitch chat read aloud, Streaming mode that keeps file names and window titles off camera, and Capri Camera
+- **Streaming:** Twitch chat read aloud, Streaming mode that keeps file names and window titles off camera, and DesktopNeon Camera
 - **Words:** "spell check this", "proofread this", "say <words>" and "read this aloud"
 - **Quiet:** its own switch under CAPRI, for a random time between a min and max you set
 - **Settings:** Export and Import keep all her settings in one file

@@ -1,6 +1,6 @@
 using System;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Where on her you put your hand, and what she says about it. Some zones are named by what attached and work only
     // with the switch on. Her forwardness decides: five or more and she's pleased, under that she moves your hand; on

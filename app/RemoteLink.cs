@@ -8,7 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A phone waiting for Allow: the name it gave, cleaned, and the code both screens should show.
     internal sealed class RemoteAsk
@@ -86,7 +86,7 @@ namespace CapriDesktop
 
         // ---------- What the Mainframe reads ----------
 
-        // "off", "connecting", "online", "retrying", or "replaced" (another copy of Capri took this room; stopped).
+        // "off", "connecting", "online", "retrying", or "replaced" (another copy of DesktopNeon took this room; stopped).
         internal string Status { get { lock (gate) return status; } }
 
         internal bool Ready { get { lock (gate) return ready; } }
@@ -355,7 +355,7 @@ namespace CapriDesktop
                 if (!stopped)
                     foreach (RemoteDevice device in new List<RemoteDevice>(state.Devices))
                         try { RevokeOne(device, notes); }
-                        catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                        catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 Stop();
                 stopped = true;
                 if (pairing != null) pairing.Forget();
@@ -1200,7 +1200,7 @@ namespace CapriDesktop
             foreach (KeyValuePair<string, RemoteJson.Map> message in heard)
             {
                 try { hook(message.Key, message.Value); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 
@@ -1217,7 +1217,7 @@ namespace CapriDesktop
                 if (stop.IsCancellationRequested || Stopped) break;
                 if (end.Code == 4409)
                 {
-                    // Another copy of Capri signed in to this room. Don't fight it: stop and say so.
+                    // Another copy of DesktopNeon signed in to this room. Don't fight it: stop and say so.
                     SetStatus("replaced");
                     return;
                 }
@@ -1263,7 +1263,7 @@ namespace CapriDesktop
                     connected = true;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (!connected)
             {
                 w.Stop.Cancel();
@@ -1399,7 +1399,7 @@ namespace CapriDesktop
             w.Signal.Release();
             bool mine = false;
             try { mine = await w.Sending.WaitAsync(1000).ConfigureAwait(false); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             if (mine)
             {
                 WebSocketState now = w.Socket.State;
@@ -1410,7 +1410,7 @@ namespace CapriDesktop
                         using (CancellationTokenSource limit = new CancellationTokenSource(2000))
                             await w.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", limit.Token).ConfigureAwait(false);
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             }
             w.Stop.Cancel();
@@ -1617,7 +1617,7 @@ namespace CapriDesktop
             if (dirty) copy = state.Copy();
         }
 
-        // A phone presented the open code: one try per QR, a failure gets a plain no and a fresh QR; otherwise Capri
+        // A phone presented the open code: one try per QR, a failure gets a plain no and a fresh QR; otherwise DesktopNeon
         // asks, showing the phone's name and code. A paired phone's own link gets in with no Allow (PROTOCOL.md 5.1).
         private void OnPending(RemoteJson.Map frame, List<Note> notes, ref RemoteState copy)
         {
@@ -1888,7 +1888,7 @@ namespace CapriDesktop
                     decode = pictures.Dequeue();
                 }
                 try { decode(); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 
@@ -1920,7 +1920,7 @@ namespace CapriDesktop
                     if (decoding != null) decoding(item.Id);
                     valid = item.Picture.Confirm();
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 lock (gate)
                 {
                     bool current = Current(item);
@@ -1977,13 +1977,13 @@ namespace CapriDesktop
                     {
                         if (pictured != null) { pictured(item.Device, item.Id, item.Text, item.Picture, SessionCurrent(item), delegate { FinishChat(item); }); return; }
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
                 else
                 {
                     Action<string, string, string> heard = Said;
                     try { if (heard != null) heard(item.Device, item.Id, item.Text); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             }
         }
@@ -2114,7 +2114,7 @@ namespace CapriDesktop
         private void Tick(object unused)
         {
             try { Ticked(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private void Ticked()
@@ -2257,7 +2257,7 @@ namespace CapriDesktop
         {
             if (copy == null || save == null || Stopped) return;
             try { save(copy); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private void Raise(List<Note> notes, List<Heard> said)
@@ -2268,7 +2268,7 @@ namespace CapriDesktop
                 foreach (Note note in notes)
                 {
                     try { happened(note.What, note.About); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             if (said != null) foreach (Heard item in said) Deliver(item.Phone);
         }
@@ -2399,7 +2399,7 @@ namespace CapriDesktop
                 Action left = Interlocked.Exchange(ref Left, null);
                 if (left == null) return;
                 try { left(); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
 
             internal static Outgoing Control(string text) { return new Outgoing { Text = text }; }

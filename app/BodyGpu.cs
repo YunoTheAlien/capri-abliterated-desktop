@@ -5,7 +5,7 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her body drawn by the graphics card: her strips go up once as textures, and a frame is a quad a layer, scaled,
     // turned, lifted and mirrored there, so her CPU only says where. COM through its vtables, as ClearFrame does.
@@ -565,7 +565,7 @@ namespace CapriDesktop
     }
 }
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
@@ -768,7 +768,7 @@ namespace CapriDesktop
                             double worst = 0;
                             System.Diagnostics.Stopwatch packing = System.Diagnostics.Stopwatch.StartNew();
                             gpu.Put(name, strip, width);
-                            if (packing.Elapsed.TotalMilliseconds > slowest) { slowest = packing.Elapsed.TotalMilliseconds; slowestName = name.Replace("Capri.Sprite.", ""); }
+                            if (packing.Elapsed.TotalMilliseconds > slowest) { slowest = packing.Elapsed.TotalMilliseconds; slowestName = name.Replace("Neon.Sprite.", ""); }
                             for (int cell = 0; cell < each.Count; cell++)
                             {
                                 gpu.Clear();
@@ -794,7 +794,7 @@ namespace CapriDesktop
                             }
                             if (compare)
                             {
-                                matched.Add(name.Replace("Capri.Sprite.", "") + " worst mean " + worst.ToString("0.00"));
+                                matched.Add(name.Replace("Neon.Sprite.", "") + " worst mean " + worst.ToString("0.00"));
                                 if (worst > 2) wrong.Add(name + " off her CPU drawing by " + worst.ToString("0.00") + " a pixel");
                             }
                         }

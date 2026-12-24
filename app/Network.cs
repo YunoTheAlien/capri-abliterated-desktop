@@ -4,7 +4,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Threading.Tasks;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Local Type owns the policy. It applies to new built-in connections, leaving
     // loopback services usable with redirects and the system proxy disabled.
@@ -195,7 +195,7 @@ namespace CapriDesktop
                     if (kind != null && !links.Contains(kind)) links.Add(kind);
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return links;
         }
     }

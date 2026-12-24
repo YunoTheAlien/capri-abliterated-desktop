@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Opening what they named when it isn't what she first took it for: an app that isn't installed may be a website, and
     // "do it" soon after a failed opening tries the other way.
@@ -71,7 +71,7 @@ namespace CapriDesktop
             {
                 string result;
                 try { result = SiteAnswer(yes); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); result = "That didn't work."; }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); result = "That didn't work."; }
                 Post(delegate { Answer(ticket, result, TalkState.Talking); });
             });
         }
@@ -225,7 +225,7 @@ namespace CapriDesktop
                 Security.Bookmark = bookmarkWas;
                 Bookmarks.Browser = browserWas;
                 Bookmarks.FilesFor = filesWas;
-                foreach (string file in made) try { System.IO.File.Delete(file); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                foreach (string file in made) try { System.IO.File.Delete(file); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 Hands.Run = runWas;
                 Hands.Browse = browseWas;
                 Hands.HasSite = hasWas;

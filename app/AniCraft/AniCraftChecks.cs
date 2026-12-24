@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal partial class Companion
     {

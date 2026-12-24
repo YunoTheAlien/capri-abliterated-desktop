@@ -8,7 +8,7 @@ using System.Drawing.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class CloneNote
     {
@@ -392,7 +392,7 @@ namespace CapriDesktop
         private bool unsaved;
         internal int Frames;
 
-        internal CloneWindow(Rectangle area, Stopwatch time, Clip idling, Clip walking, Clip grinning, Clip glitching, int herSize, int herCanvas, int seed) : base("Capri clones")
+        internal CloneWindow(Rectangle area, Stopwatch time, Clip idling, Clip walking, Clip grinning, Clip glitching, int herSize, int herCanvas, int seed) : base("DesktopNeon clones")
         {
             room = area;
             clock = time;
@@ -449,7 +449,7 @@ namespace CapriDesktop
             ticks.Start();
             escWatch = new System.Threading.Thread(WatchEsc);
             escWatch.IsBackground = true;
-            escWatch.Name = "Capri clone Esc";
+            escWatch.Name = "DesktopNeon clone Esc";
             escWatch.Priority = System.Threading.ThreadPriority.Highest;
             escWatch.Start();
         }
@@ -1122,7 +1122,7 @@ namespace CapriDesktop
                     double seconds = wav != null ? Voice.Seconds(wav) : 1 + line.Length * 0.06;
                     if (who - 1 < cloneWindow.Swarm.Bodies.Count) cloneWindow.Say(cloneWindow.Swarm.Bodies[who - 1], line, now + seconds + 1);
                     // Shown in a clone's bubble, voiced or not, so it goes in her line log as said.
-                    try { Sayings.Shown(line); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { Sayings.Shown(line); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     if (wav != null)
                     {
                         voiceUntil = now + seconds + 0.6;

@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her menus, buttons and labels in the picked language: built-in lines plus languages\gui-<code>.txt over them,
     // English, a tab, then the translation. Anything missing goes to her brain and shows in English until it's back.
@@ -129,7 +129,7 @@ namespace CapriDesktop
                 table = new Dictionary<string, string>(StringComparer.Ordinal);
                 try
                 {
-                    using (Stream built = typeof(Gui).Assembly.GetManifestResourceStream("Capri.Gui." + code + ".txt"))
+                    using (Stream built = typeof(Gui).Assembly.GetManifestResourceStream("Neon.Gui." + code + ".txt"))
                         if (built != null) using (StreamReader read = new StreamReader(built, Encoding.UTF8)) Fill(table, read.ReadToEnd());
                 }
                 catch (Exception caughtOne) { Brain.Caught(caughtOne); }
@@ -260,7 +260,7 @@ namespace CapriDesktop
                     || Brain.LanguageCode("Brazilian Portuguese") != "pt" || Gui.TableCode("Brazilian Portuguese") != "pt-BR" || Gui.TableCode("Portuguese") != "pt")
                     throw new Exception("Brazilian Portuguese is not told apart from Portugal's for her menus, or its voice code moved.");
                 // The maker never collects a value of this PC as a label: the tables ship in her exe and public source.
-                string[] pcValues = { @"D:\Users\Someone\Videos\Capri Clips", "Input: Voice Chat Mic (Some Mixer)", "Ollama · gemma4:e4b-it-qat", "gemma4:e4b-it-qat", "0.9.426", "Folder of " + Environment.UserName };
+                string[] pcValues = { @"D:\Users\Someone\Videos\DesktopNeon Clips", "Input: Voice Chat Mic (Some Mixer)", "Ollama · gemma4:e4b-it-qat", "gemma4:e4b-it-qat", "0.9.426", "Folder of " + Environment.UserName };
                 string[] labels = { "Mic: default", "Output: none yet", "Refresh", "Saved providers", "Mainframe: Ctrl + Alt + M (taken)" };
                 foreach (string value in pcValues) if (!ThisPc(value)) throw new Exception("The GUI maker would collect a value of this PC as a label: " + value);
                 foreach (string label in labels) if (ThisPc(label)) throw new Exception("The GUI maker would skip a real label: " + label);

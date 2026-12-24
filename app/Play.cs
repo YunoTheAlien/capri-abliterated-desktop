@@ -8,7 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her hands in games, where the mouse turns the view and nothing waits for her brain. All of it works from the screen and
     // real input, so it works the same in any game.
@@ -649,15 +649,29 @@ namespace CapriDesktop
             return true;
         }
 
-        // How much two screenshots differ, 0 to 255, from small grey copies, so a game's idle
-        // flicker or a hover glow reads as almost nothing. -1 when either cannot be read.
-        internal static double Moved(byte[] a, byte[] b)
+        // Her own windows on screen, her body and her speech, set by her; a move's result is judged
+        // with them left out, so her talking never reads as the game changing.
+        internal static Func<List<Rectangle>> HerWindows = delegate { return new List<Rectangle>(); };
+
+        // How much two screenshots of one screen area differ, 0 to 255, from small grey copies, so a
+        // game's idle flicker or a hover glow reads as almost nothing. Cells under her own windows
+        // are left out. -1 when either cannot be read.
+        internal static double Moved(byte[] a, byte[] b, Rectangle area)
         {
             byte[] one = Thumb(a), two = Thumb(b);
             if (one == null || two == null) return -1;
+            List<Rectangle> hers = area.Width > 0 && area.Height > 0 ? HerWindows() : new List<Rectangle>();
             double sum = 0;
-            for (int i = 0; i < one.Length; i++) sum += Math.Abs(one[i] - two[i]);
-            return sum / one.Length;
+            int kept = 0;
+            for (int y = 0; y < 18; y++)
+                for (int x = 0; x < 32; x++)
+                {
+                    var cell = new Rectangle(area.Left + area.Width * x / 32, area.Top + area.Height * y / 18, Math.Max(1, area.Width / 32), Math.Max(1, area.Height / 18));
+                    if (hers.Exists(r => r.IntersectsWith(cell))) continue;
+                    sum += Math.Abs(one[y * 32 + x] - two[y * 32 + x]);
+                    kept++;
+                }
+            return kept == 0 ? -1 : sum / kept;
         }
 
         private static byte[] Thumb(byte[] jpeg)

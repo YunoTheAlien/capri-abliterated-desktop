@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class CallErrand
     {
@@ -389,7 +389,7 @@ namespace CapriDesktop
             typer.CallMode = on;
             SavePreferences();
             mainframe.VoiceNote(on ? "Call mode (beta) on. " + CallSession.EchoLine : "Call mode off.", false);
-            if (!chatting && !testing && EarsAfterCall(on, wasChatting, preferences.ListenCapri, earsClosed)) ToggleChat();
+            if (!chatting && !testing && EarsAfterCall(on, wasChatting, preferences.ListenNeon, earsClosed)) ToggleChat();
             UpdateCallEars();
             mainframe.ShowCallApp();
             ShowCallPanel();
@@ -1166,14 +1166,14 @@ namespace CapriDesktop
 #if CHECKS
         private void SmokeCallRestart(List<string> checks)
         {
-            bool callWas = CallModeOn, savedCallWas = preferences.CallMode, listenWas = preferences.ListenCapri, chatWas = chatting, localWas = local;
+            bool callWas = CallModeOn, savedCallWas = preferences.CallMode, listenWas = preferences.ListenNeon, chatWas = chatting, localWas = local;
             bool closedWas = earsClosed, hiddenWas = hidden, mutedWas = ears.Muted, checksWas = callEarsChecks;
             double listenAtWas = listenAt;
             try
             {
                 StopChat();
                 CloseTalk();
-                preferences.ListenCapri = false;
+                preferences.ListenNeon = false;
                 callSession.Change(true);
                 preferences.CallMode = true;
                 typer.CallMode = true;
@@ -1204,7 +1204,7 @@ namespace CapriDesktop
                 StopChat();
                 CloseTalk();
                 callSession.Change(callWas); preferences.CallMode = savedCallWas; typer.CallMode = callWas;
-                preferences.ListenCapri = listenWas;
+                preferences.ListenNeon = listenWas;
                 chatting = chatWas; local = localWas;
                 earsClosed = closedWas; hidden = hiddenWas; ears.Muted = mutedWas; listenAt = listenAtWas;
             }
@@ -1739,7 +1739,7 @@ namespace CapriDesktop
                         if (husk == null || !husk.Current(act) || !husk.Away(act)) return;
                         line = brain.HuskReply(who, act.Reply);
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     deliver(string.IsNullOrWhiteSpace(line) ? act.Line : who + ": " + line);
                 });
             }

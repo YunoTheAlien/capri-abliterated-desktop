@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // How far she or they are into a topic or love language: a % to 100, and this week's count that grows it. One row a
     // line in fields.txt: kind, whose (a personality or Yours), name, level, days, out.

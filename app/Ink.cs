@@ -8,7 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class InkShape
     {
@@ -453,7 +453,7 @@ namespace CapriDesktop
         internal Action Failed;
         internal int Frames;
 
-        internal InkWindow(Rectangle area, List<InkStroke> drawing, Stopwatch time) : base("Capri drawing")
+        internal InkWindow(Rectangle area, List<InkStroke> drawing, Stopwatch time) : base("DesktopNeon drawing")
         {
             room = area;
             strokes = drawing.FindAll(delegate(InkStroke stroke) { return stroke.Touches(area); });

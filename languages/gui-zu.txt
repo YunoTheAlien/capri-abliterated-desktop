@@ -8,7 +8,7 @@ Chess	Ichess
 Connect four	Izinkanyezi ezine
 Tic-tac-toe	Tic-tac-toe
 Rock, paper, scissors	Idwala, iphepha, isikelo
-Hide DesktopNeon	Fihla uCapri
+Hide DesktopNeon	Fihla uDesktopNeon
 Hologram	I-Hologram
 Normal	Olujwayelekile
 Small	Kuncane

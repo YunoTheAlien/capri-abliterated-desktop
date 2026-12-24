@@ -5,9 +5,9 @@ using System.Text;
 using System.Threading.Tasks;
 using Windows.ApplicationModel;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
-    // The Microsoft Store copy: the same Capri in an MSIX package, which Windows installs read-only and updates itself.
+    // The Microsoft Store copy: the same DesktopNeon in an MSIX package, which Windows installs read-only and updates itself.
     // Whatever has to differ from a normal install asks here, and outside a package none of it changes anything.
     internal static class Packaged
     {

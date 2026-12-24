@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Cognition engine: her lines grown by role-play asks to free keyless services in turn, then her own brain. Off until
     // turned on; the ask is in Words. On the switch's side only her own brain is asked.
@@ -179,6 +179,42 @@ namespace CapriDesktop
 #endif
 
 #if CHECKS
+        // Online fallback asks AI Horde, then Kilo, then Pollinations, each only when the one before gave nothing; off, none.
+        internal static void TalkCheck(List<string> checks)
+        {
+            Func<Engine, string, string, string> sendWas = Send;
+            Func<DateTime> nowWas = Now;
+            Func<bool> onWas = On;
+            DateTime at = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc);
+            List<string> asked = new List<string>(), wrong = new List<string>();
+            try
+            {
+                foreach (Engine one in Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.LimitSaid = false; }
+                Now = delegate { at = at.AddMinutes(2); return at; };
+                On = delegate { return true; };
+                string down = null;
+                Send = delegate(Engine one, string system, string words) { asked.Add(one.Name); return one.Name == down ? null : "Hi from " + one.Name; };
+                string who;
+                string said = Talk("You are her.", "hello", out who);
+                if (said != "Hi from AI Horde" || asked.Count != 1) wrong.Add("first ask went to " + string.Join(", ", asked.ToArray()));
+                asked.Clear();
+                foreach (Engine one in Engines) { one.Fails = 0; one.WaitUntil = DateTime.MinValue; }
+                down = "AI Horde";
+                said = Talk("You are her.", "hello", out who);
+                if (who != "Kilo Gateway" || string.Join(",", asked.ToArray()) != "AI Horde,Kilo Gateway") wrong.Add("with AI Horde down it asked " + string.Join(", ", asked.ToArray()));
+                asked.Clear();
+                On = delegate { return false; };
+                if (Talk("You are her.", "hello", out who) != null || asked.Count > 0) wrong.Add("switched off, it still asked " + string.Join(", ", asked.ToArray()));
+            }
+            finally
+            {
+                Send = sendWas; Now = nowWas; On = onWas;
+                foreach (Engine one in Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.LimitSaid = false; }
+            }
+            if (wrong.Count > 0) throw new Exception("Online fallback went wrong: " + string.Join(" | ", wrong.ToArray()));
+            checks.Add("PASS online fallback asks AI Horde, then Kilo, then Pollinations, the next only when one gives nothing, and none while off");
+        }
+
         // A burst of asks over three simulated hours never sends past any engine's budget in any minute, hour or day; a "too
         // many" that still comes back rests that engine until its reset, said once, and it is not asked before then.
         internal static void BudgetCheck(List<string> checks)
@@ -325,6 +361,33 @@ namespace CapriDesktop
             return null;
         }
 
+        // Online fallback, the Cognition engine standing in for her brain when it gives no answer: AI Horde first, then Kilo,
+        // then Pollinations. Only with its switch on; null when none of them answered.
+        internal static readonly string[] TalkOrder = { "AI Horde", "Kilo Gateway", "Pollinations.AI" };
+
+        internal static string Talk(string system, string words, out string who)
+        {
+            who = null;
+            if (!On()) return null;
+            foreach (string name in TalkOrder)
+            {
+                Engine one = Array.Find(Engines, delegate(Engine each) { return each.Name == name; });
+                if (one == null || !Ready(one)) continue;
+                string reply = null, why = null;
+                longer = true;
+                try { reply = Send(one, system, words); }
+                catch (SwitchedOff) { Unslot(one); break; }
+                catch (Limited limit) { Rested(one, limit); continue; }
+                catch (Exception bad) { why = bad.Message; }
+                finally { longer = false; }
+                if (Plain(reply)) { one.Fails = 0; one.LimitSaid = false; who = one.Name; return reply; }
+                one.Fails++;
+                one.WaitUntil = Now().AddMinutes(Math.Min(60, Math.Pow(2, Math.Min(6, one.Fails - 1))));
+                Brain.Log("PROBLEM", -1, "Online fallback: " + one.Name + " " + (why ?? (reply == null ? "gave nothing back" : "sent nothing usable")) + "; asking the next.");
+            }
+            return null;
+        }
+
         // A mod's answer worth keeping: words, not nothing and not a server's error page.
         internal static bool Plain(string reply)
         {
@@ -362,7 +425,7 @@ namespace CapriDesktop
         {
             if (one.WaitUntil > DateTime.MinValue && Now() >= one.WaitUntil) { one.WaitUntil = DateTime.MinValue; one.Held = true; }
             if (Now() < one.WaitUntil || !Slot(one)) { one.Held = true; return false; }
-            if (one.Held) { one.Held = false; CapriDesktop.AskPace.Readied(one.Address); }
+            if (one.Held) { one.Held = false; DesktopNeon.AskPace.Readied(one.Address); }
             return true;
         }
 
@@ -446,8 +509,8 @@ namespace CapriDesktop
         internal static Func<string, string, string[]> Models = delegate(string address, string key) { return Brain.ServerModels(address, key); };
         private static string[] Listed(Engine one)
         {
-            CapriDesktop.AskPace.Before(one.Address);
-            if (CapriDesktop.Brain.Off || !On()) { CapriDesktop.Brain.TurnAway(one.Address); throw new SwitchedOff(); }
+            DesktopNeon.AskPace.Before(one.Address);
+            if (DesktopNeon.Brain.Off || !On()) { DesktopNeon.Brain.TurnAway(one.Address); throw new SwitchedOff(); }
             return Models(one.Address, one.Key);
         }
 
@@ -506,8 +569,8 @@ namespace CapriDesktop
         // Waits at a person's pace; switched off while it waits, the ask is not sent.
         private static void Paced(string address, HttpWebRequest request)
         {
-            CapriDesktop.AskPace.Before(address);
-            if (CapriDesktop.Brain.Off || !On()) { CapriDesktop.Brain.TurnAway(address); request.Abort(); throw new SwitchedOff(); }
+            DesktopNeon.AskPace.Before(address);
+            if (DesktopNeon.Brain.Off || !On()) { DesktopNeon.Brain.TurnAway(address); request.Abort(); throw new SwitchedOff(); }
         }
 
         // The budget slot of an ask that never went out, given back.
@@ -530,11 +593,11 @@ namespace CapriDesktop
             request.ContentType = "application/json";
             request.Timeout = request.ReadWriteTimeout = 60000;
             request.AllowAutoRedirect = false;
-            request.UserAgent = CapriDesktop.Anon.Agent;
+            request.UserAgent = DesktopNeon.Anon.Agent;
             if (one.Key != null) request.Headers["Authorization"] = "Bearer " + one.Key;
             Paced(one.Address, request);
             // AI Horde asks each app to name itself: a made-up name, kept through a burst of asks and new at least hourly, so nothing ties her asks together.
-            if (one.Agent) request.Headers["Client-Agent"] = CapriDesktop.Anon.Client();
+            if (one.Agent) request.Headers["Client-Agent"] = DesktopNeon.Anon.Client();
             using (Stream into = request.GetRequestStream()) new DataContractJsonSerializer(typeof(CompletionRequest)).WriteObject(into, body);
             WebResponse answered;
             try { answered = request.GetResponse(); }
@@ -640,7 +703,7 @@ namespace CapriDesktop
             request.ContentType = "application/json";
             request.Timeout = request.ReadWriteTimeout = 90000;
             request.AllowAutoRedirect = false;
-            request.UserAgent = CapriDesktop.Anon.Agent;
+            request.UserAgent = DesktopNeon.Anon.Agent;
             byte[] bytes = Encoding.UTF8.GetBytes(body);
             Paced(one.Address, request);
             using (Stream into = request.GetRequestStream()) into.Write(bytes, 0, bytes.Length);
@@ -1187,7 +1250,7 @@ namespace CapriDesktop
             try
             {
                 if (!File.Exists(keptFile) || !File.Exists(stockFile)) return;
-                string stock = File.ReadAllText(stockFile), copy = CapriDesktop.Notes.ReadAll(keptFile);
+                string stock = File.ReadAllText(stockFile), copy = DesktopNeon.Notes.ReadAll(keptFile);
                 string marker = Path.Combine(Path.GetDirectoryName(keptFile), LaidFile);
                 List<string> laid = File.Exists(marker) ? new List<string>(File.ReadAllLines(marker)) : new List<string>();
                 string newline = copy.Contains("\r\n") ? "\r\n" : "\n";
@@ -1201,7 +1264,7 @@ namespace CapriDesktop
                     laid.Add(heading);
                     if (!found) added.Append(newline).Append("## ").Append(heading).Append(newline).Append(newline).Append(block.Replace("\n", newline)).Append(newline);
                 }
-                if (added.Length > 0) CapriDesktop.Notes.Put(keptFile, copy.TrimEnd('\r', '\n') + newline + added.ToString());
+                if (added.Length > 0) DesktopNeon.Notes.Put(keptFile, copy.TrimEnd('\r', '\n') + newline + added.ToString());
                 File.WriteAllLines(marker, laid.ToArray());
             }
             catch (IOException caughtOne) { Brain.Caught(caughtOne); }
@@ -1397,7 +1460,7 @@ namespace CapriDesktop
                     continue;
                 }
                 // A kept copy's reset line sits under its first heading; it is for them, not the ask.
-                bool reset = Regex.IsMatch(row, "(?i)^" + Regex.Escape(CapriDesktop.Notes.ResetKey) + "[ \\t]*:");
+                bool reset = Regex.IsMatch(row, "(?i)^" + Regex.Escape(DesktopNeon.Notes.ResetKey) + "[ \\t]*:");
                 if (under && row.Length > 0 && !reset && !row.StartsWith(">", StringComparison.Ordinal)) kept.Add(row);
             }
             string joined = string.Join(" ", kept.ToArray()).Trim();
@@ -1564,8 +1627,8 @@ namespace CapriDesktop
             foreach (string file in Files(stem))
             {
                 try { File.Move(file, file + ".set-aside"); moved++; }
-                catch (IOException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
-                catch (UnauthorizedAccessException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (IOException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+                catch (UnauthorizedAccessException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             return moved;
         }

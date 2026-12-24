@@ -7,7 +7,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A map lesson is data. The model picks a deposit and purpose, never the input sequence.
     internal sealed partial class OfflineGame

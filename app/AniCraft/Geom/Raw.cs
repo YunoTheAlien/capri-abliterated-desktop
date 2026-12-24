@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace CapriDesktop.AniCraft.Geom
+namespace DesktopNeon.AniCraft.Geom
 {
     // Editing raw shapes that share edges and points (ADR 0041). A layer's merged drawing is one
     // element per fill region and per stroke run (ADR 0031), so a corner or an edge they share is

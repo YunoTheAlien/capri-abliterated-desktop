@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Tree files: a panel and its rows as plain lines, a dash per level, her own pieces in brackets and what each row
     // reaches in round brackets. Read once into a model; nothing reads the text after that. mods/templates shows one.
@@ -196,19 +196,19 @@ namespace CapriDesktop
             Model mod = Read("settings\n-capri\n--Mute her -=\n--Thing [buttonSmall] (command: thing)\n--Nope [buttonSmall] (command: nope)\n-extras\n--Glow [switch] (setting: glow)\n", null);
             Model laid = Lay(hers, new[] { new KeyValuePair<string, Model>("tester", mod) });
             Compile(laid, wire);
-            Row capri = laid.Panels.Count > 0 ? laid.Panels[0] : null;
-            string names = capri == null ? "" : string.Join(",", capri.Under.ConvertAll(one => one.Name).ToArray());
-            if (names != "Hologram,Thing,Nope" || laid.Panels.Count != 2 || laid.Panels[1].Name != "extras" || laid.Panels[1].From != "tester" || capri.Under[1].From != "tester" || capri.Under[0].From != null)
+            Row neonApp = laid.Panels.Count > 0 ? laid.Panels[0] : null;
+            string names = neonApp == null ? "" : string.Join(",", neonApp.Under.ConvertAll(one => one.Name).ToArray());
+            if (names != "Hologram,Thing,Nope" || laid.Panels.Count != 2 || laid.Panels[1].Name != "extras" || laid.Panels[1].From != "tester" || neonApp.Under[1].From != "tester" || neonApp.Under[0].From != null)
                 wrong.Add("laid " + names + " and " + laid.Panels.Count + " panels");
             if (hers.Panels[0].Under.Count != 2) wrong.Add("hers changed under the lay");
-            if (capri != null && capri.Under.Count == 3)
+            if (neonApp != null && neonApp.Under.Count == 3)
             {
-                Row hologram = capri.Under[0];
+                Row hologram = neonApp.Under[0];
                 if (hologram.Get == null || hologram.Get() != false || hologram.Set(true) != null || switches["hologram"] != true || hologram.Get() != true) wrong.Add("the switch didn't read and set through her settings");
-                if (capri.Under[1].Run == null) wrong.Add("the command wasn't found");
-                else { capri.Under[1].Run(); capri.Under[1].Run(); }
+                if (neonApp.Under[1].Run == null) wrong.Add("the command wasn't found");
+                else { neonApp.Under[1].Run(); neonApp.Under[1].Run(); }
                 if (ran != 2 || looked != 2) wrong.Add("commands looked up " + looked + " times and ran " + ran + ", wanted 2 and 2 (each looked up once)");
-                if (capri.Under[2].Run != null || logged.Count != 1) wrong.Add("a command none of hers: " + string.Join(" / ", logged.ToArray()));
+                if (neonApp.Under[2].Run != null || logged.Count != 1) wrong.Add("a command none of hers: " + string.Join(" / ", logged.ToArray()));
             }
             // Colour tags: one of her palette's read as it is now, a mod's own through Custom colours, one none of hers refused.
             TreeWiring inked = new TreeWiring { OwnColour = delegate(string name) { return name == "Beam" ? System.Drawing.Color.Lime : System.Drawing.Color.Empty; } };

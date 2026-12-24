@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class GameEars : IDisposable
     {
@@ -50,7 +50,7 @@ namespace CapriDesktop
                 Interlocked.Exchange(ref samples, 0);
                 stop = new ManualResetEvent(false);
                 worker = new Thread(Pump);
-                worker.Name = "Capri game levels";
+                worker.Name = "DesktopNeon game levels";
                 worker.IsBackground = true;
                 worker.SetApartmentState(ApartmentState.MTA);
                 try { worker.Start(); }
@@ -111,15 +111,15 @@ namespace CapriDesktop
                     if (stop.WaitOne(Math.Max(1, (int)Math.Ceiling(1000.0 / 30 - elapsed * 1000)))) break;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             finally
             {
                 Clear(sessions);
-                if (initialized) { try { CoUninitialize(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                if (initialized) { try { CoUninitialize(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 Interlocked.Exchange(ref level, 0);
                 lock (gate)
                 {
-                    try { stop.Dispose(); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    try { stop.Dispose(); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     stop = null;
                     worker = null;
                 }
@@ -148,7 +148,7 @@ namespace CapriDesktop
             foreach (Action<double> handler in loud.GetInvocationList())
             {
                 try { handler(value); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 
@@ -195,11 +195,11 @@ namespace CapriDesktop
                                 found.Add(new Session { Owner = control, Meter = meter });
                                 control = null;
                             }
-                            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                             finally { Drop(control); }
                         }
                     }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                     finally { Drop(entries); Drop(manager); Drop(endpoint); }
                 }
                 Clear(sessions);
@@ -211,7 +211,7 @@ namespace CapriDesktop
             {
                 Clear(found);
                 Drop(collection);
-                if (collectionPointer != IntPtr.Zero) { try { Marshal.Release(collectionPointer); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                if (collectionPointer != IntPtr.Zero) { try { Marshal.Release(collectionPointer); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 Drop(devices);
             }
         }
@@ -257,7 +257,7 @@ namespace CapriDesktop
         {
             if (value == null) return;
             try { Marshal.ReleaseComObject(value); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private sealed class Session

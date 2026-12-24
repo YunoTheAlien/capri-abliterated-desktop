@@ -8,7 +8,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // DesktopNeon Remote's screen view (remote/PROTOCOL.md 8.2): the chosen monitor, or Auto's, a few frames a second, shrunk
     // and sealed. Nothing goes while it doesn't change, and at most two frames ride ahead of the last ack.
@@ -321,7 +321,7 @@ namespace CapriDesktop
                 }
             }
             // Anything thrown on this thread would end her: the watches stop instead, and the next watch.start starts over.
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             finally
             {
                 lock (gate) if (worker == Thread.CurrentThread) worker = null;
@@ -334,7 +334,7 @@ namespace CapriDesktop
             watch.Capture = null;
             if (capture == null) return;
             try { capture.Dispose(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // One watch's turn: its monitor list, Auto's pick, then a frame if the screen changed and the phone is keeping up.
@@ -605,7 +605,7 @@ namespace CapriDesktop
             Action changed = Changed;
             if (changed == null) return;
             try { changed(); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private long Now() { return clock.ElapsedMilliseconds; }

@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed class GameSense
     {
@@ -189,7 +189,7 @@ namespace CapriDesktop
                 foreach (Action<string, double> subscriber in noticed.GetInvocationList())
                 {
                     try { subscriber(kinds[tellKind], strength); }
-                    catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 }
             }
         }

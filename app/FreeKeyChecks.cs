@@ -6,7 +6,7 @@ using System.IO;
 using System.Windows.Forms;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
@@ -14,7 +14,7 @@ namespace CapriDesktop
         {
             bool wasSettings = paged, wasShown = Visible, wasMenu = freeKeyMenu.Visible;
             bool wasFallback = layoutFallback;
-            int wasSize = capri.MainframeSize, wasDpi = layoutDpi, wasText = layoutText, wasScroll = pageScroll, wasChoice = -1;
+            int wasSize = neonApp.MainframeSize, wasDpi = layoutDpi, wasText = layoutText, wasScroll = pageScroll, wasChoice = -1;
             // A minimized Mainframe's Location is -32000, so its normal place is kept instead and put back before it minimizes again.
             Point wasAt = WindowState == FormWindowState.Normal ? Location : RestoreBounds.Location;
             Control wasFocus = ActiveControl;
@@ -122,7 +122,7 @@ namespace CapriDesktop
         internal void CheckNoAiRow(List<string> checks, string output)
         {
             bool wasSettings = paged, wasShown = Visible, wasNoAi = noAi;
-            int wasSize = capri.MainframeSize, wasScroll = pageScroll;
+            int wasSize = neonApp.MainframeSize, wasScroll = pageScroll;
             Point wasAt = WindowState == FormWindowState.Normal ? Location : RestoreBounds.Location;
             FormWindowState wasState = WindowState;
             string wasName = brainName.Text, wasNote = brainNote.Text, wasTierNote = tierNote.Text;

@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Topics and hobbies she can pick up on (topics.md, about 1,500). Each personality picks a few of its own, leaning as
     // its file says; a mood adds two for the day. Picked on this PC, nothing asked online.
@@ -35,10 +35,10 @@ namespace CapriDesktop
                 if (stock != null) return stock;
                 try
                 {
-                    using (Stream carried = Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.Topics.md"))
+                    using (Stream carried = Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.Topics.md"))
                         if (carried != null) using (StreamReader reader = new StreamReader(carried, Encoding.UTF8)) stock = reader.ReadToEnd().Replace("\r\n", "\n");
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 return stock ?? (stock = "# Topics and hobbies\n");
             }
         }
@@ -429,7 +429,7 @@ namespace CapriDesktop
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
                 try { Learn(name, blurb); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 finally { lock (learning) asking = false; }
             });
         }
@@ -448,7 +448,7 @@ namespace CapriDesktop
             // Only a plain no drops it; an answer that doesn't say (cut short, another shape) is asked again another time.
             if (known != "yes")
             {
-                CapriDesktop.Brain.Log("PROBLEM", -1, known == "no" ? "Topics: " + who + " said " + name + " isn't well known enough to talk about; nothing kept." : "Topics: " + who + " didn't say whether " + name + " is well known; asked again later.");
+                DesktopNeon.Brain.Log("PROBLEM", -1, known == "no" ? "Topics: " + who + " said " + name + " isn't well known enough to talk about; nothing kept." : "Topics: " + who + " didn't say whether " + name + " is well known; asked again later.");
                 refused = known == "no";
                 return 0;
             }
@@ -462,7 +462,7 @@ namespace CapriDesktop
                 if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(Path.Combine(folder, ItemFolder));
                 added += Expansion.AddNamed(ItemOf(name), part, lines);
             }
-            CapriDesktop.Brain.Log("conversations", -1, "Topics: " + who + " gave " + added + " new line(s) about " + name);
+            DesktopNeon.Brain.Log("conversations", -1, "Topics: " + who + " gave " + added + " new line(s) about " + name);
             return added;
         }
 
@@ -492,7 +492,7 @@ namespace CapriDesktop
             who = "her own brain";
             Func<string, string, string> own = Keyless.OwnBrain;
             try { reply = own == null ? null : own(Keyless.Instructions, words); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); reply = null; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); reply = null; }
             return string.IsNullOrWhiteSpace(reply) || reply.IndexOf('{') < 0 ? null : reply;
         }
 
@@ -561,7 +561,7 @@ namespace CapriDesktop
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
                 try { Grow(order); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 finally { lock (learning) asking = false; }
             });
         }
@@ -574,7 +574,7 @@ namespace CapriDesktop
             if (Expansion.LinesNamed(RetriedStamp, "rows").Length > 0) return;
             int aside = Expansion.SetAsideNamed(GrownFile + " dropped");
             Expansion.AddNamed(RetriedStamp, "rows", new[] { "dropped names asked again" });
-            if (aside > 0) CapriDesktop.Brain.Log("conversations", -1, "Topics: names dropped before are asked once more (the old list kept as .set-aside).");
+            if (aside > 0) DesktopNeon.Brain.Log("conversations", -1, "Topics: names dropped before are asked once more (the old list kept as .set-aside).");
         }
 
         // One ask: a name waiting on its well known check first, else the next list for the first topic still missing one.
@@ -618,7 +618,7 @@ namespace CapriDesktop
                     }
                     int added = fresh.Count;
                     AddGrown("pending", fresh);
-                    CapriDesktop.Brain.Log("conversations", -1, "Topics: " + who + " named " + added + " new " + kind + " name(s) under " + topic + ", each to be checked.");
+                    DesktopNeon.Brain.Log("conversations", -1, "Topics: " + who + " named " + added + " new " + kind + " name(s) under " + topic + ", each to be checked.");
                     return "asked " + kind + " under " + topic;
                 }
             return null;
@@ -1138,7 +1138,7 @@ namespace CapriDesktop
                 Save = saveWas;
                 Forget();
                 try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif

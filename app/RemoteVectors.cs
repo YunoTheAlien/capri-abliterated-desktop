@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The PC's proof of remote/test/vectors.json with her own code: envelopes seal and open exactly, rejects fail, and
     // her messages and relay controls match byte for byte. Run by her smoke test when the repo is there, and

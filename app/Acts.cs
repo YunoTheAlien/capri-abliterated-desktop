@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // What she was done to, and the maths of how it moved her.
     internal static class Acts

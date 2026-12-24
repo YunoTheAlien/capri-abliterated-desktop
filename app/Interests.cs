@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Three list files behind the switch. Written, listed and read only with the toggle on, and dressed by
     // the opener and tail pools from lines.md like everything else.
@@ -83,7 +83,7 @@ namespace CapriDesktop
                 Tucked.Away(now);
                 SpareFiles.Carry(old, now);
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // How she likes being handled. Was a dropdown on the setup card, which asked before anyone had met her.
@@ -159,7 +159,7 @@ namespace CapriDesktop
             {
                 if (string.IsNullOrEmpty(Kept) || string.IsNullOrEmpty(HersKept) || !File.Exists(Kept)) return;
                 if (File.Exists(HersKept)) return;
-                string[] rows = CapriDesktop.Notes.ReadAll(Kept).Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+                string[] rows = DesktopNeon.Notes.ReadAll(Kept).Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
                 List<string> stays = new List<string>(), goes = new List<string>();
                 bool moving = false;
                 foreach (string raw in rows)
@@ -175,7 +175,7 @@ namespace CapriDesktop
                     + string.Join(Environment.NewLine, goes.ToArray()) + Environment.NewLine, new UTF8Encoding(false));
                 Tucked.Write(Kept, string.Join(Environment.NewLine, stays.ToArray()) + Environment.NewLine, new UTF8Encoding(false));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         private static void MakeYours()
@@ -185,7 +185,7 @@ namespace CapriDesktop
                 if (string.IsNullOrEmpty(YoursKept) || File.Exists(YoursKept)) return;
                 Tucked.Write(YoursKept, YoursHead.Replace("\n", Environment.NewLine), new UTF8Encoding(false));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Both only exist with the toggle on, like her interests file itself.
@@ -199,7 +199,7 @@ namespace CapriDesktop
         private static void MakeHers()
         {
             try { Tucked.Write(HersKept, HersHead.Replace("\n", Environment.NewLine), new UTF8Encoding(false)); }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         internal static void TopUp()
@@ -220,7 +220,7 @@ namespace CapriDesktop
                 Notes.Refresh(Kept, Text);
                 if (!string.IsNullOrEmpty(HersKept) && !File.Exists(HersKept)) MakeHers();
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
 
@@ -257,14 +257,14 @@ namespace CapriDesktop
             try
             {
                 if (string.IsNullOrEmpty(Kept) || !File.Exists(Kept)) return "Gentle";
-                foreach (string row in Chunk(CapriDesktop.Notes.ReadAll(Kept), "## " + HandlingKey).Replace("\r\n", "\n").Split('\n'))
+                foreach (string row in Chunk(DesktopNeon.Notes.ReadAll(Kept), "## " + HandlingKey).Replace("\r\n", "\n").Split('\n'))
                 {
                     string line = row.Trim();
                     if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal) || line.StartsWith(">", StringComparison.Ordinal)) continue;
                     foreach (string one in Handlings) if (string.Equals(line, one, StringComparison.OrdinalIgnoreCase)) return one;
                 }
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             return "Gentle";
         }
 
@@ -361,7 +361,7 @@ namespace CapriDesktop
                 Tucked.Write(Kept, string.Join(newline, rows.ToArray()), new UTF8Encoding(false));
                 return added;
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return -1; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return -1; }
         }
 
         internal static void Write(bool over)
@@ -378,7 +378,7 @@ namespace CapriDesktop
                 Tucked.Write(Kept, Text, new UTF8Encoding(false));
                 TopUpFrames();
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // A sentence from one of her templates and one thing off the list, or null, attached to her ordinary reactions.
@@ -454,9 +454,9 @@ namespace CapriDesktop
                     if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(Path.Combine(folder, ItemFolder));
                     int added = 0;
                     foreach (KeyValuePair<string, string[]> part in kept) added += Expansion.AddNamed(ItemOf(item), part.Key, part.Value);
-                    CapriDesktop.Brain.Log("conversations", -1, "Interests: " + who + " gave " + added + " new line(s) for one of hers");
+                    DesktopNeon.Brain.Log("conversations", -1, "Interests: " + who + " gave " + added + " new line(s) for one of hers");
                 }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             });
         }
 
@@ -470,7 +470,7 @@ namespace CapriDesktop
                 foreach (string one in Personalities.Lines("into", null) ?? new string[0]) applies.Add(Path.GetFileName(ItemOf(Named(one))));
                 foreach (string one in (All("what she is into") ?? "").Split('\n')) if (one.Trim().Length > 0) applies.Add(Path.GetFileName(ItemOf(Named(one))));
             }
-            catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return 0; }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return 0; }
             return Topics.TidyFolder(ItemFolder, applies, today);
         }
 
@@ -747,7 +747,7 @@ namespace CapriDesktop
                 YoursKept = yoursWas;
                 Brain.SenpaiOn = senpaiWas;
                 try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 
@@ -876,7 +876,7 @@ namespace CapriDesktop
                 YoursKept = yoursWas;
                 Brain.SenpaiOn = senpaiWas;
                 try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
-                catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
         }
 #endif
@@ -978,14 +978,14 @@ namespace CapriDesktop
             get
             {
                 StringBuilder made = new StringBuilder();
-                if (BodyFor != null) { try { made.Append(Legacy.Modern(BodyFor())); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); } }
+                if (BodyFor != null) { try { made.Append(Legacy.Modern(BodyFor())); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 return made.ToString();
             }
         }
     }
 }
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {

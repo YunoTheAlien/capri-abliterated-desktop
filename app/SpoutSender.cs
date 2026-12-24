@@ -6,14 +6,14 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
-    // Transparent through Spout2: her picture with its alpha, sent as "Capri" for OBS's Spout2 plugin when it's here.
+    // Transparent through Spout2: her picture with its alpha, sent as "DesktopNeon" for OBS's Spout2 plugin when it's here.
     // SpoutLibrary.dll (2.007.018, BSD 2-Clause) rides in her exe; its interface is called by vtable slot.
     internal sealed class SpoutSender : IDisposable
     {
-        internal const string Name = "Capri";
-        private const string Resource = "Capri.Spout.SpoutLibrary.dll";
+        internal const string Name = "DesktopNeon";
+        private const string Resource = "Neon.Spout.SpoutLibrary.dll";
 
         // The calls made on the library; a check swaps in a stand-in.
         internal interface ICalls
@@ -216,7 +216,7 @@ namespace CapriDesktop
                     while (read < bytes.Length) { int got = from.Read(bytes, read, bytes.Length - read); if (got <= 0) break; read += got; }
                     // Beside the exe that runs, so a test build never writes into her install; LocalAppData when that
                     // folder can't be written, as in a Store package.
-                    foreach (string folder in new[] { Path.Combine(Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath), "spout"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Capri", "spout") })
+                    foreach (string folder in new[] { Path.Combine(Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath), "spout"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopNeon", "spout") })
                     {
                         string path = Path.Combine(folder, "SpoutLibrary.dll");
                         try
@@ -257,11 +257,11 @@ namespace CapriDesktop
     }
 }
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
-        // With the plugin, a sender named Capri on a stand-in takes her frames and a colour stops it; without it,
+        // With the plugin, a sender named DesktopNeon on a stand-in takes her frames and a colour stops it; without it,
         // Direct3D alone. Then the real SpoutLibrary opens a sender, takes a frame and says it is up.
 #if CHECKS
         private void SmokeSpout(System.Collections.Generic.List<string> checks)
@@ -294,7 +294,7 @@ namespace CapriDesktop
                 bool closed = stand.Closed;
                 if (!started || !stopped || !reused || !fallback || !closed)
                     throw new Exception("Transparent through Spout went wrong: started and sending at her size " + started + ", stopped by a colour " + stopped + ", the library kept for the next " + reused + " (" + stand.Opens + " opened, " + stand.Names + " named), Direct3D alone with no plugin " + fallback + ", closed as she quits " + closed);
-                checks.Add("PASS Transparent with OBS's Spout2 plugin found starts a sender named Capri, sends her frames, at least her own size, and says to add a Spout2 source; a colour stops it, keeping the library for the next one, which closes as she quits; with no plugin it is the Direct3D window alone, saying Game Capture");
+                checks.Add("PASS Transparent with OBS's Spout2 plugin found starts a sender named DesktopNeon, sends her frames, at least her own size, and says to add a Spout2 source; a colour stops it, keeping the library for the next one, which closes as she quits; with no plugin it is the Direct3D window alone, saying Game Capture");
 
                 if (IntPtr.Size != 8) { checks.Add("LIMIT the real SpoutLibrary: this run is 32-bit, and Spout ships 64-bit only"); return; }
                 SpoutSender.Calls = callsWas;

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her first set-up greetings: plain ones until a model is picked on the card, then the worn model's own from its
     // personality.md, or Capri's when she is worn and her file has none. Stock lines, never grown.

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Checks for her lines after her name, praise tails only after an act she liked, work breaks after a long spell in
     // a work app, check-ins due close together said as one, and Mute her kept across a restart.
@@ -23,31 +23,31 @@ namespace CapriDesktop
                 throw new Exception("A plain line's pauses weren't taken out of its parts: " + plain.Count);
             // In their language: a meme part goes out as written and is never handed to be translated or kept in her
             // translations file; a plain line's parts are translated one by one, with no pause in them.
-            string folderWas = CapriDesktop.Said.Folder, tongueWas = Brain.Language;
-            Func<string, string, string> askWas = CapriDesktop.Said.Ask;
-            Func<bool> readyWas = CapriDesktop.Said.Ready;
+            string folderWas = DesktopNeon.Said.Folder, tongueWas = Brain.Language;
+            Func<string, string, string> askWas = DesktopNeon.Said.Ask;
+            Func<bool> readyWas = DesktopNeon.Said.Ready;
             string saidFolder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "capri-parts-" + Guid.NewGuid().ToString("N"));
             try
             {
                 System.IO.Directory.CreateDirectory(saidFolder);
-                CapriDesktop.Said.Folder = saidFolder;
-                CapriDesktop.Said.Reload();
-                CapriDesktop.Said.Ready = delegate { return false; };
-                CapriDesktop.Said.Ask = delegate(string system, string user) { return ""; };
+                DesktopNeon.Said.Folder = saidFolder;
+                DesktopNeon.Said.Reload();
+                DesktopNeon.Said.Ready = delegate { return false; };
+                DesktopNeon.Said.Ask = delegate(string system, string user) { return ""; };
                 Brain.Language = "Spanish";
                 SayOwn("check-in", parts[0].Value);
-                bool untouched = !CapriDesktop.Said.Knows(parts[0].Value) && !CapriDesktop.Said.Knows(Sayings.Unmeme(parts[0].Value));
+                bool untouched = !DesktopNeon.Said.Knows(parts[0].Value) && !DesktopNeon.Said.Knows(Sayings.Unmeme(parts[0].Value));
                 if (!untouched) throw new Exception("A meme part was learnt to be translated.");
             }
             finally
             {
                 Brain.Language = tongueWas;
-                CapriDesktop.Said.Ask = askWas;
-                CapriDesktop.Said.Ready = readyWas;
-                CapriDesktop.Said.Folder = folderWas;
-                CapriDesktop.Said.Reload();
+                DesktopNeon.Said.Ask = askWas;
+                DesktopNeon.Said.Ready = readyWas;
+                DesktopNeon.Said.Folder = folderWas;
+                DesktopNeon.Said.Reload();
                 CloseTalk();
-                try { System.IO.Directory.Delete(saidFolder, true); } catch (Exception caughtOne) { CapriDesktop.Brain.Caught(caughtOne); }
+                try { System.IO.Directory.Delete(saidFolder, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             }
             List<string> heard = new List<string>();
             System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
@@ -172,8 +172,8 @@ namespace CapriDesktop
         {
             List<string> texts = new List<string> { Sayings.Text, Interests.Text, Interests.HersText, Interests.RandomText, Moments.Text, Touch.Text, Angles.Text };
             foreach (string resource in typeof(PoolText).Assembly.GetManifestResourceNames())
-                if (resource.StartsWith("Capri.Pool.", StringComparison.Ordinal) && resource.EndsWith(".gz", StringComparison.Ordinal))
-                    texts.Add(PoolText.Carried(resource.Substring("Capri.Pool.".Length, resource.Length - "Capri.Pool.".Length - ".gz".Length)));
+                if (resource.StartsWith("Neon.Pool.", StringComparison.Ordinal) && resource.EndsWith(".gz", StringComparison.Ordinal))
+                    texts.Add(PoolText.Carried(resource.Substring("Neon.Pool.".Length, resource.Length - "Neon.Pool.".Length - ".gz".Length)));
             if (Personalities.SenpaiLibrary != null) texts.AddRange(Personalities.SenpaiLibrary.Values);
             LocalMineTexts(texts);
             List<string> found = new List<string>();

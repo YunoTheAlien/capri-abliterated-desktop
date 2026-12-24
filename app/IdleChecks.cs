@@ -7,7 +7,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her idle work kept light: settings.json written at most once a gap, and her window never waiting on a local brain.
     internal sealed partial class Companion

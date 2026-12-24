@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A plug-in's MCP server: JSON-RPC lines over a program's input and output (stdio). It
     // starts with her saved keys and every key-named variable it doesn't name taken out (PluginFloor.Scrub), in its own
@@ -68,7 +68,7 @@ namespace CapriDesktop
         }
     }
 
-    // A server inside Capri herself, like her mail tools: listed and called like any plug-in's, with no program started.
+    // A server inside DesktopNeon herself, like her mail tools: listed and called like any plug-in's, with no program started.
     internal sealed class McpBuiltIn : McpLink
     {
         private readonly string name;
@@ -174,7 +174,7 @@ namespace CapriDesktop
                 started = true;
             }
             string hidden = PluginFloor.Hidden(spec);
-            if (hidden != null) { Finish(); throw new McpException(spec.Name + " " + hidden + ", so Capri won't start it."); }
+            if (hidden != null) { Finish(); throw new McpException(spec.Name + " " + hidden + ", so DesktopNeon won't start it."); }
             ProcessStartInfo info = Launch(spec, root);
             Process made;
             try { made = Process.Start(info); }
@@ -187,9 +187,9 @@ namespace CapriDesktop
                 process = made;
                 input = made.StandardInput.BaseStream;
             }
-            Thread reader = new Thread(delegate() { Read(made.StandardOutput); }) { IsBackground = true, Name = "Capri plug-in " + spec.Name };
+            Thread reader = new Thread(delegate() { Read(made.StandardOutput); }) { IsBackground = true, Name = "DesktopNeon plug-in " + spec.Name };
             reader.Start();
-            Thread drain = new Thread(delegate() { Drain(made.StandardError); }) { IsBackground = true, Name = "Capri plug-in errors " + spec.Name };
+            Thread drain = new Thread(delegate() { Drain(made.StandardError); }) { IsBackground = true, Name = "DesktopNeon plug-in errors " + spec.Name };
             drain.Start();
             object answer = Request("initialize", InitializeParams(), timeout);
             Version = PluginJson.Str(answer, "protocolVersion");
@@ -330,7 +330,7 @@ namespace CapriDesktop
             if (!reply.Done)
             {
                 lock (gate) waiting.Remove(id);
-                try { Notify("notifications/cancelled", PluginJson.Make("requestId", id, "reason", "Capri stopped waiting.")); }
+                try { Notify("notifications/cancelled", PluginJson.Make("requestId", id, "reason", "DesktopNeon stopped waiting.")); }
                 catch (McpException) { }
                 throw new McpException(spec.Name + " took longer than " + Math.Max(1, timeout / 1000) + " seconds to answer.");
             }
@@ -392,7 +392,7 @@ namespace CapriDesktop
                 if (id == null) return;
                 Dictionary<string, object> answer = PluginJson.Make("jsonrpc", "2.0", "id", id);
                 if (method == "ping") answer["result"] = PluginJson.Make();
-                else answer["error"] = PluginJson.Make("code", -32601, "message", "Capri doesn't offer " + method + ".");
+                else answer["error"] = PluginJson.Make("code", -32601, "message", "DesktopNeon doesn't offer " + method + ".");
                 try { Send(answer); }
                 catch (McpException) { }
                 return;

@@ -8,7 +8,7 @@ using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
@@ -77,7 +77,7 @@ namespace CapriDesktop
             };
             Func<string, byte[]> carried = delegate(string name)
             {
-                using (Stream from = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.CheckMod." + name))
+                using (Stream from = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.CheckMod." + name))
                 {
                     if (from == null) return null;
                     using (MemoryStream copy = new MemoryStream()) { from.CopyTo(copy); return copy.ToArray(); }
@@ -160,8 +160,8 @@ namespace CapriDesktop
                     + "{\\\"op\\\":\\\"wall\\\",\\\"item\\\":\\\"dressed stone wall\\\",\\\"x\\\":8,\\\"y\\\":4,\\\"w\\\":4,\\\"h\\\":4},{\\\"op\\\":\\\"door\\\",\\\"x\\\":9,\\\"y\\\":7,\\\"type\\\":\\\"closed oak door\\\",\\\"mirror\\\":true},"
                     + "{\\\"op\\\":\\\"place\\\",\\\"layer\\\":\\\"things\\\",\\\"item\\\":\\\"cottage\\\",\\\"x\\\":1,\\\"y\\\":1,\\\"turn\\\":90,\\\"mirror\\\":true}]}";
                 string driver = Path.Combine(output, "mm-driver" + Mods.CodeExtension);
-                File.WriteAllText(driver, "// capri-mod: 1\n// id: mm-driver\n// name: mm-driver\n// version: 1\n// author: Smoke\n// description: A test.\nusing System; using System.IO; using CapriDesktop;\n"
-                    + "public class M : ICapriMod { public void Start(ICapriHost h) { h.Mods.Received += (from, topic, said) => { if (topic == \"mapmaker map\") File.WriteAllText(Path.Combine(h.Folder, \"heard\"), said); };\n"
+                File.WriteAllText(driver, "// capri-mod: 1\n// id: mm-driver\n// name: mm-driver\n// version: 1\n// author: Smoke\n// description: A test.\nusing System; using System.IO; using DesktopNeon;\n"
+                    + "public class M : INeonMod { public void Start(INeonHost h) { h.Mods.Received += (from, topic, said) => { if (topic == \"mapmaker map\") File.WriteAllText(Path.Combine(h.Folder, \"heard\"), said); };\n"
                     + "h.Mods.SendTo(\"mapmaker\", \"mapmaker do\", \"" + ops + "\"); } public bool Heard(string w) { return false; } public void Stop() { } }");
                 if (!mainframe.ImportMod(driver)) throw new Exception("The stand-in was refused: " + mainframe.ModStatusText);
                 string heard = Path.Combine(mods.HomeOf("mm-driver"), "mm-driver-data", "heard");
@@ -233,8 +233,8 @@ namespace CapriDesktop
                 // bigger map more homes; then one from New map on the page, the seed typed in, the same as the call's.
                 Func<string, int, int, int, string> townCall = (name, seed, cols, rows) => "h.Mods.SendTo(\"mapmaker\", \"mapmaker town\", \"{\\\"map\\\":\\\"" + name + "\\\",\\\"seed\\\":" + seed + ",\\\"cols\\\":" + cols + ",\\\"rows\\\":" + rows + "}\");\n";
                 string townDriver = Path.Combine(output, "mm-towns" + Mods.CodeExtension);
-                File.WriteAllText(townDriver, "// capri-mod: 1\n// id: mm-towns\n// name: mm-towns\n// version: 1\n// author: Smoke\n// description: A test.\nusing System; using CapriDesktop;\n"
-                    + "public class M : ICapriMod { public void Start(ICapriHost h) {\n" + townCall("Town A", 4242, 32, 22) + townCall("Town B", 4242, 32, 22) + townCall("Town C", 4243, 32, 22) + townCall("Town D", 4242, 64, 44)
+                File.WriteAllText(townDriver, "// capri-mod: 1\n// id: mm-towns\n// name: mm-towns\n// version: 1\n// author: Smoke\n// description: A test.\nusing System; using DesktopNeon;\n"
+                    + "public class M : INeonMod { public void Start(INeonHost h) {\n" + townCall("Town A", 4242, 32, 22) + townCall("Town B", 4242, 32, 22) + townCall("Town C", 4243, 32, 22) + townCall("Town D", 4242, 64, 44)
                     + "} public bool Heard(string w) { return false; } public void Stop() { } }");
                 if (!mainframe.ImportMod(townDriver)) throw new Exception("The towns stand-in was refused: " + mainframe.ModStatusText);
                 Func<string, string> townFile = delegate(string name) { string f = Path.Combine(maps, name + ".json"); try { return File.Exists(f) ? File.ReadAllText(f).Replace("\"name\":\"" + name + "\"", "\"name\":\"\"") : null; } catch (IOException) { return null; } };
@@ -353,8 +353,8 @@ namespace CapriDesktop
                 if (landed == null || !landed.StartsWith("\"All changes saved|saveState|", StringComparison.Ordinal)) wrong.Add("saved again after the file came free: " + landed);
                 Func<string, string> askOf = name => "{\\\"map\\\":\\\"" + name + "\\\",\\\"ops\\\":[{\\\"op\\\":\\\"paint\\\",\\\"layer\\\":\\\"ground\\\",\\\"item\\\":\\\"sand\\\",\\\"cells\\\":[[0,0]]}]}";
                 string refusedDriver = Path.Combine(output, "mm-refused" + Mods.CodeExtension);
-                File.WriteAllText(refusedDriver, "// capri-mod: 1\n// id: mm-refused\n// name: mm-refused\n// version: 1\n// author: Smoke\n// description: A test.\nusing System; using System.IO; using CapriDesktop;\n"
-                    + "public class M : ICapriMod { public void Start(ICapriHost h) { h.Mods.Received += (from, topic, said) => { if (topic == \"mapmaker map\") File.AppendAllText(Path.Combine(h.Folder, \"heard\"), said + \"\\n\"); };\n"
+                File.WriteAllText(refusedDriver, "// capri-mod: 1\n// id: mm-refused\n// name: mm-refused\n// version: 1\n// author: Smoke\n// description: A test.\nusing System; using System.IO; using DesktopNeon;\n"
+                    + "public class M : INeonMod { public void Start(INeonHost h) { h.Mods.Received += (from, topic, said) => { if (topic == \"mapmaker map\") File.AppendAllText(Path.Combine(h.Folder, \"heard\"), said + \"\\n\"); };\n"
                     + "h.Mods.SendTo(\"mapmaker\", \"mapmaker do\", \"" + askOf("Newer Map") + "\"); h.Mods.SendTo(\"mapmaker\", \"mapmaker do\", \"" + askOf("Broken Map") + "\");\n"
                     + "h.Mods.SendTo(\"mapmaker\", \"mapmaker town\", \"{\\\"map\\\":\\\"Broken Map\\\",\\\"seed\\\":5}\"); } public bool Heard(string w) { return false; } public void Stop() { } }");
                 if (!mainframe.ImportMod(refusedDriver)) throw new Exception("The refused-maps stand-in was refused: " + mainframe.ModStatusText);
@@ -402,8 +402,8 @@ namespace CapriDesktop
                 File.WriteAllText(millFile, "{\"format\":2,\"name\":\"Millbrook\",\"cols\":8,\"rows\":6,\"seed\":77}");
                 if (!turn(true)) wrong.Add("MapMaker didn't turn on");
                 string coldDriver = Path.Combine(output, "mm-cold" + Mods.CodeExtension);
-                File.WriteAllText(coldDriver, "// capri-mod: 1\n// id: mm-cold\n// name: mm-cold\n// version: 1\n// author: Smoke\n// description: A test.\nusing System; using System.IO; using CapriDesktop;\n"
-                    + "public class M : ICapriMod { public void Start(ICapriHost h) { h.Mods.Received += (from, topic, said) => { if (topic == \"mapmaker map\") File.AppendAllText(Path.Combine(h.Folder, \"heard\"), said + \"\\n\"); };\n"
+                File.WriteAllText(coldDriver, "// capri-mod: 1\n// id: mm-cold\n// name: mm-cold\n// version: 1\n// author: Smoke\n// description: A test.\nusing System; using System.IO; using DesktopNeon;\n"
+                    + "public class M : INeonMod { public void Start(INeonHost h) { h.Mods.Received += (from, topic, said) => { if (topic == \"mapmaker map\") File.AppendAllText(Path.Combine(h.Folder, \"heard\"), said + \"\\n\"); };\n"
                     + "h.Mods.SendTo(\"mapmaker\", \"mapmaker look\", \"{}\"); h.Mods.SendTo(\"mapmaker\", \"mapmaker town\", \"{\\\"map\\\":\\\"Newer Map\\\",\\\"seed\\\":5}\");\n"
                     + "h.Mods.SendTo(\"mapmaker\", \"mapmaker do\", \"" + askOf("Broken Map").Replace("\\\"ops\\\"", "\\\"fresh\\\":true,\\\"ops\\\"") + "\"); } public bool Heard(string w) { return false; } public void Stop() { } }");
                 if (!mainframe.ImportMod(coldDriver)) throw new Exception("The cold stand-in was refused: " + mainframe.ModStatusText);

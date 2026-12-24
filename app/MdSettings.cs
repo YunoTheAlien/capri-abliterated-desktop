@@ -4,7 +4,7 @@ using System.IO;
 using System.Runtime.Serialization;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Preferences
     {
@@ -158,18 +158,18 @@ namespace CapriDesktop
         private void UseMd(Entry entry, string key)
         {
             if (syncing) return;
-            capri.SetMdSetting(key, entry.Box.Text);
+            neonApp.SetMdSetting(key, entry.Box.Text);
             if (!entry.Box.Focused) SyncMdSettings();
         }
 
         private void SyncMdSettings()
         {
-            if (!neverWatch.Box.Focused) neverWatch.Box.Text = capri.NeverWatchSetting;
-            if (!myCalendar.Box.Focused) myCalendar.Box.Text = capri.MyCalendar;
-            if (!doomSites.Box.Focused) doomSites.Box.Text = capri.DoomscrollSites;
-            if (!herPrompt.Box.Focused) herPrompt.Box.Text = capri.HerPrompt;
-            if (!yourPrompt.Box.Focused) yourPrompt.Box.Text = capri.YourPrompt;
-            linesBack.Value = LinesBackAt(capri.LinesBack);
+            if (!neverWatch.Box.Focused) neverWatch.Box.Text = neonApp.NeverWatchSetting;
+            if (!myCalendar.Box.Focused) myCalendar.Box.Text = neonApp.MyCalendar;
+            if (!doomSites.Box.Focused) doomSites.Box.Text = neonApp.DoomscrollSites;
+            if (!herPrompt.Box.Focused) herPrompt.Box.Text = neonApp.HerPrompt;
+            if (!yourPrompt.Box.Focused) yourPrompt.Box.Text = neonApp.YourPrompt;
+            linesBack.Value = LinesBackAt(neonApp.LinesBack);
             SyncRemindMe();
         }
 

@@ -7,7 +7,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Growth: her personalities or her moods on a radar, the side she is on only. The filled shape is her growth points;
     // each spoke's line out from the centre is how much its grown lines weigh, so one whose lines aren't growing shows.

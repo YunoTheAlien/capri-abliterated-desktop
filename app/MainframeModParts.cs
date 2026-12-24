@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her own tabs, search field and list for a mod's pages, so its window is made of her parts and follows her
     // colours: Settings' tab keys, Search settings' field, the Personality list's rows boxed with her slim bar.
@@ -278,7 +278,7 @@ namespace CapriDesktop
         // Her lists' two row heights: one line, and two lines or a picture.
         internal const int RowOne = 22, RowTwo = 36;
 
-        internal Control ModList(Func<CapriRow[]> rows, bool ticks, Func<int, bool> on, Action<int> clicked, int high, Action<Exception> failed)
+        internal Control ModList(Func<NeonRow[]> rows, bool ticks, Func<int, bool> on, Action<int> clicked, int high, Action<Exception> failed)
         {
             return new ModListBox(rows, ticks, on, clicked, high, failed) { Font = Font, Size = new Size(240, 300) };
         }
@@ -286,7 +286,7 @@ namespace CapriDesktop
         // Her list for a mod: the Personality list's rows, ticked or picked one at a time, boxed with her slim bar.
         internal sealed class ModListBox : Control
         {
-            private readonly Func<CapriRow[]> items;
+            private readonly Func<NeonRow[]> items;
             private readonly int high;
             private readonly bool ticks;
             private readonly Func<int, bool> on;
@@ -299,7 +299,7 @@ namespace CapriDesktop
 
             protected override void Dispose(bool disposing) { if (disposing) tips.Dispose(); base.Dispose(disposing); }
 
-            internal ModListBox(Func<CapriRow[]> items, bool ticks, Func<int, bool> on, Action<int> clicked, int high, Action<Exception> failed)
+            internal ModListBox(Func<NeonRow[]> items, bool ticks, Func<int, bool> on, Action<int> clicked, int high, Action<Exception> failed)
             {
                 SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
                 BackColor = Ground;
@@ -322,9 +322,9 @@ namespace CapriDesktop
 
             private void Fill()
             {
-                CapriRow[] shown;
-                try { shown = items == null ? new CapriRow[0] : items() ?? new CapriRow[0]; }
-                catch (Exception error) { failed(error); shown = new CapriRow[0]; }
+                NeonRow[] shown;
+                try { shown = items == null ? new NeonRow[0] : items() ?? new NeonRow[0]; }
+                catch (Exception error) { failed(error); shown = new NeonRow[0]; }
                 // Rows are placed from the top, so the list is back at its top while they go in, then where it was as far as
                 // the new rows reach: placed while scrolled, they sat that far down under a gap that scrolled up for ever.
                 int was = -box.AutoScrollPosition.Y;

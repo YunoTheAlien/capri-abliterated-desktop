@@ -5,9 +5,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace CapriDesktop.AniCraft.Tests
+namespace DesktopNeon.AniCraft.Tests
 {
-    using CapriDesktop.AniCraft.Geom;
+    using DesktopNeon.AniCraft.Geom;
 
     internal static class GeomPolygonsTests
     {

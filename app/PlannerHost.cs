@@ -9,7 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The Planner: StoryBoard's editor served by her on 127.0.0.1 only, a token in its address, and the solo part of
     // StoryBoard's own server: the project and its revision, backups, uploads, the bin, docs and the log.
@@ -18,7 +18,7 @@ namespace CapriDesktop
         internal const string FolderName = "Planner";
         internal const int UploadLimit = 300 * 1024 * 1024;
         internal const int BackupEvery = 300, BackupKeep = 40;
-        private const string Cookie = "capri_planner";
+        private const string Cookie = "neon_planner";
         private const string DocMarker = "<!-- storyboard board=";
         private static readonly string[] Images = { ".png", ".jpg", ".jpeg", ".webp", ".gif" }, Audio = { ".mp3", ".ogg", ".wav", ".m4a", ".flac", ".opus" }, Fonts = { ".woff2", ".woff", ".ttf", ".otf" };
         private static readonly Dictionary<string, string> Types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -69,7 +69,7 @@ namespace CapriDesktop
             foreach (string folder in new[] { data, assets, bin, backups }) Directory.CreateDirectory(folder);
             listener.Start(16);
             Port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            new Thread(Accept) { IsBackground = true, Name = "Capri planner" }.Start();
+            new Thread(Accept) { IsBackground = true, Name = "DesktopNeon planner" }.Start();
         }
 
         public void Dispose()

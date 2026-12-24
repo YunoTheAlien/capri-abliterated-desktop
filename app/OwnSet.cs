@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The other side's own set on her Topics page, names only in the side's data. A few to start by her lean; each grows
     // as she talks, a % to 100 with this week's count, and pulls its neighbours in; never all of them.
@@ -278,8 +278,8 @@ namespace CapriDesktop
                     Directory.CreateDirectory(Path.GetDirectoryName(path));
                     Notes.WriteAll(path, text);
                 }
-                catch (IOException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return; }
-                catch (UnauthorizedAccessException caughtOne) { CapriDesktop.Brain.Caught(caughtOne); return; }
+                catch (IOException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return; }
+                catch (UnauthorizedAccessException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return; }
                 lock (gate)
                 {
                     if (!ReferenceEquals(pendingText, text)) continue;

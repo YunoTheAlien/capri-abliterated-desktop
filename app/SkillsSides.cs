@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // A game's sides by kind (ally, neutral or enemy), the keys and buttons that hit in it, and where it aims as a share
     // of its client area. From that game's settings; a kind not named is neutral, and with no ally kind no hit is refused.

@@ -1,10 +1,10 @@
 AlertScreen.cs | class\s+\w+\s*:\s*(?:System\.Windows\.Forms\.)?Form\b(?![^\n{]*LookWindow) | internal sealed class AlertWindow : Form
-Capri.cs | class\s+\w+\s*:\s*(?:System\.Windows\.Forms\.)?Form\b(?![^\n{]*LookWindow) | internal sealed class Shelf : Form
-Capri.cs | class\s+\w+\s*:\s*(?:System\.Windows\.Forms\.)?Form\b(?![^\n{]*LookWindow) | internal sealed partial class Companion : Form
-Capri.cs | class\s+\w+\s*:\s*(?:System\.Windows\.Forms\.)?Form\b(?![^\n{]*LookWindow) | private sealed class Backdrop : Form
-Capri.cs | class\s+\w+\s*:\s*(?:System\.Windows\.Forms\.)?Form\b(?![^\n{]*LookWindow) | private sealed class StreamWindow : Form
-Capri.cs | new\s+(?:System\.Windows\.Forms\.)?ContextMenuStrip\s*\( | menu = new ContextMenuStrip();
-Capri.cs | new\s+(?:System\.Windows\.Forms\.)?ContextMenuStrip\s*\( | playerMenu = new ContextMenuStrip();
+DesktopNeon.cs | class\s+\w+\s*:\s*(?:System\.Windows\.Forms\.)?Form\b(?![^\n{]*LookWindow) | internal sealed class Shelf : Form
+DesktopNeon.cs | class\s+\w+\s*:\s*(?:System\.Windows\.Forms\.)?Form\b(?![^\n{]*LookWindow) | internal sealed partial class Companion : Form
+DesktopNeon.cs | class\s+\w+\s*:\s*(?:System\.Windows\.Forms\.)?Form\b(?![^\n{]*LookWindow) | private sealed class Backdrop : Form
+DesktopNeon.cs | class\s+\w+\s*:\s*(?:System\.Windows\.Forms\.)?Form\b(?![^\n{]*LookWindow) | private sealed class StreamWindow : Form
+DesktopNeon.cs | new\s+(?:System\.Windows\.Forms\.)?ContextMenuStrip\s*\( | menu = new ContextMenuStrip();
+DesktopNeon.cs | new\s+(?:System\.Windows\.Forms\.)?ContextMenuStrip\s*\( | playerMenu = new ContextMenuStrip();
 CodeMods.cs | class\s+\w+\s*:\s*(?:System\.Windows\.Forms\.)?Form\b(?![^\n{]*LookWindow) | private sealed class IntroScreen : Form
 FileEditor.cs | class\s+\w+\s*:\s*(?:System\.Windows\.Forms\.)?Form\b(?![^\n{]*LookWindow) | internal sealed class FileEditor : Form
 FileEditor.cs | class\s+\w+\s*:\s*(?:System\.Windows\.Forms\.)?Form\b(?![^\n{]*LookWindow) | private sealed class Frost : Form

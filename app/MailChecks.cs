@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 
 #if CHECKS
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her mail tools against a fake mail server on this PC (IMAP and SMTP on 127.0.0.1), and what keeps them hers: only her
     // own plug-in reaches them, sending always asks, none takes a path, and the account is sealed. SmokeMail.
@@ -310,7 +310,7 @@ namespace CapriDesktop
                 string refused = null;
                 try { Mods.ReadPlugin(root, "lookalike", "hash-of-lookalike"); }
                 catch (ModException error) { refused = error.Message; }
-                Need(refused != null && refused.Contains("only her own plug-ins"), "a plug-in Capri didn't make can't name her mail tools: " + (refused ?? "it was taken"));
+                Need(refused != null && refused.Contains("only her own plug-ins"), "a plug-in DesktopNeon didn't make can't name her mail tools: " + (refused ?? "it was taken"));
                 Directory.CreateDirectory(Path.Combine(root, "skills", "notes"));
                 File.WriteAllText(Path.Combine(root, "skills", "notes", "SKILL.md"), "---\nname: notes\ndescription: Notes.\n---\nNotes.");
                 PluginInfo dropped = Mods.ReadPlugin(root, "lookalike", "hash-of-lookalike");

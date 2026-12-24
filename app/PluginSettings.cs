@@ -4,7 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Security overrides from each Mods > INSTALLED cog: per SECURITY level, a plug-in's tools and websites, or a code
     // mod's running and tools, follow (/), allowed or denied. One signed file a side, written only by her cog;
@@ -110,6 +110,13 @@ namespace CapriDesktop
             return data == null ? null : System.IO.Path.Combine(data, "personalSettings", "keys", FolderName);
         }
 
+        // Opens a signed file's key ahead of its first read, taking the same lock as a read.
+        internal static void Warm(string path)
+        {
+            try { lock (gate) SealAt(KeysFor(path)); }
+            catch (Exception caughtOne) { Brain.Caught(caughtOne); }
+        }
+
         private static byte[] SealAt(string folder)
         {
             if (folder == null) return null;
@@ -198,7 +205,7 @@ namespace CapriDesktop
         private static string NewId(string id)
         {
             const string mark = "mod:";
-            return id != null && id.StartsWith(mark, StringComparison.Ordinal) ? mark + CapriDesktop.Mods.NewId(id.Substring(mark.Length)) : id;
+            return id != null && id.StartsWith(mark, StringComparison.Ordinal) ? mark + DesktopNeon.Mods.NewId(id.Substring(mark.Length)) : id;
         }
 
         private static string Key(string id, string kind, string name, int level) { return id + "\t" + kind + "\t" + name + "\t" + level; }

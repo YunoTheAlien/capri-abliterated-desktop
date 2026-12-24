@@ -11,7 +11,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her GIFs: ones they save in personalSettings\gifs, named after their files, sent in a card when asked, by name or
     // at random, and now and then on her own. Only their files, nothing fetched, so it's the same on stream.
@@ -399,7 +399,7 @@ namespace CapriDesktop
         private Point shownAt;
         private float shownScale;
 
-        internal GifCard() : base("Capri's GIF") { Cursor = Look.Pointer; }
+        internal GifCard() : base("DesktopNeon GIF") { Cursor = Look.Pointer; }
 
         internal bool Showing { get { return gif != null; } }
         internal string Called { get { return called; } }

@@ -3,7 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // One song or sound through Media Foundation's media engine, for a Windows without Windows Media Player, which WPF's
     // MediaPlayer needs. Called by vtable slot, as ClearFrame does, and made on a pool thread so any thread may call it.
@@ -163,7 +163,7 @@ namespace CapriDesktop
     }
 }
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Companion
     {

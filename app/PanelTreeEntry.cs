@@ -1,7 +1,7 @@
 using System;
 using System.Drawing;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {

@@ -11,7 +11,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     internal enum HudMood { Idle, Focus, Talk, Happy, Hit, Surprise }
 
@@ -522,7 +522,7 @@ namespace CapriDesktop
         private Size shown;
         private int frames;
 
-        internal HudWindow(HudLife scene) : base("Capri HUD")
+        internal HudWindow(HudLife scene) : base("DesktopNeon HUD")
         {
             life = scene;
             ticks.Interval = 15;
@@ -1177,7 +1177,7 @@ namespace CapriDesktop
         // Their mic while voice chat is on: the bars, and LISTENING once they speak, unless it's her own line coming through.
         private void DockLevel(double value)
         {
-            if (local && preferences.ListenCapri && !pushing) return;
+            if (local && preferences.ListenNeon && !pushing) return;
             GameHud.Level(value);
             if (value >= HeardSpeech && talkState == TalkState.Off && speech == null) GameHud.Hear(dockWords, false);
         }
@@ -1185,7 +1185,7 @@ namespace CapriDesktop
         // What they've said so far, from Windows' speech recognition, which shows words as they come.
         private void DockWords(string words)
         {
-            if (local && preferences.ListenCapri && !pushing) return;
+            if (local && preferences.ListenNeon && !pushing) return;
             if (!docked || talkState != TalkState.Off) return;
             dockWords = words ?? "";
             GameHud.Hear(dockWords, false);
@@ -1532,7 +1532,7 @@ namespace CapriDesktop
             const int fine = 3;
             int width = wide * fine, high = tall * fine;
             int[] pixels = new int[width * high];
-            using (System.IO.Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Capri.Sprite.face.png"))
+            using (System.IO.Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Neon.Sprite.face.png"))
             using (Bitmap face = new Bitmap(stream))
             using (Bitmap big = new Bitmap(width, high, PixelFormat.Format32bppArgb))
             {

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her files in another language as copies beside them, like sys_fr.md: made from the English, which she reads, with
     // her notes and setting lines in their language. An edit in a copy goes into the English file. Her brain reads

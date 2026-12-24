@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Her GIFs window, from Settings > GENERAL SETTINGS: the GIFs they saved for her, each named after its file, to add, rename or
     // remove. Remove takes a second click. It lists only what is in her gifs folder; nothing is fetched.
@@ -81,7 +81,7 @@ namespace CapriDesktop
 
             internal GifSheet(Mainframe owner, float zoom) : base(owner, zoom, "Her GIFs", "HER GIFS", Wide, Tall)
             {
-                Parts(MemoryParts, 1, delegate(int part) { Frame.ShowMemoryPart(part, this); }, "Clear memory", delegate { Frame.capri.ClearMemoryAsked(); });
+                Parts(MemoryParts, 1, delegate(int part) { Frame.ShowMemoryPart(part, this); }, "Clear memory", delegate { Frame.neonApp.ClearMemoryAsked(); });
                 Words("", 28, 52, 704, 18, Small(), Faint);
                 addKey = Make("Add GIFs...", 28, 78, 124, 26, delegate { Adding(); });
                 addKey.AccessibleName = "Add GIFs: pick .gif files for her to send";

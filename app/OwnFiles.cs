@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // PackDesktopNeon replaces groups of resources with indexes named for the SHA-256 of each resource DLL.
     // Ordinary builds have no indexes and continue to use their embedded resources.

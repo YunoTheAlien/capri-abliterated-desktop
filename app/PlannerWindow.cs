@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // The Planner: StoryBoard's editor, served by her own PlannerHost on this PC, shown in a window of its own through
     // WebView2. Never glued to the Mainframe; in the taskbar like any app; Open in browser shows the same editor there.
@@ -66,7 +66,7 @@ namespace CapriDesktop
 
         private static bool LayPlanner(string folder)
         {
-            using (Stream packed = OwnFiles.Both.GetManifestResourceStream("Capri.Planner.zip"))
+            using (Stream packed = OwnFiles.Both.GetManifestResourceStream("Neon.Planner.zip"))
             {
                 string app = Path.Combine(folder, "app"), stamp = Path.Combine(app, ".capri-pack");
                 if (packed == null) return File.Exists(Path.Combine(app, "index.html"));
@@ -144,7 +144,7 @@ namespace CapriDesktop
                 return;
             }
             string problem;
-            PlannerHost host = project ? capri.ProjectPlannerServer(out problem) : capri.PlannerServer(out problem);
+            PlannerHost host = project ? neonApp.ProjectPlannerServer(out problem) : neonApp.PlannerServer(out problem);
             open = new PlannerSheet(this, SheetZoom(PlannerSheet.Wide, PlannerSheet.Tall), host, problem, project);
             if (project) projectSheet = open;
             else plannerSheet = open;
@@ -163,9 +163,9 @@ namespace CapriDesktop
                 return;
             }
             string problem;
-            PlannerHost host = capri.AnimServer(out problem);
+            PlannerHost host = neonApp.AnimServer(out problem);
             float zoom = SheetZoom(PlannerSheet.Wide, PlannerSheet.Tall);
-            capri.AnimZoom = zoom;
+            neonApp.AnimZoom = zoom;
             animSheet = new PlannerSheet(this, zoom, host, problem, false, true);
             animSheet.Show();
             if (!Displays.Test) animSheet.Activate();
@@ -183,7 +183,8 @@ namespace CapriDesktop
             // A test run shows it without taking the keyboard from what is in front.
             protected override bool ShowWithoutActivation { get { return Displays.Test; } }
 
-            internal const int Wide = 1280, Tall = 780, Bar = 50;
+            // Tall enough that the page inside the rails keeps the 727 it had when it reached her edge.
+            internal const int Wide = 1280, Tall = 797, Bar = 50;
             private readonly PlannerHost host;
             private readonly Key export, boards, browser, tuck, grow, shut;
             private readonly Label line;
@@ -216,7 +217,7 @@ namespace CapriDesktop
                 {
                     export = Make("Export", 380, 18, 70, 24, delegate { Export(); });
                     export.AccessibleName = "Export: the project as one zip";
-                    boards = Make("Boards folder", 458, 18, 104, 24, delegate { Frame.capri.OpenPlannerFolder(project); });
+                    boards = Make("Boards folder", 458, 18, 104, 24, delegate { Frame.neonApp.OpenPlannerFolder(project); });
                     boards.AccessibleName = "Boards folder: her Planner folder in Explorer";
                 }
                 browser = Make("Open in browser", browserAt, anim ? 17 : 18, 118, 24, delegate { if (address != null) OpenInBrowser(address); });
@@ -238,7 +239,7 @@ namespace CapriDesktop
                 else if (NoRuntime || !PlannerWeb.Ready()) Say("WebView2 not found");
                 else
                 {
-                    View = PlannerWeb.Show(well, Frame.capri.PlannerFolder, address, delegate { Shown = true; line.Visible = false; }, Unstarted);
+                    View = PlannerWeb.Show(well, Frame.neonApp.PlannerFolder, address, delegate { Shown = true; line.Visible = false; }, Unstarted);
                     // A runtime that is there but never starts leaves the window blank otherwise.
                     starting = new Clock.Ticker("planner start") { Interval = StartMost };
                     starting.Tick += delegate { starting.Stop(); if (!Shown) Unstarted("nothing shown in " + StartMost / 1000 + " s, at " + PlannerWeb.Stage); };
@@ -282,7 +283,7 @@ namespace CapriDesktop
                 using (SaveFileDialog where = new SaveFileDialog { Filter = "Zip (*.zip)|*.zip", FileName = "planner-project-" + DateTime.Now.ToString("yyyy-MM-dd") + ".zip" })
                 {
                     if (where.ShowDialog(this) != DialogResult.OK) return;
-                    try { Companion.ExportPlanner(Project ? Frame.capri.ProjectPlannerFolder : Frame.capri.PlannerFolder, where.FileName); }
+                    try { Companion.ExportPlanner(Project ? Frame.neonApp.ProjectPlannerFolder : Frame.neonApp.PlannerFolder, where.FileName); }
                     catch (Exception error) { Notice.Tell(this, "The project couldn't be saved: " + error.Message, "Planner", false); }
                 }
             }
@@ -295,14 +296,16 @@ namespace CapriDesktop
                 shut.Left = right - Z(54);
                 grow.Bounds = new Rectangle(right - Z(84), shut.Top, shut.Width, shut.Height);
                 tuck.Bounds = new Rectangle(right - Z(114), shut.Top, shut.Width, shut.Height);
-                well.Bounds = new Rectangle(Z(3), Z(Bar), ClientSize.Width - Z(6), ClientSize.Height - Z(Bar) - Z(3));
+                // The page stays inside the frame's rails, as her plates and bands do, so none of it sits under her edge.
+                int rim = Armour.On ? (int)Math.Ceiling(Armour.Inside * Zoom) : Z(3);
+                well.Bounds = new Rectangle(rim, Z(Bar), ClientSize.Width - 2 * rim, ClientSize.Height - Z(Bar) - rim);
                 line.Bounds = new Rectangle(0, 0, well.Width, Z(60));
             }
 
             protected override void OnLoad(EventArgs e)
             {
                 base.OnLoad(e);
-                string kept = Anim ? null : Frame.capri.PlannerPlace;
+                string kept = Anim ? null : Frame.neonApp.PlannerPlace;
                 string[] parts = (kept ?? "").Split(',');
                 int x, y, w, h;
                 if (parts.Length >= 4 && int.TryParse(parts[0], out x) && int.TryParse(parts[1], out y) && int.TryParse(parts[2], out w) && int.TryParse(parts[3], out h))
@@ -336,7 +339,7 @@ namespace CapriDesktop
             {
                 if (starting != null) starting.Dispose();
                 Rectangle kept = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-                if (Frame.plannerSheet == this || Frame.projectSheet == this) Frame.capri.PlannerPlace = kept.X + "," + kept.Y + "," + kept.Width + "," + kept.Height + (WindowState == FormWindowState.Maximized ? ",max" : "");
+                if (Frame.plannerSheet == this || Frame.projectSheet == this) Frame.neonApp.PlannerPlace = kept.X + "," + kept.Y + "," + kept.Width + "," + kept.Height + (WindowState == FormWindowState.Maximized ? ",max" : "");
                 base.OnFormClosing(e);
             }
 

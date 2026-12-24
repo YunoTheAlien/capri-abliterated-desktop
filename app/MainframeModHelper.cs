@@ -6,7 +6,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-namespace CapriDesktop
+namespace DesktopNeon
 {
     // Make a mod: the mod helper. Her slots by file, a slot's text to change or take from a file, a pack built from them
     // and laid on her with Reload to see it live, and saved ready to drop in.
@@ -354,7 +354,7 @@ namespace CapriDesktop
                 string name = packName.Box.Text.Trim().Length == 0 ? "My pack" : packName.Box.Text.Trim();
                 StringBuilder made = new StringBuilder();
                 made.Append("{\n  \"format\": 2,\n  \"id\": ").Append(Quote(PackId)).Append(",\n  \"name\": ").Append(Quote(name));
-                made.Append(",\n  \"version\": \"1.0.0\",\n  \"author\": \"You\",\n  \"description\": ").Append(Quote("Made with Capri's mod helper."));
+                made.Append(",\n  \"version\": \"1.0.0\",\n  \"author\": \"You\",\n  \"description\": ").Append(Quote("Made with DesktopNeon's mod helper."));
                 if (kind == "app") made.Append(",\n  \"kind\": \"app\"");
                 if (plugsInto != null) made.Append(",\n  \"plugs_into\": ").Append(Quote(plugsInto));
                 made.Append(",\n  \"overrides\": [");
@@ -408,9 +408,9 @@ namespace CapriDesktop
 
             internal void TakeOff()
             {
-                Mod on = Frame.capri.ModList.All.Find(one => one.File.Id == PackId);
+                Mod on = Frame.neonApp.ModList.All.Find(one => one.File.Id == PackId);
                 if (on == null) { Says("Your pack isn't on her.", false); return; }
-                Frame.capri.ModList.Remove(on);
+                Frame.neonApp.ModList.Remove(on);
                 Frame.FillMods();
                 Says("Your pack is off her. Her own parts are back.", false);
             }
@@ -422,7 +422,7 @@ namespace CapriDesktop
                 if (problem != null) { Says(problem, true); return null; }
                 try
                 {
-                    string folder = Path.Combine(Frame.capri.ModList.Folder, "made");
+                    string folder = Path.Combine(Frame.neonApp.ModList.Folder, "made");
                     Directory.CreateDirectory(folder);
                     string path = Path.Combine(folder, PackId + Mods.Extension);
                     File.WriteAllText(path, Json(), new UTF8Encoding(false));
@@ -442,7 +442,7 @@ namespace CapriDesktop
             {
                 string problem = ModGuide.Lay();
                 if (problem != null) { Says(problem, true); return; }
-                Frame.capri.OpenFiles(ModGuide.FileName);
+                Frame.neonApp.OpenFiles(ModGuide.FileName);
             }
 
             protected override void OnKeyDown(KeyEventArgs e)
