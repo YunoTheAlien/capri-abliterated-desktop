@@ -428,6 +428,9 @@ Back to stock	Retour à l'original
 BRAIN PROVIDER	FOURNISSEUR DU CERVEAU
 Browse	Parcourir
 Capri only	Capri seulement
+Her only	Elle seule
+HER >	ELLE >
+DESKTOPNEON >	DESKTOPNEON >
 DesktopNeon Remote	DesktopNeon Remote
 DesktopNeon resources	Ressources de DesktopNeon
 Clear	Effacer
@@ -607,3 +610,5 @@ Standing	Debout
 Perched	Assise
 Lying	Allongée
 Moves	Mouvements
+Push to talk	Appuyer pour parler
+Voice activation	Activation vocale

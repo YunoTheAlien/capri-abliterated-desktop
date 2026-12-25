@@ -214,9 +214,9 @@ namespace DesktopNeon
                     byte[] bytes = new byte[from.Length];
                     int read = 0;
                     while (read < bytes.Length) { int got = from.Read(bytes, read, bytes.Length - read); if (got <= 0) break; read += got; }
-                    // Beside the exe that runs, so a test build never writes into her install; LocalAppData when that
-                    // folder can't be written, as in a Store package.
-                    foreach (string folder in new[] { Path.Combine(Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath), "spout"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopNeon", "spout") })
+                    // Beside the exe that runs, so a test build never writes into her install; her data folder when that
+                    // folder can't be written, as in Program Files or a Store package.
+                    foreach (string folder in new[] { Path.Combine(Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath), "spout"), Path.Combine(Packaged.Home(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)), "spout") })
                     {
                         string path = Path.Combine(folder, "SpoutLibrary.dll");
                         try

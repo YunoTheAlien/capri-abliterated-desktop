@@ -45,8 +45,8 @@ namespace DesktopNeon
         private const int ValueSide = 160;
         private const int GroupTop = 108, BandToRow = 30, GroupGap = 12;
 
-        // A group's line: a row's name or a key's words ("Water"), "PANEL/words" when two panels share them, "^words" for a
-        // line that starts with them, "*PANEL" for every row of a panel, or the control itself.
+        // A group's line: a row's or key's words, "PANEL/words" for a shared name, "^words" for a line starting with
+        // them, "*PANEL" for a whole panel, or the control. A row taking her name, like Listen for, is named by its control.
         private void BuildGroups()
         {
             // Each group holds every setting of its kind, even one another group holds too (the same control, so turning it
@@ -75,10 +75,11 @@ namespace DesktopNeon
                 .Add("MOOD", "Chaos when upset", "Mood pranks", "Jealous of other AIs")
                 .Add("WHILE YOU'RE AWAY", "Explore while I'm away", "Explore after"));
             pickGroups.Add(new Group { Name = "Chat" }
-                .Add(ChatPanelName, "Cognition engine", "Interaction stroke", "Comments", "Replies", "Follow-up messages", "Bubble", "Lines come back", "Remember what she sees", "Mute her", "Quiet timer", "Focus mode", FocusLabel, "Sleep", "Live reactions", "Watch my screen", "Never watch", "Screens", "Every", "Watch-along memory")
+                .Add(ChatPanelName, "Cognition engine", "Interaction stroke", "Comments", "Conversation gap min", "Conversation gap max", "Banter", "Replies", "Follow-up messages", "Bubble", "Lines come back", "Remember what she sees", "Mute her", "Quiet timer", "Focus mode", FocusLabel, "Sleep", "Live reactions", "Watch my screen", "Never watch", "Screens", "Every", "Watch-along memory")
                 .Add("CHECK-INS", "Remind me", "Check in on me", "Pop-ins", "Pop-in times", "Water", "Stretch", "Look away", "Sleep nudge", "Meals", "Game break", "Edit check-in lines")
                 .Add("MOOD & ACTIONS", "Doomscroll sites", "Scroll limit", "Pranks", "Mood pranks", "Chaos when upset", "Jealous of other AIs", "Close other AIs for me", "Apps she may close")
-                .Add("GAMES", "Gaming Mode", "Game sounds", "Fast hands in games", "Instant reflex"));
+                .Add("GAMES", "Gaming Mode", "Game sounds", "Talk in full screen", "Fast hands in games", "Instant reflex")
+                .Add(ChatOrderTitle, "*" + ChatOrderTitle));
             pickGroups.Add(new Group { Name = "Check-ins" }
                 .Add("CHECK-INS", "Check in on me", "Pop-ins", "Pop-in times", "Water", "Stretch", "Look away", "Sleep nudge", "Meals", "Game break", "Edit check-in lines")
                 .Add("CALENDAR", "Remind me", "My calendar")
@@ -87,31 +88,31 @@ namespace DesktopNeon
                 .Add("QUIET", "Mute her", "Quiet timer", "Focus mode", FocusLabel, "Sleep", "^Quiet:")
                 .Add("HOW OFTEN SHE SPEAKS UP", "Comments", "Live reactions", "Follow-up messages", "Check in on me", "Pop-ins", "Chimes")
                 .Add("DOOMSCROLL", "Doomscroll sites", "Scroll limit")
-                .Add("FULL SCREEN", "Hide in full screen", "Mini player over full screen"));
+                .Add("FULL SCREEN", "Talk in full screen", "Hide in full screen", "Mini player over full screen"));
             pickGroups.Add(new Group { Name = "Voice" }
                 .Add("HER VOICE", "Voice settings", "VOICE/Pitch", "VOICE/Speed", "VOICE/Robot", "VOICE/Glitch", "Volume", "I speak", "She answers in", "Free voice in games")
-                .Add("HEARING", "Listen for Capri", "Listen window", "Hearing", "Call mode (beta)")
+                .Add("HEARING", listenNeon, micModeKey, "Listen window", "Hearing", "Call mode (beta)")
                 .Add("HER VOICE IN YOUR MIC", "VOICE/Her voice in your mic", "^Needs VB-CABLE", mixInput, mixOutput, "^Her voice in your mic:", micLoudness, "^Mic sensitivity", micAuto)
-                .Add("VOICE KEYS", "^Talk:", "^Push to talk:", "^Mute mic:"));
+                .Add("VOICE KEYS", "^Talk:", "^Push to talk:", "^Mic toggle:"));
             pickGroups.Add(new Group { Name = "Sounds" }
                 .Add("SOUNDS", "Volume", "VOICE/Sounds", "Typing sound", "Game sounds")
                 .Add("CHIMES", "Chimes", "Sound set", "Chime volume", "Message sent", "Heard you", "Listening")
                 .Add("MUSIC", "Music app", "Dance to music"));
             pickGroups.Add(new Group { Name = "Privacy" }
                 .Add("WATCH", "Watch my screen", "Never watch", "Screens", "Every", "Watch-along memory", "Remember what she sees")
-                .Add("HEARING", "Listen for Capri", "Call mode (beta)")
+                .Add("HEARING", listenNeon, "Call mode (beta)")
                 .Add("WHAT SHE KEEPS", "Remember our chats", "Memory", "Open her memories", security, "^Security note")
                 .Add("ON YOUR PC", "Use her cursor", "Close other AIs for me", "Apps she may close")
                 .Add("WHILE YOU'RE AWAY", "Explore while I'm away", "Explore after")
                 .Add("ONLINE", "Show on Discord", "Cloud model lock"));
             pickGroups.Add(new Group { Name = "Desktop" }
                 .Add("HER ON SCREEN", "Mini player", "Wander", "Pop-ins", "Pop-in times", "Dance to music", "Sleep", "Hologram", "CAPRI/Size", "Legacy stand", "Glitch in at startup")
-                .Add("FULL SCREEN", "Hide in full screen", "Mini player over full screen")
+                .Add("FULL SCREEN", "Talk in full screen", "Hide in full screen", "Mini player over full screen")
                 .Add("MAINFRAME", "Always on top", "Save Mainframe position", "Mainframe size")
                 .Add("APPS", "Use her cursor", "Music app")
                 .Add("SCREENSAVER", "*SCREENSAVER"));
             pickGroups.Add(new Group { Name = "Games" }
-                .Add("PLAY", "Play...", "Gaming Mode", "Comments", "Live reactions", "Game sounds", "Fast hands in games", "Instant reflex", "Game break", "Mute her")
+                .Add("PLAY", "Play...", "Gaming Mode", "Comments", "Conversation gap min", "Conversation gap max", "Banter", "Live reactions", "Game sounds", "Talk in full screen", "Fast hands in games", "Instant reflex", "Game break", "Mute her")
                 .Add("WHILE YOU PLAY", "Power saver", "Free voice in games", "Hide in full screen", "Mini player over full screen")
                 .Add("CLIPS", "Clip my games", "Save big moments", "Save folder", clipPath, "Open clips folder", "Default length", "CLIPS/Frame rate", "Resolution", "Video bitrate")
                 .Add("GAME KEYS", "^Gaming Mode:"));

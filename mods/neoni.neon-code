@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: neoni
 // name: Neoni House
-// version: 2.117.1
+// version: 2.117.2
 // author: Yuno
 // description: Her pet game grown into her home: Tamagotchi as it is, and Neoni House, her home, where she orders her groceries online, keeps a fridge, cooks, keeps hens and her books, and saves her own pocket money for things she wants.
 // permissions: pet, mood, personality, brain, system, models, lines
@@ -9048,7 +9048,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             }
             // Her yard's workshop is an upgrade, shown in its own window until it is painted; her bed shows bare under it.
             if (Yard.Length == 0 && art) DrawBed(g);
-            DrawThings(g);
+            // Her bought things stay off the plan until they have real art; DrawThings and its spots are where that art goes.
             if (ParcelHere) DrawParcel(g);
             if (art) DrawHens(g);
         }

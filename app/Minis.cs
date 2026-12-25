@@ -159,13 +159,13 @@ namespace DesktopNeon
             else Score.Draws++;
         }
 
-        internal string Status { get { return Result == 1 ? "You win. Another round?" : Result == 2 ? Brain.HerName + " wins. Another round?" : Result == 3 ? "Draw. Rematch?" : Last.StartsWith("That ", StringComparison.Ordinal) ? Last : Kind == "rock_paper_scissors" ? "First to 3: you " + You + " / Capri " + Her : "Your turn. You're X, Capri is O."; } }
+        internal string Status { get { return Result == 1 ? "You win. Another round?" : Result == 2 ? Brain.HerName + " wins. Another round?" : Result == 3 ? "Draw. Rematch?" : Last.StartsWith("That ", StringComparison.Ordinal) ? Last : Kind == "rock_paper_scissors" ? "First to 3: you " + You + " / " + Brain.HerName + " " + Her : "Your turn. You're X, " + Brain.HerName + " is O."; } }
 
         internal string BoardText()
         {
             StringBuilder board = new StringBuilder("\n" + Brain.HerName + "'s desktop board: " + Title + ". You are " + Brain.HerName + ", playing against the user. Level: " + Level + ".\n");
             if (Kind == "rock_paper_scissors")
-                board.Append("First to 3. User points: ").Append(You).Append(". " + Brain.HerName + " points: ").Append(Her).Append(".\nLast hands: user ").Append(YourHand < 0 ? "none" : Hands[YourHand]).Append(", Capri ").Append(HerHand < 0 ? "none" : Hands[HerHand]).Append(".\n");
+                board.Append("First to 3. User points: ").Append(You).Append(". " + Brain.HerName + " points: ").Append(Her).Append(".\nLast hands: user ").Append(YourHand < 0 ? "none" : Hands[YourHand]).Append(", " + Brain.HerName + " ").Append(HerHand < 0 ? "none" : Hands[HerHand]).Append(".\n");
             else
             {
                 int width = Kind == "connect_four" ? 7 : 3;

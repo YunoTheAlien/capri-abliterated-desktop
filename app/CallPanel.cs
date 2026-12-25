@@ -302,17 +302,21 @@ namespace DesktopNeon
             Lines = lines.ToArray();
         }
 
+        // Her line's speaker as shown: her own name, whatever her pack calls her; "CAPRI" is only the mark a line of hers carries.
+        internal static string Shown(string who) { return who == "CAPRI" ? (Brain.HerName ?? "Her").ToUpperInvariant() : who; }
+
         internal static float Measure(Graphics graphics, string text, Font font) { return graphics.MeasureString(text, font, PointF.Empty, Look.Exact).Width; }
 
         internal void Draw(Graphics graphics, RectangleF box, CallView view, CallFonts fonts, float s, double fade)
         {
-            float nameWidth = NameWidth(graphics, view.Who, fonts.Name, s), pad = 12 * s;
+            string who = Shown(view.Who);
+            float nameWidth = NameWidth(graphics, who, fonts.Name, s), pad = 12 * s;
             RectangleF speaker = new RectangleF(box.Left + pad, box.Top + 9 * s, nameWidth, 18 * s);
             RectangleF words = new RectangleF(speaker.Right + 4 * s, speaker.Top, box.Width - nameWidth - pad * 2 - 4 * s, 18 * s);
             string text = string.IsNullOrEmpty(view.Said) ? "Captions show here." : view.Said;
             Fit(graphics, text, fonts.Mono, words.Width);
             Color name = view.Who == "YOU" ? Neon.Rose : view.Who == "CAPRI" ? Neon.White : Neon.Cyan;
-            if (!string.IsNullOrEmpty(view.Said)) CallInk.Text(graphics, view.Who, fonts.Name, speaker, Color.FromArgb((int)(255 * fade), name));
+            if (!string.IsNullOrEmpty(view.Said)) CallInk.Text(graphics, who, fonts.Name, speaker, Color.FromArgb((int)(255 * fade), name));
             else words = new RectangleF(box.Left + pad, words.Top, box.Width - pad * 2, words.Height);
             for (int i = 0; i < Lines.Length; i++)
             {
@@ -1028,7 +1032,7 @@ namespace DesktopNeon
             }
             CallInk.Avatar(graphics, face, index, Art(index), dim, live.Level(index), lit, view.Motion, live.Ripple(index), s);
             if (index == 2) DrawPick(graphics, view.App.Caption);
-            else CallInk.Text(graphics, index == 0 ? "YOU" : "CAPRI", fonts.Name, TileWords(index, 132, 20), Neon.White, true);
+            else CallInk.Text(graphics, index == 0 ? "YOU" : CallCaption.Shown("CAPRI"), fonts.Name, TileWords(index, 132, 20), Neon.White, true);
             Color note = index == 0 && view.Listening && view.Muted || index == 2 && view.Discord && view.DiscordNote != null ? Neon.Hot : lit ? Neon.Cyan : Neon.Faint;
             CallInk.Text(graphics, Note(index), fonts.Note, TileWords(index, 154, 18), note, true);
             if (index != 1) return;
@@ -1132,7 +1136,7 @@ namespace DesktopNeon
                 foreach (RectangleF item in new[] { ring, name, note }) Inside(tile, item, "tile content");
                 Apart(ring, name, "ring and name");
                 Apart(name, note, "name and note");
-                Fits(graphics, i == 0 ? "YOU" : i == 1 ? "CAPRI" : view.App.Caption, fonts.Name, i == 2 ? new RectangleF(name.Left, name.Top, name.Width - Chevron * s, name.Height) : name, "tile name");
+                Fits(graphics, i == 0 ? "YOU" : i == 1 ? CallCaption.Shown("CAPRI") : view.App.Caption, fonts.Name, i == 2 ? new RectangleF(name.Left, name.Top, name.Width - Chevron * s, name.Height) : name, "tile name");
                 if (i == 2) { Inside(tile, AppBox, "call app picker"); Apart(AppBox, note, "call app picker and note"); }
                 foreach (string text in i == 0 ? new[] { "speaking", "mic on", "muted", "not listening" } : i == 1 ? new[] { "speaking", "listening", "thinking" } : new[] { "speaking", "friends", "off", "not open", "can't hear it" })
                     Fits(graphics, text, fonts.Note, note, "tile note");
@@ -1169,7 +1173,7 @@ namespace DesktopNeon
             RectangleF speaker = new RectangleF(box.Left + 12 * scale, box.Top + 9 * scale, CallCaption.NameWidth(graphics, who, fonts.Name, scale), 18 * scale);
             RectangleF words = new RectangleF(speaker.Right + 4 * scale, speaker.Top, box.Right - 12 * scale - speaker.Right - 4 * scale, 35 * scale);
             Inside(box, speaker, "caption speaker"); Inside(box, words, "caption words"); Apart(speaker, words, "caption speaker and words");
-            foreach (string name in new[] { "YOU", who, "CAPRI" }) Fits(graphics, name, fonts.Name, speaker, "caption speaker");
+            foreach (string name in new[] { "YOU", who, CallCaption.Shown("CAPRI") }) Fits(graphics, name, fonts.Name, speaker, "caption speaker");
             string longest = "I heard the whole call. " + new string('W', 120) + " and there are more words to show on the next line, with an ellipsis at the end.";
             caption.Fit(graphics, longest, fonts.Mono, words.Width);
             if (caption.Lines.Length != 2 || !caption.Lines[1].EndsWith("...")) throw new Exception("Call captions did not stop at two lines with an ellipsis.");

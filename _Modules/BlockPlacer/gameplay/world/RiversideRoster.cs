@@ -11,10 +11,10 @@ public sealed record OutfitChoice(int[]? Slots){
         return hash.ToHashCode();
     }
 }
-public enum RosterAction { Read,Claim,Release,Isolate,Rejoin,Fit,Dye,Role,Fire,Assign,Dismiss,Call,Return,CallAll,ReturnAll,Production,Recruit,Hire,Outfit,Delivery }
+public enum RosterAction { Read,Claim,Release,Isolate,Rejoin,Fit,Dye,Role,Fire,Assign,Dismiss,Call,Return,CallAll,ReturnAll,Production,Recruit,Hire,Outfit,Delivery,Connect }
 public sealed record RosterQuery(Guid Village=default,int Page=0,string Search="",int BuildingPage=0,
     RosterAction Action=RosterAction.Read,Guid Who=default,Cell? Post=null,int Job=-1,int Value=0,int Slot=-1,Cell? Target=null,
-    OutfitChoice? Outfit=null,DeliveryQuery? Routes=null);
+    OutfitChoice? Outfit=null,DeliveryQuery? Routes=null,Cell? Connect=null);
 public sealed record VillageEntry(Guid Id,string Name,Cell Centre,int? Manager,bool Mine,int Count);
 public sealed record Workplace(Cell Front,int Design,int Style,int Level){
     internal static Workplace At(VillageLot lot)=>new(lot.Front,lot.Parcel.Design,lot.Parcel.Style,lot.Parcel.Level);
@@ -43,7 +43,7 @@ public sealed record RecruitPreview(Guid Id,string Name,int Look,ushort Taken){
     public bool Unavailable(int look)=>(Taken&(1<<look))!=0;
 }
 public sealed record RosterPage(int Page,int Pages,VillageEntry[] Villages,VillageEntry? Town,StaffEntry[] People,
-    int BuildingPage,int BuildingPages,Workplace[] Vacancies,RecruitPreview? Preview=null,DeliveryPage? Routes=null){
+    int BuildingPage,int BuildingPages,Workplace[] Vacancies,RecruitPreview? Preview=null,DeliveryPage? Routes=null,Guid? Linked=null){
     public const int Size=8;
     internal bool Valid()=>Villages is {Length:<=Size} && People is {Length:<=Size} && Vacancies is {Length:<=Size} &&
         Villages.All(v=>v!=null) && Vacancies.All(p=>p!=null && p.Valid) &&
@@ -69,8 +69,12 @@ public sealed partial class StockRoom
         RecruitPreview? preview=null;
         bool applied=q.Action==RosterAction.Read || town!=null && (q.Action is RosterAction.Recruit or RosterAction.Hire?
             Recruitment(town,q,seat,out preview):Manage(town,q,seat));
+        // While a building picks its village, every page names the village it is in now.
+        var linked=q.Connect is {} at && land.Lot(at) is {} joining && joining.Front==at &&
+            land.VillageOf(joining) is var current && (current.Manager==null || current.ManagedBy(seat))?
+            joining.VillageId:(Guid?)null;
         PlayResult Result(RosterPage page)=>new(applied?PlayStatus.Applied:PlayStatus.Blocked,
-            Message:applied?null:"That change is unavailable. Check the manager, job and building.",Roster:page);
+            Message:applied?null:"That change is unavailable. Check the manager, job and building.",Roster:page with{Linked=linked});
         if(town==null || !land.Villages.Contains(town)){
             var all=land.Villages.OrderBy(t=>System.Numerics.Vector3.DistanceSquared(t.Centre.Centre,player.Feet)).ToArray();
             int pages=Pages(all.Length),page=Math.Min(pages-1,q.Page);
@@ -130,6 +134,8 @@ public sealed partial class StockRoom
     bool Manage(Settlement town,RosterQuery q,int seat){
         var land=world.Land;
         if(q.Action==RosterAction.Claim)return land.Claim(town,seat);
+        if(q.Action==RosterAction.Connect)
+            return q.Connect is {} front && land.Lot(front) is {} building && building.Front==front && land.Connect(building,town,seat);
         if(!town.ManagedBy(seat))return false;
         switch(q.Action){
             case RosterAction.Release:

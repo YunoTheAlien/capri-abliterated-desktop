@@ -31,7 +31,7 @@ namespace DesktopNeon
             catch (UnauthorizedAccessException) { }
             Brain.Named(text, out name, out heard);
             if (name == null) return false;
-            if (string.Equals(name, Brain.DefaultName, StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(name, Brain.CapriName, StringComparison.OrdinalIgnoreCase)) return true;
             return FirstRunModels().Exists(one => string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase));
         }
 
@@ -205,8 +205,8 @@ namespace DesktopNeon
                 card.Next();
                 pump();
                 string now = File.Exists(Brain.PersonalityPath) ? File.ReadAllText(Brain.PersonalityPath) : "";
-                if (!preferences.ModelPickDone || now == custom || now.IndexOf(Brain.NameKey + "=" + Brain.DefaultName, StringComparison.Ordinal) < 0 || replaced == kept || !File.Exists(replaced) || File.ReadAllText(replaced) != custom)
-                    wrong.Add("Capri picked: her default in " + (now.IndexOf(Brain.NameKey + "=" + Brain.DefaultName, StringComparison.Ordinal) >= 0) + ", theirs backed up as a new file " + (replaced != kept && File.Exists(replaced)));
+                if (!preferences.ModelPickDone || now == custom || now.IndexOf(Brain.NameKey + "=" + Brain.CapriName, StringComparison.Ordinal) < 0 || replaced == kept || !File.Exists(replaced) || File.ReadAllText(replaced) != custom)
+                    wrong.Add("Capri picked: her default in " + (now.IndexOf(Brain.NameKey + "=" + Brain.CapriName, StringComparison.Ordinal) >= 0) + ", theirs backed up as a new file " + (replaced != kept && File.Exists(replaced)));
             }
             finally
             {

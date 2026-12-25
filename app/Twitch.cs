@@ -61,6 +61,10 @@ namespace DesktopNeon
         internal int AtMost = 3;
         internal int BullySeconds = 5 * 60;
         internal int PrankSeconds = 30;
+        // Chat quiet this long and she says a line of her own; 0 never.
+        internal int RoomQuietSeconds = 5 * 60;
+        // A reply held for a banned word shows as "Filtered." under the viewer's name.
+        internal bool SayFiltered = true;
         private readonly List<string> words = new List<string>();
         private readonly List<string> watch = new List<string>();
         private readonly HashSet<string> users = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -255,6 +259,9 @@ namespace DesktopNeon
                 // Never nothing and never shorter than half a minute: a prank with no end, or one gone before it is seen,
                 // is not something the file should be able to ask for.
                 else if (key == "prank for") rules.PrankSeconds = Math.Max(30, Span(value, rules.PrankSeconds, 1));
+                // Never under a minute: a line of hers every few seconds is not a quiet chat being filled.
+                else if (key == "quiet chat") { int quiet = Span(value, rules.RoomQuietSeconds, 1); rules.RoomQuietSeconds = quiet <= 0 ? 0 : Math.Max(60, quiet); }
+                else if (key == "filtered") rules.SayFiltered = !Regex.IsMatch(value, @"^\s*(off|no|false|0)\s*$", RegexOptions.IgnoreCase);
             }
             return rules;
         }
@@ -326,6 +333,45 @@ namespace DesktopNeon
             }
             catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
         }
+        // A twitch.md from before quiet chat and filtered gains both under Timers, after prank for, with their notes; a key
+        // already there, or a file with no Timers, is left alone. Running it again changes nothing.
+        internal static bool AddRoomTimers(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+                string had = Notes.ReadAll(path);
+                string newline = had.Contains("\r\n") ? "\r\n" : "\n";
+                List<string> rows = new List<string>(had.Replace("\r\n", "\n").Split('\n'));
+                int start = Heading(rows, "## Timers");
+                if (start < 0) return false;
+                int end = rows.FindIndex(start + 1, row => row.TrimStart().StartsWith("## ", StringComparison.Ordinal));
+                if (end < 0) end = rows.Count;
+                bool changed = false;
+                string[] keys = { "quiet chat", "filtered" };
+                for (int one = keys.Length - 1; one >= 0; one--)
+                {
+                    string key = keys[one];
+                    if (rows.FindIndex(start, end - start, row => Regex.IsMatch(row, @"^\s*" + Regex.Escape(key) + @"\s*:", RegexOptions.IgnoreCase)) >= 0) continue;
+                    int after = rows.FindIndex(start, end - start, row => Regex.IsMatch(row, @"^\s*prank for\s*:", RegexOptions.IgnoreCase));
+                    rows.Insert(after >= 0 ? after + 1 : start + 1, key + ": " + Stock(key));
+                    end++;
+                    int noteAfter = rows.FindIndex(start, end - start, row => row.TrimStart().StartsWith(">! prank for:", StringComparison.OrdinalIgnoreCase));
+                    if (noteAfter >= 0) { rows.Insert(noteAfter + 1, TimerNotes[Array.FindIndex(TimerNotes, note => note.StartsWith(">! " + key + ":", StringComparison.Ordinal))]); end++; }
+                    changed = true;
+                }
+                if (changed) Notes.Put(path, string.Join(newline, rows.ToArray()));
+                return changed;
+            }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); return false; }
+        }
+
+        private static string Stock(string key)
+        {
+            for (int one = 0; one < TimerStock.GetLength(0); one++) if (TimerStock[one, 0] == key) return TimerStock[one, 1];
+            return "";
+        }
+
         internal const string BotsStock = "nightbot, streamelements, streamlabs, moobot, fossabot, sery_bot", AllowedStock = "mods";
 
         // A twitch.md from before Bots: the stock bots move out of Banned users into it, names they added stay where they
@@ -426,7 +472,7 @@ namespace DesktopNeon
         {
             { "general", "90s" }, { "callout", "20s" }, { "check every", "20m" }, { "mention again", "3h" },
             { "still live for", "12h" }, { "at most", "3" }, { "bully", "5m" }, { "prank for", "30s" },
-            { "prefix", "!capri" }
+            { "quiet chat", "5m" }, { "filtered", "on" }, { "prefix", "!capri" }
         };
 
         private static readonly string[] TimerNotes =
@@ -438,7 +484,9 @@ namespace DesktopNeon
             ">! still live for: how long they count as still live, so a long stream is not announced over and over.",
             ">! at most: how many she mentions at once.",
             ">! bully: gap between pranks chat sets off.",
-            ">! prank for: how long a prank lasts before she clears it up. 30s is the shortest she will take."
+            ">! prank for: how long a prank lasts before she clears it up. 30s is the shortest she will take.",
+            ">! quiet chat: how long chat is quiet before she says something of her own. 0 means never; 1m is the shortest.",
+            ">! filtered: on shows Filtered. when a reply of hers is held for a banned word; off holds it silently."
         };
 
         private static string TimerBlock

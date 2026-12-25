@@ -35,7 +35,16 @@ public sealed partial class StockRoom(Expedition world,int explorerHealth=10,int
 
     // The host assigns the seat on a trusted stream. Give this room exclusive
     // ownership of the expedition; do not also tick it from the desktop.
-    public void Save(string folder){lock(gate)world.Save(folder);}
+    public void Save(string folder){lock(gate){spreading=null;world.Save(folder);}}
+    // Settled 1001 A: the host's timed save, a slice of region files at a time under the room's lock. True when done.
+    Expedition.SavePlan? spreading;
+    public bool SaveStep(string folder,long budget){
+        lock(gate){
+            spreading??=world.BeginSave(folder);
+            if(!spreading.Step(budget))return false;
+            spreading=null;return true;
+        }
+    }
     public async Task Serve(Stream connection,int seat,CancellationToken cancel){
         if((uint)seat>=seats.Length)throw new ArgumentOutOfRangeException(nameof(seat));
         var cursor=seats[seat];
@@ -76,7 +85,7 @@ public sealed partial class StockRoom(Expedition world,int explorerHealth=10,int
     }
     StockReply Move(ExplorerState player,StockRequest request){
         var (_,number,action,at,item)=request;
-        if(!Enum.IsDefined(action) || !Enum.IsDefined(item) || item is Tile.Air or Tile.Floor || !Valley.Inside(at))
+        if(!Enum.IsDefined(action) || !Items.Known(item) || item is Tile.Air or Tile.Floor || !Valley.Inside(at))
             return new(number,StockResult.Invalid);
         var land=world.Land;
         if(player.Creative || !land.NearStorage(player.Eye(),at) || land.Contents(at) is not {} chest)

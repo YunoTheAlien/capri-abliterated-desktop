@@ -6,42 +6,82 @@ namespace BlockPlacer.Gameplay;
 // chest on arrival or restore. Only the nearby 3D view requests a footpath.
 public sealed record CourierRun(Cell From,Cell To,Tile Item,int Count)
 {
-    public (Cell Start,Cell End) Leg(VillageLot home)=>Leg(home,home.WorkTime);
-    public (Cell Start,Cell End) Leg(VillageLot home,int elapsed)=>elapsed switch{
-        <2000=>(home.Front,From),<4000=>(From,To),_=>(To,home.Front)
+    // The walk takes its path's length: milliseconds on each leg (to the
+    // pickup, to the drop, home). Null on old saves: two seconds each. The run
+    // lasts the whole work cycles the walk needs, the courier waiting at home
+    // for the rest. Done counts the cycles already walked; the courier takes
+    // no new run until the walk ends.
+    public int[]? Legs {get;init;}
+    public int Done {get;set;}
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Cycles=>Legs is {Length:3} legs?Math.Max(1,(legs.Sum()+5999)/6000):1;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Span=>Cycles*6000;
+    int Bound(int n)=>Legs is {Length:3} legs?legs.Take(n).Sum():n*2000;
+    public int Stage(int elapsed)=>elapsed<Bound(1)?0:elapsed<Bound(2)?1:2;
+    public (int Start,int Length) LegTime(int stage)=>(Bound(stage),Math.Max(1,Bound(stage+1)-Bound(stage)));
+    public (Cell Start,Cell End) Leg(VillageLot home)=>Leg(home,Done*6000+home.WorkTime);
+    public (Cell Start,Cell End) Leg(VillageLot home,int elapsed)=>Stage(elapsed) switch{
+        0=>(home.Front,From),1=>(From,To),_=>(To,home.Front)
     };
-    internal int Stage=-1;
+    internal int Walked=-1;
     internal Cell[]? Path;
+    // Same trip, same walk; the drawn path is a cache and does not count.
+    public bool Equals(CourierRun? other)=>other is not null && From==other.From && To==other.To && Item==other.Item &&
+        Count==other.Count && Done==other.Done && (Legs??[]).SequenceEqual(other.Legs??[]);
+    public override int GetHashCode()=>HashCode.Combine(From,To,Item,Count,Done);
 }
 
 public sealed partial class Valley
 {
     // Work and stock advance on whole seconds. Between those pulses, use
     // the same clock's remainder for the walking pose of an awake courier.
+    // The lot's own clock in this work cycle.
     public int CourierTime(VillageLot home)=>Math.Min(5999,home.WorkTime+(home.Awake?interval:0));
+    // Time along one run's whole walk, which may span several cycles.
+    public int CourierTime(VillageLot home,CourierRun run)=>Math.Min(run.Span-1,run.Done*6000+home.WorkTime+(home.Awake?interval:0));
+    // On the middle leg a courier carries the parcel.
+    public bool Carrying(VillageLot home,CourierRun run)=>run.Stage(CourierTime(home,run))==1;
+    const int CourierStepMs=250; // about a walking player's pace
+    // Each leg costs its path's length in time, at least the old two seconds.
+    // With no path (or past the rescue distance) the straight distance counts.
+    int[] CourierLegs(VillageLot home,Cell from,Cell to,int id){
+        int Leg(Cell a,Cell b){
+            int steps=InRange(a,b,RescueDistance) && CourierPath(home,a,b,id) is {Length:>1} path?path.Length-1:
+                (int)MathF.Ceiling(MathF.Sqrt((a.X-b.X)*(a.X-b.X)+(a.Z-b.Z)*(a.Z-b.Z)));
+            return Math.Max(2000,steps*CourierStepMs);
+        }
+        return [Leg(home.Front,from),Leg(from,to),Leg(to,home.Front)];
+    }
     // Never cut through another lot. An unfinished site takes supplies
     // just outside its frontage while its footprint is still closed.
     public (Vector3 Centre,double Angle)? CourierPose(VillageLot home,Tenant worker){
         if(DeliveryFor(home,worker) is not {} run)return null;
-        int elapsed=CourierTime(home);
+        int elapsed=CourierTime(home,run);
         var (from,to)=run.Leg(home,elapsed);
-        var stage=elapsed/2000;
+        var stage=run.Stage(elapsed);
+        var (legStart,legLength)=run.LegTime(stage);
         var id=worker.Look+1;
         bool Clear(Cell p)=>CourierLane(p,from,to,id);
         Cell[]? Find()=>CourierPath(home,from,to,id);
-        if(run.Stage!=stage){
-            run.Path=Find();run.Stage=stage;
+        // A leg past the rescue distance is not walked. The courier stands at
+        // the target sign until the leg ends.
+        bool far=!InRange(from,to,RescueDistance);
+        if(run.Walked!=stage){
+            run.Path=far?null:Find();run.Walked=stage;
         }
         // Check the next stride before drawing. An edit can block a street
-        // after dispatch. Try a detour once, then wait at the porch.
+        // after dispatch. Try a detour once, then stand at the target sign.
         for(int attempt=0;attempt<2 && run.Path is {Length:>1} path;attempt++){
-            float progress=elapsed%2000*(path.Length-1)/2000f;
+            float progress=Math.Clamp((elapsed-legStart)/(float)legLength,0,1)*(path.Length-1);
+            if(progress>=path.Length-1)progress=path.Length-1.001f;
             int i=(int)progress;
             var a=path[i];var b=path[i+1];
             if(Clear(a) && Clear(b) && ClearStep(a,b,id))
                 return (ResidentWalk.Stride(a,b,progress-i),Math.Atan2(b.X-a.X,b.Z-a.Z)*180/Math.PI);
             run.Path=attempt==0?Find():null;
         }
+        if(Lot(to) is {} target && SignLanding(target,id) is {} landing)return (landing.Centre,0);
         var wait=CourierPorch(from);
         return (Clear(wait)?wait.Centre:home.Front.Centre,0);
     }

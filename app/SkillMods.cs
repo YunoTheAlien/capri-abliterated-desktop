@@ -501,7 +501,7 @@ namespace DesktopNeon
         internal static string OwnTemplate(string title, bool game, bool guided)
         {
             string head = "---\nname: " + title + "\n" + (game ? "games: " : "apps: ") + title + "\n---\n# " + title + "\n\n";
-            if (!guided) return head + "> Write what Capri should know about " + title + " here. Lines that start with > are only for you.\n\n";
+            if (!guided) return head + "> Write what she should know about " + title + " here. Lines that start with > are only for you.\n\n";
             if (game) return head
                 + "> Teach me to play " + title + ". Answer what you can under each question and leave the rest.\n"
                 + "> Lines that start with > are only for you: I skip them, and any question you leave empty.\n"

@@ -31,7 +31,7 @@ public sealed record PlayView(long Tick,ExplorerPose Self,ExplorerPose? Other,do
     MillFrame? Mills=null,WheelFocus? Wheel=null,byte[]? Belts=null,BeltPack? Conveyor=null,CarriedTool[]? Tools=null,
     byte[]? Tracks=null,RailFocus? Rail=null,GuideFrame? Guide=null,string? BuildNote=null,
     CaptureCursor? Capture=null,bool Creative=false,MarketLights[]? Markets=null,
-    WildlifeImpact? Impact=null,WildlifeImpact? OtherImpact=null,bool Digging=false,byte[]? WetBeds=null,Cell? ShopShelf=null){
+    WildlifeImpact? Impact=null,WildlifeImpact? OtherImpact=null,bool Digging=false,byte[]? WetBeds=null,Cell? ShopShelf=null,bool AirAim=false){
     // 13 cubed covers the normal six-block reach. Send actual edits, including air.
     public const int Width=13;
     internal const int MoistureBytes=(Width*Width*Width+7)/8;
@@ -146,7 +146,7 @@ public sealed partial class StockRoom
                 wetBeds[index/8]|=(byte)(1<<(index%8));
             }
             if((kind==BuildSite || Valley.Wheel(kind)) && land.Hub(at)!=at)kind=Air;
-            BinaryPrimitives.WriteUInt16LittleEndian(blocks.AsSpan(offset),(ushort)kind);
+            BinaryPrimitives.WriteUInt16LittleEndian(blocks.AsSpan(offset),(ushort)ModArt.Shared(kind));
             offset+=2;
         }
         int pages=Math.Max(1,(player.Bag.Count+PackSize-1)/PackSize);
@@ -192,11 +192,11 @@ public sealed partial class StockRoom
                 gardenHelp?.Progress,player.Held()==WateringCan?player.CanWater:0):null,land.OutingFor(player,seat),
             mills,conveyor==null?FocusWheel(player,contact):null,belts,conveyor,ToolLooks(player),tracks,rail,guide,note,
             input.Build.Capture,player.Creative,land.MarketScenes(player.Feet),RecentHit(seat),RecentHit(1-seat),input.Digging,wetBeds,
-            land.DisplayShelf(player.Feet));
+            land.DisplayShelf(player.Feet),target==null && player.AirTarget(land)!=null);
     }
     PlayResult ApplyPlay(int seat,PlayRequest request){
         var cmd=request.Command;
-        if(!Enum.IsDefined(cmd.Action) || !Enum.IsDefined(cmd.Item) || !Enum.IsDefined(cmd.Primary) ||
+        if(!Enum.IsDefined(cmd.Action) || !Items.Known(cmd.Item) || !Enum.IsDefined(cmd.Primary) ||
             cmd.Primary!=PrimaryButton.Up && (cmd.Mine || cmd.Action!=PlayAction.Input) ||
             cmd.Right is <-1 or >1 || cmd.Forward is <-1 or >1 ||
             !float.IsFinite(cmd.Yaw+cmd.Pitch) || Math.Abs(cmd.Pitch)>1.57 || Math.Abs(cmd.Yaw)>MathF.Tau ||

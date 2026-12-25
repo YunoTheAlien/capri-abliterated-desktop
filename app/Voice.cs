@@ -4968,7 +4968,7 @@ namespace DesktopNeon
             Uri tts = Endpoint(url, Fish);
             string boundary = "capri" + Guid.NewGuid().ToString("N");
             Func<string, string, string> field = delegate(string name, string value) { return "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n"; };
-            byte[] head = Encoding.UTF8.GetBytes(field("type", "tts") + field("title", "Capri · " + Path.GetFileNameWithoutExtension(file.Name)) + field("train_mode", "fast") + field("visibility", "private")
+            byte[] head = Encoding.UTF8.GetBytes(field("type", "tts") + field("title", "DesktopNeon · " + Path.GetFileNameWithoutExtension(file.Name)) + field("train_mode", "fast") + field("visibility", "private")
                 + "--" + boundary + "\r\nContent-Disposition: form-data; name=\"voices\"; filename=\"" + Regex.Replace(file.Name, "[\"\\r\\n]", "_") + "\"\r\nContent-Type: application/octet-stream\r\n\r\n");
             byte[] tail = Encoding.UTF8.GetBytes("\r\n--" + boundary + "--\r\n");
             if (tts.Scheme == Uri.UriSchemeHttps) ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;

@@ -11,6 +11,7 @@ namespace DesktopNeon
     internal sealed partial class Mainframe
     {
         private StreamingSheet streamingSheet;
+        internal const string StreamingOnCamera = StreamingSheet.OnCameraName;
         // The zoom its window was fitted from, so an open with nothing changed keeps the window it has.
         private float streamingFitted;
 
@@ -95,6 +96,9 @@ namespace DesktopNeon
             private readonly Clock.Ticker follow = new Clock.Ticker("streaming follow") { Interval = 700 };
             private bool syncing, placing, boxGone, closed;
             private int natural, depth;
+            // Each column as wide as its longest name needs beside its switch in this PC's font, never under Column, so no
+            // name is drawn smaller to fit; the side as wide as its two columns.
+            private int column = Column, wide = Wide;
             // Where the box sits in the frame, and each option's place before the box pushed the options right of it.
             private Rectangle hole;
             private readonly Dictionary<Control, int> lefts = new Dictionary<Control, int>();
@@ -103,14 +107,15 @@ namespace DesktopNeon
             // For the checks: the deepest the glue ever nested, and how often the side moved the box.
             internal int Deepest, BoxMoves;
 
-            internal StreamingSheet(Mainframe owner, float zoom, ToolStripMenuItem from, Form box) : base(owner, zoom, "Streaming", "CAPRI STREAM", Wide, Tall)
+            internal StreamingSheet(Mainframe owner, float zoom, ToolStripMenuItem from, Form box) : base(owner, zoom, "Streaming", "STREAMING >", Wide, Tall)
             {
                 source = from;
                 CaptureBox = box;
                 Control title = Controls[0];
                 shut = Controls[1];
+                Widen();
                 // Minimised, the box goes to the taskbar and Windows hides the frame with it.
-                tuck = Make("", Wide - 84, TitleKeysTop, 26, 22, delegate { if (CaptureBox != null && !CaptureBox.IsDisposed) CaptureBox.WindowState = FormWindowState.Minimized; });
+                tuck = Make("", wide - 84, TitleKeysTop, 26, 22, delegate { if (CaptureBox != null && !CaptureBox.IsDisposed) CaptureBox.WindowState = FormWindowState.Minimized; });
                 tuck.Glyph = 1;
                 tuck.AccessibleName = "Minimize";
                 Lay();
@@ -222,14 +227,14 @@ namespace DesktopNeon
                     Rectangle boxAt = CaptureBox.Bounds;
                     Rectangle area = Screen.FromRectangle(boxAt).WorkingArea;
                     // The box never so big that it and its options can't both fit the screen it's on.
-                    Size most = new Size(Math.Max(least.Width, area.Width - HoleLeft - Z(Wide) + Z(14) - Z(8)), Math.Max(least.Height, area.Height - HoleTop - Z(12) - Z(8)));
+                    Size most = new Size(Math.Max(least.Width, area.Width - HoleLeft - Z(wide) + Z(14) - Z(8)), Math.Max(least.Height, area.Height - HoleTop - Z(12) - Z(8)));
                     if (!moving && (boxAt.Width > most.Width || boxAt.Height > most.Height))
                     {
                         CaptureBox.Size = new Size(Math.Min(boxAt.Width, most.Width), Math.Min(boxAt.Height, most.Height));
                         boxAt = CaptureBox.Bounds;
                     }
                     int offset = HoleLeft + boxAt.Width - Z(14);
-                    Rectangle want = new Rectangle(boxAt.Left - HoleLeft, boxAt.Top - HoleTop, offset + Z(Wide), Math.Max(HoleTop + boxAt.Height + Z(12), natural));
+                    Rectangle want = new Rectangle(boxAt.Left - HoleLeft, boxAt.Top - HoleTop, offset + Z(wide), Math.Max(HoleTop + boxAt.Height + Z(12), natural));
                     // Kept whole on its screen once let go; while it's being dragged it goes where it's taken, another screen too.
                     int dx = 0, dy = 0;
                     if (!moving)
@@ -293,7 +298,22 @@ namespace DesktopNeon
                 };
             }
 
-            // Every option laid out, no folds: Capture down the left, Going live then Twitch down the right.
+            private void Widen()
+            {
+                float s = ScaleOf(this);
+                int longest = TextRenderer.MeasureText(OnCameraName, Font).Width;
+                foreach (KeyValuePair<string, List<ToolStripMenuItem>> group in Groups())
+                    foreach (ToolStripMenuItem item in group.Value) longest = Math.Max(longest, TextRenderer.MeasureText(item.Text ?? "", Font).Width);
+                column = Math.Max(Column, (int)Math.Ceiling(longest / s) + Toggle.Narrow + 14);
+                wide = Wide + 2 * (column - Column);
+                ClientSize = new Size(Z(wide), ClientSize.Height);
+            }
+
+            // Streaming mode's longest name, shown while she is in the camera's frame.
+            internal const string OnCameraName = "Streaming mode (on camera)";
+
+            // Every option laid out, no folds: Capture down the left, Going live then Twitch down the right. In each group its
+            // switches come first and its keys after them, each key as wide as a switch's row.
             private void Lay()
             {
                 Font head = Type(10f * Zoom, true);
@@ -302,22 +322,25 @@ namespace DesktopNeon
                 for (int g = 0; g < groups.Count; g++)
                 {
                     if (groups[g].Value.Count == 0) continue;
-                    int x = g == 0 ? 28 : 52 + Column, y = g == 0 || right == FirstRow ? FirstRow : right + 12;
-                    heads.Add(Heading(this, groups[g].Key.ToUpperInvariant() + " >", new Point(Z(x), Z(y)), head, White, Column + 14));
+                    int x = g == 0 ? 28 : 52 + column, y = g == 0 || right == FirstRow ? FirstRow : right + 12;
+                    heads.Add(Heading(this, groups[g].Key.ToUpperInvariant() + " >", new Point(Z(x), Z(y)), head, White, column + 14));
                     y += 24;
-                    foreach (ToolStripMenuItem item in groups[g].Value)
+                    List<ToolStripMenuItem> ordered = new List<ToolStripMenuItem>();
+                    foreach (ToolStripMenuItem item in groups[g].Value) if (Array.IndexOf(Actions, item.Text) < 0) ordered.Add(item);
+                    foreach (ToolStripMenuItem item in groups[g].Value) if (Array.IndexOf(Actions, item.Text) >= 0) ordered.Add(item);
+                    foreach (ToolStripMenuItem item in ordered)
                     {
                         ToolStripMenuItem held = item;
                         string tip = item.Text + (string.IsNullOrEmpty(item.ToolTipText) ? "" : ". " + item.ToolTipText);
                         if (Array.IndexOf(Actions, item.Text) >= 0)
                         {
-                            Key press = Make(item.Text, x, y + 1, 160, 22, delegate { held.PerformClick(); if (!IsDisposed) Sync(); });
+                            Key press = Make(item.Text, x, y + 1, column, 22, delegate { held.PerformClick(); if (!IsDisposed) Sync(); });
                             press.AccessibleName = tip;
                             keys.Add(new KeyValuePair<Key, ToolStripMenuItem>(press, item));
                             y += 30;
                             continue;
                         }
-                        Toggle row = new Toggle { Text = item.Text, Font = Font, Bounds = Box(x, y, Column, 22), Checked = item.Checked };
+                        Toggle row = new Toggle { Text = item.Text, Font = Font, Bounds = Box(x, y, column, 22), Checked = item.Checked, Switch = Toggle.Narrow };
                         row.AccessibleName = tip;
                         row.CheckedChanged += delegate { if (syncing) return; held.PerformClick(); if (!IsDisposed) Sync(); };
                         Controls.Add(row);
@@ -432,7 +455,7 @@ namespace DesktopNeon
                 if (box == null || box.IsDisposed || side == null || !side.Visible || side.Owner != box)
                     throw new Exception("Her right-click Streaming didn't open the capture window with its side: box " + (box != null && !box.IsDisposed) + ", side " + (side != null && side.Visible) + ", owned by the box " + (side != null && side.Owner == box));
                 string shown = mainframe.StreamingText ?? "";
-                foreach (string want in new[] { "[CAPTURE]", "[GOING LIVE]", "[TWITCH]", "Capture window on", "Transparent", "Green screen", "Streaming mode", "Capri only", "Room key", "Lock her in place", "Read chat", "Read chat aloud", "Read all chat aloud", "Remember viewers", "Who's live now key", "Pranks key", "Edit twitch.md key", "Forget viewers key" })
+                foreach (string want in new[] { "[CAPTURE]", "[GOING LIVE]", "[TWITCH]", "Capture window on", "Transparent", "Green screen", "Streaming mode", "Her only", "Room key", "Lock her in place", "Read chat", "Read chat aloud", "Read all chat aloud", "Remember viewers", "Who's live now key", "Pranks key", "Edit twitch.md key", "Forget viewers key" })
                     if (shown.IndexOf(want, StringComparison.Ordinal) < 0) throw new Exception("The Streaming window is missing " + want + ": " + shown);
                 if (shown.Contains("[") && (shown.Contains(", open") || shown.Contains(", folded"))) throw new Exception("The Streaming window still folds: " + shown);
                 foreach (Control part in side.Controls)

@@ -11,8 +11,8 @@ public sealed record DeliveryPage(int Page,int Pages,Workplace[] Buildings,Cell?
     internal bool Valid()=>Buildings is {Length:<=Size} && Buildings.All(p=>p!=null && p.Valid) &&
         (Front==null?Buildings.Length==0:Buildings.Any(p=>p.Front==Front)) &&
         Stops is {Length:<=Size} && Stops.All(s=>s!=null && s.Address!=null && s.Needs is {Length:<=16} &&
-            s.Needs.All(n=>n!=null && Enum.IsDefined(n.Item) && n.Item!=Tile.Air && n.Count>0)) &&
-        Couriers is {Length:<=2} && Couriers.All(c=>c!=null && c.Name!=null && c.Stage!=null && Enum.IsDefined(c.Item)) &&
+            s.Needs.All(n=>n!=null && Items.Known(n.Item) && n.Item!=Tile.Air && n.Count>0)) &&
+        Couriers is {Length:<=2} && Couriers.All(c=>c!=null && c.Name!=null && c.Stage!=null && Items.Known(c.Item)) &&
         LastTrip!=null && Field!=null && Page>=0 && Page<Pages && Nearby>=0 && Nearby<NearbyPages;
     public bool Matches(DeliveryPage other){
         if(this!=(other with{Buildings=Buildings,Stops=Stops,Couriers=Couriers}) ||

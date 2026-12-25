@@ -538,7 +538,7 @@ namespace DesktopNeon
         }
 
         // A name with a word from her gate's list never goes on the SFW side's list.
-        private static bool Gated(string name)
+        internal static bool Gated(string name)
         {
             if (Brain.SenpaiLive) return false;
             foreach (string word in System.Text.RegularExpressions.Regex.Split(name ?? "", @"[^\p{L}\p{N}']+"))

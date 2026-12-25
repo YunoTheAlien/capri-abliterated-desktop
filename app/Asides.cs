@@ -74,7 +74,7 @@ namespace DesktopNeon
         // What they said after her name, the way her shortcuts read it, or null when her name isn't in it.
         private static string AfterName(string said)
         {
-            Match named = Regex.Match(said ?? "", Hands.SpokenName + @"[\s,.!?]*([^\s,.!?].*)$", RegexOptions.IgnoreCase | RegexOptions.RightToLeft);
+            Match named = Regex.Match(said ?? "", Hands.AnyName + @"[\s,.!?]*([^\s,.!?].*)$", RegexOptions.IgnoreCase | RegexOptions.RightToLeft);
             return named.Success ? Hands.Asked(named.Groups[1].Value) : null;
         }
 
@@ -854,6 +854,166 @@ namespace DesktopNeon
         private List<short[]> pushed;
         private List<CallChunk> pushedCall;
 
+        // Her mic toggle key. In voice activation closed is the old mute and ends with the chat; in push to talk it
+        // holds until pressed again, and the push key does nothing while it does.
+        private bool micClosed;
+        internal bool MicClosed { get { return micClosed; } }
+        internal bool PushMode { get { return preferences.MicMode == 1; } }
+        internal string MicModeName { get { return PushMode ? "Push to talk" : "Voice activation"; } }
+        // The open mic stays muted while closed, and in push to talk until the push key is held.
+        private bool MicShut { get { return micClosed || PushMode && !pushing; } }
+
+        internal void SetMicMode(int mode)
+        {
+            mode = mode == 1 ? 1 : 0;
+            if (preferences.MicMode == mode) return;
+            preferences.MicMode = mode;
+            if (!PushMode && !chatting) micClosed = false;
+            SavePreferences();
+            HoldMicKey();
+            ApplyMic();
+            mainframe.Sync();
+        }
+
+        // The open mic as the mode and the key leave it, and the marks that show it.
+        private void ApplyMic()
+        {
+            if (chatting && !pushing)
+            {
+                ears.Muted = MicShut;
+                ResetHearingSignal();
+                if (ears.Muted) { nameOver = false; CloseNameChat(); }
+                if (dictation != null && earsReady) dictation.Hold(ears.Muted);
+                pill.SetChat(true, micClosed);
+            }
+            UpdateHearing();
+            UpdateMuteMark();
+        }
+
+        // Off for the mic toggle key: let go of it, and a closed mic opens, since nothing could open it again.
+        private string ClearMicKey()
+        {
+            if (muteKey && !testing && IsHandleCreated && !ByMouse(preferences.MuteVk)) Native.UnregisterHotKey(Handle, MuteKeyId);
+            muteKey = false;
+            preferences.MuteMods = preferences.MuteVk = 0;
+            SavePreferences();
+            WatchMouse();
+            if (micClosed) { micClosed = false; ApplyMic(); }
+            if (!testing) mainframe.ShowShortcut(talkKey, true);
+            mainframe.Hotkeys(TalkKeyName, MuteKeyName, TypeKeyName, HideKeyName, QuietKeyName, GameKeyName);
+            return null;
+        }
+
+#if CHECKS
+        private void SmokeMicModes(List<string> checks)
+        {
+            int modeWas = preferences.MicMode, muteVkWas = preferences.MuteVk, muteModsWas = preferences.MuteMods, pushVkWas = preferences.PushVk, pushModsWas = preferences.PushMods;
+            bool closedWas = micClosed, chatWas = chatting, localWas = local, readyWas = earsReady, mutedWas = ears.Muted, pushingWas = pushing, keyWas = muteKey;
+            Func<int, bool> heldWas = KeyHeld;
+            Action<bool, string> must = delegate(bool ok, string why) { if (!ok) throw new Exception(why); };
+            bool keyDown = false;
+            try
+            {
+                // Defaults: voice activation and Ctrl + Alt + N, for new settings and for settings saved before the mode.
+                Preferences old = Voice.Read<Preferences>(System.Text.Encoding.UTF8.GetBytes("{\"TalkMods\":3,\"TalkVk\":86}"));
+                CheckKeys(old);
+                must(new Preferences().MicMode == 0 && old.MicMode == 0 && old.MuteVk == 0x4E && old.MuteMods == 3, "Mic mode or its key didn't default to today's: " + old.MicMode + " " + old.MuteVk);
+                Preferences off = Voice.Read<Preferences>(System.Text.Encoding.UTF8.GetBytes("{\"MuteMods\":0,\"MuteVk\":0}"));
+                CheckKeys(off);
+                must(off.MuteVk == 0 && off.MuteMods == 0, "A mic key turned off came back on load.");
+                checks.Add("PASS mic modes: voice activation and Ctrl + Alt + N by default, old settings included, and an Off mic key stays off on load");
+
+                preferences.MicMode = 0;
+                micClosed = false;
+                chatting = local = earsReady = true;
+                ears.Muted = pushing = false;
+                ToggleMic();
+                must(micClosed && ears.Muted && hearingStatus.Text == "Mic closed" && SettingOn("mic") == false, "Voice activation: the key didn't close the mic: " + ears.Muted + " " + hearingStatus.Text);
+                ToggleMic();
+                must(!micClosed && !ears.Muted && SettingOn("mic") == true, "Voice activation: the key didn't open the mic again.");
+                chatting = local = false;
+                ToggleMic();
+                must(!micClosed, "Voice activation with no chat: the key did something.");
+                checks.Add("PASS mic modes: in voice activation the mic key closes and opens the open mic, as mute did, and does nothing with no chat");
+
+                SetMicMode(1);
+                must(PushMode && LoadPreferences().MicMode == 1 && mainframe.MicModeShown == "Push to talk" && SettingOn("push_to_talk") == true, "Push to talk mode didn't save or show: " + mainframe.MicModeShown);
+                chatting = local = earsReady = true;
+                ApplyMic();
+                must(ears.Muted && hearingStatus.Text == "Push to talk" && SettingOn("mic") == true, "Push to talk: her ears heard with no key held: " + hearingStatus.Text);
+                KeyHeld = delegate(int vk) { return keyDown && vk == 0x05; };
+                preferences.PushVk = 0x05;
+                preferences.PushMods = 0;
+                keyDown = true;
+                WatchPush();
+                must(pushing && !ears.Muted, "Push to talk: holding the key didn't open the mic.");
+                keyDown = false;
+                WatchPush();
+                must(!pushing && ears.Muted, "Push to talk: letting go didn't close the mic.");
+                ToggleMic();
+                must(micClosed && hearingStatus.Text == "Mic closed", "Push to talk: the key didn't close the mic: " + hearingStatus.Text);
+                keyDown = true;
+                WatchPush();
+                must(!pushing && ears.Muted, "Push to talk: a closed mic took the push key.");
+                keyDown = false;
+                chatting = local = false;
+                ToggleMic();
+                must(!micClosed, "Push to talk with no chat: the key didn't open the mic.");
+                ToggleMic();
+                keyDown = true;
+                WatchPush();
+                must(micClosed && !pushing, "Push to talk with no chat: a closed mic took the push key.");
+                keyDown = false;
+                ToggleMic();
+                keyDown = true;
+                WatchPush();
+                must(pushing, "Push to talk with no chat: the push key didn't work once the mic opened.");
+                keyDown = false;
+                WatchPush();
+                checks.Add("PASS mic modes: push to talk saves and shows, keeps the open mic shut until the push key is held, and its mic key closes and opens the mic with or without a chat, a closed mic ignoring the push key");
+
+                Hands.Do("neon_settings", new ToolArguments { Action = "off", Name = "push_to_talk" });
+                must(!PushMode && LoadPreferences().MicMode == 0 && mainframe.MicModeShown == "Voice activation", "Her settings tool didn't set voice activation.");
+                Hands.Do("neon_settings", new ToolArguments { Action = "on", Name = "push_to_talk" });
+                must(PushMode, "Her settings tool didn't set push to talk.");
+                checks.Add("PASS mic modes: her settings tool switches push to talk and voice activation, and Mic mode shows it");
+
+                mainframe.PickKeys(1);
+                must(mainframe.OffShown, "Off didn't show while the mic key was picked.");
+                mainframe.ClearPush();
+                must(preferences.MuteVk == 0 && preferences.MuteMods == 0 && LoadPreferences().MuteVk == 0 && MuteKeyName == "not set" && mainframe.KeysShown.Contains("| Mic toggle: not set"), "Off didn't turn the mic key off: " + mainframe.KeysShown);
+                mainframe.PickKeys(1);
+                mainframe.TakeKeys(Keys.Control | Keys.Alt | Keys.N);
+                mainframe.ConfirmKeys();
+                must(preferences.MuteVk == 0x4E && preferences.MuteMods == 3 && mainframe.KeysShown.Contains("| Mic toggle: Ctrl + Alt + N"), "The mic key didn't bind again: " + mainframe.KeysShown);
+                checks.Add("PASS mic modes: the Mic toggle key turns off with Off, shows not set, saves, and binds again");
+                mainframe.CheckListenRow(checks);
+            }
+            finally
+            {
+                KeyHeld = heldWas;
+                pushing = pushingWas;
+                preferences.MicMode = modeWas; preferences.MuteVk = muteVkWas; preferences.MuteMods = muteModsWas; preferences.PushVk = pushVkWas; preferences.PushMods = pushModsWas;
+                micClosed = closedWas; chatting = chatWas; local = localWas; earsReady = readyWas; ears.Muted = mutedWas; muteKey = keyWas;
+                SavePreferences();
+                mainframe.Hotkeys(TalkKeyName, MuteKeyName, TypeKeyName, HideKeyName, QuietKeyName, GameKeyName);
+                mainframe.PushKey(PushKeyName);
+                mainframe.Sync();
+                UpdateHearing();
+            }
+        }
+#endif
+
+        // The key is held while it can do something: through a chat, and all the time in push to talk.
+        private void HoldMicKey()
+        {
+            if (testing || !IsHandleCreated) return;
+            bool want = preferences.MuteVk != 0 && (chatting || PushMode);
+            if (want == muteKey) return;
+            if (want) muteKey = ByMouse(preferences.MuteVk) || Native.RegisterHotKey(Handle, MuteKeyId, preferences.MuteMods | 0x4000, preferences.MuteVk);
+            else { if (!ByMouse(preferences.MuteVk)) Native.UnregisterHotKey(Handle, MuteKeyId); muteKey = false; }
+        }
+
         // Windows keeps keys from her while an admin game is in front (john_sandevistan), so she says why once per game
         // while she runs; other admin windows, like Task Manager, get nothing.
         private IntPtr keyFront;
@@ -888,7 +1048,7 @@ namespace DesktopNeon
                 if (!diveMic.InFront || !KeyHeld((int)Keys.E)) ReleaseDiveMic(diveMic);
                 return;
             }
-            if (preferences.PushVk == 0 || mainframe.Picking) { if (pushing) PushDone(); return; }
+            if (preferences.PushVk == 0 || mainframe.Picking || PushMode && micClosed) { if (pushing) PushDone(); return; }
             bool held = PushHeld();
             if (held && !pushing) PushStart();
             else if (!held && pushing) PushDone();
@@ -927,7 +1087,7 @@ namespace DesktopNeon
         {
             int callVersion = pushCallVersion;
             pushing = false;
-            if (pushUnmuted) { pushUnmuted = false; ears.Muted = true; if (chatting) pill.SetChat(true, true); }
+            if (pushUnmuted) { pushUnmuted = false; ears.Muted = true; if (chatting) pill.SetChat(true, micClosed); }
             List<short[]> taken;
             CallChunk[] callLine;
             lock (waking) { taken = pushed; pushed = null; callLine = pushedCall == null ? null : pushedCall.ToArray(); pushedCall = null; }

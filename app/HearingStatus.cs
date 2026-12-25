@@ -287,7 +287,8 @@ namespace DesktopNeon
             if (hearingCaptureProblem != null)
                 return HearingStatus.Explained("Mic failed: ", hearingCaptureProblem, true, true, HearingAction.Sound, HearingAction.Type);
             if (hearingCableOut) return new HearingStatus(HearingStatus.CableSpeakers, true, HearingAction.Output);
-            if (ears.Muted) return new HearingStatus("Mic muted", true);
+            if (micClosed) return new HearingStatus("Mic closed", true);
+            if (ears.Muted) return PushMode ? new HearingStatus("Push to talk", false) : new HearingStatus("Mic muted", true);
             if (hearingWindowsMuted) return new HearingStatus("Mic muted in Windows", true, HearingAction.Sound, HearingAction.Test);
             bool ownFits = parakeet.Fits;
             bool windows = HearingWindows && !HearingLink;
@@ -1034,13 +1035,18 @@ namespace DesktopNeon
         internal void Ask<T>(Func<T> read, Action<T> take, Action shown = null) where T : class
         {
             if (looking) { again = delegate { Ask(read, take, shown); }; return; }
-            if (InPlace || !owner.IsHandleCreated) { take(Read(read)); return; }
+            // Before her window has a handle, as through her start, the answer comes back through her window thread's own
+            // queue: read in place, Windows' device list held her start up to a quarter of a second.
+            SynchronizationContext thread = owner.IsHandleCreated ? null : SynchronizationContext.Current as WindowsFormsSynchronizationContext;
+            if (InPlace || (!owner.IsHandleCreated && (thread == null || owner.IsDisposed))) { take(Read(read)); return; }
             looking = true;
             Interlocked.Increment(ref busy);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 T found = Read(read);
-                try { owner.BeginInvoke((MethodInvoker)delegate { Back(delegate { take(found); if (shown != null) shown(); }); }); }
+                MethodInvoker back = delegate { Back(delegate { take(found); if (shown != null) shown(); }); };
+                if (thread != null) { thread.Post(delegate { back(); }, null); return; }
+                try { owner.BeginInvoke(back); }
                 catch (InvalidOperationException) { Interlocked.Decrement(ref busy); }
             });
         }

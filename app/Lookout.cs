@@ -277,7 +277,7 @@ namespace DesktopNeon
         private bool LookoutFree()
         {
             double now = clock.Elapsed.TotalSeconds;
-            if (Asleep || napAsked || napping || ownNap) return false;
+            if (Asleep || napAsked || napping || ownNap || HeldFor(ChatRow.Reminders)) return false;
             if (quitting || dragging || pressed || typer.Visible || menu.Visible || outro != null || pushing || transcribing) return false;
             if (speaker.Busy || now < voiceUntil || (speech != null && working == null) || unchecked(Environment.TickCount - micTalked) < 1500) return false;
             return working != null || (talkState != TalkState.Thinking && talkState != TalkState.Talking);
@@ -287,7 +287,7 @@ namespace DesktopNeon
         {
             if (Asleep || napAsked || napping || ownNap) return;
             reminderUp = true;
-            bool bubbleOnly = InChat || Hushed || preferences.Quiet;
+            bool bubbleOnly = InChat || HushedFor(ChatRow.Reminders) || preferences.Quiet;
             if (docked) Commentary.Stage.Say(line);
             if (working != null)
             {

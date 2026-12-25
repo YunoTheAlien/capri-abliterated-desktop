@@ -5,7 +5,9 @@ public sealed partial class Valley
     // Indices refer only to this snapshot. No train ID or computed lock is
     // authoritative: recheck the directed joins and swept areas on load.
     public sealed record RailLegSave(int Line,int Begin,int End);
-    public sealed record JourneySave(RailLegSave[] Legs,float Position,float Speed,int[] Approach,bool Shared=false,bool Following=false);
+    public sealed record JourneySave(RailLegSave[] Legs,float Position,float Speed,int[] Approach,bool Shared=false,bool Following=false,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        bool Onward=false);
 
     void RestoreTraffic(RouteSave[] saved){
         var lines=saved.Select(RestoreRoute).ToArray();
@@ -20,6 +22,20 @@ public sealed partial class Valley
                     throw new InvalidDataException("Invalid through destination");
                 if(source.Fleet)source.ThroughTo=target;
                 else foreach(var line in stops[source.From])line.ThroughTo=target;
+            }
+            if(data.Station is string station){
+                if(data.Destination!=null || source.Siding && !source.Fleet || !source.Rail || CleanStationName(station)!=station)
+                    throw new InvalidDataException("Invalid station order");
+                foreach(var line in source.Fleet?[source]:stops[source.From]){line.ThroughName=station;line.RoundRobin=data.RoundRobin;}
+            }
+            if(data.Via is string queue){
+                if(data.Station is not string named || source.Fleet || CleanStationName(queue)!=queue ||
+                   string.Equals(queue,named,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Invalid queue order");
+                foreach(var line in stops[source.From])line.Via=queue;
+            }
+            if(data.Group is string group){
+                if(source.Fleet || CleanStationName(group)!=group)throw new InvalidDataException("Invalid train group");
+                foreach(var line in stops[source.From])line.Group=group;
             }
             if(data.Journey is {} motion){
                 if(source.Home || !source.Rail || motion.Legs==null || motion.Legs.Length==0 ||
@@ -38,13 +54,18 @@ public sealed partial class Valley
                     legs[n]=new(line,leg.Begin,leg.End);
                 }
 
-                if(legs[^1].End!=legs[^1].Line.Last || legs[^1].Line.To!=(data.Destination??source.To) ||
-                    data.Destination==null && legs.Length!=1)
+                // Home forward by another way: the last leg ends at the loading chest.
+                if(motion.Onward){
+                    if(legs[^1].End!=legs[^1].Line.Last || legs[^1].Line.To!=source.From || !source.Returning || motion.Following)
+                        throw new InvalidDataException("Invalid way home");
+                }else if(legs[^1].End!=legs[^1].Line.Last || (data.Station is string bound?!string.Equals(StationName(legs[^1].Line.To),bound,StringComparison.OrdinalIgnoreCase) &&
+                    !(data.Via is string spot && string.Equals(StationName(legs[^1].Line.To),spot,StringComparison.OrdinalIgnoreCase)):
+                    legs[^1].Line.To!=(data.Destination??source.To)) || data.Destination==null && data.Station==null && legs.Length!=1)
                     throw new InvalidDataException("Invalid freight destination");
                 // Old saves index approach bands without the trunk signal.
-                new Journey(legs,motion.Shared,motion.Following).Resume(motion);
+                new Journey(legs,motion.Shared,motion.Following,motion.Onward).Resume(motion);
             }else if(!source.Home && source.Rail){
-                if(data.Destination!=null)throw new InvalidDataException("Through train has no itinerary");
+                if(data.Destination!=null || data.Station!=null)throw new InvalidDataException("Through train has no itinerary");
                 // Legacy saves use only the travel clock. Recover the exact
                 // position, then re-establish occupied sections before play.
                 if(source.Sections.Count==0)continue;

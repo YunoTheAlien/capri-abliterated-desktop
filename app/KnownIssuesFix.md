@@ -1,6 +1,6 @@
 # Known issues and fixes: DesktopNeonCore.dll
 
-Built by `ci/build-windows.ps1`. CapriCore.dll is the same file under its old name for older installs.
+Built by `ci/build-windows.ps1`. No CapriCore.dll copy ships.
 
 ## Known issues
 
@@ -30,7 +30,7 @@ Built by `ci/build-windows.ps1`. CapriCore.dll is the same file under its old na
 3. Install and update in as few file writes as practical. Keep packaged content packaged.
 4. Retry short-lived file locks; never fail an install or update on one.
 5. A change to `AssemblyInfo.cs` is checked before it ships.
-6. The core changes bytes every build, so every release checks the new core and its CapriCore.dll copy.
+6. The core changes bytes every build, so every release checks the new core.
 7. A change that adds a process start, key polling or window watching gets its core checked before it lands, not
    only at release. Moving the class in the compile order did not change this file's score.
 8. A flagged core is bisected on a test worktree, one change per build, each read on a full engine count.

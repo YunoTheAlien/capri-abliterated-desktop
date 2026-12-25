@@ -19,6 +19,7 @@ namespace DesktopNeon
             internal TwitchLine Line;
             internal string Aloud;
             internal bool Calls;
+            internal int Worth;
         }
 
         private readonly List<PacedLine> paced = new List<PacedLine>();
@@ -78,6 +79,7 @@ namespace DesktopNeon
         {
             if (on) Clock.Every(TwitchRead, TimeSpan.FromMilliseconds(TwitchPace * TwitchPaceMs), TwitchGather);
             else Clock.Stop(TwitchRead);
+            TwitchQuietWatch(on);
             lock (aloudGate) paced.Clear();
         }
 
@@ -87,11 +89,15 @@ namespace DesktopNeon
             if (aloud != null && twitchAloudAll) { lock (aloudGate) aloudReady.Enqueue(aloud); return; }
             string plain = (line == null ? "" : line.Text ?? "").Trim().ToLowerInvariant();
             bool calls = plain.StartsWith(TwitchNow().Callout, StringComparison.Ordinal);
-            lock (aloudGate) paced.Add(new PacedLine { Line = line, Aloud = aloud, Calls = calls });
+            // A line read aloud goes by calling her and then the newest, as before; a reply weighs the rest too.
+            int worth = aloud != null || line == null ? (calls ? 8 : 0)
+                : StreamRoom.Worth(line.Text, calls, TwitchRegular(line.Login));
+            lock (aloudGate) paced.Add(new PacedLine { Line = line, Aloud = aloud, Calls = calls, Worth = worth });
             if (PickAtOnce) TwitchGather();
         }
 
-        // Her pick: the newest line calling her, else the newest line; the others since the last pick pass.
+        // Her pick: the line most worth an answer (calling her, then her name, a question, someone she remembers), the
+        // newest of those tied; the others since the last pick pass.
         private void TwitchGather()
         {
             TwitchPulls++;
@@ -99,14 +105,21 @@ namespace DesktopNeon
             int passed;
             lock (aloudGate)
             {
-                for (int i = paced.Count - 1; i >= 0 && pick == null; i--) if (paced[i].Calls) pick = paced[i];
-                if (pick == null && paced.Count > 0) pick = paced[paced.Count - 1];
+                for (int i = paced.Count - 1; i >= 0; i--) if (pick == null || paced[i].Worth > pick.Worth) pick = paced[i];
                 passed = Math.Max(0, paced.Count - 1);
                 paced.Clear();
                 if (pick != null && pick.Aloud != null) aloudReady.Enqueue(pick.Aloud);
             }
             if (passed > 0) Brain.Log("twitch", -1, "Picked one chat line of " + (passed + 1) + "; the rest passed.");
             if (pick != null && pick.Aloud == null && pick.Line != null) TwitchHeard(pick.Line);
+        }
+
+        // A regular: someone Remember viewers has seen on more than one day.
+        private bool TwitchRegular(string login)
+        {
+            if (!preferences.RememberViewers || string.IsNullOrEmpty(login)) return false;
+            Viewer one = Viewers.Get(login);
+            return one != null && one.Days > 1;
         }
 
         // For the checks: what waits to be read aloud, picked or not, oldest first.

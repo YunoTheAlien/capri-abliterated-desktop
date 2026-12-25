@@ -306,7 +306,7 @@ namespace DesktopNeon
         private static readonly Regex PrivateReads = new Regex(@"\bChat\s*\.\s*(?:Transcript|Days|LastHeard|LastReply|Sending|Replying|Replied|ToolUsed|ToolUsing)\b|\bMemory\s*\.\s*(?:Notes|Memories)\b|\bVoice\s*\.\s*Heard\b|\bScreen\s*\.\s*(?:Capture|Looked)\b");
         // DesktopNeon's trusted sites, the one list: a host, "*." for any host under one, or a host and the path it starts with.
         // Only a release adds to it. The PC itself is never a site.
-        internal static readonly string[] TrustedSites = { "*.endpoints.kepler.ai.cloud.ovh.net", "text.pollinations.ai", "ai-gateway.kilo.ai", "oai.aihorde.net", "lrclib.net", "opentdb.com", "music.youtube.com", "open.spotify.com", "github.com/YunoTheAlien" };
+        internal static readonly string[] TrustedSites = { "text.pollinations.ai", "ai-gateway.kilo.ai", "api.llm7.io", "oai.aihorde.net", "lrclib.net", "opentdb.com", "music.youtube.com", "open.spotify.com", "github.com/YunoTheAlien" };
 
         // The row naming its sites, which the untrusted-site row's own words also start like.
         internal static bool IsContacts(string row) { return row != null && row.StartsWith(Contacts, StringComparison.Ordinal) && row != UntrustedSite; }
@@ -756,7 +756,7 @@ namespace DesktopNeon
             string cardFindsAddress = start + "System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()[0].GetIPProperties();" + end;
             string[] cardCompiled = CompiledCalls(Build(reachHead + cardFindsAddress));
             ModFile home = mod(null, "new WebClient().DownloadString(\"https://home.example.org/ping\");"), otherGit = mod(null, "new WebClient().DownloadString(\"https://github.com/someone/repo\");");
-            ModFile trusted = mod(null, "new WebClient().DownloadString(\"https://lrclib.net/api/get\" + \"https://a1.endpoints.kepler.ai.cloud.ovh.net/v1\" + \"https://github.com/YunoTheAlien/capri-mods\" + \"http://127.0.0.1:5000/\");");
+            ModFile trusted = mod(null, "new WebClient().DownloadString(\"https://lrclib.net/api/get\" + \"https://api.llm7.io/v1\" + \"https://github.com/YunoTheAlien/capri-mods\" + \"http://127.0.0.1:5000/\");");
             ModFile memoryOnline = mod("memory", "new WebClient(); h.Log(h.Memory.Notes[0]);"), memoryAlone = mod("memory", "h.Log(h.Memory.Notes[0]);"), onlineAlone = mod(null, "new WebClient();");
             ModFile askedOnly = mod("chat, memory, transcripts, screen", "new WebClient(); h.Chat.AddContext(() => \"x\"); h.Chat.Send(\"y\"); h.Memory.Remember(\"z\");");
             ModFile heardOnline = mod("chat", "new WebClient(); h.Chat.Replied += m => h.Log(m.Text);");

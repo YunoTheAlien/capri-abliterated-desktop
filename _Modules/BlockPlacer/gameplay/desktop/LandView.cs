@@ -122,6 +122,7 @@ sealed partial class LandView
                 paint=new DiffuseMaterial(tileBrush);paint.Freeze();
                 return materials[name]=paint;
             }
+            if(name.StartsWith("mod/",StringComparison.Ordinal))return materials[name]=ModPaint(name);
             if(name==QuartzFaces)return materials[name]=QuartzMaterial();
             if(name==CrystalFoot)return materials[name]=CrystalFootMaterial();
             if(name=="sky-still"){
@@ -172,8 +173,22 @@ sealed partial class LandView
         Birch=>side<2?"trunk_white_top":"trunk_white_side",Leaves=>"leaves",Aspen=>"leaves_aspen",
         Brick=>"brick",Shingle=>"shingle",Glass=>"glass",Gravel=>"gravel_stone",Snow=>"snow",Ice=>"ice",
         Coal=>"stone_coal",Copper=>"stone_copper",Iron=>"stone_iron",Gold=>"stone_gold",Diamond=>"stone_diamond",
-        Lava=>"grove-lava",Water=>"water",Floor=>"#342F33",ClayBank=>"clay",CopperRoof=>"#98452B",_=>"flagstone"
+        Lava=>"grove-lava",Water=>"water",Floor=>"#342F33",ClayBank=>"clay",CopperRoof=>"#98452B",
+        _ when Items.IsMod(t)=>ModFace(t,side),_=>"flagstone"
     };
+    // A face with no texture of its own, or a missing mod's placeholder, shows one plain colour.
+    internal const string ModFallback="#8C6F9E";
+    static string ModFace(Tile t,int side)=>ModArt.Face(t,side)!=null?"mod/"+(ushort)t+"/"+ModArt.Group(side)+"/"+Items.Id(t).Hash.ToString("x"):ModFallback;
+    static Material ModPaint(string name){
+        var key=name.Split('/');
+        var art=ModArt.Face((Tile)ushort.Parse(key[1]),int.Parse(key[2]));
+        if(art==null)return Paint(ModFallback);
+        // Replicated texels, as the yard skins are, so the 16 x 16 grain stays sharp.
+        var brush=new ImageBrush(PixelTile(art.Pixels)){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,1,1)};
+        RenderOptions.SetBitmapScalingMode(brush,BitmapScalingMode.NearestNeighbor);
+        var paint=new DiffuseMaterial(brush);paint.Freeze();
+        return paint;
+    }
     sealed partial class Batch
     {
         // Fill plain buffers, then hand each complete mesh to WPF once.

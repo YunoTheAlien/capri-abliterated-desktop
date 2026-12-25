@@ -32,14 +32,22 @@ public sealed partial class WorkshopWindow : Window
     bool dirty;
     // Older installs share this lock and store their expedition saves, keys
     // and animation clips in this directory. Keep both names for compatibility.
+    // Item mods before any world opens; what each said is kept beside them in load.txt.
+    internal static IReadOnlyList<string> LoadMods(string folder){
+        var said=Mods.LoadFolder(folder);
+        try{if(Directory.Exists(folder))File.WriteAllLines(Path.Combine(folder,"load.txt"),said);}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){}
+        return said;
+    }
     [STAThread]
     public static void Main()
     {
         var app=new Application();
         var args=Environment.GetCommandLineArgs();
         bool check=Guid.TryParseExact(Environment.GetEnvironmentVariable("DESKTOPNEON_STORE_CHECK"),"N",out var test);
-        string Storage(string profile)=>Path.Combine(check?Path.GetTempPath():Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "DesktopNeon","BlockPlacer",check?"Check-"+test.ToString("N"):profile);
+        string Storage(string profile)=>Path.Combine(check?Path.Combine(Path.GetTempPath(),"DesktopNeon"):DataHome.Folder,
+            "BlockPlacer",check?"Check-"+test.ToString("N"):profile);
+        if(!check)LoadMods(Path.Combine(DataHome.Folder,"mods","blockplacer"));
         if(args.Contains("--join-local")){app.Run(new SharedWindow(null,true,directory:Storage("Workshop")));return;}
         if(args.Contains("--timber-road")){app.Run(ForestWalk.OpenTown());return;}
         int plan=args.Contains("--joinery-plan")?6:args.Contains("--quarry-plan")?5:
@@ -84,6 +92,7 @@ public sealed partial class WorkshopWindow : Window
     {
         LoadKeys();
         menuSound=LoadLocal<bool>("menu-sound.json");
+        timedSave=LoadLocal<TimedSaving>(TimedSaving.File) is {} kept?kept.Fixed():new();
         AddHandler(Button.ClickEvent,new RoutedEventHandler((_,_)=>{
             if(menuSound)System.Media.SystemSounds.Asterisk.Play();
         }),true);
@@ -190,20 +199,71 @@ public sealed partial class WorkshopWindow : Window
             last=clock.ElapsedMilliseconds;timer.Start();
         }
     }
-    void Changed(){dirty=true;saveAt=clock.ElapsedMilliseconds+1100;Animate();}
+    void Changed(){SaveLater(clock.ElapsedMilliseconds);Animate();}
+    // Settled 962 and 966: a change waits for the timed world save, every five minutes, never
+    // straight away; closing, losing focus and Save still write at once.
+    // Settled 962: settable 5 to 10 minutes, with a switch, in Save & load (there is no Gameplay page).
+    internal const long SaveEvery=5*60_000;
+    internal sealed record TimedSaving(bool On=true,int Minutes=5){
+        internal const string File="timed-save.json";
+        internal TimedSaving Fixed()=>this with{Minutes=Math.Clamp(Minutes,5,10)};
+        internal long Every=>Minutes*60_000L;
+    }
+    internal TimedSaving timedSave=new();
+    long lastSave;
+    DispatcherTimer? saveTimer;
+    internal bool Unsaved=>dirty || spreading!=null;
+    // Settled 1001 A: a timed save writes the world's region files a few a frame, its world file last.
+    Expedition.SavePlan? spreading;
+    internal static readonly long SpreadBudget=System.Diagnostics.Stopwatch.Frequency*2/1000;
+    internal long SaveDueAt=>saveAt;
+    internal long LastSave=>lastSave;
+    void SaveLater(long now){
+        if(dirty && saveAt!=long.MaxValue)return;
+        // Switched off: closing, losing focus and Save world still write it.
+        dirty=true;saveAt=timedSave.On?Math.Max(now,lastSave+timedSave.Every):long.MaxValue;
+        if(!timedSave.On){saveTimer?.Stop();return;}
+        saveTimer??=new DispatcherTimer();
+        saveTimer.Stop();
+        saveTimer.Tick-=SaveDue;saveTimer.Tick+=SaveDue;
+        saveTimer.Interval=TimeSpan.FromMilliseconds(Math.Max(1,saveAt-now));saveTimer.Start();
+    }
+    void SaveDue(object? sender,EventArgs e){
+        saveTimer!.Stop();
+        if(dirty && clock.ElapsedMilliseconds>=saveAt){TimedSave();Animate();}
+    }
+    // Closing, losing focus and Save world: everything at once.
     internal bool Save()
     {
         try{
+            spreading=null;
             if(reviewYard || practice){dirty=false;return true;}
             long probe=Probe.Begin();
             RecordTime();journey?.Save(saveDirectory);
             Probe.End("save",probe);
-            dirty=false;return true;
+            dirty=false;lastSave=clock.ElapsedMilliseconds;saveTimer?.Stop();return true;
         }
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){
-            saveAt=long.MaxValue;Notice("Save failed. Check available space and folder access.");return false;
-        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){SaveFailed();return false;}
     }
+    // The timer's save: begun here, carried on a little each frame until the world file is written.
+    void TimedSave(){
+        if(reviewYard || practice || journey==null){Save();return;}
+        try{
+            if(spreading==null){
+                RecordTime();
+                spreading=journey.BeginSave(saveDirectory);
+                // A change from here on waits for the next timed save.
+                dirty=false;saveTimer?.Stop();lastSave=clock.ElapsedMilliseconds;
+            }
+            long probe=Probe.Begin();
+            bool done=spreading.Step(SpreadBudget);
+            Probe.End("save",probe);
+            if(done)spreading=null;
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){spreading=null;SaveFailed();}
+    }
+    // Tried again at the next timed save once something changes.
+    void SaveFailed(){lastSave=clock.ElapsedMilliseconds;saveAt=long.MaxValue;Notice("Save failed. Check available space and folder access.");}
     void Notice(string message)
     {
         notice.Text=message;noticePanel.Visibility=Visibility.Visible;
@@ -230,12 +290,12 @@ public sealed partial class WorkshopWindow : Window
         if(State.Page==Page.Play && State.Focused)OutdoorStep(ms,budget,now);
         if(panel==PanelId.Craft && State.Focused)AdvanceCraft(ms);
         if(now>=noticeUntil)noticePanel.Visibility=Visibility.Collapsed;
-        if(dirty && now>=saveAt)Save();
+        if(spreading!=null || dirty && now>=saveAt)TimedSave();
         if(frames && !FieldActive){
             StopFrames();
-            if(dirty || now<noticeUntil || fitting!=null)Animate();
+            if(dirty || spreading!=null || now<noticeUntil || fitting!=null)Animate();
         }
-        if(!FieldActive && !CraftRunning && (fitting==null || !State.Focused || !(studio?.Active??fitting.Active(walking))) && down.Count==0 && now>=noticeUntil && (!dirty || saveAt==long.MaxValue))
+        if(!FieldActive && !CraftRunning && (fitting==null || !State.Focused || !(studio?.Active??fitting.Active(walking))) && down.Count==0 && now>=noticeUntil)
             timer.Stop();
     }
 }

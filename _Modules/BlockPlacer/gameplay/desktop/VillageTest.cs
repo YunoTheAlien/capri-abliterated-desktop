@@ -32,11 +32,12 @@ public sealed partial class WorkshopWindow
         var hall=Build(0,5,0,2);var barn=Build(-15,1,0,1);var cottage=Build(15,0,0,2);
         // Keep the original single-village trial unchanged.
         if(TownTames || Environment.GetCommandLineArgs().Contains("--village-claims")){
-            for(int x=49;x<=63;x++)for(int z=-11;z<=3;z++){
+            // Past the cottage's 50-block village area, so the farm founds a village of its own.
+            for(int x=89;x<=103;x++)for(int z=-11;z<=3;z++){
                 for(int y=0;y<14;y++)if(Land.Block(At(x,z,y))!=Air)Land.Set(At(x,z,y),Air);
                 Land.Set(At(x,z,-1),Grass);
             }
-            var farm=Build(56,1,2,1);
+            var farm=Build(96,1,2,1);
             Land.Recruit(farm,Land.Visitor(farm,1));
         }
         foreach(var (site,job) in new[]{(hall,10),(hall,7),(barn,1),(cottage,4),(cottage,2)})

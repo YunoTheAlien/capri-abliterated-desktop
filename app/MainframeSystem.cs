@@ -204,7 +204,7 @@ namespace DesktopNeon
                 clockTips = WorkPaint.Tips(delegate { return clockNote.Font; });
                 Disposed += delegate { clockTips.Dispose(); };
                 Font band = Type(10f * zoom, true);
-                Heading(this, "CAPRI >", new Point(Z(28), Z(250)), band, White, 342);
+                Heading(this, "DESKTOPNEON >", new Point(Z(28), Z(250)), band, White, 342);
                 neonTotal = Words("", 150, 249, 206, 18, Small(), Cyan);
                 neonTotal.TextAlign = ContentAlignment.MiddleRight;
                 string[] heads = { "CPU", "RAM", "GPU", "VRAM" };

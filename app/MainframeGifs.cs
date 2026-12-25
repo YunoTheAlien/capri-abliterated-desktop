@@ -18,7 +18,7 @@ namespace DesktopNeon
         {
             using (OpenFileDialog dialog = new OpenFileDialog())
             {
-                dialog.Title = "Add GIFs for Capri";
+                dialog.Title = "Add GIFs for her";
                 dialog.Filter = "GIFs (*.gif)|*.gif";
                 dialog.Multiselect = true;
                 dialog.CheckFileExists = true;

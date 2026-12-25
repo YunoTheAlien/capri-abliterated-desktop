@@ -42,6 +42,11 @@ public sealed partial class WorkshopWindow
     string ManagerName(Settlement town)=>town.Manager==null?"Independent":town.ManagedBy(Seat)?"Yours":
         town.Manager==1?"Neon":"Explorer";
     Button ManageButton(Settlement town,Action refresh){
+        if(connecting is {} lot && Land.Lot(lot.Front)==lot){
+            if(lot.VillageId==town.Id){var done=VillageButton("Connected",()=>{});done.IsEnabled=false;return done;}
+            var join=VillageButton("Connect to village",()=>{if(Land.Connect(lot,town,Seat))Changed();refresh();},true);
+            join.IsEnabled=town.Manager==null || town.ManagedBy(Seat);return join;
+        }
         if(town.Manager==null)return VillageButton("Claim village",()=>{Land.Claim(town,Seat);refresh();},true);
         if(town.ManagedBy(Seat))return ConfirmAction("Stop managing","Confirm stop",()=>{Land.StopManaging(town,Seat);refresh();});
         var owner=VillageButton("Managed by "+ManagerName(town),()=>{});
@@ -76,7 +81,12 @@ public sealed partial class WorkshopWindow
     VillageView gearParent=VillageView.Residents;
     string residentQuery="";
     Cell? chosenSite;
-    void OpenVillages(){
+    // Set while a building picks its village: the claim button reads "Connect to village".
+    VillageLot? connecting;
+    internal void ConnectVillage(VillageLot lot){OpenVillages(lot);}
+    void OpenVillages()=>OpenVillages(null);
+    void OpenVillages(VillageLot? connect){
+        connecting=connect;
         structureTab=StructureTab.Building;
         selectedVillage=null;selectedVillager=null;chosenSite=null;residentQuery="";
         villageView=VillageView.Directory;residentDirection=0;villageOffset=villagerOffset=0;siteMessage="";

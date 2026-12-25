@@ -47,7 +47,7 @@ namespace DesktopNeon
         };
         internal static readonly string[] MakeSteps = { "Press Create API key", "Press Generate API Key", "Press Create Key" };
         internal const string Faster = "Don't want to wait? A free key gets me talking in about a minute.";
-        internal const string Heard = "Mic test finished. Sound is reaching Capri.";
+        internal const string Heard = "Mic test finished. Sound is reaching her.";
     }
 
     internal sealed partial class Mainframe

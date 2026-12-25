@@ -175,10 +175,12 @@ namespace DesktopNeon
             + "--Wander [sliderRow] (setting: wander)\n--Sleep [sliderRow] (setting: sleep)\n--Pop-ins [sliderRow] (setting: pop-ins)\n"
             + "--Dance to music [switch] (command: dance)\n--Glitch in at startup [switch] (command: intro)\n";
 
-        // KEYS: Confirm, Cancel and Off on its band only while a key is being picked, right to left as listed.
-        internal const string KeysTree = "settings\n-KEYS\n--Talk: Ctrl + Alt + V [buttonLarge] (command: talk key)\n--Mute mic: Ctrl + Alt + N [buttonLarge] (command: mute key)\n"
+        // KEYS: Confirm, Cancel and Off on its band only while a key is being picked, right to left as listed. Mic mode sits under
+        // push to talk, the key it changes.
+        internal const string KeysTree = "settings\n-KEYS\n--Talk: Ctrl + Alt + V [buttonLarge] (command: talk key)\n--Mic toggle: Ctrl + Alt + N [buttonLarge] (command: mute key)\n"
             + "--Type: Ctrl + Alt + T [buttonLarge] (command: type key)\n--Hide/show: Ctrl + Alt + H [buttonLarge] (command: hide key)\n"
             + "--Quiet: Ctrl + Alt + P [buttonLarge] (command: quiet key)\n--Push to talk: not set [buttonLarge] (command: push key)\n"
+            + "--Mic mode [dropdown] Voice activation (command: mic mode)\n"
             + "--Gaming Mode: Ctrl + Alt + G [buttonLarge] (command: gaming key)\n--Mainframe: Ctrl + Alt + M [buttonLarge] (command: mainframe key)\n"
             + "--Keys note [caption]\n--Cancel [buttonSmall, hidden] 60 (command: cancel keys)\n--Confirm [buttonSmall, hidden] 78 (command: confirm keys)\n"
             + "--Off [buttonSmall, hidden] 46 (command: push off)\n";
@@ -254,7 +256,7 @@ namespace DesktopNeon
         internal const string DoomscrollTree = "settings\n-DOOMSCROLL\n--Scroll limit [sliderRow] (setting: scroll limit)\n";
 
         internal const string GamesTree = "settings\n-GAMES\n--Play... [buttonSmall] x28 w161 h22 (command: mini games)\n--Controls [buttonSmall] x195 w161 h22 (command: game notes)\n"
-            + "--Comments [sliderRow] (setting: comments)\n--Live reactions [switch] (command: reactions)\n--Game sounds [switch] (command: game sounds)\n"
+            + "--Comments [sliderRow] (setting: comments)\n--Conversation gap min [sliderRow] (setting: conversation gap min)\n--Conversation gap max [sliderRow] (setting: conversation gap max)\n--Banter [switch] (command: banter)\n--Live reactions [switch] (command: reactions)\n--Game sounds [switch] (command: game sounds)\n--Talk in full screen [switch] (command: talk full screen)\n"
             + "--Gaming Mode [switch] (command: gaming)\n--Fast hands in games [switch] (command: fast hands)\n--Instant reflex [switch] (command: instant reflex)\n--Mute her [switch] (command: mute)\n";
         // CLIPS: its Save folder row stays her code between the two parts.
         internal const string ClipsTree = "settings\n-CLIPS\n--Clip my games [switch] (command: clips)\n--Save big moments [switch] (command: clip moments)\n";
@@ -274,15 +276,15 @@ namespace DesktopNeon
                 { "intro", delegate { neonApp.ToggleIntro(); } },
                 { "remember panel", delegate { neonApp.ToggleRememberPanel(); } }, { "on top", delegate { neonApp.ToggleOnTop(); } },
                 { "custom colours", delegate { OpenColours(); } },
-                { "mini games", delegate { ShowMiniGames(); } }, { "game notes", delegate { ShowGameNotes(); } }, { "reactions", delegate { neonApp.ToggleReactions(); } },
-                { "game sounds", delegate { neonApp.ToggleGameSounds(); } }, { "gaming", delegate { neonApp.ToggleGaming(); } }, { "fast hands", delegate { neonApp.ToggleFastHands(); } }, { "instant reflex", delegate { neonApp.ToggleInstantReflex(); } },
+                { "mini games", delegate { ShowMiniGames(); } }, { "game notes", delegate { ShowGameNotes(); } }, { "banter", delegate { neonApp.ToggleBanter(); } }, { "reactions", delegate { neonApp.ToggleReactions(); } },
+                { "game sounds", delegate { neonApp.ToggleGameSounds(); } }, { "talk full screen", delegate { neonApp.ToggleTalkFullScreen(); } }, { "gaming", delegate { neonApp.ToggleGaming(); } }, { "fast hands", delegate { neonApp.ToggleFastHands(); } }, { "instant reflex", delegate { neonApp.ToggleInstantReflex(); } },
                 { "mute", delegate { neonApp.SetMute(gameMute.Checked); } }, { "clips", delegate { neonApp.ToggleClips(); } },
                 { "clip moments", delegate { neonApp.ToggleClipMoments(); } }, { "open clips", delegate { neonApp.OpenClips(); } },
                 { "husk", delegate { huskMenu.Show(huskMode, new Point(0, huskMode.Height)); } },
                 { "thinking", delegate { thinkingMenu.Show(thinkingLevel, new Point(0, thinkingLevel.Height)); } },
                 { "extra json", delegate { OpenThinkingExtra(); } }, { "verbosity", delegate { neonApp.ToggleHuskVerbosity(); } },
                 { "model lock", delegate { neonApp.ToggleStayOnModel(); } }, { "follow-ups", delegate { neonApp.ToggleFollowUps(); } },
-                { "local fallback", delegate { neonApp.ToggleLocalFallback(); } }, { "online fallback", delegate { neonApp.SetBetterConversations(!neonApp.BetterConversationsOn); Sync(); } }, { "refresh fallback", delegate { RefreshFallback(); } },
+                { "local fallback", delegate { neonApp.ToggleLocalFallback(); } }, { "online fallback", delegate { neonApp.SetOnlineFallback(!neonApp.OnlineFallbackOn); } }, { "refresh fallback", delegate { RefreshFallback(); } },
                 { "fallback brain", delegate { ShowTimed(fallbackMenu, fallbackBrain, "Fallback brain"); } },
                 { "cloud first", delegate { if (!cloudPriority.Dimmed) neonApp.SetLocalFirst(false); } },
                 { "local first", delegate { if (!localPriority.Dimmed) neonApp.SetLocalFirst(true); } },
@@ -300,7 +302,7 @@ namespace DesktopNeon
                 { "talk key", delegate { PickKeys(0); } }, { "mute key", delegate { PickKeys(1); } }, { "type key", delegate { PickKeys(2); } },
                 { "hide key", delegate { PickKeys(3); } }, { "quiet key", delegate { PickKeys(4); } }, { "push key", delegate { PickKeys(Companion.PushSlot); } },
                 { "gaming key", delegate { PickKeys(5); } }, { "mainframe key", delegate { PickKeys(Companion.FrameSlot); } },
-                { "confirm keys", delegate { ConfirmKeys(); } }, { "cancel keys", delegate { CancelKeys(); } }, { "push off", delegate { ClearPush(); } },
+                { "confirm keys", delegate { ConfirmKeys(); } }, { "cancel keys", delegate { CancelKeys(); } }, { "push off", delegate { ClearPush(); } }, { "mic mode", delegate { ShowMicModes(); } },
                 { "md editor", delegate { EditNotes(false); } }, { "her folder", delegate { neonApp.OpenHerFolder(); } },
                 { "personality menu", delegate { ShowPersonalityMenu(); } }, { "get to know", delegate { neonApp.GetToKnow(); } },
                 { "save nickname", delegate { UseNickname(); } }, { "pronouns", delegate { ShowPronouns(); } }, { "weather", delegate { neonApp.ToggleWeather(); } }, { "remind me", delegate { neonApp.ToggleRemindMe(); } },
@@ -318,7 +320,7 @@ namespace DesktopNeon
                 { "wander", WanderNames }, { "sleep", SleepNames }, { "pop-ins", PopNames },
                 { "mainframe size", FrameSizeNames }, { "mainframe colours", Neon.LookNames },
                 { "every", GapNames }, { "watch memory", WatchLineNames },
-                { "size", SizeNames }, { "pat stroke", Lengths }, { "comments", Commentary.PaceNames },
+                { "size", SizeNames }, { "pat stroke", Lengths }, { "comments", Commentary.PaceNames }, { "conversation gap min", Companion.BanterGapNames }, { "conversation gap max", Companion.BanterGapNames },
                 { "sound set", SetNames() }, { "chime volume", ChimeVolumeNames }, { "scroll limit", ScrollNames },
                 { "clip length", new[] { "15 s", "30 s", "45 s", "1 min", "1.5 min", "2 min" } },
                 { "clip rate", new[] { "Up to 15 fps", "Up to 24 fps", "Up to 30 fps", "Up to 60 fps" } },
@@ -349,6 +351,8 @@ namespace DesktopNeon
                 { "chime volume", delegate(int at) { chimeVolumeName.Text = ChimeVolumeNames[at]; neonApp.SetChimeVolume((at + 1) * 10); } },
                 { "scroll limit", delegate(int at) { neonApp.SetDoomscrollStep(at == 0 ? 0 : Doomscroll.Limits[at - 1]); } },
                 { "comments", delegate(int at) { commentsName.Text = Commentary.PaceNames[at]; neonApp.SetCommentPace(at); } },
+                { "conversation gap min", delegate(int at) { gapMinName.Text = Companion.BanterGapNames[at]; if (!syncing) neonApp.SetBanterMin(at); } },
+                { "conversation gap max", delegate(int at) { gapMaxName.Text = Companion.BanterGapNames[at]; if (!syncing) neonApp.SetBanterMax(at); } },
                 { "clip length", delegate(int at) { SaveClipOptions(); } }, { "clip rate", delegate(int at) { SaveClipOptions(); } },
                 { "clip size", delegate(int at) { SaveClipOptions(); } }, { "clip bits", delegate(int at) { SaveClipOptions(); } },
                 { "replies", delegate(int at) { repliesName.Text = Lengths[at]; neonApp.SetWordiness(at); } },

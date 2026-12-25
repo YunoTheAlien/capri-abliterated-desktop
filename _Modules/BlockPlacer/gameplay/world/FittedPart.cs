@@ -36,7 +36,7 @@ public sealed record FittedPart(Tile Item,FittedPart[]? Inputs=null,int StrikeMs
     };
     internal bool Valid(int depth=0){
         if(WaterUnits!=0 && (Item!=WateringCan || WaterUnits<0 || WaterUnits>ExplorerState.CanCapacity))return false;
-        if(depth>12 || !Enum.IsDefined(Item) || Item==Air)return false;
+        if(depth>12 || !Items.Known(Item) || Item==Air)return false;
         if(Finish!=null)return BoundaryParts.Supports(Item) && Finish.Valid && Finish.For(Item)==Finish &&
             StrikeMs==0 && Inputs==null && Drive==null && Building==null && Wear==0;
         if(Wear!=0 && (Wear<0 || Wear>=ToolStats.Edge(Item).Life))return false;

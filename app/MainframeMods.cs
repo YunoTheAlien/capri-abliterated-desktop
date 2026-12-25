@@ -407,7 +407,7 @@ namespace DesktopNeon
                 modOptions[i].AccessibleName = "Open " + mod.File.Name + "'s options";
                 modNames[i].Text = mod.File.Name + (string.IsNullOrEmpty(mod.File.Version) ? "" : " v" + mod.File.Version);
                 modNames[i].ForeColor = mod.On ? White : Faint;
-                modAbouts[i].Text = ((mod.Changed ? "CHANGED, approve it again. " : mod.Code ? (mod.File.Checked ? "CHECKED BY CAPRI'S MAKERS, NOT A PROMISE IT'S SAFE. " : "") + "RUNS CODE" + (mod.File.Reaches.Length == 0 ? ". " : ": " + string.Join(", ", mod.File.Reaches) + ". ") : mod.Skin ? (mod.On && neonApp.ModList.SkinStack.Count > 1 ? (mod.File.Wearable ? "WEARABLE" : "MODEL PACK") + ", LAYER " + (neonApp.ModList.SkinStack.IndexOf(mod) + 1) + " OF " + neonApp.ModList.SkinStack.Count + ". " : mod.File.Wearable ? "WEARABLE. " : "MODEL PACK. ") : mod.Skill ? "SKILL. " : "") + (string.IsNullOrEmpty(mod.File.Author) ? "" : "by " + mod.File.Author + ". ") + (mod.File.Description ?? "") + (mod.Code || mod.File.WakeNames.Length == 0 ? "" : " Names: " + string.Join(", ", mod.File.WakeNames)) + (mod.Skill && mod.File.Games.Length > 0 ? " For " + mod.File.Games[0] + "." : "") + (mod.File.Colours ? " Has custom colours." : "") + PackHolds(mod)).Trim();
+                modAbouts[i].Text = ((mod.Changed ? "CHANGED, approve it again. " : mod.Code ? (mod.File.Checked ? "CHECKED BY DESKTOPNEON'S MAKERS, NOT A PROMISE IT'S SAFE. " : "") + "RUNS CODE" + (mod.File.Reaches.Length == 0 ? ". " : ": " + string.Join(", ", mod.File.Reaches) + ". ") : mod.Skin ? (mod.On && neonApp.ModList.SkinStack.Count > 1 ? (mod.File.Wearable ? "WEARABLE" : "MODEL PACK") + ", LAYER " + (neonApp.ModList.SkinStack.IndexOf(mod) + 1) + " OF " + neonApp.ModList.SkinStack.Count + ". " : mod.File.Wearable ? "WEARABLE. " : "MODEL PACK. ") : mod.Skill ? "SKILL. " : "") + (string.IsNullOrEmpty(mod.File.Author) || mod.File.Author == "Capri" ? "" : "by " + mod.File.Author + ". ") + (mod.File.Description ?? "") + (mod.Code || mod.File.WakeNames.Length == 0 ? "" : " Names: " + string.Join(", ", mod.File.WakeNames)) + (mod.Skill && mod.File.Games.Length > 0 ? " For " + mod.File.Games[0] + "." : "") + (mod.File.Colours ? " Has custom colours." : "") + PackHolds(mod)).Trim();
                 modAbouts[i].ForeColor = mod.Changed ? Rose : Faint;
                 if (mod.Code && mod.On && Mods.StoppedHere(mod.File.Id))
                 {
@@ -605,7 +605,7 @@ namespace DesktopNeon
         {
             StringBuilder starts = new StringBuilder();
             foreach (PluginServer server in plugin.Servers)
-                starts.Append("\n- ").Append(server.Name).Append(server.BuiltIn == "mail" ? ": DesktopNeon's own mail tools, with the account you set up. She asks you before every email she sends." : server.BuiltIn != null ? ": Capri's own " + server.BuiltIn + " tools" : server.Online ? ": online, at " + server.Url : ": a program on this PC, " + server.Command);
+                starts.Append("\n- ").Append(server.Name).Append(server.BuiltIn == "mail" ? ": DesktopNeon's own mail tools, with the account you set up. She asks you before every email she sends." : server.BuiltIn != null ? ": her own " + server.BuiltIn + " tools" : server.Online ? ": online, at " + server.Url : ": a program on this PC, " + server.Command);
             return (plugin.Name ?? plugin.Id) + (string.IsNullOrEmpty(plugin.Version) ? "" : " v" + plugin.Version) + (string.IsNullOrEmpty(plugin.Author) ? "" : ", which says it's by " + plugin.Author) + ", is a plug-in.\n\n"
                 + (plugin.Servers.Length == 0 ? "It starts nothing." : "It starts:" + starts) + (plugin.Skills.Length == 0 ? "" : "\n\nSkills: " + plugin.Skills.Length) + "\n\n"
                 + (plugin.Changed ? "It changed since you approved it.\n\n" : "")
@@ -1550,7 +1550,7 @@ namespace DesktopNeon
                 page.Save(Path.Combine(output, "mods-page.png"), ImageFormat.Png);
             }
             SwitchMod(0);
-            if (Hands.HeardName("hey nova") || !Hands.HeardName("hey capri") || Hands.NoteFor(Hands.KitFor()).Contains("They can also call you")) throw new Exception("Turning a mod off left its names on.");
+            if (Hands.HeardName("hey nova") || !Hands.HeardName("hey neon") || Hands.NoteFor(Hands.KitFor()).Contains("They can also call you")) throw new Exception("Turning a mod off left its names on.");
             mods.Load();
             if (mods.All[0].On) throw new Exception("A mod turned off came back on after loading.");
             SwitchMod(0);
@@ -1597,7 +1597,7 @@ namespace DesktopNeon
             foreach (string line in stayQuiet) if (Hands.HeardName(line)) throw new Exception("Sounds like fired on: " + line);
             if (!Hands.NoteFor(Hands.KitFor()).Contains("They can also call you Choom.")) throw new Exception("Her brain wasn't told only her real nickname.");
             SwitchMod(0);
-            if (Hands.HeardName("hey coppery") || !Hands.HeardName("hey capri")) throw new Exception("Turning sounds like off left it on.");
+            if (Hands.HeardName("hey coppery") || !Hands.HeardName("hey neon")) throw new Exception("Turning sounds like off left it on.");
             RemoveMod(0);
             checks.Add("PASS mods: sounds like catches her ears' misspellings, skips everyday words and switches off cleanly");
             // Her hearing log is hers: kept with no mod on, through a mod's coming and going, the last lines only.

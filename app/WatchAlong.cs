@@ -346,7 +346,7 @@ namespace DesktopNeon
 
         private bool WatchFree()
         {
-            return !Hushed && working == null && !MidJob(job) && (!chatting || local && earsReady && !earsShut || !local && !MicOpen)
+            return !HushedFor(ChatRow.Screen) && working == null && !MidJob(job) && (!chatting || local && earsReady && !earsShut || !local && !MicOpen)
                 && !typer.Visible && !menu.Visible && !pushing && !transcribing && !dragging && !pressed && !quitting && !PcEars.Active && speech == null
                 && talkState == TalkState.Off && !speaker.Busy && clock.Elapsed.TotalSeconds >= voiceUntil && answerVoice != asking
                 && unchecked(Environment.TickCount - micTalked) >= 1500;

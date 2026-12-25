@@ -484,9 +484,9 @@ namespace DesktopNeon
         internal bool Claude { get { return Kind == "anthropic"; } }
         // Their own Claude or ChatGPT plan, through Claude Code or Codex on their PC.
         internal bool Plan { get { return Plans.Is(Kind); } }
-        internal string Name { get { return Kind == "local" ? Brain.ServerName(Port) : Kind == "anthropic" ? "Claude" : Kind == "google" ? "Gemini" : Kind == "openai" ? "ChatGPT" : Kind == "xai" ? "Grok" : Plan ? Plans.App(Kind) : Company; } }
+        internal string Name { get { return Kind == "local" ? Brain.ServerName(Port) : Kind == "anthropic" ? "Claude" : Kind == "google" ? "Gemini" : Kind == "openai" ? "ChatGPT" : Kind == "xai" ? "Grok" : Kind == FreeOnline.Kind ? FreeOnline.Name : Plan ? Plans.App(Kind) : Company; } }
         internal string Company { get { return Kind == "local" ? Name : CompanyOf(Kind); } }
-        internal static string CompanyOf(string kind) { return kind == "anthropic" || kind == "claudecode" ? "Anthropic" : kind == "deepseek" ? "DeepSeek" : kind == "nvidia" ? "NVIDIA" : kind == "google" ? "Google AI" : kind == "openrouter" ? "OpenRouter" : kind == "openai" || kind == "codex" ? "OpenAI" : kind == "xai" ? "xAI" : "That provider"; }
+        internal static string CompanyOf(string kind) { return kind == "anthropic" || kind == "claudecode" ? "Anthropic" : kind == "deepseek" ? "DeepSeek" : kind == "nvidia" ? "NVIDIA" : kind == "google" ? "Google AI" : kind == "openrouter" ? "OpenRouter" : kind == "openai" || kind == "codex" ? "OpenAI" : kind == "xai" ? "xAI" : kind == FreeOnline.Kind ? FreeOnline.Name : "That provider"; }
         internal string Source { get { return Kind + (Kind == "local" ? "|" + Host : "") + "|" + Model; } }
         internal string Sight { get { return Kind == "local" || Kind == "google" || Kind == "openrouter" ? Source : Model; } }
 
@@ -506,6 +506,7 @@ namespace DesktopNeon
         internal static string KindOf(string key)
         {
             if (string.IsNullOrEmpty(key)) return null;
+            if (key == FreeOnline.Key) return FreeOnline.Kind;
             if (Plans.KindOf(key) != null) return Plans.KindOf(key);
             // Google AI Studio gives out keys that start AQ. now (Senshy, Echo, ALASTOR and lluvia.flac).
             if (key.StartsWith("AIza", StringComparison.Ordinal) || key.StartsWith("AQ.", StringComparison.Ordinal)) return "google";
@@ -1098,7 +1099,10 @@ namespace DesktopNeon
         private volatile string unstreamed;
         private volatile string thinker;
         private volatile string ollamaCpu;
-        internal volatile Cloud Remote;
+        private volatile Cloud remote;
+        internal Cloud Remote { get { return StandIn ?? remote; } set { remote = value; } }
+        // Online fallback answering one ask in her keyed brain's place, on this thread only.
+        [ThreadStatic] internal static Cloud StandIn;
 #if CROSS
         internal volatile IBrainProvider Provider;
         internal Action<string> Streamed;
@@ -1322,8 +1326,8 @@ namespace DesktopNeon
         internal static readonly List<string> Retired = new List<string> { "63e0148935e35287", "2b50818492a85006", "5d97387c124dad49", "d5ea10b3812bed7d" };
 
         // Her name, from a name= line in the personality's notes, and the spellings her ears may hear it as (heard as=, by commas).
-        // Capri when the file names none. Her wake word and being called by name follow it.
-        internal const string NameKey = "name", HeardKey = "heard as", DefaultName = "Capri";
+        // Neon when the file names none. Her wake word and being called by name follow it. CapriName is the Capri model's own.
+        internal const string NameKey = "name", HeardKey = "heard as", DefaultName = "Neon", CapriName = "Capri";
         private static volatile string personalityName = DefaultName;
         private static string[] personalityHeard = new string[0];
 
@@ -1396,11 +1400,12 @@ namespace DesktopNeon
             heard = spellings.ToArray();
         }
 
-        // A line calling her the way her settings and lines do, "Hey Capri" or "Listen for Capri", with her own name in it.
+        // A line calling her the way her settings and lines do, "Hey Capri" or "Listen for Capri", with her shown name in it:
+        // Neon with no name, the source's Capri only while the worn model is named that.
         internal static string Called(string line)
         {
             string name = HerName;
-            if (line == null || name == DefaultName) return line;
+            if (line == null || name == CapriName) return line;
             return Regex.Replace(line, @"(?<=\b(?:[Hh]ey|[Ll]isten(?:ing)? for) )Capri\b", delegate(Match found) { return name; });
         }
 
@@ -1408,7 +1413,7 @@ namespace DesktopNeon
         internal static string AsHer(string words)
         {
             string name = HerName;
-            if (string.IsNullOrEmpty(words) || name == DefaultName) return words;
+            if (string.IsNullOrEmpty(words) || name == CapriName) return words;
             return Regex.Replace(words, @"\bCapri\b(?!\.\w|[-_/\\]| Camera)", delegate(Match found) { return name; });
         }
 
@@ -1759,6 +1764,18 @@ namespace DesktopNeon
         }
 
         internal static string Character { get { return Persona + Speech() + Called() + Longer(); } }
+
+        // Banter on: in her talk with them she keeps a running conversation going rather than closing it.
+        internal static volatile bool Banter;
+
+        internal static string Bantering()
+        {
+            return !Banter ? "" : "\nThey turned banter on: a running conversation with them, like two people hanging out. Answer, then keep it going: a tease, a comeback, a follow-up, or a question about what they're doing or said. Pick up threads from earlier. Your mood shows in how you talk, and how you feel is yours to bring up when it fits.";
+        }
+
+        // Banter's instructions: her chat's own, her mood in them, and said once more at the end for a brain on their PC,
+        // as her replies do.
+        internal string BanteringSystem() { return Character + Bantering() + (OnThisPc ? MoodLast() : ""); }
 
         internal static string Nick(string typed)
         {
@@ -3326,6 +3343,7 @@ namespace DesktopNeon
         internal bool Sighted(Cloud remote)
         {
             if (Unsighted == remote.Sight) return false;
+            if (remote.Kind == FreeOnline.Kind) return Array.Exists(FreeOnline.Services, one => one.Sees && FreeOnline.Ready(one));
             if (remote.Kind == "openrouter" || remote.Kind == "xai") return Images(Listed(remote.Kind, remote.Model));
             bool sees;
             lock (serverEyes) return remote.Kind != "local" || !serverEyes.TryGetValue(remote.Source, out sees) || sees;
@@ -3645,6 +3663,7 @@ namespace DesktopNeon
             if (kind == "openrouter") return OpenRouter + path;
             if (kind == "openai") return OpenAi + "/v1" + path;
             if (kind == "xai") return BetterModels.XaiAddress(path);
+            if (kind == FreeOnline.Kind) return FreeOnline.Address(path);
             throw new BrainException("That key's provider isn't supported.", true);
         }
 
@@ -3713,6 +3732,7 @@ namespace DesktopNeon
             bool headerKey;
             lock (headerKeys) headerKey = headerKeys.Contains(Door(key, request.RequestUri.AbsoluteUri));
             if (headerKey) { request.Headers["x-goog-api-key"] = key; return; }
+            if (key == FreeOnline.Key) { FreeOnline.Sign(request); return; }
             if (!claude) { request.Headers["Authorization"] = "Bearer " + key; return; }
             request.Headers["x-api-key"] = Cloud.IsCode(key) ? key.Trim().ToUpperInvariant() : key;
             request.Headers["anthropic-version"] = "2026-10-21";
@@ -3897,7 +3917,7 @@ namespace DesktopNeon
             int answerBudget = self == null ? Budget : Math.Max(Budget, self.StartsWith("What's new:", StringComparison.Ordinal) ? 900 : 360);
             List<ChatMessage> messages = new List<ChatMessage>();
             string secondThought = followUps ? Replies.Instruction : "";
-            string steady = Character + (Cues ? Cueing : Feeling) + secondThought + WrittenDown() + PronounsUnsaid();
+            string steady = Character + Bantering() + (Cues ? Cueing : Feeling) + secondThought + WrittenDown() + PronounsUnsaid();
 #if !CROSS
             callContext = CallSession.Tools + callContext;
 #else
@@ -3932,7 +3952,7 @@ namespace DesktopNeon
                 lock (gate)
                 {
                     Check(ticket);
-                    history.Add(new ChatMessage("user", text));
+                    history.Add(new ChatMessage("user", text)); System.Threading.Interlocked.Increment(ref theirTurns);
                     history.Add(new ChatMessage("assistant", Untagged(ownAnswer)));
                     Kept();
                 }
@@ -3973,7 +3993,7 @@ namespace DesktopNeon
                 lock (gate)
                 {
                     Check(ticket);
-                    history.Add(new ChatMessage("user", text));
+                    history.Add(new ChatMessage("user", text)); System.Threading.Interlocked.Increment(ref theirTurns);
                     history.Add(new ChatMessage("assistant", Untagged(answer)));
                     Kept();
                 }
@@ -4341,7 +4361,7 @@ namespace DesktopNeon
                 {
                     string ran = "";
                     foreach (KeyValuePair<string, ToolArguments> call in calls) ran += (ran.Length == 0 ? "" : ", ") + call.Key;
-                    lock (gate) { history.Add(new ChatMessage("user", text)); history.Add(new ChatMessage("assistant", "(ran " + ran + ")")); Kept(); }
+                    lock (gate) { history.Add(new ChatMessage("user", text)); System.Threading.Interlocked.Increment(ref theirTurns); history.Add(new ChatMessage("assistant", "(ran " + ran + ")")); Kept(); }
                 }
                 throw new BrainException(Leaks.Thought(raw) ? Answerless : Wordless, true);
             }
@@ -4396,7 +4416,7 @@ namespace DesktopNeon
             lock (gate)
             {
                 Check(ticket);
-                history.Add(new ChatMessage("user", text));
+                history.Add(new ChatMessage("user", text)); System.Threading.Interlocked.Increment(ref theirTurns);
                 history.Add(new ChatMessage("assistant", Untagged(said)));
                 Kept();
             }
@@ -5166,7 +5186,7 @@ namespace DesktopNeon
         {
             lock (gate)
             {
-                history.Add(new ChatMessage("user", asked) { Typed = typed });
+                history.Add(new ChatMessage("user", asked) { Typed = typed }); System.Threading.Interlocked.Increment(ref theirTurns);
                 history.Add(new ChatMessage("assistant", Untagged(said)));
                 Kept();
             }
@@ -5174,6 +5194,9 @@ namespace DesktopNeon
         }
 
         internal List<ChatMessage> History { get { lock (gate) return new List<ChatMessage>(history); } }
+        // Their turns ever added, never trimmed with history, so a pause can tell they answered.
+        private int theirTurns;
+        internal int TheirTurnsSeen { get { return System.Threading.Volatile.Read(ref theirTurns); } }
 
         internal static List<ChatMessage> Conversation(List<ChatMessage> messages)
         {
@@ -7304,6 +7327,7 @@ namespace DesktopNeon
                 if (parts != null) json = json.Replace("\"" + Parts + "\"", parts);
                 payload = Encoding.UTF8.GetBytes(json);
             }
+            if (sending != null && sending.Kind == FreeOnline.Kind) payload = FreeOnline.Fit(payload);
             lock (gate) { Check(ticket); active.Add(request); }
             System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
             int expired = 0;

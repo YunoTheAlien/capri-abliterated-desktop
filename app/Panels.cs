@@ -306,13 +306,15 @@ namespace DesktopNeon
                 Graft(panelOf[row], RowAt(row), RowAt(row) + Row, chat, at);
                 at += Row;
             };
-            foreach (Control row in new Control[] { betterTalk, patStroke, comments, replies, followUps, bubble, linesBack, caughtUp, gameMute, quietSwitch, focusSwitch, focusKey, sleepAfter, liveReactions }) take(row);
+            foreach (Control row in new Control[] { betterTalk, patStroke, comments, gapMin, gapMax, banter, replies, followUps, bubble, linesBack, caughtUp, gameMute, quietSwitch, focusSwitch, focusKey, sleepAfter, liveReactions }) take(row);
             // Watch my screen, Screens, Every and Watch-along memory stay as they were; Never watch joins them before Screens.
             at = RowAt(watchMemory) + Row;
             foreach (Control row in new Control[] { checkInsTitle, remindMe, checkIns, pops, popTimes }) take(row);
             foreach (Control row in careToggles) take(row);
-            foreach (Control row in new Control[] { careEdit, moodTitle, doomSites, doomLimit, pranksKey, moodPranks, upsetChaos, jealousAIs, closeAIs, jealousApps, gamesTitle, gamingMode, gameSounds, fastHands, instantReflex }) take(row);
+            foreach (Control row in new Control[] { careEdit, moodTitle, doomSites, doomLimit, pranksKey, moodPranks, upsetChaos, jealousAIs, closeAIs, jealousApps, gamesTitle, gamingMode, gameSounds, talkFullScreen, fastHands, instantReflex }) take(row);
             CloseUp(FindPanel("CAPRI"));
+            // GAMES keeps only Play... and Controls once its rows have gone, with no empty row under them.
+            CloseUp(FindPanel("GAMES"));
         }
 
         // A panel's rows closed up, with no empty row between them or under the last: what CHARACTER keeps once Chat &

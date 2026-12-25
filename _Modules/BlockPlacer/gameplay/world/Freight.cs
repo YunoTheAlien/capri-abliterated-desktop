@@ -19,7 +19,19 @@ public sealed partial class Valley
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         JourneySave? Journey=null,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-        bool Fleet=false);
+        bool Fleet=false,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        string? Station=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        LeaveWhen Leave=LeaveWhen.Any,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        int LeaveAfter=0,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        bool RoundRobin=false,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        string? Via=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        string? Group=null);
     public sealed partial class Route(Cell from,Cell to,bool rail,Guide[] guides,Vector3[] points,float[] distance)
     {
         public Cell From=>from;
@@ -56,7 +68,9 @@ public sealed partial class Valley
             return Vector3.Lerp(points[i-1],points[i],(target-distance[i-1])/(distance[i]-distance[i-1]));
         }
         internal RouteSave Save(Dictionary<Route,int> ids)=>new(from,to,rail,guides,Drain,Clock,ReturnAt,Freight.ToArray(),Gauge,Siding,Hold,Rule,
-            Extras.Count==0?null:Extras.Select(f=>f.Part).ToArray(),Siding && !Fleet?null:ThroughTo,Trip?.Save(ids),Fleet);
+            Extras.Count==0?null:Extras.Select(f=>f.Part).ToArray(),Siding && !Fleet?null:ThroughTo,Trip?.Save(ids),Fleet,
+            Siding && !Fleet?null:ThroughName,Leave,LeaveAfter,!Siding || Fleet?RoundRobin:false,
+            Siding && !Fleet?null:Via,Siding && !Fleet?null:Group);
     }
     readonly Dictionary<Cell,Route> routes=[];
     readonly Dictionary<Cell,List<Route>> stops=[];
@@ -141,6 +155,10 @@ public sealed partial class Valley
         bool changed=false;
         if(!run.Home){
             if(run.Trip is {} trip){
+                if(run.Returning && !trip.Onward && trip.Distance>=trip.Range && !trip.Reversible){
+                    if(RoundHome(run,trip) is not {} round){trip.Held=TrainWait.WayRound;return false;}
+                    trip=round;
+                }
                 // Distance, not the original due tick, gates unloading.
                 var onward=trip.Reconsider(this);
                 if(!onward.Step())return onward.Speed>0 || onward!=trip;
@@ -148,6 +166,12 @@ public sealed partial class Valley
                     run.Clock=run.ReturnAt;
                     onward.Finish();
                     return true;
+                }
+                // A queue spot is not the end: wait there to go on, cargo aboard.
+                if(QueueStop(run,onward.Target)){
+                    if(GoOn(run,onward) is not null)return true;
+                    onward.Waiting=true;onward.Held=TrainWait.Queue;
+                    return onward!=trip;
                 }
                 run.Clock=run.Freight.Peek().Due;
             }else{
@@ -170,8 +194,10 @@ public sealed partial class Valley
         if(store.Count==0)return changed;
         var item=store.Keys.First();
         int n=Math.Min(run.Rail?run.Capacity:1,store[item]);
+        if(run.Rail && !ReadyToLeave(run,n))return changed;
+        if(run.Rail && !run.RunsForward)return changed; // posts on the left only: the way back
         if(run.Rail && run.Trip==null){
-            if(run.ThroughTo!=null)return changed;
+            if(run.Bound)return changed;
             if((stops[run.From].Count>1 || destinations[run.To]>1) &&
                 (changed || !Accepts(run.To,item,n) || run.Sections.Any(s=>s.Blocked)))return changed;
             if(run.Sections.Count!=0){
@@ -196,6 +222,9 @@ public sealed partial class Valley
             Lay(data.From,data.To,data.Rail,data.Guides,int.MaxValue,data.Gauge,false,data,out var restored)!=null)
             throw new InvalidDataException("Invalid route");
         var run=restored!;run.Clock=data.Clock;run.ReturnAt=data.ReturnAt;run.Drain=data.Drain;run.Hold=data.Hold;
+        if(!Enum.IsDefined(data.Leave) || (data.Leave==LeaveWhen.Timer?data.LeaveAfter is <1 or >LeaveLimitSeconds:data.LeaveAfter!=0) ||
+           data.Leave!=LeaveWhen.Any && !data.Rail)throw new InvalidDataException("Invalid departure");
+        run.Leave=data.Leave;run.LeaveAfter=data.LeaveAfter;
         if(data.Fittings!=null){
             if(data.Fittings.Length>MaxFittings)throw new InvalidDataException("Too many rail fittings");
             foreach(var part in data.Fittings)

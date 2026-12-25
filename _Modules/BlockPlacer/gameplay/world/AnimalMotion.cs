@@ -118,6 +118,28 @@ public sealed partial class Wildlife
         return moved;
     }
 
+    // A wander heading is taken only where the whole body fits along a clear way ahead:
+    // trunks, leaves at body height, narrow gaps and drops of more than one block turn it.
+    internal static bool ClearWay(Valley land,Animal a,float heading){
+        var forward=new Vector3(MathF.Sin(heading),0,MathF.Cos(heading));
+        var at=a.Feet;
+        for(float d=.5f;d<=a.Form.Radius+2;d+=.5f){
+            if(!Walkable(land,at+forward*.5f,a.Form,out float floor,swim:true))return false;
+            at=(at+forward*.5f) with {Y=floor};
+        }
+        return true;
+    }
+    // The wanted heading when it is clear, otherwise the nearest clear one either side.
+    static float RoomyHeading(Valley land,Animal a,float wanted){
+        if(ClearWay(land,a,wanted))return wanted;
+        int side=(a.Id&1)==0?1:-1;
+        for(int i=1;i<=6;i++)foreach(int s in new[]{side,-side}){
+            float heading=wanted+s*i*MathF.PI/6;
+            if(ClearWay(land,a,heading))return heading;
+        }
+        return wanted;
+    }
+
     static bool StrideCells(Valley land,ExplorerState p,Animal a,float metres){
         var forward=new Vector3(MathF.Sin(a.Heading),0,MathF.Cos(a.Heading));
         // Even distant animals must inspect each cell on their staggered turn.

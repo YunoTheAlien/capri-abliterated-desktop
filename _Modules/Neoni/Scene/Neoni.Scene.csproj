@@ -74,6 +74,7 @@
     <Compile Include="$(Scenes)/TownCounter.cs" />
     <Compile Include="$(Scenes)/TownFields.cs" />
     <Compile Include="$(Scenes)/TownFile.cs" />
+    <Compile Include="$(World)/../native/DataHome.cs" Link="DataHome.cs" />
     <Compile Include="$(Scenes)/TownFittings.cs" />
     <Compile Include="$(Scenes)/TownHours.cs" />
     <Compile Include="$(Scenes)/TownLandscape.cs" />

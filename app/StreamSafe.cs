@@ -39,8 +39,7 @@ namespace DesktopNeon
         {
             get
             {
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Capri", "assets", "stream");
+                return Path.Combine(Packaged.Home(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)), "assets", "stream");
             }
         }
 

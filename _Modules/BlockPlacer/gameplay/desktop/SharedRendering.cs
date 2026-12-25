@@ -28,6 +28,7 @@ public sealed partial class WorkshopWindow
         readonly Border carried=new(){HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,
             Margin=new Thickness(0,0,45,47)};
         readonly TextBlock target=Text("",14,bright,true),heading=Text("",14,gold,true);
+        readonly TextBlock cross=Text("+",21,System.Windows.Media.Brushes.White,true);
         readonly StackPanel belt=Line(),meters=Line();
         PlayView? drawn;
         int? lastSun;
@@ -50,7 +51,7 @@ public sealed partial class WorkshopWindow
             landscape.SharedTracks=mirror.Tracks;
             world.Children.Add(landscape.View);
             hud.Children.Add(hand.View);hud.Children.Add(carried);
-            var cross=Text("+",21,System.Windows.Media.Brushes.White,true);
+            cross.Text="+";
             cross.HorizontalAlignment=HorizontalAlignment.Center;cross.Margin=new Thickness(0);
             hud.Children.Add(cross);
             var title=Plate(heading);
@@ -88,6 +89,8 @@ public sealed partial class WorkshopWindow
         }
         void Draw(PlayView v){
             if(mirror==null)PrepareView(v.Region);
+            // O marks a block that would be built in the open air.
+            cross.Text=v.AirAim?"O":"+";
             // The defeated animal disappears from the new snapshot. Start
             // its fall from the pose that was actually on screen.
             void Fall(WildlifeImpact? current,WildlifeImpact? previous){

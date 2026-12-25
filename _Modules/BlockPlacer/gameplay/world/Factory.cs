@@ -57,7 +57,7 @@ public sealed partial class Valley
         int reach=kind==MechanicalArm?3:6;
         return step!=null && Inside(step.From) && Inside(step.To) && step.From!=step.To &&
             InRange(at,step.From,reach) && InRange(at,step.To,reach) &&
-            Enum.IsDefined(step.Match) && step.Match!=Floor;
+            Items.Known(step.Match) && step.Match!=Floor;
     }
     public static int LinkLimit(Tile kind)=>kind switch{MechanicalArm=>4,ProgramBlock=>8,_=>0};
     public bool Program(Cell at,TransferStep step){
@@ -187,6 +187,7 @@ public sealed partial class Valley
                 if(Execute(pos,state))CargoRevision++;
             foreach(var line in controlled)ReadSignal(line);
             foreach(var lines in stops.Values){
+                CountWaits(lines);
                 if(lines[0].Fleet){AdvanceFleet(lines);continue;}
                 var route=Dispatch(lines);
                 if(route==null){
@@ -200,12 +201,14 @@ public sealed partial class Valley
     }
 
     public sealed record SavedDevice(Cell At,DeviceState State);
-    public sealed record FactorySave(int Pulse,SavedDevice[] Devices,RouteSave[] Routes);
+    public sealed record FactorySave(int Pulse,SavedDevice[] Devices,RouteSave[] Routes,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        StationSave[]? Stations=null);
     internal FactorySave? SaveFactory(){
         if(devices.Count==0 && routes.Count==0)return null;
         var lines=Routes.ToArray();
         var ids=lines.Select((line,index)=>(line,index)).ToDictionary(p=>p.line,p=>p.index);
-        return new(pulse,devices.Select(p=>new SavedDevice(p.Key,p.Value)).ToArray(),lines.Select(r=>r.Save(ids)).ToArray());
+        return new(pulse,devices.Select(p=>new SavedDevice(p.Key,p.Value)).ToArray(),lines.Select(r=>r.Save(ids)).ToArray(),SaveStations());
     }
     internal void RestoreFactory(FactorySave? save){
         if(save==null)return;
@@ -218,7 +221,7 @@ public sealed partial class Valley
             Tile kind=Block(entry.At);
             if(s.Assembly is {} assembly && (assembly.Item!=kind || assembly.Inputs==null || !assembly.Valid()))
                 throw new InvalidDataException("Invalid machine parts");
-            if(s.Facing is <0 or >5 || kind==Hopper && s.Facing!=4 || !Enum.IsDefined(s.Filter) || s.Filter==Floor ||
+            if(s.Facing is <0 or >5 || kind==Hopper && s.Facing!=4 || !Items.Known(s.Filter) || s.Filter==Floor ||
                s.Steps==null || s.Steps.Count>LinkLimit(kind) ||
                kind==MechanicalArm && s.Steps.Distinct().Count()!=s.Steps.Count ||
                s.Steps.Any(step=>!StepFits(entry.At,kind,step)) || s.Next<0 || s.Next>=Math.Max(1,s.Steps.Count) ||
@@ -229,6 +232,7 @@ public sealed partial class Valley
                 throw new InvalidDataException("Invalid device");
             devices[entry.At]=s;
         }
+        RestoreStations(save.Stations);
         RestoreTraffic(save.Routes);
     }
 }

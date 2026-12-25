@@ -103,7 +103,7 @@ sealed partial class LandView
             return Root.Children.Contains(model)?new((float)m.OffsetX,(float)m.OffsetY,(float)m.OffsetZ):null;
         }
         public bool Shows(Valley.RailLight aspect)=>lamps.Any(l=>l.Lamp.Content==lenses[(int)aspect]);
-        readonly List<(ModelVisual3D Lamp,Valley.Section? Section,bool Reverse)> lamps=[];
+        readonly List<(ModelVisual3D Lamp,Valley.Section? Section,bool Reverse,Valley.Mount? Post)> lamps=[];
         Valley.Section? first;
         int sectionCount=-1;
         readonly AxisAngleRotation3D spin=new(new(0,0,1),0),drivers=new(new(0,0,1),0);
@@ -176,7 +176,7 @@ sealed partial class LandView
             lamps.Clear();
             if(posts!=null)Root.Children.Remove(posts);
             var b=new Batch();
-            Place(0,false,null);
+            Place(0,false,null,null);
             foreach(var mount in route.Fittings){
                 var part=mount.Part;
                 float at=part.Along;
@@ -184,14 +184,14 @@ sealed partial class LandView
                     b.Trestle(new(route.Along(at),route.Axis(at)),mount.Floor,route.Heavy);
                     continue;
                 }
-                bool back=part.Kind==Valley.FittingKind.Return;
+                bool back=Valley.LeftPost(part.Kind);
                 var next=back?route.Signals.LastOrDefault(s=>s.Start<=at):
                     route.Signals.FirstOrDefault(s=>s.End>=at);
-                Place(at,back,next);
+                Place(at,back,next,mount);
             }
             foreach(var zone in route.Signals){
-                if(zone.Start>1.5f && !Near(zone.Start,Valley.FittingKind.Signal))Place(zone.Start,false,zone);
-                if(zone.End<route.Length-1.5f && !Near(zone.End,Valley.FittingKind.Return))Place(zone.End,true,zone);
+                if(zone.Start>1.5f && !Near(zone.Start,Valley.FittingKind.Signal))Place(zone.Start,false,zone,null);
+                if(zone.End<route.Length-1.5f && !Near(zone.End,Valley.FittingKind.Return))Place(zone.End,true,zone,null);
             }
             bool Near(float at,Valley.FittingKind kind)=>route.Fittings.Any(f=>f.Part.Kind==kind && Math.Abs(f.Part.Along-at)<1);
             fittingRevision=route.FittingRevision;
@@ -199,7 +199,7 @@ sealed partial class LandView
             Root.Children.Add(posts);
             first=route.Signals.FirstOrDefault();sectionCount=route.Signals.Count;
 
-            void Place(float at,bool reverse,Valley.Section? zone){
+            void Place(float at,bool reverse,Valley.Section? zone,Valley.Mount? mount){
                 var p=route.Along(at);var dir=route.Axis(at)*(reverse?-1:1);
                 var frame=new RailFrame(p,dir);
                 var bulb=b.SignalPost(frame,route.PostOffset,route.PostHeight,route.Heavy);
@@ -208,7 +208,7 @@ sealed partial class LandView
                 pose.Translate(new(bulb.X,bulb.Y,bulb.Z));
                 var lamp=new ModelVisual3D{Transform=new MatrixTransform3D(pose)};
                 Root.Children.Add(lamp);
-                lamps.Add((lamp,zone,reverse));
+                lamps.Add((lamp,zone,reverse,mount));
             }
         }
         int fittingRevision;
@@ -248,8 +248,8 @@ sealed partial class LandView
             if(fittingRevision!=route.FittingRevision || sectionCount!=route.Signals.Count ||
                 first!=route.Signals.FirstOrDefault())Posts(route);
             var train=route.Presentation(pulse);
-            foreach(var (lamp,section,reverse) in lamps){
-                var state=section?.Aspect(reverse)??train.Signal;
+            foreach(var (lamp,section,reverse,post) in lamps){
+                var state=(post==null?null:route.PostAspect(post))??section?.Aspect(reverse)??train.Signal;
                 if(lamp.Content!=lenses[(int)state])lamp.Content=lenses[(int)state];
             }
             float along=train.Along;

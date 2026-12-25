@@ -3,14 +3,15 @@ namespace BlockPlacer.Gameplay;
 
 public sealed partial class Valley
 {
-    static readonly Tile[] TimberStock=[Log,Birch,Starwood],RockStock=[Pebble,Stone,LooseGravel];
-    static bool CourierItem(Tile item)=>item is DecorOakBookcase or IronIngot or Planks or Seeds || TimberStock.Contains(item) || RockStock.Contains(item) ||
+    // Raw materials only, of any kind: never a finished piece (planks, brick, stairs).
+    static readonly Tile[] TimberStock=Items.Of("-:wood:-:- #raw"),RockStock=Items.Of("-:stone:-:- #raw"),DirtStock=Items.Of("-:dirt:-:- #raw");
+    static bool CourierItem(Tile item)=>item is DecorOakBookcase or IronIngot or Planks or Seeds or Dirt || TimberStock.Contains(item) || RockStock.Contains(item) ||
         LanternMaterials.Any(m=>m.Kind==item) || item!=Air && FieldChoices.Contains(item) ||
         item is Wheat or Flour or Bread or Berries or Apple or Mushroom or RawMeat or Carrot or Potato || OvenFuel.Contains(item) ||
         SmithChoices.Skip(1).Any(product=>ExplorerState.Recipes[product].Parts.Any(p=>p.Choices.Contains(item)));
     public bool CanEnter(int x,int z,VisitorKind kind)=>!plots.TryGetValue((x,z),out var lot) || lot.Admits(kind);
     public IEnumerable<VillageLot> Directory(VillageLot home)=>lots.Where(l=>(l.Admits(VisitorKind.Resident) || l.Phase==BuildPhase.Supplies) &&
-        l.VillageId==home.VillageId && InRange(home.Front,l.Front,40));
+        l.VillageId==home.VillageId);
     public string Address(VillageLot l)=>$"{(l.Use==""?VillagePlan.Names[l.Parcel.Design]:l.Use)}  {l.Front.X}, {l.Front.Z}";
     // The condition display and the couriers use the same material targets.
     IEnumerable<(Tile[] Types,int Have,int Target)> BuildingGoals(VillageLot l){
@@ -18,6 +19,7 @@ public sealed partial class Valley
         if(l.Phase==BuildPhase.Supplies){
             yield return (TimberStock,parcel.PaidWood,parcel.Plan.Timber);
             yield return (RockStock,parcel.PaidStone,l.StoneNeeded);
+            if(l.DirtNeeded>0)yield return (DirtStock,DirtHeld(l),l.DirtNeeded);
         }else if(parcel.HomeImprovements && PersonalHome(l) && Contents(l.Store) is {} stock){
             var (wood,rock)=UpgradeCost(parcel);
             if(wood>0)yield return (TimberStock,TimberStock.Sum(t=>stock.GetValueOrDefault(t)),wood);
@@ -119,10 +121,10 @@ public sealed partial class Valley
     }
     int Spare(VillageLot src,Tile item,Dictionary<Tile,int> stock)=>stock.GetValueOrDefault(item)-
         ReservedForLantern(src,item)-ReservedForHome(src,item,stock)-ProductionReserve(src,item,stock);
-    static void RecordRun(VillageLot home,Tenant worker,VillageLot src,VillageLot dest,Tile item,int count){
+    void RecordRun(VillageLot home,Tenant worker,VillageLot src,VillageLot dest,Tile item,int count){
         home.LastTrip=$"{count} × {item}   {src.Front.X}, {src.Front.Z} → {dest.Front.X}, {dest.Front.Z}";
         if(worker.CarriesSupplies)
-            (home.Deliveries??=[])[worker.Identity]=new(src.Front,dest.Front,item,count);
+            (home.Deliveries??=[])[worker.Identity]=new(src.Front,dest.Front,item,count){Legs=CourierLegs(home,src.Front,dest.Front,worker.Look+1)};
     }
     // A dispatch is one atomic delivery. There is no second, in-flight copy
     // of an item to lose on a save, eviction, sign removal or route change.
@@ -146,7 +148,7 @@ public sealed partial class Valley
                     int n=Math.Min(8,Math.Min(need,Spare(src,t,bin)));
                     if(n<1 || !SafeTrip(home.Front,src.Front,id) || !SafeTrip(src.Front,dest.Front,id) ||
                         !SafeTrip(dest.Front,home.Front,id) || Warded(src.Store,1,id) || Warded(dest.Store,1,id))continue;
-                    if(build)CreditSite(dest,types==TimberStock,n);
+                    if(build)CreditSite(dest,types==TimberStock,n,types==DirtStock);
                     else if(!Credit(Contents(dest.Store)!,t,n))continue;
                     Debit(bin,t,n);
                     if(worker.Job==11)Practise(worker,ResidentSkill.Building);
@@ -186,9 +188,10 @@ public sealed partial class Valley
             return FieldCell(lot,step*2+lot.Bed%2,true);
         }
         if(DeliveryFor(lot,worker) is {} run){
-            int elapsed=CourierTime(lot);
+            int elapsed=CourierTime(lot,run);
             var (start,end)=run.Leg(lot,elapsed);
-            return Cell.At(System.Numerics.Vector3.Lerp(start.Centre,end.Centre,elapsed%2000/2000f));
+            var (legStart,legLength)=run.LegTime(run.Stage(elapsed));
+            return Cell.At(System.Numerics.Vector3.Lerp(start.Centre,end.Centre,Math.Clamp((elapsed-legStart)/(float)legLength,0,1)));
         }
         // Keep the trader within speaking distance during a festival purchase.
         int z=worker.Job==5 && EventAt(lot) is {Pattern:>0}?2:Math.Abs(lot.WorkTime/1000-3);
@@ -238,9 +241,16 @@ public sealed partial class Valley
         }
     }
     static readonly JobOutput[] farm=[new(Wheat,2,"Growing wheat")],bakery=[new(Bread,1,"Baking bread",Flour)],
-        milling=[new(Flour,1,"Milling flour",Wheat)],quarry=[new(Stone,4,"Quarrying stone")],
+        milling=[new(Flour,1,"Milling flour",Wheat)],quarry=[new(Stone,4,"Quarrying stone")],digging=[new(Dirt,4,"Digging dirt")],
         gathering=[new(Log,4,"Gathering"),new(Pebble,2,"Gathering")];
     static JobOutput[] Outputs(int job)=>job switch{1=>farm,2=>bakery,4=>milling,6=>quarry,7=>gathering,_=>[]};
+    // A quarry digs dirt instead of stone only while a site in its village is short of dirt.
+    JobOutput[] Outputs(VillageLot lot,int job)=>job==6 && DirtWanted(lot)?digging:Outputs(job);
+    bool DirtWanted(VillageLot quarry){
+        var members=Members(VillageOf(quarry)).ToArray();
+        int shortfall=members.Where(l=>l.Phase==BuildPhase.Supplies).Sum(l=>Math.Max(0,l.DirtNeeded-DirtHeld(l)));
+        return shortfall>0 && members.Where(l=>l.Phase==BuildPhase.Open).Sum(l=>Contents(l.Store)?.GetValueOrDefault(Dirt)??0)<shortfall;
+    }
     string? AwayFromWork(VillageLot lot,Tenant worker){
         if(Sheltering(lot))return worker.Job==12?"Guarding":"Sheltering";
         if(worker.Call?.HomeTask is {} task)return task;
@@ -254,7 +264,7 @@ public sealed partial class Valley
         if(Visiting(lot,worker) is {} visit)return visit.Together switch{
             <0=>"Walking to the table",>=12=>"Returning home",_=>visit.Lantern?"Lantern night":visit.Meal?"Sharing bread":"Talking at the table"
         };
-        if(DeliveryFor(lot,worker)!=null)return CourierTime(lot) switch{<2000=>"Going to pickup",<4000=>"Delivery route",_=>"Returning"};
+        if(DeliveryFor(lot,worker) is {} trip)return trip.Stage(CourierTime(lot,trip)) switch{0=>"Going to pickup",1=>"Delivery route",_=>"Returning"};
         int id=worker.Look+1;
         if(Warded(lot.Store,1,id) || Warded(lot.Front,2,id))return "Ward blocked";
         if(TrainingGuard(lot,worker))return DrillAt(lot,worker) switch{
@@ -295,7 +305,7 @@ public sealed partial class Valley
                 yield return (worker,work.Item,work.Count,work.Name,work.Count>0,work.Missing);
                 continue;
             }
-            var outputs=Outputs(worker.Job);
+            var outputs=Outputs(lot,worker.Job);
             if(outputs.Length==0)yield return (worker,Air,0,reason??"Idle",false,Air);
             foreach(var output in outputs){
                 var blocked=reason??output.Blocked(stock);
@@ -329,7 +339,13 @@ public sealed partial class Valley
             lot.WorkTime+=Math.Min(ms,6000);
             if(lot.WorkTime<6000)continue;
             lot.WorkTime-=6000;lot.From=lot.To=null;
-            lot.LegacyRun=null;lot.Deliveries?.Clear();lot.ClearResults();
+            // A walk still under way keeps its run into the next cycle.
+            if(lot.Deliveries is {} walks)
+                foreach(var key in walks.Keys.ToArray()){
+                    var walk=walks[key];
+                    if(++walk.Done>=walk.Cycles)walks.Remove(key);
+                }
+            lot.LegacyRun=null;lot.ClearResults();
             var stock=Contents(lot.Store)!;
             bool missed=false,baked=false;
             foreach(var worker in lot.Staff){
@@ -339,7 +355,8 @@ public sealed partial class Valley
                 if(TrainingGuard(lot,worker)){
                     changed|=TrainGuard(lot,worker,players);continue;
                 }
-                if(worker.CarriesSupplies || lot.Grow && worker==lot.Staff[0])changed|=Dispatch(lot,worker,only==null);
+                if((worker.CarriesSupplies || lot.Grow && worker==lot.Staff[0]) && lot.Deliveries?.ContainsKey(worker.Identity)!=true)
+                    changed|=Dispatch(lot,worker,only==null);
                 if(only==null && worker.Order is {} order){
                     if(order.Due<MarketDay){
                         long next=ShelfDue(MarketDay-1,Math.Max(1,order.Shifts-order.Done));
@@ -365,7 +382,7 @@ public sealed partial class Valley
                     continue;
                 }
                 bool produced=false;
-                foreach(var output in Outputs(worker.Job)){
+                foreach(var output in Outputs(lot,worker.Job)){
                     if(output.Input==Flour && output.LacksInput(stock) && CanCredit(stock,output.Item,output.Count))missed=true;
                     if(output.Blocked(stock)!=null)continue;
                     if(output.Input==Flour)baked=true;

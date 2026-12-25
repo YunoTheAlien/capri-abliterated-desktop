@@ -53,7 +53,7 @@ public sealed partial class WorkshopWindow
             Parent("Player",()=>OpenPanel(PanelId.Status));
         if(throughTames)Parent("Tames",()=>OpenTames(selectedAnimal));
         if(village!=null){
-            Parent("All villages",()=>OpenVillages());
+            Parent("All villages",()=>OpenVillages(connecting));
             if(leaf!=village.Name){
                 row.Children.Add(PictureButton(ItemArt(Tile.Letterbox,18),village.Name,()=>OpenManagement(village),true));
                 var arrow=Text("›",14,muted);arrow.Margin=new Thickness(3,0,3,0);row.Children.Add(arrow);

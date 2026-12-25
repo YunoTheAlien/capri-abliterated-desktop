@@ -1285,7 +1285,7 @@ namespace DesktopNeon
             return "1. Press Show my mod file and zip " + file + ", with a preview.png around 16:9 if you have one.\n\n"
                 + "2. Press Send it and fill in the form on " + PublishOwner + "/" + PublishRepo + ". You'll need a free GitHub account.\n\n"
                 + "3. Drop the zip into the form and send it.\n\n"
-                + "4. It's checked before it goes in the mods directory, and nothing goes in without our yes. Capri flags what she "
+                + "4. It's checked before it goes in the mods directory, and nothing goes in without our yes. She flags what she "
                 + "catches when a mod is installed or run."
                 + (mod.Code ? "\n\nThis is a code mod, so DesktopNeon will ask people before running it." : "");
         }

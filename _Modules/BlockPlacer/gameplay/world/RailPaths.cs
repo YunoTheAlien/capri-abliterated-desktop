@@ -19,6 +19,19 @@ public sealed partial class Valley
     public sealed partial class Route
     {
         public Cell? ThroughTo {get;internal set;}
+        // A station name instead of one chest: any open station of it.
+        public string? ThroughName {get;internal set;}
+        public bool RoundRobin {get;internal set;}
+        // A waiting line: stations of this name are visited first. A train
+        // holds its queue spot until it can claim the station named above.
+        public string? Via {get;internal set;}
+        // Loading chests of one group share these orders.
+        public string? Group {get;internal set;}
+        internal int Turn;
+        public bool Bound=>ThroughTo!=null || ThroughName!=null;
+        public LeaveWhen Leave {get;internal set;}
+        public int LeaveAfter {get;internal set;}
+        internal int Waited;
         internal Journey? Trip;
         internal Route? Carrier;
         internal HashSet<Journey>? Services;
@@ -104,7 +117,7 @@ public sealed partial class Valley
         internal Route Engine=>Path[0].Line;
         internal Leg First=>Path[Index];
     }
-    Leg[]? FindPath(Cell from,Cell to,bool dispatch,bool share=false,Continuation? moving=null,Route? departure=null){
+    Leg[]? FindPath(Cell from,Cell to,bool dispatch,bool share=false,Continuation? moving=null,Route? departure=null,Route? engine=null){
         var queue=new PriorityQueue<Entry,(float Cost,int Order)>();
         Dictionary<Entry,(float Cost,Entry? Parent,int Exit)> reached=[];
         int order=0;
@@ -113,6 +126,8 @@ public sealed partial class Valley
                 // Never re-enter the part we need for the return journey.
                 for(int i=0;i<=moving.Index;i++)if(moving.Path[i].Line==entry.Line)return;
             }
+            // A one-way line serving only the way back is never run forward.
+            if((parent!=null || moving==null) && !entry.Line.RunsForward)return;
             if(dispatch && (parent!=null || moving==null) &&
                 (!entry.Line.Home || entry.Line.Carrier!=null && entry.Line.Carrier!=moving?.Engine ||
                 entry.Line.Stopped || entry.Line.Drain || entry.Line.ThroughUsers>0 &&
@@ -123,7 +138,7 @@ public sealed partial class Valley
         }
         if(moving!=null)Offer(new(moving.First.Line,moving.First.Begin),0,null,0);
         else if(departure!=null)Offer(new(departure,0),0,null,0);
-        else foreach(var line in stops[from])Offer(new(line,0),0,null,0);
+        else if(stops.TryGetValue(from,out var departing))foreach(var line in departing)Offer(new(line,0),0,null,0);
         float best=float.MaxValue;
         Entry? goal=null;
         while(queue.TryDequeue(out var here,out var score)){
@@ -133,7 +148,7 @@ public sealed partial class Valley
             bool anchor=moving?.First.Line==line;
             bool Available(Leg leg)=>!dispatch || !line.Sections.Any(s=>
                 s.End>=leg.Start && s.Start<=line.DistanceAt(leg.End) &&
-                (!anchor || s.End>=moving!.Passed) && s.BlockedFor(moving?.Engine));
+                (!anchor || s.End>=moving!.Passed) && s.BlockedFor(moving?.Engine??engine));
             if(line.To==to && (!dispatch || line.ThroughUsers==0)){
                 var last=new Leg(line,here.At,line.Last);
                 float total=score.Cost+last.Span;
@@ -159,15 +174,10 @@ public sealed partial class Valley
     }
 
     public string? SetRailDestination(Cell from,Cell? to){
-        if(Outbound(from) is not {Rail:true} train)return "Select a loading chest";
-        if(train.Fleet)return "Select the fleet track instead";
-        if(!train.Home)return "Wait for the train to return";
-        if(to is Cell target && (from==target || Contents(target)==null || FindPath(from,target,false)==null))
-            return "No aligned route to that chest";
-        foreach(var line in stops[from])line.ThroughTo=to;
-        TrackChanged();
-        CargoRevision++;
-        return null;
+        if(HomeTrain(from) is string issue)return issue;
+        return ForGroup(from,c=>HomeTrain(c)??(to is Cell target && (c==target || Contents(target)==null || FindPath(c,target,false)==null)?
+                "No aligned route to that chest":null),
+            c=>{foreach(var line in stops[c]){line.ThroughTo=to;if(to!=null){line.ThroughName=null;line.RoundRobin=false;line.Via=null;}}});
     }
 
     // A fleet destination belongs to the selected track even after the
@@ -188,7 +198,10 @@ public sealed partial class Valley
         var stock=Contents(source.From)!;
         if(!source.Home || !Running(source) || stock.Count==0)return null;
         var item=stock.Keys.First();
-        if(Contents(target)==null || !Accepts(target,item,Math.Min(source.Capacity,stock[item])))return null;
+        if(!ReadyToLeave(source,Math.Min(source.Capacity,stock[item])))return null;
+        // A named station's limit holds back trains sent to it directly too.
+        if(stationNames.ContainsKey(target) && Claimed(target,source))return null;
+        if(Contents(target)==null || !QueueStop(source,target) && !Accepts(target,item,Math.Min(source.Capacity,stock[item])))return null;
         if(source.NoPathAt==railChange)return null;
         // Prefer a clear alternate even when the shorter trunk allows a queue.
         var departure=source.Fleet?source:null;
@@ -200,7 +213,33 @@ public sealed partial class Valley
         if(!trip.Free || trip.Range<=0 || !trip.Locate())return null;
         SelectLine(source,first);
         trip.Start();
+        Departed(source,target);
         return first;
+    }
+
+    // An empty train cannot back along a one-way line: it goes home forward
+    // by another way from the far stop. With no way round at all it backs as
+    // before. Null: a way round exists but is busy, so wait at the stop.
+    Journey? RoundHome(Route run,Journey trip){
+        var at=trip.Target;
+        bool any=false;
+        Leg[]? best=null;
+        foreach(var line in OnFrom(trip)){
+            if(FindPath(at,run.From,false,departure:line)==null)continue;
+            any=true;
+            var path=FindPath(at,run.From,true,departure:line,engine:run);
+            if(path!=null && (best==null || path.Sum(l=>l.Span)<best.Sum(l=>l.Span)))best=path;
+        }
+        if(!any)return trip;
+        if(best!=null && trip.Onwards(best) is {} next)return next;
+        trip.Waiting=true;
+        return null;
+    }
+
+    // Lines a train can run straight on to from where its journey ends.
+    IEnumerable<Route> OnFrom(Journey trip){
+        var end=trip.Legs[^1].Line;
+        return Turns(end).Where(t=>t.Leave==end.Last && t.Enter==0).Select(t=>t.Next);
     }
 
     void SelectLine(Route current,Route next){

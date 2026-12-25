@@ -354,6 +354,10 @@ public sealed partial class WorkshopWindow
             DrawBelt();Changed();return;
         }
         if(hold && button==MouseButton.Left)Hold(WorkAction.Break,0);
+        if(contact is null && button==MouseButton.Right && !collect && Walker.AirTarget(Land) is Contact air){
+            if(UseAt(air,false) is string placed)Notice(placed);
+            return;
+        }
         if(contact is not Contact h){
             if(hold && button==MouseButton.Right)HoldUse(null);
             Notice("Out of reach");return;
@@ -432,6 +436,8 @@ public sealed partial class WorkshopWindow
         if(FlatTour && Land.Flat)FlatCaption(h);
         if(reviewYard){YardCaption();return;}
         AimLabel(h,reach);
+        // O while a block would go into open air ahead, below or above.
+        cross.Text=h==null && Walker.AirTarget(Land)!=null?"O":"+";
         FollowMap();
     }
     // Keep contextual controls visible when the world clock advances
@@ -470,7 +476,7 @@ public sealed partial class WorkshopWindow
         Tile.BuildingStairs=>"Material stairs",Tile.StoneWall=>"Stone wall",
         Tile.JoinerBench=>"Joiner's bench",Tile.Stonecutter=>"Stonecutter",
         _ when ColonyBlocks.Decor(t)=>ColonyBlocks.Label(t),
-        Tile.Letterbox=>"Building letterbox",Tile.VillageSign=>"Building sign",Tile.Ward=>"Village ward",
+        Tile.Letterbox=>"Building letterbox",Tile.VillageSign=>"Building sign",Tile.Ward=>"Village ward",Tile.AreaFlatten=>"Area flatten",
         _ when WorkshopRecipes.Parts.ContainsKey(t) || t is Tile.CopperGrit or Tile.IronGrit or Tile.GoldGrit=>WorkshopRecipes.Name(t),
         Tile.MillCasting=>"Gear casting and crucible",Tile.GearCasting=>"Gear casting",Tile.GearMould=>"Gear mould",Tile.PouredGear=>"Cast gear blank",
         Tile.CrucibleTongs=>"Tongs with crucible",Tile.PouringTongs=>"Tongs with molten iron",Tile.BuildSite=>"Blueprint",
@@ -534,6 +540,11 @@ public sealed partial class WorkshopWindow
         Tile.Diamond=>"Diamond ore",_=>AnimalFood.Label(t)
     };
     internal static FrameworkElement ItemArt(Tile t,int size){
+        // A mod item's own icon, else its block as a cube, else "?" (ModArt.cs).
+        if(Items.IsMod(t)){
+            if(ModArt.Icon(t) is {} picture)return ModIcon(picture,size);
+            return ModArt.Block(t)?LandView.Cube(t,size):Text("?",18,muted);
+        }
         if(InventoryPixels.Items.Contains(t))return InventoryPixels.Icon(t,size);
         if(BoundaryParts.Supports(t))return BlockArt(BoundaryParts.Icon(t),size);
         if(ColonyBlocks.Decor(t))return BlockArt(ColonyBlocks.Shape(t),size);
@@ -565,6 +576,16 @@ public sealed partial class WorkshopWindow
         if(t==Tile.Air)return Text("–",18,muted);
         if(LandView.IsTool(t))return LandView.ToolIcon(t,size);
         return LandView.InventoryModel(t,size);
+    }
+    static readonly Dictionary<ModArt.Picture,System.Windows.Media.Imaging.BitmapSource> modIcons=[];
+    static Image ModIcon(ModArt.Picture art,int size){
+        if(!modIcons.TryGetValue(art,out var source)){
+            source=System.Windows.Media.Imaging.BitmapSource.Create(art.Width,art.Height,96,96,PixelFormats.Bgra32,null,art.Pixels,art.Width*4);
+            source.Freeze();modIcons[art]=source;
+        }
+        var image=new Image{Source=source,Width=size,Height=size,Stretch=Stretch.Uniform};
+        RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.NearestNeighbor);
+        return image;
     }
     static Grid FeedIcon(Tile t,Diet diet,int size){
         var food=diet switch{Diet.Meat=>Tile.RawMeat,Diet.Fish=>Tile.Perch,_=>Tile.Carrot};

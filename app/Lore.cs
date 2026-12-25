@@ -520,7 +520,7 @@ namespace DesktopNeon
         private static string[] Tellable()
         {
             string[] all = AllSections();
-            if (worn != null || Brain.HerName == Brain.DefaultName) return all;
+            if (worn != null || Brain.HerName == Brain.DefaultName || Brain.HerName == Brain.CapriName) return all;
             HashSet<string> stock = new HashSet<string>(StringComparer.Ordinal);
             string shipped = Text;
             bool packThere = false;

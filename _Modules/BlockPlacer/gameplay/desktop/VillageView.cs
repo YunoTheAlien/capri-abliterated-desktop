@@ -97,8 +97,8 @@ sealed partial class LandView
                     walk.Kind==OutingKind.Tea && land.OutingTea(home,person)==null
                     ?NeighbourModel.Mesh(person,true):HoldingPose(person,walk.Kind);
                 angle=land.OutingFacing(cell,walk.Kind,player);
-            }else if(delivery!=null && home!=null && land.CourierTime(home) is >=2000 and <4000 &&
-                home.Deliveries?.GetValueOrDefault(person.Identity) is {} parcel){
+            }else if(delivery!=null && home!=null && home.Deliveries?.GetValueOrDefault(person.Identity) is {} parcel &&
+                land.Carrying(home,parcel)){
                 mesh=HoldingPose(person,null,parcel.Item);
             }else if(home!=null && land.ShiftProduct(home,person) is not Air and var product){
                 mesh=HoldingPose(person,null,product);
@@ -178,16 +178,17 @@ sealed partial class LandView
             void B(string colour,double a,double b,double c,double w,double h,double d,double roll=0)=>
                 C(colour,x*32d+16+a,y*32d+b,z*32d+16+c,w,h,d,0,roll);
             if(kind is Letterbox or VillageSign){
-                B(oak,0,0,0,6,23,6);B(edge,0,0,0,10,4,10);B(honey,0,12,0,7,2,7);
+                // Each layer keeps its own depth. A shared face plane z-fights.
+                B(oak,0,0,0,6,kind==Letterbox?23:15,6);B(edge,0,0,0,10,4,10);B(honey,0,12,0,7,2,7);
                 if(kind==Letterbox){
                     B(teal,0,15,0,17,12,22);B(iron,0,18,11,12,2,1);B(cream,0,22,11,8,2,1);
-                    B(edge,0,27,0,20,2,25);B(honey,0,29,0,14,2,25);B(honey,0,15,0,18,2,23);
-                    B(iron,10,19,3,2,13,2);B("#D94229",10,28,5,2,5,8);
+                    B(edge,0,27,0,20,2,25);B(honey,0,29,0,14,2,25);B(honey,0,14.6,0,18,2,23);
+                    B(iron,10,19,3,2,13,2);B("#D94229",10,28,5,2.4,5,8);
                 }else{
                     B(oak,0,14,0,30,17,4);B(edge,0,16,0,27,13,5);
-                    B(honey,0,26,0,12,1.5,6);
-                    for(int i=0;i<3;i++)B(cream,0,18+i*2.5,0,18-i*3,1,6);
-                    foreach(int s in new[]{-1,1})B(honey,s*12,20,0,1.5,2,6);
+                    B(honey,0,26,0,12,1.5,5.8);
+                    for(int i=0;i<3;i++)B(cream,0,18+i*2.5,0,18-i*3,1,5.4);
+                    foreach(int s in new[]{-1,1})B(honey,s*12,20,0,1.5,2,5.8);
                 }
             }else if(kind==MarketShade){
                 for(int i=0;i<4;i++){
@@ -277,15 +278,18 @@ sealed partial class LandView
         return view;
     }
     readonly ModelVisual3D boundaries=new();
+    bool shownFlatten;
     internal void HideWards(){
         if(boundaries.Content==null)return;
         View.Children.Remove(boundaries);boundaries.Content=null;
     }
     internal void ShowWards(ExplorerState player){
-        if(player.Held()!=Ward || !land.Wards.Any()){HideWards();return;}
-        if(boundaries.Content!=null)return;
+        bool flatten=player.Held()==AreaFlatten;
+        if(player.Held()!=Ward && !flatten || !land.Wards.Any(w=>w.Flatten==flatten)){HideWards();return;}
+        if(boundaries.Content!=null && shownFlatten==flatten)return;
+        HideWards();shownFlatten=flatten;
         var batch=new Batch();
-        foreach(var w in land.Wards){
+        foreach(var w in land.Wards.Where(w=>w.Flatten==flatten)){
             var c=w.Centre.Centre;
             double radius=w.Radius+.5;
             foreach(double y in new[]{c.Y-w.Down-.5,c.Y-.35,c.Y+w.Up+.5}){

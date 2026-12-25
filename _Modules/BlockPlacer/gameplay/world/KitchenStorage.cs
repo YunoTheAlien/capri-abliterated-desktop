@@ -6,7 +6,7 @@ namespace BlockPlacer.Gameplay;
 public sealed partial class Valley
 {
     public static bool Cabinet(Tile t)=>t is DecorOakCabinet or DecorBirchCabinet or DecorStarCabinet;
-    public static bool StorageBlock(Tile t)=>t==Chest || Cabinet(t);
+    public static bool StorageBlock(Tile t)=>t==Chest || Cabinet(t) || t==AreaFlatten;
 
     // Adjacent cabinets form one run at an oven. Keep the normal eight-block
     // reach, lot boundary and ordering. Never copy, pool or reserve stacks.

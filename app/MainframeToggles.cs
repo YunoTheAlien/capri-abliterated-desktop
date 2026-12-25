@@ -260,6 +260,9 @@ namespace DesktopNeon
                 { "Workspace", "Her workspace window. Off hides its tile in TOOLS" },
                 { "Modding", "Make and sort mods. Off hides its tile in TOOLS" },
                 { "Streaming", "Streaming mode and Twitch chat. Off hides its tile in TOOLS" },
+                { "Feeding", "Her hunger. On: she gets hungry and asks to be fed; in Neoni House she also cooks and shops for groceries. Off: she never gets hungry" },
+                { "Gift giving", "Wash her and Give gift on her menu, and her mentions of your gifts. Off takes them away" },
+                { "Points", "Points you earn while she runs, spent on her gifts, food and bills. Off: everything is free" },
                 { "OpenSCAD", "OpenSCAD is a free program that builds 3D models from written shapes. On: she models her 3D prints in it; gets it, 22 MB" },
                 { "Shatter", "The Shatter intro as she starts" },
                 { "Hijack", "The Hijack intro as she starts" },
@@ -288,6 +291,8 @@ namespace DesktopNeon
                 { "80%", "Her screensaver 80% see-through" },
                 { "90%", "Her screensaver 90% see-through" }
             };
+            // A row's tip by its words, for the same switch on the Settings page.
+            internal static string TipFor(string text) { string tip; return PlainTips.TryGetValue(text ?? "", out tip) ? tip : null; }
             private const string ToolsOnlyTip = "Off hides it from TOOLS; nothing it holds is removed";
 
             private static void Tipped(ToolStripMenuItem item)

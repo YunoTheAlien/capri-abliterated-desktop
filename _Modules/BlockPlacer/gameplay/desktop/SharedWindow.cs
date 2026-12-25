@@ -251,10 +251,21 @@ public sealed partial class WorkshopWindow
             or System.Security.Authentication.AuthenticationException or System.Security.Cryptography.CryptographicException;
         string SaveConversation()=>server==null?"The host saves this world.":folder==null?
             "Saving is unavailable in this session.":SaveShared(false)?"World saved":"Couldn’t save the world.";
+        // The host's timer: a few region files a reply, the world file last; Save world still writes it whole.
+        bool spreadingSave;
+        void SaveTimedShared(){
+            if(server==null || folder==null)return;
+            try{
+                if(!spreadingSave){spreadingSave=true;savedAt=Snapshot?.Tick??0;}
+                if(server.SaveStep(folder,WorkshopWindow.SpreadBudget))spreadingSave=false;
+            }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){
+                spreadingSave=false;Pause();Message("Couldn’t save. Check the folder and available space.");
+            }
+        }
         bool SaveShared(bool show){
             if(server==null || folder==null)return false;
             try{
-                server.Save(folder);savedAt=Snapshot?.Tick??0;
+                spreadingSave=false;server.Save(folder);savedAt=Snapshot?.Tick??0;
                 if(show)Message("World saved");
                 return true;
             }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){

@@ -877,7 +877,7 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 int y = 0;
                 // Her own art first: the colours of the skin she shows, each back to that skin's stock when reset.
                 bool neonShown = open.Contains(NeonZone);
-                FoldHead capriHead = new FoldHead { Text = NeonZone.ToUpperInvariant(), Font = Type(10f * Zoom, true), Bounds = new Rectangle(0, Z(y), Z(ListWide), Z(27)), Open = neonShown };
+                FoldHead capriHead = new FoldHead { Text = HerZoneName, Font = Type(10f * Zoom, true), Bounds = new Rectangle(0, Z(y), Z(ListWide), Z(27)), Open = neonShown };
                 capriHead.AccessibleName = Brain.HerName + ", her own colours, " + (neonShown ? "open" : "folded");
                 capriHead.Click += delegate { if (!open.Remove(NeonZone)) open.Add(NeonZone); FillZones(); };
                 zones.Controls.Add(capriHead);
@@ -1014,6 +1014,8 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
             }
 
             internal const string NeonZone = "Capri";
+            // Her own colours' heading: hers whatever her name, as HER GIFS and HER LOG are; NeonZone stays the saved key.
+            internal const string HerZoneName = "HER";
 
             // Set on the part selected and kept in the preset picked, and every window of hers repainted from it. Through the
             // picker or the box it goes to the front of the last used; from the last used it stays where it is.
@@ -1337,7 +1339,7 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 if (picture != null) Picture(picture);
                 if (presets.Count != 3 || presets[0].Key != "Preset 1" || !presets[0].Value.ContainsKey("amber") || presets[0].Value["amber"].ToArgb() != amber.ToArgb() || presets[1].Value.Count != 0 || presets[2].Value.Count != 0 || picked != "Preset 1")
                     return "Preset 1 didn't take the colours set, or Presets 2 and 3 weren't left as hers: " + ColourPresets.Write(presets);
-                if (selected != ColourPresets.NeonKey(0) || Snapshot.IndexOf("Hair", StringComparison.Ordinal) < 0 || Snapshot.IndexOf("Bubble outline", StringComparison.Ordinal) >= 0 || !(zones.Controls[0] is FoldHead) || zones.Controls[0].Text != "CAPRI")
+                if (selected != ColourPresets.NeonKey(0) || Snapshot.IndexOf("Hair", StringComparison.Ordinal) < 0 || Snapshot.IndexOf("Bubble outline", StringComparison.Ordinal) >= 0 || !(zones.Controls[0] is FoldHead) || zones.Controls[0].Text != HerZoneName)
                     return "It didn't open on the CAPRI fold at the top with Hair selected: " + Snapshot;
                 foreach (string zone in ColourPresets.Zones) open.Add(zone);
                 FillZones();

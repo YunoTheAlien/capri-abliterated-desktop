@@ -16,7 +16,7 @@ public sealed record BeltPack(Cell Start,long Revision,int Port,bool Closed,bool
     public bool CanTake(int slot)=>slot>=0 && slot<Slots.Length && Slots[slot] is not (Air or Floor) &&
         (!Closed || Port==(Reverse?0:1) && slot==Output && Ready);
     internal bool Valid()=>Valley.Inside(Start) && Port is >=-1 and <=1 && Revision>0 &&
-        Slots is {Length:>=1 and <=8} && Slots.All(t=>Enum.IsDefined(t)) &&
+        Slots is {Length:>=1 and <=8} && Slots.All(Items.Known) &&
         (Fittings==null || Fittings.Length==Slots.Length && Fittings.Select((part,i)=>part==null ||
             CanTake(i) && part.Finish==null && ToolStats.Modular(Slots[i]) && ToolStats.Edge(part.Head).Life>0).All(ok=>ok));
 }

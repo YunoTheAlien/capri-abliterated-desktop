@@ -123,6 +123,7 @@ public sealed partial class WorkshopWindow
     }
     string? VillageHint(Contact hit){
         if(hit.Kind==Tile.Ward)return "Ward · RMB move zone";
+        if(hit.Kind==Tile.AreaFlatten)return "Area flatten · RMB zone and store";
         if(hit.Kind is Tile.Letterbox or Tile.VillageSign && Land.Lot(hit.Target) is {} l)
             return VillagePlan.Names[l.Parcel.Design]+" · "+(l.Phase==BuildPhase.Open?l.Use==""?"Vacant":l.Use:l.Phase)+(Land.Manages(l,Seat)?" · RMB manage":" · RMB visit");
         if(Walker.Held()==Tile.Letterbox)return "RMB ground · Deploy";
@@ -134,7 +135,7 @@ public sealed partial class WorkshopWindow
         if(held==Tile.BuilderHammer && down.Contains(keys["run"]))return false;
         siteMessage="";dispatchList=false;deployAt=null;visiting=null;choosingResident=choosingJob=false;
         residentDirection=0;residentScroll=0;
-        if(hit.Kind==Tile.Ward && Land.WardAt(hit.Target) is {} ward){
+        if(hit.Kind is Tile.Ward or Tile.AreaFlatten && Land.WardAt(hit.Target) is {} ward){
             editingWard=ward;OpenPanel(PanelId.WardZone);return true;
         }
         if(hit.Kind is Tile.Letterbox or Tile.VillageSign && Land.Lot(hit.Target) is {} lot){
@@ -160,6 +161,7 @@ public sealed partial class WorkshopWindow
             return;
         }
         placeStructure=false;Changed();
+        if(Land.Lot(front) is {} lot && Land.CanConnect(lot,Seat)){ConnectVillage(lot);return;}
         if(packed)Navigate(ActionId.Resume);
         Notice("Right-click the letterbox");
     }
@@ -310,7 +312,7 @@ public sealed partial class WorkshopWindow
         // Older saves record the last delivery only as "count × Tile   origin → destination".
         var fields=last.Split(' ',4,StringSplitOptions.RemoveEmptyEntries);
         if(fields.Length==4 && fields[1]=="×" && Enum.TryParse<Tile>(fields[2],out var item) &&
-            item!=Tile.Air && Enum.IsDefined(item)){
+            item!=Tile.Air && Items.Known(item)){
             trip.Text=$"{fields[0]} × {Label(item)}   {fields[3]}";
             var line=new DockPanel();line.Children.Add(ItemArt(item,18));line.Children.Add(trip);body.Children.Add(line);
         }else body.Children.Add(trip);

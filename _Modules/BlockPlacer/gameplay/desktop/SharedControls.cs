@@ -248,7 +248,7 @@ public sealed partial class WorkshopWindow
                         target.Text=WheelHelp(wheelNote);
                     return;
                 }
-                if(server!=null && v.Tick-savedAt>=30000)SaveShared(false);
+                if(server!=null && (spreadingSave || v.Tick-savedAt>=WorkshopWindow.SaveEvery))SaveTimedShared();
                 if(cmd.Action==PlayAction.Converse){
                     // Closing a chat must also discard its late reply, even after reopening with the same person.
                     if(cmd.Choice is {} choice && ReferenceEquals(choice,pendingTalk))Respond(choice,reply.Result);

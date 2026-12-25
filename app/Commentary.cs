@@ -185,7 +185,7 @@ namespace DesktopNeon
                 flagged = false;
                 broke = true;
             }
-            // A live moment's line has missed it after 2.5 s; a clip of the moment is still worth saving for the usual 6.
+            // A live moment's line has no time limit; a clip of the moment is still worth saving within the usual 6 s.
             long spent = took.ElapsedMilliseconds;
             if (live) Reactions.Looked(broke ? long.MaxValue : spent);
             bool here = Pace != Off && Game() == game && (live ? Reactions.Running : Free());
@@ -559,7 +559,7 @@ namespace DesktopNeon
         private bool CommentFree()
         {
             double now = clock.Elapsed.TotalSeconds;
-            if (Hushed || (hidden && !docked) || quitting || pushing || transcribing || typer.Visible || PlayingGame) return false;
+            if (HushedFor(ChatRow.Banter) || (hidden && !docked) || quitting || pushing || transcribing || typer.Visible || PlayingGame) return false;
             if (speaker.Busy || now < voiceUntil) return false;
             if (unchecked(Environment.TickCount - micTalked) < 1500) return false;
             return working != null || (talkState != TalkState.Thinking && talkState != TalkState.Talking);
@@ -614,7 +614,8 @@ namespace DesktopNeon
                 SayAside(line, running);
                 return;
             }
-            Remark("", line);
+            // Game comments ride with Banter in Chat order.
+            RemarkIn(ChatRow.Banter, delegate { Remark("", line); });
         }
     }
 }

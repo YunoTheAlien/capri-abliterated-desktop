@@ -428,6 +428,9 @@ Back to stock	Volver a lo original
 BRAIN PROVIDER	PROVEEDOR DEL CEREBRO
 Browse	Examinar
 Capri only	Solo Capri
+Her only	Solo ella
+HER >	ELLA >
+DESKTOPNEON >	DESKTOPNEON >
 DesktopNeon Remote	DesktopNeon Remote
 DesktopNeon resources	Recursos de DesktopNeon
 Clear	Borrar
@@ -607,3 +610,5 @@ Standing	De pie
 Perched	Sentada
 Lying	Tumbada
 Moves	Movimientos
+Push to talk	Pulsar para hablar
+Voice activation	Activación por voz

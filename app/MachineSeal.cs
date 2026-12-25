@@ -67,7 +67,7 @@ namespace DesktopNeon
         private static string OwnId()
         {
             string folder = Folder();
-            if (string.IsNullOrEmpty(folder)) folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopNeon");
+            if (string.IsNullOrEmpty(folder)) folder = Packaged.Home(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
             string file = Path.Combine(folder, "machine-id.txt");
             try
             {

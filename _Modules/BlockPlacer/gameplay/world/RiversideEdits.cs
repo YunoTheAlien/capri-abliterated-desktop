@@ -43,7 +43,7 @@ internal sealed class RiversideEdits
             bytes[n++]=(byte)(64+p.X-here.X);
             bytes[n++]=(byte)(64+p.Y-here.Y);
             bytes[n++]=(byte)(64+p.Z-here.Z);
-            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(n),(ushort)kind);
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(n),(ushort)ModArt.Shared(kind));
             n+=2;
             // Each coordinate uses seven bits. The spare bits select a plan
             // shape, fitted detail and east-west shaft respectively.

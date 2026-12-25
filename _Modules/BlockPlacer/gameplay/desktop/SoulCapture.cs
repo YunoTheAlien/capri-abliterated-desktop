@@ -164,17 +164,15 @@ public sealed partial class WorkshopWindow
         bool villageChanged=Land.UpdateVillage(elapsed,Walker,journey!.Players,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         if(villageChanged || showingPair || outingDay!=Land.MarketDay)OutingHint();
         if(villageChanged){
-            if(!dirty){dirty=true;saveAt=now+1500;}
+            SaveLater(now);
             TerrainView.Look(Walker);
         }
         if(lastVillagePulse!=Land.VillagePulse && mapKey is Cell focus)CompassVillagers(focus);
         TerrainView.ShowWards(Walker);
         Probe.End("forges and village",probe);
         if(Land.PoweredPours!=casts){Changed();OutdoorAim();}
-        else if(!dirty && (drive!=Land.DriveTime || cargo!=Land.CargoRevision)){
-            // Save running wear on close. Avoid writing a world file every stroke.
-            dirty=true;saveAt=now+30000;
-        }
+        // Running wear waits for the timed save like any other change.
+        else if(drive!=Land.DriveTime || cargo!=Land.CargoRevision)SaveLater(now);
         probe=Probe.Begin();
         TerrainView.ShowMills();
         Probe.End("mills and belts",probe);

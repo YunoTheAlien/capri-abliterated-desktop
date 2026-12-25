@@ -203,7 +203,7 @@ namespace DesktopNeon
                 pageKeys.Add(Make("Hear her", Edge - 220, 78, 100, 22, delegate { HearPicked(); }));
                 pageKeys.Add(Make("Defaults", Edge - 100, 78, 100, 22, delegate { owner.neonApp.ResetYourOwn(picked); Fill(); }));
                 // Its band from the list's box at the left to the end of Default all, the box's right edge.
-                capriHead = Heading(this, "CAPRI >", new Point(Z(38), Z(84)), Type(10f * zoom, true), White, Picks + 6);
+                capriHead = Heading(this, "HER >", new Point(Z(38), Z(84)), Type(10f * zoom, true), White, Picks + 6);
                 // Topics' own line, at the right edge: a personality and a mood to roll by, then Reroll Capri.
                 rollKey = Make("Reroll " + Brain.HerName, Edge - 160, 78, 160, 22, delegate { Reroll(); });
                 rollKey.AccessibleName = "Reroll " + Brain.HerName + ": her topics picked again for the personality and mood chosen";

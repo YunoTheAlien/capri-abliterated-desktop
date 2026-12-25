@@ -32,6 +32,19 @@ public sealed partial class Valley
             lot.Parcel.Design==VillagePlan.Quarry && (p==WorkLane(lot,-1,lot.Front.Z-p.Z) ||
                 p==WorkLane(lot,1,lot.Front.Z-p.Z));
     }
+    // A sign keeps a clear patch in front of it. Rings widen to four blocks,
+    // straight ahead first, then beside, never behind the sign's own row.
+    static readonly Cell[] signRings=Enumerable.Range(1,4).SelectMany(r=>
+        from dx in Enumerable.Range(-r,2*r+1) from dz in Enumerable.Range(0,r+1)
+        where Math.Max(Math.Abs(dx),dz)==r orderby Math.Abs(dx),-dz select new Cell(dx,0,dz)).ToArray();
+    public Cell? SignLanding(VillageLot lot,int id){
+        foreach(var d in signRings){
+            var at=StreetHeight(lot.Sign+d);
+            if(StreetLanding(at,id))return at;
+        }
+        return null;
+    }
+    public const int RescueDistance=100;
     Cell StreetHeight(Cell beside){
         if(Solid(Block(beside)))return beside+headStep;
         return Solid(Block(beside+below))?beside:beside+below;

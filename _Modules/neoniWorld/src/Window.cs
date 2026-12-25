@@ -46,7 +46,7 @@ sealed partial class Window:Form {
     readonly Studio s=new();
     Camera Cam=>s.Cam;
     Plan Home=>s.Home;
-    readonly string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"neoniWorld","Studio");
+    readonly string folder=Path.Combine(BlockPlacer.DataHome.Folder,"neoniWorld","Studio");
     readonly Dictionary<Kind,Bitmap> images=[];
     Gpu? gpu;
     readonly List<Vertex> scratch=new(400000);

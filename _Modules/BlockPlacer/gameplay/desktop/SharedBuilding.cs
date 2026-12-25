@@ -24,6 +24,10 @@ public sealed partial class WorkshopWindow
             if(cmd.Action is PlayAction.Deploy or PlayAction.Deposit or PlayAction.Market){
                 sitePending=false;shade.IsHitTestVisible=true;
                 if(reply.Result.Status==PlayStatus.Applied && cmd.Action==PlayAction.Deploy){
+                    // As solo: a new building that another village can take opens All villages to pick one.
+                    if(reply.View.Site is {Connectable:true} placed && cmd.Site is {} sent && placed.Plan.Front==sent.Front){
+                        OpenDirectory(connect:placed.Plan.Front);return;
+                    }
                     Resume();Hint(reply.Result.Message??"Right-click the letterbox");return;
                 }
             }
@@ -85,6 +89,7 @@ public sealed partial class WorkshopWindow
                 right.Children.Add(VillageButton("Deploy",()=>SendSite(PlayAction.Deploy),true));
             }else{
                 right.Children.Add(BuildingStyle(pick.Style,$"{VillagePlan.Styles[pick.Style]}   ·   Level {pick.Level}"));
+                if(site.Connectable)right.Children.Add(VillageButton("All villages",()=>OpenDirectory(connect:site.Plan.Front)));
                 if(site.Phase==BuildPhase.Supplies){
                     right.Children.Add(SectionBand("MATERIALS NEEDED"));
                     Materials(right,plan,site.PaidWood,site.PaidStone,site.StoneNeeded);

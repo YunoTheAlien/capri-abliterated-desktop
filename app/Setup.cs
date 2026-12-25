@@ -20,10 +20,11 @@ namespace NeonSetup
     {
         internal static string InstallPath { get { return InstallFolder(); } }
         // Stand-ins for the checks: an install into a folder of theirs, listed under a key of theirs, never the PC's own.
-        // Her program in Program Files by default; her files stay in LocalAppData (Packaged.Home).
+        // Her program in Program Files by default; her files in the data folder inside it (Packaged.Home, InstallData).
         internal static Func<string> InstallFolder = delegate { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "DesktopNeon"); };
-        // Her files' folder, where an old Capri of ours moves to.
-        internal static Func<string> DataFolder = delegate { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopNeon"); };
+        // Her files' folder: data inside the install folder. An uninstall reads it beside the folder it removes.
+        internal static readonly Func<string> DefaultData = delegate { return DesktopNeon.InstallData.Of(InstallPath); };
+        internal static Func<string> DataFolder = DefaultData;
         // A folder this Windows user can write in, and, for one they can't, her program laid there by a copy of the setup
         // started as administrator. Stood in by the checks, which never ask Windows for administrator.
         internal static Func<string, bool> CanWrite = Writable;
@@ -218,9 +219,10 @@ namespace NeonSetup
         internal static int Run(string[] args)
         {
             // The copy started as administrator only lays her program files; everything of the user's stays with the setup that asked.
-            if (args.Length == 2 && args[0] == "--lay-files")
+            if ((args.Length == 2 || args.Length == 4) && args[0] == "--lay-files")
             {
-                try { LayFiles(args[1]); return 0; }
+                // With the Windows user who asked: their data folder made and opened to them, the rest of the folder left shut.
+                try { LayFiles(args[1]); if (args.Length == 4) DesktopNeon.InstallData.Grant(args[1], args[2], args[3]); return 0; }
                 catch (Exception error) { Console.Error.WriteLine(error.Message); return 1; }
             }
             string closing = Closing(args);
@@ -634,6 +636,8 @@ namespace NeonSetup
         {
             try
             {
+                // The data folder the fresh lay made, holding only empty folders, gives way to hers.
+                if (Directory.Exists(to) && Directory.Exists(from) && Directory.GetFiles(to, "*", SearchOption.AllDirectories).Length == 0) Directory.Delete(to, true);
                 if (File.Exists(to) || Directory.Exists(to)) { if (left != null) left.Add(Path.GetFileName(from)); return; }
                 if (Directory.Exists(from)) Directory.Move(from, to); else File.Move(from, to);
             }
@@ -662,9 +666,13 @@ namespace NeonSetup
                 File.WriteAllText(Path.Combine(home, "personalSettings", "censored", "lines.md"), "their edit");
                 File.WriteAllText(Path.Combine(home, "mods", "a.capri-mod"), "mod");
                 File.WriteAllText(Path.Combine(home, "brain", "model.bin"), "pack");
+                Directory.CreateDirectory(DesktopNeon.InstallData.Of(home));
+                File.WriteAllText(Path.Combine(DesktopNeon.InstallData.Of(home), "settings.json"), "in data");
             };
             Action lay = delegate
             {
+                // As the real lay does: an empty data folder for this Windows user made beside her programs.
+                Directory.CreateDirectory(DesktopNeon.InstallData.Of(home));
                 File.WriteAllText(Path.Combine(home, AppFile), "new");
                 File.WriteAllText(Path.Combine(home, "Uninstall.exe"), "new");
                 File.WriteAllText(Path.Combine(home, Marker), "Capri desktop companion 0.9.600");
@@ -678,7 +686,7 @@ namespace NeonSetup
                 string failed = CleanLay(home, OldVersion(home), lay, out backup, left);
                 bool fresh = failed == null && left.Count == 0 && File.ReadAllText(Path.Combine(home, AppFile)) == "new" && !File.Exists(Path.Combine(home, AppFile + ".1.bak")) && !File.Exists(Path.Combine(home, "old.dll"));
                 bool carried = File.Exists(Path.Combine(home, "settings.json")) && File.ReadAllText(Path.Combine(home, "personalSettings", "censored", "lines.md")) == "their edit"
-                    && File.Exists(Path.Combine(home, "mods", "a.capri-mod")) && File.Exists(Path.Combine(home, "brain", "model.bin"));
+                    && File.Exists(Path.Combine(home, "mods", "a.capri-mod")) && File.Exists(Path.Combine(home, "brain", "model.bin")) && File.ReadAllText(Path.Combine(DesktopNeon.InstallData.Of(home), "settings.json")) == "in data";
                 bool aside = Path.GetFileName(backup) == UpdateBackup + "0.9.500" && File.ReadAllText(Path.Combine(backup, AppFile)) == "old" && File.Exists(Path.Combine(backup, "old.dll")) && !File.Exists(Path.Combine(backup, "settings.json"));
                 if (!fresh || !carried || !aside) wrong.Add("a clean update: laid fresh " + fresh + ", hers carried back " + carried + ", the old programs aside " + aside + " (" + failed + ")");
                 if (PutBack(home) != null || File.ReadAllText(Path.Combine(home, AppFile)) != "old" || !File.Exists(Path.Combine(home, "old.dll")) || UpdateBackups(home).Count != 0 || !File.Exists(Path.Combine(home, "settings.json")))
@@ -691,7 +699,7 @@ namespace NeonSetup
                 if (failed == null || File.ReadAllText(Path.Combine(home, AppFile)) != "old" || !File.Exists(Path.Combine(home, "settings.json")) || !File.Exists(Path.Combine(home, "old.dll")) || Directory.Exists(backup))
                     wrong.Add("a lay that failed didn't put her folder back as it was: " + failed);
                 if (wrong.Count > 0) throw new Exception("A clean update went wrong: " + string.Join("; ", wrong.ToArray()));
-                checks.Add("PASS a clean update: her folder moved aside beside her real one, the programs laid fresh, her settings, edited files, mods and packs carried back, old programs, spares and a stray library left aside; the version from before put back whole; a clean start clears what was aside; a lay that fails puts everything back");
+                checks.Add("PASS a clean update: her folder moved aside beside her real one, the programs laid fresh, her settings, edited files, mods, packs and data folder carried back over the fresh empty one, old programs, spares and a stray library left aside; the version from before put back whole; a clean start clears what was aside; a lay that fails puts everything back");
             }
             finally { try { Directory.Delete(scratch, true); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
         }
@@ -890,7 +898,7 @@ namespace NeonSetup
         {
             try
             {
-                using (Process laying = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--lay-files " + (char)34 + destination.TrimEnd((char)92) + (char)34) { Verb = "runas", UseShellExecute = true }))
+                using (Process laying = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--lay-files " + (char)34 + destination.TrimEnd((char)92) + (char)34 + " " + DesktopNeon.InstallData.Me() + " " + (char)34 + DesktopNeon.InstallData.MyName() + (char)34) { Verb = "runas", UseShellExecute = true }))
                 {
                     laying.WaitForExit();
                     if (laying.ExitCode != 0) throw new IOException("DesktopNeon's files couldn't be put in " + destination + ".");
@@ -921,7 +929,7 @@ namespace NeonSetup
                 }
             }
             ClearTempCopies();
-            if (CanWrite(destination)) LayFiles(destination);
+            if (CanWrite(destination)) { LayFiles(destination); DesktopNeon.InstallData.Grant(destination, null, DesktopNeon.InstallData.MyName()); }
             else if (quiet) throw new IOException("Installing into " + destination + " needs administrator. Run the setup as administrator, or pick another folder.");
             else LayElevated(destination);
             string version = Companion.Built;
@@ -1621,6 +1629,8 @@ namespace NeonSetup
             try
             {
                 destination = Path.GetFullPath(folder);
+                string removing = destination;
+                if (ReferenceEquals(DataFolder, DefaultData)) DataFolder = delegate { return DesktopNeon.InstallData.Of(removing); };
                 if (!Marked(destination)) throw new IOException("The DesktopNeon install marker could not be verified in " + destination + ".");
                 // Program Files: removed by a copy run as administrator, asked once before anything is touched.
                 elevatingAlso = also ?? "";
@@ -1665,9 +1675,17 @@ namespace NeonSetup
                     }
                     left = RemoveShortcuts(destination);
                     left.AddRange(RemoveHers(destination, also));
-                    // Her files kept apart from her program (LocalAppData) go the same way.
+                    // Her files in the data folder go the same way, and the folder once empty.
                     string data = DataFolder();
-                    if (!Same(data, destination) && Directory.Exists(data)) left.AddRange(RemoveHers(data, also));
+                    if (!Same(data, destination) && Directory.Exists(data))
+                    {
+                        left.AddRange(RemoveHers(data, also));
+                        // Her folder for this Windows user once empty, then data once no other Windows user's is left in it.
+                        foreach (string empty in new[] { data, Path.GetDirectoryName(data) })
+                            try { if (Inside(empty, destination) && Directory.Exists(empty) && Directory.GetFileSystemEntries(empty).Length == 0) Directory.Delete(empty); }
+                            catch (IOException) { }
+                            catch (UnauthorizedAccessException) { }
+                    }
                     SetupFiles.Unmark(destination);
                 }
                 catch

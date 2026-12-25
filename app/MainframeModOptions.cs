@@ -85,8 +85,9 @@ namespace DesktopNeon
                 for (int i = 0; i < Companion.PetRates.Needs.Length; i++)
                 {
                     int need = i;
-                    OptionSlider(panel, Companion.PetRates.Needs[i], steps, ref y,
+                    Slider rate = OptionSlider(panel, Companion.PetRates.Needs[i], steps, ref y,
                         delegate { return neonApp.PetRate(need) - 1; }, delegate(int at) { neonApp.SetPetRate(need, at + 1); });
+                    ExactTip(rate, "How much her " + Companion.PetRates.Needs[i].ToLowerInvariant() + " rises each time it is cared for. 1x is normal; 10x fills it ten times as fast.");
                 }
             }
             panel.Span = y - 6 + panelGap;
@@ -176,6 +177,10 @@ namespace DesktopNeon
             Controls.Add(toggle);
             string topic = panel.Mod == "options/" + Companion.SaverModId ? (Equals(item.Tag, "savers:all") ? "Screensavers" : "Look") : "Switch";
             Explain(toggle, topic, "MainframeModOptions.cs", null, toggle.AccessibleName);
+            // The switch's own tip, as Toggles shows it, over the line every mod switch shares.
+            string own = ToggleSheet.TipFor(item.Text);
+            if (own == null && !string.IsNullOrEmpty(item.ToolTipText) && item.ToolTipText.Length > 20) own = item.ToolTipText;
+            ExactTip(toggle, own);
             panel.Offsets[toggle] = y;
             y += Row;
             inlineOptions[toggle] = delegate
@@ -204,7 +209,7 @@ namespace DesktopNeon
 
         private static readonly string[] SaverSliderTopics = { "After", "See through", "Size", "Speed", "Flashing", "Density" };
 
-        private void OptionSlider(Panel panel, string label, string[] steps, ref int y, Func<int> get, Action<int> set, string group = null)
+        private Slider OptionSlider(Panel panel, string label, string[] steps, ref int y, Func<int> get, Action<int> set, string group = null)
         {
             int indent = string.IsNullOrEmpty(group) ? 0 : 14;
             Note name = new Note { Text = label, Font = Font, ForeColor = Rose, AutoSize = false, AutoEllipsis = true,
@@ -220,6 +225,7 @@ namespace DesktopNeon
             y += Row;
             inlineOptions[slider] = delegate { int at = get(); if (slider.Value != at) slider.Value = at; };
             slider.Released += delegate { if (!readingOptions) { set(slider.Value); SyncModOptions(); } };
+            return slider;
         }
     }
 }

@@ -306,8 +306,8 @@ namespace DesktopNeon
         private void CheckHintText(SettingHint hint)
         {
             string prefix = hint.Text;
-            if (prefix.EndsWith(" Ask Capri for more", StringComparison.Ordinal)) prefix = prefix.Substring(0, prefix.Length - " Ask Capri for more".Length).TrimEnd('.');
-            if (prefix.Length == 0 || !(hint.Exact ?? HintCard.Unpathed(hint.Topic.Facts)).StartsWith(prefix, StringComparison.Ordinal) || hint.Control.AccessibleDescription != hint.Text || hint.Exact != null && hint.Text != hint.Exact)
+            if (prefix.EndsWith(" Ask her for more", StringComparison.Ordinal)) prefix = prefix.Substring(0, prefix.Length - " Ask her for more".Length).TrimEnd('.');
+            if (prefix.Length == 0 || !Brain.AsHer(hint.Exact ?? HintCard.Unpathed(hint.Topic.Facts)).StartsWith(prefix, StringComparison.Ordinal) || hint.Control.AccessibleDescription != hint.Text || hint.Exact != null && hint.Text != Brain.AsHer(hint.Exact))
                 throw new Exception("A tip differs from SelfKnow or AccessibleDescription: " + hint.Title);
             using (Font ink = HintCard.Ink(Unit()))
                 if (TextRenderer.MeasureText(hint.Text, ink, new Size(Math.Max(1, Px(332)), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl).Height > ink.Height * 6)

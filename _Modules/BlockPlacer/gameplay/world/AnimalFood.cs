@@ -67,7 +67,7 @@ public static class AnimalFood
         return feeds;
     }
     public static string Label(Tile t){
-        if(!Feeds.TryGetValue(t,out var feed))return Names.GetValueOrDefault(t)??t.ToString();
+        if(!Feeds.TryGetValue(t,out var feed))return Names.GetValueOrDefault(t)??(Items.IsMod(t)?Items.Label(t):t.ToString());
         string size=feed.Size switch{1=>"Small",2=>"Medium",_=>"Large"};
         string kind=feed.Diet switch{Diet.Greens=>"veg",Diet.Fish=>"fish",_=>"meat"};
         return size+(feed.Crystal?" crystal ":" ")+kind+" feed";

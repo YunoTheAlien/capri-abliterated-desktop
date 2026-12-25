@@ -14,7 +14,10 @@ public sealed partial class ExplorerState
     }
     // Each ingredient uses a disjoint pool. The same order drives the preview
     // and the payment, including binding assembled from more than one stack.
-    public static readonly IReadOnlyDictionary<Tile,Formula> Recipes=new Dictionary<Tile,Formula>{
+    // Mods add or replace recipes through RecipeTable; none is ever removed.
+    public static IReadOnlyDictionary<Tile,Formula> Recipes=>recipes;
+    internal static void SetRecipe(Tile output,Formula recipe)=>recipes[output]=recipe;
+    static readonly Dictionary<Tile,Formula> recipes=new Dictionary<Tile,Formula>{
         [Spot]=new(Air,1,650,new(3,Pebble),new(4,Stick)),
         [FlintAxeHead]=new(Spot,1,850,new Ingredient(1,Flint)),
         [FlintPickHead]=new(Spot,1,850,new Ingredient(1,Flint)),

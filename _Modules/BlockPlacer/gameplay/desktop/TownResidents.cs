@@ -169,7 +169,8 @@ public sealed partial class WorkshopWindow
                     right.Children.Add(Text(new string('♥',n)+new string('♡',person.HeartLimit-n),18,gold,true));
                 }
                 right.Children.Add(SectionBand("VILLAGE",Land.VillageOf(lot).Name));
-                if(!manage)right.Children.Add(VillageButton("All villages",OpenVillages));
+                if(Land.CanConnect(lot,Seat))right.Children.Add(VillageButton("All villages",()=>ConnectVillage(lot)));
+                else if(!manage)right.Children.Add(VillageButton("All villages",OpenVillages));
                 if(choosingResident)BuildingControls(right,lot,Refresh);
                 BuildingStorage(right,lot,Refresh);
             }

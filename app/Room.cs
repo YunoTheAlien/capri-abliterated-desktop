@@ -71,7 +71,7 @@ namespace DesktopNeon
             camera.Send(jpeg);
         }
 
-        // Room off DesktopNeon Camera, so Capri only can have it.
+        // Room off DesktopNeon Camera, so Her only can have it.
         private void RoomOff()
         {
             NeonCamera camera;
@@ -189,7 +189,7 @@ namespace DesktopNeon
             }
             checks.Add("PASS RoomHost serves the Room page from 127.0.0.1 behind its token, fetching only the page's own files once each with a GET, refuses a wrong token or a climbing path, answers DesktopNeon Camera's state and install, and hands the frames on");
 
-            // The two feeds take turns: a Room frame is dropped once Capri only has the camera.
+            // The two feeds take turns: a Room frame is dropped once Her only has the camera.
             try
             {
                 roomFeed = false;
@@ -199,7 +199,7 @@ namespace DesktopNeon
                 if (!none) throw new Exception("A Room frame reached DesktopNeon Camera while Room wasn't the feed.");
             }
             finally { roomFeed = feedWas; }
-            checks.Add("PASS Room and Capri only take turns on DesktopNeon Camera: a Room frame is dropped while Room isn't the feed");
+            checks.Add("PASS Room and Her only take turns on DesktopNeon Camera: a Room frame is dropped while Room isn't the feed");
         }
 #endif
     }

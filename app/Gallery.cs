@@ -25,7 +25,7 @@ namespace DesktopNeon
             {
                 mainframe.WindowState = FormWindowState.Normal;
                 mainframe.Show();
-                foreach (int percent in new[] { 100, 150 })
+                foreach (int percent in new[] { 100, 125, 150 })
                 {
                     string at = "-" + percent;
                     mainframe.LayoutScale(96 * percent / 100, 100);
@@ -321,6 +321,12 @@ namespace DesktopNeon
             ScrollPage(0);
             ShowSetupPage(true);
             page("setup");
+            // After Use, the custom model's note reads under it; FALLBACK's rows keep clear of it.
+            customNote.Text = "Custom model set: qwen3:8b";
+            ShowSetupPage(true);
+            page("setup-note");
+            customNote.Text = "";
+            ShowSetupPage(true);
             ShowMods(true);
             PickPlugins(false);
             page("mods");

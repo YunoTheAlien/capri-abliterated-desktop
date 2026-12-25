@@ -21,7 +21,7 @@ namespace DesktopNeon
 
         private bool FollowUpAllowed()
         {
-            return preferences.FollowUps && !quitting && !Hushed && working == null && !MidJob(job) && agent == null
+            return preferences.FollowUps && !quitting && !HushedFor(ChatRow.Chatty) && working == null && !MidJob(job) && agent == null
                 && (!chatting || local && earsReady) && !typer.Visible && !pushing && !transcribing;
         }
 

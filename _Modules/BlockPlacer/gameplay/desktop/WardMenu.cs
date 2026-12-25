@@ -8,7 +8,7 @@ public sealed partial class WorkshopWindow
 {
     void WardPanel(){
         var w=editingWard!;
-        var body=SiteFrame("VILLAGE WARD",620);
+        var body=SiteFrame(w.Flatten?"AREA FLATTEN":"VILLAGE WARD",620);
         var columns=TableLine(304,0);body.Children.Add(columns);
         var zone=new StackPanel();var list=new StackPanel();
         At(columns,0,WornPanel(zone));At(columns,1,WornPanel(list));
@@ -29,15 +29,27 @@ public sealed partial class WorkshopWindow
         var message=Text("",13,gold,true);body.Children.Add(message);
         var allowed=new HashSet<int>(w.Allowed);
         var entries=new StackPanel();
-        list.Children.Add(SectionBand("ALLOWED"));
-        var row=Line();var id=Input("");
-        row.Children.Add(id);
-        row.Children.Add(VillageButton("Add ID",()=>{
-            if(int.TryParse(id.Text,out int n) && n>0 && allowed.Count<128){allowed.Add(n);id.Clear();Names();}
-        }));
-        list.Children.Add(row);
-        list.Children.Add(new ScrollViewer{Content=entries,Height=243,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        // An area flatten blocks nobody; its column shows what it has collected.
+        if(w.Flatten){
+            list.Children.Add(SectionBand("STORE"));
+            var stock=Land.Contents(w.At)?.Where(e=>e.Value>0).OrderBy(e=>e.Key.ToString()).ToArray()??[];
+            foreach(var (kind,n) in stock){
+                var line=Line();line.Children.Add(ItemArt(kind,24));line.Children.Add(Text(Label(kind)+"  "+n,14,bright));
+                entries.Children.Add(line);
+            }
+            if(stock.Length==0)entries.Children.Add(Text("Empty",14,muted));
+        }else{
+            list.Children.Add(SectionBand("ALLOWED"));
+            var row=Line();var id=Input("");
+            row.Children.Add(id);
+            row.Children.Add(VillageButton("Add ID",()=>{
+                if(int.TryParse(id.Text,out int n) && n>0 && allowed.Count<128){allowed.Add(n);id.Clear();Names();}
+            }));
+            list.Children.Add(row);
+        }
+        list.Children.Add(new ScrollViewer{Content=entries,Height=w.Flatten?287:243,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         void Names(){
+            if(w.Flatten)return;
             entries.Children.Clear();
             var nearby=Land.Lots.Where(l=>Math.Abs(l.Front.X-w.At.X)<=64 && Math.Abs(l.Front.Z-w.At.Z)<=64).SelectMany(l=>l.Staff).ToArray();
             foreach(int n in allowed.Concat(nearby.Select(t=>t.Look+1)).Distinct().ToArray()){

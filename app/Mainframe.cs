@@ -176,6 +176,8 @@ namespace DesktopNeon
         private readonly Key hideKeys;
         private readonly Key quietKeys;
         private readonly Key pushKeys;
+        private readonly Key micModeKey;
+        private readonly ContextMenuStrip micModeMenu;
         private readonly Key gameKeys;
         private readonly Key frameKeys;
         private readonly Toggle gamingMode;
@@ -220,7 +222,7 @@ namespace DesktopNeon
         private readonly Key careEdit;
         private readonly ContextMenuStrip careMenu;
         private readonly Toggle liveReactions;
-        private readonly Toggle gameSounds;
+        private readonly Toggle gameSounds, talkFullScreen;
         private readonly Toggle clipGames;
         private readonly Toggle clipMoments;
         private readonly Toggle fastHands, instantReflex;
@@ -420,6 +422,10 @@ namespace DesktopNeon
         private readonly Readout bubbleName;
         private readonly Slider comments;
         private readonly Readout commentsName;
+        // Banter: one switch, shown in each Settings group that names it (Chat and Games, under Comments).
+        private readonly Toggle banter;
+        private readonly Slider gapMin, gapMax;
+        private readonly Readout gapMinName, gapMaxName;
         private readonly Toggle intro;
         private readonly Toggle typing;
         private readonly Toggle listenNeon;
@@ -768,7 +774,7 @@ namespace DesktopNeon
             perch = Lower(Make("Ride cursor", 256, MainRowAt + v, 100, 28, delegate { neonApp.TogglePerch(); }));
             Lower(Make("Check for updates", 28, UpdatesRowAt + v, 138, 28, delegate { neonApp.CheckUpdates(); }));
             Key help = Lower(Make("Help", 174, UpdatesRowAt + v, 58, 28, delegate { neonApp.OpenHelp(); }));
-            help.AccessibleName = "Help: ask Capri on the website";
+            help.AccessibleName = "Help: ask her on the website";
             // Wide enough for Cascadia Mono, the first fallback face, which runs wider than Consolas.
             Key quit = Lower(Make("Quit DesktopNeon", 240, UpdatesRowAt + v, 116, 28, delegate { neonApp.Quit(); }));
             quit.Accent = Hot;
@@ -916,7 +922,9 @@ namespace DesktopNeon
             languageMenu.Opened += delegate { KeepLanguageMenu(languageMenu); };
             languages = (Key)talkRows["I speak"];
             languages.AccessibleName = "I speak: the language you speak, which her ears, menus and replies follow";
-            FillLanguages(Screen.FromRectangle(Bounds).WorkingArea);
+            // Its rows are made each time it opens (ShowLanguages), so the build makes only the current language's row: the
+            // whole menu, sized to the screen, was a tenth of a second of her start.
+            languageCurrent = LanguageCurrent();
             // The language of her replies, apart from I speak, which stays what they speak (Lachu).
             answerMenu = Dropdown();
             answerMenu.AccessibleName = "The language she answers in";
@@ -1003,8 +1011,8 @@ namespace DesktopNeon
             Dictionary<string, Control> keyRows = HerPanel(KeysTree, 0, 648, small);
             talkKeys = (Key)keyRows["Talk: Ctrl + Alt + V"];
             talkKeys.AccessibleName = "Her talk key. Click, press new keys, then Confirm";
-            muteKeys = (Key)keyRows["Mute mic: Ctrl + Alt + N"];
-            muteKeys.AccessibleName = "Her mute key. Click, press new keys, then Confirm";
+            muteKeys = (Key)keyRows["Mic toggle: Ctrl + Alt + N"];
+            muteKeys.AccessibleName = "Her mic toggle key: each press opens or closes your mic. Click, press new keys, then Confirm, or Off";
             typeKeys = (Key)keyRows["Type: Ctrl + Alt + T"];
             typeKeys.AccessibleName = "Her typing key. Click, press new keys, then Confirm";
             hideKeys = (Key)keyRows["Hide/show: Ctrl + Alt + H"];
@@ -1014,6 +1022,11 @@ namespace DesktopNeon
             // Hold to talk, on any key or mouse button. It's read rather than taken, so it still does its own job in a game.
             pushKeys = (Key)keyRows["Push to talk: not set"];
             pushKeys.AccessibleName = "Her push-to-talk key: hold it to talk to her, with a game in front too. Click, press a key or a mouse button, then Confirm";
+            // Voice activation: her ears hear by themselves. Push to talk: the mic opens only while the push key is held.
+            micModeMenu = Dropdown();
+            micModeMenu.AccessibleName = "Mic mode choices";
+            micModeKey = (Key)keyRows["Mic mode"];
+            micModeKey.AccessibleName = "Mic mode: Voice activation or Push to talk";
             gameKeys = (Key)keyRows["Gaming Mode: Ctrl + Alt + G"];
             gameKeys.AccessibleName = "Her Gaming Mode key: she reacts to your game until you close it. Click, press new keys, then Confirm";
             frameKeys = (Key)keyRows["Mainframe: Ctrl + Alt + M"];
@@ -1028,7 +1041,7 @@ namespace DesktopNeon
             cancelKeys = (Key)keyRows["Cancel"];
             cancelKeys.AccessibleName = "Cancel and keep her old keys";
             clearKeys = (Key)keyRows["Off"];
-            clearKeys.AccessibleName = "Turn her push-to-talk key off";
+            clearKeys.AccessibleName = "Turn this key off";
             confirmKeys.Visible = cancelKeys.Visible = clearKeys.Visible = false;
             // One line under the Mainframe key's row, with a row of its own before GAMES (KeysNoteRow): a note that wrapped
             // ran into GAMES' heading. A longer one ends in "..." and the whole of it shows on hover, as the voice note does.
@@ -1203,13 +1216,17 @@ namespace DesktopNeon
             customNote.AutoEllipsis = true;
             customNote.Size = new Size(328, 28);
             customNote.Text = "";
+            // Shown only with words in it: empty, the spacing guide passes it by, and its box painted the page's ground over
+            // whichever FALLBACK row came to sit under it.
+            customNote.Visible = false;
+            customNote.TextChanged += delegate { customNote.Visible = customNote.Text.Length > 0; };
             // Local fallback: the cloud stays first, and this says whether a local brain answers when it does not.
             // Which one is the dropdown under it, filled from what Refresh can find; with none, it offers to set
             // her own up as the backup.
             Dictionary<string, Control> fallbackRows = HerPanel(BrainFallbackTree, c, 330, small, false);
-            // Online fallback is the Cognition engine's one switch, the same as its rows in Toggles and Settings.
+            // Online fallback is its own switch, apart from the Cognition engine's: on, a free brain takes whole asks.
             onlineFallback = (Toggle)fallbackRows["Online fallback"];
-            onlineFallback.AccessibleName = "Online fallback. The Cognition engine: her free online brains answer when her own brain doesn't";
+            onlineFallback.AccessibleName = "Online fallback. A free online brain answers in full when no key is in use, or when her brain fails or refuses";
             localFallback = (Toggle)fallbackRows["Local fallback"];
             localFallback.AccessibleName = "Local fallback. When the cloud brain doesn't answer, a local brain on this PC answers instead";
             // The list the dropdown under it shows is a library, made while she finds her brain at start and kept. Only this
@@ -1302,6 +1319,14 @@ namespace DesktopNeon
             comments = (Slider)games["Comments"];
             comments.AccessibleName = "How chatty she is. Off stops game comments, in Gaming Mode too; Events only waits for game events. Chatty talks every 0 to 3 minutes and Annoying every minute, outside games too, through Watch my screen or Check in on me";
             commentsName = new Readout(comments);
+            gapMin = (Slider)games["Conversation gap min"];
+            gapMin.AccessibleName = "Conversation gap min. The shortest pause between her lines while you banter";
+            gapMinName = new Readout(gapMin);
+            gapMax = (Slider)games["Conversation gap max"];
+            gapMax.AccessibleName = "Conversation gap max. The longest pause between her lines while you banter";
+            gapMaxName = new Readout(gapMax);
+            banter = (Toggle)games["Banter"];
+            banter.AccessibleName = "Banter. A running conversation with you about you and what you're doing, at the pace people talk";
             // Her live reactions, on by default, under Comments since they only run while her comments do.
             liveReactions = (Toggle)games["Live reactions"];
             liveReactions.AccessibleName = "Live reactions. Quick lines on the right of a full-screen game when something happens, while her game comments run. Mute her keeps them as text";
@@ -1309,6 +1334,9 @@ namespace DesktopNeon
             // deaths and kills still count.
             gameSounds = (Toggle)games["Game sounds"];
             gameSounds.AccessibleName = "Game sounds. Big bursts of your game's sound count as moments for her reactions and comments. Off, she ignores them and still reacts to hits, deaths and kills";
+            // Talk in full screen, on by default, under Game sounds: off, full screen holds back the lines she starts on her own.
+            talkFullScreen = (Toggle)games["Talk in full screen"];
+            talkFullScreen.AccessibleName = "Talk in full screen. On, she talks over full-screen games and apps as usual. Off, full screen holds back her check-ins, jokes, news and nudges";
             gamingMode = (Toggle)games["Gaming Mode"];
             gamingMode.AccessibleName = "Gaming Mode. She reacts to your game until you close it. Asking her to activate gaming mode turns it on. Works best on MAX INTELLIGENCE.";
             fastHands = (Toggle)games["Fast hands in games"];
@@ -1318,6 +1346,7 @@ namespace DesktopNeon
             gameMute = (Toggle)games["Mute her"];
             gameMute.AccessibleName = "Mute her. She stops talking on her own until you turn this off, and still answers when you talk to her";
             fastHands.AccessibleName = "Fast hands in games. On a Claude key she plays games on Claude Haiku, which moves about three times faster and costs far less. When she's stuck she asks the brain you picked, or Claude Sonnet if that's Haiku, and chat stays on the brain you picked";
+            int clipsFrom = Controls.Count;
             Dictionary<string, Control> clipRows = HerPanel(ClipsTree, 0, 1186, small);
             clipHead = (Head)clipRows["CLIPS"];
             clipGames = (Toggle)clipRows["Clip my games"];
@@ -1344,6 +1373,9 @@ namespace DesktopNeon
             clipBits.AccessibleName = "H.264 video bitrate target; higher values make larger files";
             BuildWeather(1514);
             BuildDoomscroll(1642);
+            // CLIPS, WEATHER and DOOMSCROLL make room for the three Banter rows in GAMES (Conversation gap min and max,
+            // Banter); a panel takes the rows between its heading and the next, so GAMES' last rows would land in CLIPS.
+            for (int belowGames = clipsFrom; belowGames < Controls.Count; belowGames++) Controls[belowGames].Top += Row * 3;
             int gamesTo = Controls.Count;
             // DANGER ZONE, built below everything else on the left, out of every shift above; its stock place is last.
             BuildDangerZone(2400);
@@ -1438,6 +1470,7 @@ namespace DesktopNeon
             bottomRim.BringToFront();
             PrepareHints();
             RememberLayout(this);
+            BuildChatOrder();
             Searching();
             Sync();
             Application.AddMessageFilter(this);
@@ -1613,7 +1646,7 @@ namespace DesktopNeon
                 showVault();
                 showing = false;
                 Button pickVault = DialogButton("Browse", 392, 42, 112, Neon.SheetDim);
-                Label vaultNote = Hint(neonApp.Vault.Length > 0 ? neonApp.VaultHere ? "She saves her memories to " + System.IO.Path.GetFileName(Companion.NotesIn(neonApp.Vault)) + "." : "That vault wasn't there when she started, so she's using her own notes." : vaults.Count > 0 ? "Pick one of your Obsidian vaults and her memories go in a Capri Memories note there." : "No Obsidian vaults found on this PC. Open one in Obsidian first, or Browse to a note.", 78, 34);
+                Label vaultNote = Hint(neonApp.Vault.Length > 0 ? neonApp.VaultHere ? "She saves her memories to " + System.IO.Path.GetFileName(Companion.NotesIn(neonApp.Vault)) + "." : "That vault wasn't there when she started, so she's using her own notes." : vaults.Count > 0 ? "Pick one of your Obsidian vaults and her memories go in a note there." : "No Obsidian vaults found on this PC. Open one in Obsidian first, or Browse to a note.", 78, 34);
                 Action<string> useVault = delegate(string chosen)
                 {
                     vaultNote.Text = neonApp.SetVault(chosen);
@@ -1877,6 +1910,12 @@ namespace DesktopNeon
         // settings tool's check.
         internal bool LanguageIs(string language)
         {
+            // The menu is filled when it opens; before that, the language shown on its key is the one picked.
+            if (languageMenu.Items.Count == 0)
+            {
+                for (int row = 0; row < Brain.Languages.GetLength(0); row++) if (Brain.Languages[row, 1] == language) return languages.Text == Brain.Languages[row, 0];
+                return false;
+            }
             bool found = false;
             foreach (ToolStripMenuItem item in LanguageItems(languageMenu.Items))
                 if ((string)item.Tag == language) { if (!item.Checked) return false; found = true; }
@@ -1927,7 +1966,7 @@ namespace DesktopNeon
             languageMenu.Font = Font;
             if (languageFont != null) { languageFont.Dispose(); languageFont = null; }
             languageMenu.Items.Add(LanguageItem(0));
-            languageCurrent = Choice("", true, delegate { neonApp.SetLanguage((string)languageCurrent.Tag); neonApp.ShowFreeVoices(); Sync(); });
+            languageCurrent = LanguageCurrent();
             languageMenu.Items.Add(languageCurrent);
             languageMenu.Items.Add(new ToolStripSeparator());
             List<int> rows = new List<int>();
@@ -1939,6 +1978,11 @@ namespace DesktopNeon
             languageCurrent.Available = true;
             FitLanguages(area);
             languageCurrent.Available = current;
+        }
+
+        private ToolStripMenuItem LanguageCurrent()
+        {
+            return Choice("", true, delegate { neonApp.SetLanguage((string)languageCurrent.Tag); neonApp.ShowFreeVoices(); Sync(); });
         }
 
         private void LanguageRows(ToolStripDropDown menu, List<int> rows, Rectangle area, bool root)
@@ -3790,7 +3834,8 @@ namespace DesktopNeon
         private void KeepOnScreen()
         {
             if (!Visible || WindowState != FormWindowState.Normal) return;
-            Point kept = KeptIn(Bounds, Fits.Area(this));
+            // Read from Windows directly: a Screen built here took 80 ms just after her first show.
+            Point kept = KeptIn(Bounds, Fits.StandIn.IsEmpty ? Ledges.WorkAreaOf(Bounds) : Fits.StandIn);
             if (kept != Location) Location = kept;
         }
 
@@ -4375,6 +4420,9 @@ namespace DesktopNeon
             return false;
         }
 
+        // A pop-out's rail is narrower than the Mainframe's: its bands stop this far in.
+        private const float SheetRail = 12;
+
         private static void DrawBand(Graphics graphics, RectangleF band, float s, Head head = null)
         {
             bool ruled = head == null || !head.Unruled, banded = head == null || !head.RuleOnly, titled = head != null && head.Titled;
@@ -4418,8 +4466,9 @@ namespace DesktopNeon
                 Head head = child as Head;
                 if (head == null || head.Span <= 0 || !head.Visible || head.Plateless || head.Left >= window.ClientSize.Width) continue;
                 RectangleF band = head.Band(s);
-                // The armour's bands stop inside the frame's rails, never under them.
-                if (Armour.On && frame != null) band = RectangleF.FromLTRB(Math.Max(band.Left, Armour.Inside * s), band.Top, Math.Min(band.Right, window.ClientSize.Width - Armour.Inside * s), band.Bottom);
+                // The armour's bands stop inside the frame's rails, never under them, on every window of hers.
+                float rail = (frame != null ? Armour.Inside : SheetRail) * s;
+                if (Armour.On) band = RectangleF.FromLTRB(Math.Max(band.Left, rail), band.Top, Math.Min(band.Right, window.ClientSize.Width - rail), band.Bottom);
                 if (band.Bottom <= y || band.Top >= y + control.Height || band.Right <= x || band.Left >= x + control.Width || band.Bottom <= covered) continue;
                 if (band.Top >= covered) { DrawBand(graphics, band, s, head); continue; }
                 GraphicsState under = graphics.Save();
@@ -4661,7 +4710,7 @@ namespace DesktopNeon
             if (disposing) { slideHold.Stop(); slideHold.Dispose(); pictureTimer.Stop(); pictureTimer.Dispose(); pictureForget.Stop(); pictureForget.Dispose(); DropPicture(); }
             if (disposing) { glide.Stop(); glide.Dispose(); pulse.Stop(); pulse.Dispose(); if (languageFont != null) languageFont.Dispose(); if (answerFont != null) answerFont.Dispose(); }
             if (disposing) DisposeHints();
-            if (disposing) { speakerMenu.Dispose(); screenMenu.Dispose(); if (miniMenu != null) miniMenu.Dispose(); }
+            if (disposing) { speakerMenu.Dispose(); screenMenu.Dispose(); micModeMenu.Dispose(); if (miniMenu != null) miniMenu.Dispose(); }
             if (disposing) { Application.RemoveMessageFilter(this); modelMenu.Dispose(); freeKeyMenu.Dispose(); planMenu.Dispose(); voiceMenu.Dispose(); speechModelMenu.Dispose(); micMenu.Dispose(); languageMenu.Dispose(); freeMenu.Dispose(); careMenu.Dispose(); hearingMenu.Dispose(); pronounMenu.Dispose(); mixInputMenu.Dispose(); mixOutputMenu.Dispose(); }
             if (disposing && languageFont != null) languageFont.Dispose();
             base.Dispose(disposing);
@@ -4694,6 +4743,9 @@ namespace DesktopNeon
             miniGames.AccessibleName = "Play a mini-game with " + Brain.HerName;
             if (chimeListening != null)
                 chimeListening.AccessibleName = Brain.Called("Listening. Three soft rising ticks when Hey Capri opens her ears");
+            if (blackwallNote != null) blackwallNote.Text = Brain.Called(Security.Short);
+            // Her tips carry her name too: fitted again for the new one.
+            if (hintRows.Count > 0) DescribeHints();
         }
 
         internal void Restore()
@@ -4702,6 +4754,7 @@ namespace DesktopNeon
             restoringFullScreen = busy || neonApp.FullScreenDisplay;
             try
             {
+                if (!IsHandleCreated && !loaded) LaidOutFirst();
                 if (!Visible) Show();
                 if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
                 // A spot on no screen (a screen unplugged, or one saved while it was minimised) comes up where they are.
@@ -4714,6 +4767,20 @@ namespace DesktopNeon
                 Activate();
             }
             finally { restoringFullScreen = busy; }
+        }
+
+        // Its first show laid out while its controls have no windows yet, a quarter of the cost. OnLoad reads its screen
+        // again once placed and lays it out again only if that screen's scale or room differs.
+        private void LaidOutFirst()
+        {
+            try
+            {
+                IntPtr made = Handle;
+                monitorDpi = (int)Math.Round(DeviceScale() * 96);
+                loaded = true;
+                try { Rezoom(Wanted()); } finally { loaded = false; monitorDpi = 0; }
+            }
+            catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
         }
 
         // Her mainframe tool: opens Mainframe at one of its pages (SETUP for her brain, its fallback and her voice) and scrolls
@@ -4811,7 +4878,7 @@ namespace DesktopNeon
                 listenWindow.Enabled = neonApp.ListenNeonOn;
             }
             if (localFallback != null) localFallback.Checked = neonApp.LocalFallback;
-            if (onlineFallback != null) onlineFallback.Checked = neonApp.BetterConversationsOn;
+            if (onlineFallback != null) onlineFallback.Checked = neonApp.OnlineFallbackOn;
             neonApp.NoteLocalBrain();
             if (fallbackBrain != null) fallbackBrain.Text = neonApp.FallbackBrainName;
             ShowFallbackRefresh();
@@ -4853,6 +4920,7 @@ namespace DesktopNeon
             ShowPersonality();
             liveReactions.Checked = neonApp.ReactionsOn;
             gameSounds.Checked = neonApp.GameSoundsOn;
+            talkFullScreen.Checked = neonApp.TalkFullScreenOn;
             clipGames.Checked = neonApp.ClipsOn;
             clipMoments.Checked = neonApp.ClipMomentsOn;
             ClipSettings recording = neonApp.ClipOptions;
@@ -4897,6 +4965,7 @@ namespace DesktopNeon
             popsName.Text = neonApp.PopRange ? neonApp.PopMin + " to " + neonApp.PopMax + " min" : PopNames[pops.Value];
             dance.Checked = neonApp.Dancing;
             moodPranks.Checked = neonApp.MoodPranksAllowed;
+            SyncChatOrder();
             patStroke.Value = neonApp.PatStroke;
             upsetChaos.Checked = neonApp.UpsetChaos;
             legacyStand.Checked = neonApp.LegacyStand;
@@ -4911,9 +4980,15 @@ namespace DesktopNeon
             bubbleName.Text = BubbleNames[bubble.Value];
             comments.Value = neonApp.CommentPaceShown;
             commentsName.Text = Commentary.PaceNames[comments.Value];
+            banter.Checked = neonApp.BanterOn;
+            gapMin.Value = neonApp.BanterMinStep;
+            gapMinName.Text = Companion.BanterGapNames[neonApp.BanterMinStep];
+            gapMax.Value = neonApp.BanterMaxStep;
+            gapMaxName.Text = Companion.BanterGapNames[neonApp.BanterMaxStep];
             intro.Checked = neonApp.Intro;
             typing.Checked = neonApp.TypingSound;
             listenNeon.Checked = neonApp.ListenNeonOn;
+            micModeKey.Text = neonApp.MicModeName;
             ShowHdGames();
             ShowCallApp();
             ShowVoiceInMic();
@@ -5101,6 +5176,7 @@ namespace DesktopNeon
         internal bool GameSoundsShown { get { return gameSounds.Checked; } }
 
         internal void FlipGameSounds() { gameSounds.Checked = !gameSounds.Checked; }
+        internal bool TalkFullScreenShown { get { return talkFullScreen.Checked; } }
 
         internal bool ClipMomentsShown { get { return clipMoments.Checked; } }
 
@@ -5938,16 +6014,16 @@ namespace DesktopNeon
         {
             get
             {
-                // With the numbers, since this one is read from another machine: a name and a key that overlap
-                // read the same in words whether they are the wrong width, the wrong height, or parked off the
-                // page because another page is showing.
-                if (brainName.Bounds.IntersectsWith(provider.Bounds) || provider.Bottom > brainNote.Top || provider.Right > Scaled(356))
+                // With the numbers, since this is read from another machine: an overlap reads the same in words
+                // whether too wide, too tall or parked off the page. An empty note draws nothing to sit on.
+                if (brainName.Bounds.IntersectsWith(provider.Bounds) || (brainNote.Text.Length > 0 && provider.Bottom > brainNote.Top) || provider.Right > Scaled(356))
                     return "Provider overlaps the brain name or note: name " + brainName.Bounds + ", Provider " + provider.Bounds
                         + ", note top " + brainNote.Top + ", room " + Scaled(356) + (paged ? ", settings showing" : "") + (modded ? ", mods showing" : "");
                 Rectangle last = rungs[rungs.Length - 1].Bounds;
-                // Not overlap but breathing room, since the fault reported here was a key box six pixels under the
-                // rungs and a warning four under the box: crammed reads as broken even though nothing touches.
-                if (textEntry.Visible && textEntry.Top < last.Bottom + Scaled(10)) return "the key box (top " + textEntry.Top + ") is crammed against the last rung (bottom " + last.Bottom + "), wanted " + Scaled(10) + " clear";
+                // Breathing room, not overlap: a key box crammed under the rungs reads as broken. Measured as the
+                // spacing guide does, from what shows of the last row or the My plan key under it, a row's gap apart.
+                int lastSeen = Math.Max(last.Top + last.Height / 2 + Scaled(8), planKey.Visible ? planKey.Bottom - Scaled(KeyFoot) : int.MinValue);
+                if (textEntry.Visible && textEntry.Top < lastSeen + Scaled(SpaceBetweenRows)) return "the key box (top " + textEntry.Top + ") is crammed against the last rung (shows to " + lastSeen + "), wanted " + Scaled(SpaceBetweenRows) + " clear";
                 if (textEntry.Visible && !Hidden(textConnect) && textConnect.Right > ClientSize.Width) return "Connect (right " + textConnect.Right + ") runs past the Mainframe (" + ClientSize.Width + ")";
                 int end = textEntry.Visible ? textEntry.Bottom : last.Bottom;
                 if (freeWarning.Visible)
@@ -5962,8 +6038,9 @@ namespace DesktopNeon
                 }
                 foreach (Rung brainRung in rungs) if (!brainRung.Fits) return brainRung.Text + " doesn't fit its rung (" + brainRung.Bounds + ")";
                 if (tierNote.Right > ClientSize.Width) return "the tier note (right " + tierNote.Right + ") runs past the Mainframe (" + ClientSize.Width + ")";
-                if (rungs[0].Top < tierNote.Bottom || rungs[1].Top < rungs[0].Bottom || rungs[2].Top < rungs[1].Bottom) return "the rungs overlap the tier note or each other";
-                if (NoAiRowShown && (offRung.Top < tierNote.Bottom || rungs[0].Top < offRung.Bottom || !offRung.Fits || offRung.Right > ClientSize.Width)) return "OFF (" + offRung.Bounds + ") overlaps the tier note or NORMAL, or doesn't fit";
+                if ((tierNote.Text.Length > 0 && rungs[0].Top < tierNote.Bottom) || rungs[1].Top < rungs[0].Bottom || rungs[2].Top < rungs[1].Bottom) return "the rungs overlap the tier note or each other";
+                // An empty tier note (her own provider's tier has none) draws nothing, so nothing can sit on it.
+                if (NoAiRowShown && ((tierNote.Text.Length > 0 && offRung.Top < tierNote.Bottom) || rungs[0].Top < offRung.Bottom || !offRung.Fits || offRung.Right > ClientSize.Width)) return "OFF (" + offRung.Bounds + ") overlaps the tier note (" + tierNote.Bounds + ") or NORMAL (" + rungs[0].Bounds + "), or doesn't fit (" + offRung.Fits + ")";
                 if (freeKey.Left < rungs[1].Right || freeKey.Top < rungs[1].Top || freeKey.Bottom > rungs[1].Bottom) return "Free key (" + freeKey.Bounds + ") overlaps or leaves its rung (" + rungs[1].Bounds + ")";
                 if (planKey.Left < rungs[2].Right || planKey.Top < rungs[2].Top || planKey.Bottom > rungs[2].Bottom || planKey.Right > Scaled(356)) return "My plan (" + planKey.Bounds + ") overlaps or leaves its rung (" + rungs[2].Bounds + ")";
                 // On SETUP, FALLBACK is what comes under BRAIN; VOICE has a column of its own.
@@ -6857,19 +6934,30 @@ namespace DesktopNeon
             KeyLabels();
             if (slot == Companion.PushSlot) { KeysNote("Saved. Hold " + pushName + " to talk to her, with a game in front too.", false); return; }
             if (slot == Companion.FrameSlot) { KeysNote("Saved. " + frameName + " opens her Mainframe." + (Companion.Swallows(mods, vk) ? " It won't type in other apps while she runs." : Companion.ByMouse(vk) ? " It still does its own job in other apps too." : ""), false); return; }
-            KeysNote("Saved. " + (slot == 0 ? talkName + " starts voice chat." : slot == 1 ? muteName + " mutes your mic." : slot == 2 ? typeName + " opens her typing box." : slot == 3 ? hideName + " hides or shows her." : slot == 5 ? gameName + " turns Gaming Mode on and off." : quietName + " keeps her quiet, and lets her talk again.") + (Companion.Swallows(mods, vk) ? " It won't type in other apps while she runs." : Companion.ByMouse(vk) ? " It still does its own job in other apps too." : ""), false);
+            KeysNote("Saved. " + (slot == 0 ? talkName + " starts voice chat." : slot == 1 ? muteName + " opens or closes your mic." : slot == 2 ? typeName + " opens her typing box." : slot == 3 ? hideName + " hides or shows her." : slot == 5 ? gameName + " turns Gaming Mode on and off." : quietName + " keeps her quiet, and lets her talk again.") + (Companion.Swallows(mods, vk) ? " It won't type in other apps while she runs." : Companion.ByMouse(vk) ? " It still does its own job in other apps too." : ""), false);
         }
 
-        // Push to talk is the one key she can do without.
+        // Push to talk and the mic toggle key are the keys she can do without.
         internal void ClearPush()
         {
-            if (capturing != Companion.PushSlot + 1) return;
-            neonApp.SetHotkey(Companion.PushSlot, 0, 0);
+            if (!OffShown) return;
+            bool push = capturing == Companion.PushSlot + 1;
+            neonApp.SetHotkey(push ? Companion.PushSlot : 1, 0, 0);
             capturing = 0;
             pendingMods = -1;
             KeyLabels();
-            KeysNote("Push to talk is off.", false);
+            KeysNote(push ? "Push to talk is off." : "Mic toggle key is off.", false);
         }
+
+        private void ShowMicModes()
+        {
+            micModeMenu.Items.Clear();
+            micModeMenu.Items.Add(Choice("Voice activation", !neonApp.PushMode, delegate { neonApp.SetMicMode(0); }));
+            micModeMenu.Items.Add(Choice("Push to talk", neonApp.PushMode, delegate { neonApp.SetMicMode(1); }));
+            micModeMenu.Show(micModeKey, new Point(0, micModeKey.Height));
+        }
+
+        internal string MicModeShown { get { return micModeKey.Text; } }
 
         internal void CancelKeys()
         {
@@ -6882,8 +6970,8 @@ namespace DesktopNeon
 
         internal bool ConfirmReady { get { return confirmKeys.Visible && confirmKeys.Enabled; } }
 
-        // Off shows only while the push-to-talk key is being picked.
-        internal bool OffShown { get { return capturing == Companion.PushSlot + 1; } }
+        // Off shows only while the push-to-talk or mic toggle key is being picked.
+        internal bool OffShown { get { return capturing == Companion.PushSlot + 1 || capturing == 2; } }
 
         private Control PickedKey { get { return capturing == 1 ? talkKeys : capturing == 2 ? muteKeys : capturing == 3 ? typeKeys : capturing == 4 ? hideKeys : capturing == 5 ? quietKeys : capturing == 6 ? gameKeys : capturing == 7 ? pushKeys : capturing == 8 ? frameKeys : null; } }
 
@@ -6976,7 +7064,7 @@ namespace DesktopNeon
             muteShortcut.Text = capturing == 2 ? Waiting : muteName + (muteReady ? " mutes mic" : " is taken");
             if (cancelKeys == null) return;
             talkKeys.Text = capturing == 1 ? PickingText("Talk: ") : "Talk: " + talkName + (shortcutReady ? "" : " (taken)");
-            muteKeys.Text = capturing == 2 ? PickingText("Mute mic: ") : "Mute mic: " + muteName + (muteReady ? "" : " (taken)");
+            muteKeys.Text = capturing == 2 ? PickingText("Mic toggle: ") : "Mic toggle: " + muteName + (muteReady ? "" : " (taken)");
             typeKeys.Text = capturing == 3 ? PickingText("Type: ") : "Type: " + typeName + (typeReady ? "" : " (taken)");
             hideKeys.Text = capturing == 4 ? PickingText("Hide/show: ") : "Hide/show: " + hideName + (hideReady ? "" : " (taken)");
             quietKeys.Text = capturing == 5 ? PickingText("Quiet: ") : "Quiet: " + quietName + (quietReady ? "" : " (taken)");
@@ -7127,7 +7215,9 @@ namespace DesktopNeon
             else
             {
                 if (Hidden(screens) || !screens.Visible || !PageClamped && !PageArea.Contains(screens.Bounds)) return "Screens is hidden or outside WATCH";
-                if (screens.Top < watch.Bottom || caughtUp.Top < screens.Bottom) return "Screens overlaps a WATCH row";
+                // Remember what she sees went up to Chat & Reactions in the regroup, so it counts only while it sits below Watch.
+                if (screens.Top < watch.Bottom || caughtUp.Top > watch.Top && caughtUp.Top < screens.Bottom)
+                    return "Screens overlaps a WATCH row (Watch my screen " + watch.Bounds + ", Screens " + screens.Bounds + ", Remember what she sees " + caughtUp.Bounds + ")";
             }
             return TextFits() ?? Overlap() ?? (paged && !PageClamped ? Outside() : null);
         }
@@ -7586,9 +7676,9 @@ namespace DesktopNeon
                 AutoSize = true;
             }
 
-            // The band starts 8 above the title and is 27 tall: a section's key sits in it three above the title, and at 24
-            // tall its top edge hung one pixel under the rule. The armour's plate sits 2 lower, its words mid face.
-            internal RectangleF Band(float s) { float up = ((Armour.On ? 3 : 8) + Taller) * s, tall = (27 + Taller + Deeper) * s; return Titled ? new RectangleF(Left, Top - up, (Span - 14) * s, tall) : new RectangleF(Left - 14 * s, Top - up, Span * s, tall); }
+            // The band starts 8 above the title and is 27 tall, 14 left of it, so its words sit inside the plate as Settings'
+            // do; a titled band is the same plate, its rule under the title and no tick. The armour's plate sits 2 lower.
+            internal RectangleF Band(float s) { float up = ((Armour.On ? 3 : 8) + Taller) * s, tall = (27 + Taller + Deeper) * s; return new RectangleF(Left - 14 * s, Top - up, Span * s, tall); }
 
             // A band grown upward and downward by these: MAIN's, so its keys sit inside its plate. Wordless: the band keeps
             // its name for keys and saved lists but shows none, as MAIN does under its own keys.
@@ -8970,7 +9060,8 @@ namespace DesktopNeon
                 named.Box.Text = owner.neonApp.ProviderName ?? "";
                 key.Box.Clear();
                 Light();
-                Say(owner.neonApp.ProviderKeySaved ? "Address and key saved. Use saved to reconnect." : "Blank key means no key.");
+                // The key box already says a blank key means none.
+                Say(owner.neonApp.ProviderKeySaved ? "Address and key saved. Use saved to reconnect." : "");
             }
 
             internal void Say(string text)
@@ -9260,7 +9351,9 @@ namespace DesktopNeon
             {
                 Source = owner.neonApp.ThinkingSource;
                 extra.Box.Text = owner.neonApp.ThinkingExtra ?? "";
-                note.Text = "For " + Source.Substring(Source.IndexOf('|') + 1) + ".";
+                string model = Source.Substring(Source.IndexOf('|') + 1).Trim();
+                // No model picked: no line, rather than "For ."
+                note.Text = model.Length > 0 ? "For " + model + "." : "";
             }
 
             internal void Type(string text) { extra.Box.Text = text; }
@@ -9899,11 +9992,11 @@ namespace DesktopNeon
                     int y = i == Security.PluginTools ? 558 : i == Security.ModTools ? 512 : i == Security.Personal ? 478 : i <= Security.Mouse ? 168 + 46 * i : i < Security.Wake ? 168 + 46 * (i - Security.Sends) : 386 + 46 * (i - Security.Wake);
                     int toggle = i;
                     Toggle box = new Toggle();
-                    box.Text = Security.Names[i];
+                    box.Text = Brain.Called(Security.Names[i]);
                     box.Font = Font;
                     box.Switch = 96;
                     box.Bounds = Box(x, y, Column, 22);
-                    box.AccessibleName = Security.Names[i] + ". " + Security.Lines[i];
+                    box.AccessibleName = Brain.Called(Security.Names[i] + ". " + Security.Lines[i]);
                     box.CheckedChanged += delegate { if (!syncing) Security.Set(toggle, toggles[toggle].Checked); };
                     Controls.Add(box);
                     toggles[i] = box;
@@ -11369,6 +11462,16 @@ namespace DesktopNeon
                 Rectangle area = new Rectangle(0, 0, Width, Height);
                 Rectangle handle = Rectangle.Round(new RectangleF(knob, 0, Grip, Height));
                 flags |= TextFormatFlags.PreserveGraphicsClipping;
+                // The value never under the handle: centred while clear of it, else centred in the wider side beside it
+                // when it fits there; only a value too wide for either side is cut by the handle as before.
+                int said = TextRenderer.MeasureText(graphics, Shown, Font, area.Size, flags).Width, pad = (int)(6 * s);
+                int from = (Width - said) / 2;
+                if (from < handle.Right && from + said > handle.Left)
+                {
+                    Rectangle before = new Rectangle(0, 0, handle.Left, Height), after = new Rectangle(handle.Right, 0, Width - handle.Right, Height);
+                    Rectangle side = before.Width >= after.Width ? before : after;
+                    if (side.Width >= said + 2 * pad) area = side;
+                }
                 using (Region bar = new Region(area))
                 {
                     bar.Exclude(handle);

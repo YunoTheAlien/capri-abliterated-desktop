@@ -42,10 +42,8 @@ public sealed partial class Wildlife
         return at.Y>=-8?Band.Surface:Band.Rock;
     }
 
-    static readonly Species[] crystalFamilies=[MothMouse,Drake,Prowler,Golem,Cerbear,Harpy,Arachne,
-        Cinderbell,Ribbonkite,Otter,Siren,Drake,MothMouse];
-    public static readonly Species[] lavaFamilies=[Compy,CrestRunner,Raptor,ThreeHorn,ClubTail,PlateBack,
-        CrestGrazer,Tyrannosaur,Pachy,LongNeck,SailBack,Raptor];
+    // The base kinds of the lava pool, in pick order (spawn table region cave_lava).
+    public static Species[] lavaFamilies=>Creatures.Kinds("cave_lava");
     // Check only a wild cavern animal crossing a column boundary. Darkness
     // is a shared corridor. A captured companion can follow through any zone.
     static bool CanRoam(Valley land,Animal a,Cell from,Cell to){
@@ -86,7 +84,8 @@ public sealed partial class Wildlife
         return false;
     }
 
-    static readonly Species[] lakeFamilies=[Crab,GiantCrab,Alligator];
+    // A cave site's light for spawn rules, 0 to 15: lit forest 10, crystal glow 7, lava 12, the dark 0.
+    static int CaveGlow(CaveHabitat site)=>site switch{CaveHabitat.Forest=>10,CaveHabitat.Crystal=>7,CaveHabitat.Volcanic=>12,_=>0};
     public static Species WeightedPick(Species[] pool,double roll){
         int total=pool.Sum(RarityWeight),mark=(int)(roll*total);
         foreach(var kind in pool){mark-=RarityWeight(kind);if(mark<0)return kind;}
@@ -113,6 +112,7 @@ public sealed partial class Wildlife
         int target=1;
         CaveHabitat patch=CaveHabitat.Rock;
         Species kind=default;
+        Creatures.Pick? pick=null;
         bool variant=false;
         for(int n=0;n<target;n++){
             // A narrow shore can cross just a few cells of the usable 12x12
@@ -146,22 +146,23 @@ public sealed partial class Wildlife
                 if(n==0){
                     patch=site;
                     variant=bank || site==CaveHabitat.Crystal || site==CaveHabitat.Dark && Roll(2)<.5;
-                    var pool=bank?lakeFamilies:site==CaveHabitat.Forest?meadow:variant?crystalFamilies:lavaFamilies;
+                    var region=bank?"cave_lake":site==CaveHabitat.Forest?"cave_forest":variant?"cave_crystal":"cave_lava";
                     // Owner (row 119): rarer kinds turn up less often underground too, by the same tier weights.
-                    kind=bank?pool[(int)(Roll(569)*pool.Length)]:WeightedPick(pool,Roll(3));
+                    pick=Creatures.Choose(region,bank?Roll(569):Roll(3),NightNow(land),CaveGlow(site));
+                    if(pick==null)return family;
+                    kind=pick.Creature.Look;
                 }
-                var form=FormOf(kind,variant);
+                var form=FormOf(kind,variant,pick!.Saved);
                 var pos=new Vector3(x+.5f,y+1,z+.5f);
                 float heading=(float)Roll(8+n)*MathF.Tau;
                 if(bank && !LakeAccess(land,x,z,form,(int)(Roll(8+n)*4),out heading))continue;
                 if(!CaveFooting(land,x,y,z,form,slope,site,bank) || !Fits(land,pos,form) ||
                    family.Any(a=>Math.Abs(a.Feet.Y-pos.Y)>1 || Vector3.DistanceSquared(a.Feet,pos)<9))continue;
                 if(n==0){
-                    var rule=landKinds.Concat(riverKinds).FirstOrDefault(r=>r.Kind==kind);
-                    int size=rule.High==0?2:rule.Low+(int)(Roll(4)*(rule.High-rule.Low+1));
+                    int size=pick.Spawn.Low+(int)(Roll(4)*(pick.Spawn.High-pick.Spawn.Low+1));
                     target=form.Mass>=5?1:Math.Min(2,size);
                 }
-                family.Add(new(){Id=idBase+n+1,Kind=kind,Feet=pos,Home=pos,Mutated=variant,NativeCrystal=variant,
+                family.Add(new(){Id=idBase+n+1,Kind=kind,Creature=pick.Saved,Feet=pos,Home=pos,Mutated=variant,NativeCrystal=variant,
                     Health=form.Health,Name=form.Name,Palette=CoatFor(land,cx,40+n,cz),
                     Heading=heading,Moving=bank?2.3f:0,Decision=bank?3+(float)Roll(12+n):(float)Roll(12+n)*3});
                 break;

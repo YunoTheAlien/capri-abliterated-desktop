@@ -173,6 +173,17 @@ namespace DesktopNeon
             return Rectangle.FromLTRB(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom);
         }
 
+        // The same for a window's own box, on the screen it overlaps most, as Screen.FromControl picks it.
+        internal static Rectangle WorkAreaOf(Rectangle bounds)
+        {
+            Box box = new Box { Left = bounds.Left, Top = bounds.Top, Right = bounds.Right, Bottom = bounds.Bottom };
+            MonitorInfo info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+            if (!GetMonitorInfo(MonitorFromRect(ref box, 2), ref info)) return Screen.FromRectangle(bounds).WorkingArea;
+            return Rectangle.FromLTRB(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom);
+        }
+
+        [DllImport("user32.dll")] private static extern IntPtr MonitorFromRect(ref Box box, int flags);
+
         [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { internal int Size; internal Box Whole, Work; internal int Flags; }
         [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
 

@@ -33,15 +33,16 @@ public sealed partial class WorkshopWindow
             selected=null;direction=0;offset=0;gear=new();
             equipment=jobs=assigning=false;vacancy=null;rosterMessage=null;applicant=null;
         }
-        void OpenDirectory(Guid village=default,DeliveryQuery? routes=null){
+        // connect: the building picking its village; the claim button reads "Connect to village".
+        void OpenDirectory(Guid village=default,DeliveryQuery? routes=null,Cell? connect=null){
             ClearSite();ReleaseInput();stopPending=false;ClearRoster();
             shade.Visibility=Visibility.Visible;
-            RequestRoster(new(village,Routes:routes));
+            RequestRoster(new(village,Routes:routes,Connect:connect));
         }
         void RequestRoster(RosterQuery query){
             if(pending!=null || ending)return;
             pending=query;shade.IsHitTestVisible=false;
-            directory=new(query.Village,query.Page,query.Search,query.BuildingPage,Routes:query.Routes);
+            directory=new(query.Village,query.Page,query.Search,query.BuildingPage,Routes:query.Routes,Connect:query.Connect);
             Queue(new(PlayAction.Roster,Roster:query));
         }
         void Manage(RosterAction action,StaffEntry? person=null,int value=0,int slot=-1,Cell? target=null){
@@ -61,8 +62,9 @@ public sealed partial class WorkshopWindow
             pending=null;shade.IsHitTestVisible=true;
             if(page.Town==null && query.Village!=default)ResetSelection();
             directory=page.Routes is {} routes?
-                new(query.Village,query.Page,query.Search,query.BuildingPage,Routes:new(routes.Front,routes.Page,routes.Nearby)):
-                new(page.Town?.Id??default,page.Page,page.Town==null?"":query.Search,page.BuildingPage);
+                new(query.Village,query.Page,query.Search,query.BuildingPage,Routes:new(routes.Front,routes.Page,routes.Nearby),Connect:query.Connect):
+                new(page.Town?.Id??default,page.Page,page.Town==null?"":query.Search,page.BuildingPage,
+                    Connect:page.Linked==null?null:query.Connect);
             Residents=page;rosterMessage=result.Message;
             if(page.Town?.Mine!=true){jobs=assigning=false;vacancy=null;applicant=null;}
             if(page.Preview is {} offer){
@@ -97,7 +99,7 @@ public sealed partial class WorkshopWindow
             if(directory?.Routes!=null)RequestRoster(directory with{Routes=null});
             else if(applicant!=null){ResetSelection();ShowDirectory();}
             else if(equipment || jobs || assigning){equipment=jobs=assigning=false;vacancy=null;ShowDirectory();}
-            else if(directory?.Village!=Guid.Empty)OpenDirectory();
+            else if(directory?.Village!=Guid.Empty)OpenDirectory(connect:directory?.Connect);
             else Menu();
         }
         int Distance(Cell at){
@@ -128,13 +130,16 @@ public sealed partial class WorkshopWindow
             Docked(head,VillageButton("Back to game",Resume),Dock.Right);
             bool detail=equipment || applicant!=null;
             Docked(head,VillageButton(detail?"Residents":village==null?"Menu":"All villages",
-                ()=>{if(detail)DirectoryBack();else if(village==null)Menu();else OpenDirectory();}),Dock.Right);
+                ()=>{if(detail)DirectoryBack();else if(village==null)Menu();else OpenDirectory(connect:query.Connect);}),Dock.Right);
             if(village!=null && !detail){
                 Docked(head,VillageButton("Delivery routes",()=>RequestRoster(query with{Routes=new(person?.Post?.Front)})),Dock.Right);
-                var manage=village.Manager==null?VillageButton("Claim village",()=>Manage(RosterAction.Claim),true):
+                var manage=query.Connect!=null && page.Linked==village.Id?VillageButton("Connected",()=>{}):
+                    query.Connect!=null?VillageButton("Connect to village",()=>Manage(RosterAction.Connect),true):
+                    village.Manager==null?VillageButton("Claim village",()=>Manage(RosterAction.Claim),true):
                     village.Mine?ConfirmAction("Stop managing","Confirm stop",()=>Manage(RosterAction.Release)):
                     VillageButton("Managed by "+(village.Manager==1?"Neon":"Explorer"),()=>{});
-                manage.IsEnabled=village.Mine || village.Manager==null;Docked(head,manage,Dock.Right);
+                manage.IsEnabled=(village.Mine || village.Manager==null) && !(query.Connect!=null && page.Linked==village.Id);
+                Docked(head,manage,Dock.Right);
             }
             if(equipment && village?.Mine==true && person!=null && folder!=null){
                 ResidentOutfits(head,folder,person.Model(),ok=>{
@@ -158,11 +163,11 @@ public sealed partial class WorkshopWindow
                         var manager=v.Manager==null?"Independent":v.Mine?"Yours":v.Manager==1?"Neon":"Explorer";
                         entries.Children.Add(ChoiceRow(ItemArt(Tile.Letterbox,36),v.Name,
                             $"{Distance(v.Centre)} blocks · {v.Count} {(v.Count==1?"resident":"residents")} · {manager}",
-                            false,()=>OpenDirectory(v.Id),compact:true));
+                            false,()=>OpenDirectory(v.Id,connect:query.Connect),compact:true));
                     }
                     if(group.Count==0)entries.Children.Add(Text(col==0?"No villages claimed":"No other villages",14,muted));
                 }
-                if(page.Pages>1)body.Children.Add(Pager(page.Page,page.Pages,n=>RequestRoster(new(Page:n))));
+                if(page.Pages>1)body.Children.Add(Pager(page.Page,page.Pages,n=>RequestRoster(new(Page:n,Connect:query.Connect))));
             }else if(applicant!=null){
                 RecruitmentPanel(body,page,query,applicant);
             }else if(equipment && person!=null){

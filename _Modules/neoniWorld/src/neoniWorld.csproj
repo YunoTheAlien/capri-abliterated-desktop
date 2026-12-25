@@ -12,6 +12,7 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup><EmbeddedResource Include="*.glsl" /></ItemGroup>
+  <ItemGroup><Compile Include="../../BlockPlacer/native/DataHome.cs" Link="DataHome.cs" /></ItemGroup>
   <PropertyGroup>
     <KoraRigPath>../../_Shared/NeoniTown/NPCs3D/_Mesh/Kora/Kora-Mesh-Rig.glb</KoraRigPath>
     <KoraRigPath Condition="!Exists('$(KoraRigPath)')">../../_Shared/NeoniTown/NPCs3D/_Mesh/Kora/high/Kora-Mesh-Rig.glb</KoraRigPath>

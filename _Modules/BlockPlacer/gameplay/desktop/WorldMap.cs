@@ -64,7 +64,7 @@ public sealed partial class WorkshopWindow
                     int dx=target.X-at.X,dz=target.Z-at.Z;
                     facing=Math.Abs(dx)>Math.Abs(dz)?dx<0?2:3:dz<0?1:0;
                 }else if(Land.DeliveryFor(site,person) is {} run){
-                    var (a,b)=run.Leg(site,Land.CourierTime(site));
+                    var (a,b)=run.Leg(site,Land.CourierTime(site,run));
                     facing=Math.Abs(a.X-b.X)>Math.Abs(a.Z-b.Z)?b.X<a.X?2:3:b.Z<a.Z?1:0;
                 }
                 var sprite=VillagerIcon(person,side==41?42:25,facing);

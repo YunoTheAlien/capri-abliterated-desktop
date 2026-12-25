@@ -666,7 +666,7 @@ namespace DesktopNeon
                 HeardLocally(chatTicket, asking, "i love pasta", null);
                 if (count() != was) throw new Exception("Listen for Capri chimed at speech that wasn't for her.");
                 callsWas = calls;
-                HeardLocally(chatTicket, asking, "capri what time is it", null);
+                HeardLocally(chatTicket, asking, Brain.HerName.ToLowerInvariant() + " what time is it", null);
                 expect("Listen for Capri, once it hears her name", was, Chime.Heard);
                 wait(delegate { return calls == callsWas + 1; }, "Listen for Capri");
                 CloseTalk();

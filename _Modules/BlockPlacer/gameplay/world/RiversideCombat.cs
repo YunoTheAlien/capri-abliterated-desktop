@@ -10,7 +10,7 @@ public sealed record WildlifeImpact(long Tick,long Animal,Tile Weapon,int Durati
     float X,float Y,float Z,bool Fell,string Notice)
 {
     internal bool Valid(long now)=>Tick>=0 && Tick<=now && now-Tick<=1000 &&
-        Enum.IsDefined(Weapon) && Duration is >0 and <=2000 &&
+        Items.Known(Weapon) && Duration is >0 and <=2000 &&
         float.IsFinite(X+Y+Z) && Notice is {Length:>0 and <=120};
 }
 

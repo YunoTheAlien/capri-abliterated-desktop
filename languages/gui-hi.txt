@@ -426,6 +426,9 @@ Back to stock	मूल पर लौटें
 BRAIN PROVIDER	मस्तिष्क प्रदाता
 Browse	ब्राउज़ करें
 Capri only	केवल Capri
+Her only	केवल वह
+HER >	वह >
+DESKTOPNEON >	DESKTOPNEON >
 DesktopNeon Remote	DesktopNeon Remote
 DesktopNeon resources	DesktopNeon संसाधन
 Clear	साफ़ करें
@@ -605,3 +608,5 @@ Standing	खड़ी
 Perched	बैठी
 Lying	लेटी
 Moves	हरकतें
+Push to talk	पुश टू टॉक
+Voice activation	वॉइस एक्टिवेशन

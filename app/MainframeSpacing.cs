@@ -99,6 +99,43 @@ namespace DesktopNeon
             int lowest = Math.Max(EvenRows(left), EvenRows(right));
             return (int)Math.Ceiling(lowest / Unit()) + 18;
         }
+
+#if CHECKS
+        // The Brain page on a screen at 125%, as she shows it: its pixels from the screen, and every control over FALLBACK's
+        // first row, in front of it or not, so a cover drawn later in a live session can be named.
+        internal void BrainOnScreen(Screen where, string output)
+        {
+            LayoutScale(96, 125, false);
+            WindowState = FormWindowState.Normal;
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(where.WorkingArea.Left + 40, where.WorkingArea.Top + 40);
+            Show();
+            ShowSetupPage(true);
+            Settle();
+            List<string> rows = new List<string>();
+            // Once soon after it opens, then after she has found her brain and the page has grown for it.
+            foreach (int wait in new[] { 6, 30 })
+            {
+                DateTime until = DateTime.UtcNow.AddSeconds(wait);
+                while (DateTime.UtcNow < until) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
+                Rectangle shown = RectangleToScreen(ClientRectangle);
+                using (Bitmap shot = new Bitmap(shown.Width, shown.Height))
+                {
+                    using (Graphics g = Graphics.FromImage(shot)) g.CopyFromScreen(shown.Location, Point.Empty, shown.Size);
+                    shot.Save(System.IO.Path.Combine(output, "brain-onscreen-" + wait + "s.png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
+                rows.Add("after " + wait + " s: online fallback " + onlineFallback.Bounds + ", index " + Controls.GetChildIndex(onlineFallback));
+                foreach (Control one in Controls)
+                    if (one.Left < ClientSize.Width / 2 && one.Top >= onlineFallback.Top - 40 && one.Top <= onlineFallback.Top + 220)
+                        rows.Add("  block: " + one.GetType().Name + " '" + one.Text + "' " + one.Bounds + (one.Visible ? "" : ", HIDDEN"));
+                Rectangle row = Rectangle.FromLTRB(0, onlineFallback.Top - 4, ClientSize.Width, onlineFallback.Bottom + 4);
+                foreach (Control one in Controls)
+                    if (one != onlineFallback && one.Visible && one.Bounds.IntersectsWith(row))
+                        rows.Add("  " + one.GetType().Name + " '" + one.Text + "' " + one.Bounds + ", index " + Controls.GetChildIndex(one) + ", back " + one.BackColor.Name + (Controls.GetChildIndex(one) < Controls.GetChildIndex(onlineFallback) ? ", IN FRONT" : ""));
+            }
+            System.IO.File.WriteAllLines(System.IO.Path.Combine(output, "brain-cover.txt"), rows.ToArray());
+        }
+#endif
     }
 #endif
 }

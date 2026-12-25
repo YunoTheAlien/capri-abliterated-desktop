@@ -37,7 +37,9 @@ public sealed partial class Animal
     [JsonIgnore] public bool Mutated {get;internal set;}
     // Absent in older saves: surface animals still use the world's default.
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public bool? NativeCrystal {get;init;}
-    [JsonIgnore] public Breed Form=>Young?Wildlife.YoungForm(Kind,Mutated):Wildlife.FormOf(Kind,Mutated);
+    // A mod creature's id; Kind is then its look. Absent for the base game's creatures.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public string? Creature {get;init;}
+    [JsonIgnore] public Breed Form=>Creatures.Form(Kind,Mutated,Young,Creature);
     [JsonIgnore] public Vector3 Centre=>Feet+Vector3.UnitY*(Form.Height*.5f);
     [JsonIgnore] public bool Out=>!Hidden && Mode is not (Behaviour.Stored or Behaviour.Display);
     [JsonIgnore] public float Stride {get;internal set;}
@@ -51,66 +53,8 @@ public sealed partial class Animal
 // A crystal in the roster owns one animal. The stand references that same record.
 public sealed partial class Wildlife(bool crystal=false)
 {
-    public static readonly IReadOnlyDictionary<Species,Breed> Breeds=new Dictionary<Species,Breed>{
-        [Compy]=new("Compy",1,1,3,0.76f,0.25f,2.2f,CompySkull,Feather,1),
-        [Tyrannosaur]=new("Tyrannosaur",9,3,28,5.85f,1.36f,1.78f,TyrantSkull,Bone,8),
-        [Raptor]=new("Feathered raptor",5,2,11,4.95f,0.94f,2.6f,RaptorSkull,Feather,3),
-        [ThreeHorn]=new("Triceratops",9,3,23,3.65f,1.1f,1f,ThreeHornSkull,Bone,6),
-        [ClubTail]=new("Ankylosaurus",8,3,22,2.38f,1.03f,0.87f,ClubTailSkull,Carapace,5),
-        [PlateBack]=new("Stegosaurus",8,2,19,4.18f,1.05f,1.02f,PlateBackSkull,Bone,5),
-        [CrestGrazer]=new("Parasaurolophus",6,2,15,4.57f,0.82f,1.35f,CrestGrazerSkull,Bone,4),
-        [SailBack]=new("Spinosaurus",9,3,22,5.36f,1.06f,1.45f,SailBackSkull,Bone,6),
-        [SkyBeak]=new("Pteranodon",3,1,6,2.06f,0.55f,1.52f,SkyBeakSkull,Feather,2,1.1f),
-        [LongNeck]=new("Apatosaurus",10,2,26,8.3f,1.39f,0.85f,LongNeckSkull,Bone,7),
-        [MothMouse]=new("Moth mouse",1,0,3,0.53f,0.29f,1.65f,MothMouseSkull,Fur,1,2f),
-        [Prowler]=new("Sixfoot prowler",7,3,16,1.3f,0.53f,2.24f,ProwlerSkull,Fur,4),
-        [Drake]=new("River drake",7,2,15,2.35f,0.74f,1.8f,DrakeSkull,Shell,4,1.55f),
-        [GiantCrab]=new("Giant crab",6,3,15,2.22f,1.03f,1.12f,GiantClaw,Carapace,3),
-        [Cerbear]=new("Cerbear",8,3,18,1.8f,0.61f,1.13f,CerbearHorn,Fur,4),
-        [Golem]=new("Basalt golem",9,3,24,3.85f,1.02f,0.78f,GolemCore,CoalPiece,0),
-        [Lamia]=new("Lamia",5,2,13,2.05f,.53f,1.63f,LamiaScale,Shell,0),
-        [Centaur]=new("Centaur",7,2,19,2.78f,.72f,2.5f,CentaurBraid,Fur,0),
-        [Arachne]=new("Arachne",6,3,17,2.28f,.83f,1.96f,SilkSpool,Carapace,0),
-        [Wolfkin]=new("Wolfkin",4,2,11,1.98f,.43f,2.1f,WolfTuft,Fur,0),
-        [Harpy]=new("Harpy",4,2,10,1.88f,0.44f,1.48f,HarpyPlume,Feather,0,1.25f),
-        [Siren]=new("Siren",4,2,10,1.56f,0.42f,1.28f,SirenFin,Shell,0),
-        [Stag]=new("Orchard stag",6,2,13,2.48f,.56f,1.88f,StagSkull,Fur,4),
-        [Goat]=new("Cliff goat",4,1,9,1.49f,.42f,1.54f,GoatSkull,Fur,3),
-        [Panda]=new("Red panda",2,1,6,.78f,.35f,1.23f,PandaSkull,Fur,1),
-        [Lynx]=new("Highland lynx",4,2,11,1.19f,.45f,2.13f,LynxSkull,Fur,2),
-        [Otter]=new("River otter",2,1,5,.46f,.28f,1.62f,OtterSkull,Fur,1),
-        [Raccoon]=new("Raccoon",2,1,6,.72f,.32f,1.4f,RaccoonSkull,Fur,1),
-        [Skunk]=new("Striped skunk",2,1,5,.77f,.31f,1.23f,SkunkSkull,Fur,1),
-        [Badger]=new("Honey badger",3,2,9,.69f,.34f,1.53f,BadgerSkull,Fur,2),
-        [Beaver]=new("Beaver",3,1,7,.71f,.37f,1.09f,BeaverSkull,Fur,2),
-        [Moose]=new("Moose",7,2,17,2.95f,.71f,1.76f,MooseSkull,Fur,5),
-        [Zebra]=new("Plains zebra",5,2,12,1.94f,.57f,2.17f,ZebraSkull,Fur,4),
-        [Elephant]=new("Savanna elephant",9,3,26,3.55f,.99f,1.15f,ElephantSkull,Fur,8),
-        [Toucan]=new("Toucan",1,1,4,.57f,.24f,1.29f,ToucanSkull,Feather,1,1.42f),
-        [Owl]=new("Eagle owl",2,1,5,.73f,.32f,1.13f,OwlSkull,Feather,1,1.06f),
-        [Puffin]=new("Puffin",1,1,3,.44f,.24f,1.06f,PuffinSkull,Feather,1,1.72f),
-        [BlueJay]=new("Blue jay",1,0,3,.39f,.21f,1.32f,BlueJaySkull,Feather,1,1.25f),
-        [Flamingo]=new("Flamingo",3,1,7,1.64f,.35f,1.17f,FlamingoSkull,Feather,2,1.56f),
-        [Alligator]=new("Alligator",6,2,15,.87f,.62f,1.27f,AlligatorSkull,Shell,4),
-        [Species.Monitor]=new("Komodo dragon",4,2,11,.77f,.48f,1.43f,MonitorSkull,Shell,3),
-        [Boar]=new("Wild boar",4,2,11,1.21f,.48f,1.68f,BoarSkull,Fur,4),
-        [Wolf]=new("Grey wolf",4,2,10,1.21f,.40f,2.18f,WolfSkull,Fur,2),
-        [Leopard]=new("Snow leopard",4,2,12,1.04f,.42f,2.32f,LeopardSkull,Fur,2),
-        [Grizzly]=new("Grizzly bear",8,3,21,1.63f,.66f,1.53f,GrizzlySkull,Fur,5),
-        [Bison]=new("Plains bison",8,3,20,2.04f,.73f,1.42f,BisonSkull,Fur,6),
-        [Mammoth]=new("Woolly mammoth",9,3,29,3.91f,1.05f,1.04f,MammothSkull,Fur,8),
-        [Pachy]=new("Pachycephalosaurus",6,2,15,2.15f,.57f,1.95f,PachySkull,Bone,4),
-        [Cinderbell]=new("Cinderbell",6,2,16,1.41f,.64f,1.55f,BellSkull,Shell,4,1.86f),
-        [Ribbonkite]=new("Ribbonkite",5,2,12,2.03f,.52f,1.93f,KiteSkull,Shell,3,1.16f),
-        [Fox]=new("Red fox",2,1,6,.94f,.43f,1.5f,FoxSkull,Fur,2),
-        [Rabbit]=new("Cottontail",1,0,3,.65f,.29f,1.3f,RabbitSkull,Fur,1),
-        [Ferret]=new("Ferret",1,1,3,.46f,.3f,1.6f,FerretSkull,Fur,1),
-        [Squirrel]=new("Red squirrel",1,0,2,.48f,.24f,1.7f,SquirrelSkull,Fur,1),
-        [Chicken]=new("Chicken",2,0,4,.65f,.31f,1,ChickenSkull,Feather,1,GlideSpeed:1.65f),
-        [Duck]=new("Mallard",2,0,4,.58f,.33f,1.1f,DuckSkull,Feather,1),
-        [CrestRunner]=new("Crest runner",5,2,9,1.18f,.49f,2.1f,RunnerSkull,Feather,3),
-        [Crab]=new("Shore crab",1,1,3,.32f,.31f,.9f,Carapace,Shell,1)
-    };
+    // The base creatures' forms, from the creature table (Creatures.cs), mods' changes included.
+    public static IReadOnlyDictionary<Species,Breed> Breeds=>Creatures.BaseForms;
     public static readonly IReadOnlyDictionary<Tile,Crystal> Crystals=new Dictionary<Tile,Crystal>{
         [SoulCrystal]=new("Soul crystal",2,"85B1C6",8),
         [BlueCrystal]=new("Bright soul crystal",4,"32DBFF",16),
@@ -130,7 +74,10 @@ public sealed partial class Wildlife(bool crystal=false)
     public bool Occupied(Cell cell)=>active.Any(a=>a.Out &&
         cell.Y<a.Feet.Y+a.Form.Height && cell.Y+1>a.Feet.Y &&
         Math.Abs(cell.X+.5f-a.Feet.X)<a.Form.Radius+.5f && Math.Abs(cell.Z+.5f-a.Feet.Z)<a.Form.Radius+.5f);
-    public Archive Save()=>new(removed.ToArray(),kept.Values.ToArray(),Time,activeTicks,killedOn.Keys.ToArray(),killedOn.Values.ToArray());
+    // Animals of a mod creature whose mod is gone wait here, out of the world, and save back as they were.
+    readonly List<Animal> waiting=[];
+    public int Waiting=>waiting.Count;
+    public Archive Save()=>new(removed.ToArray(),kept.Values.Concat(waiting).ToArray(),Time,activeTicks,killedOn.Keys.ToArray(),killedOn.Values.ToArray());
     internal void Restore(Valley land,Archive? archive){
         if(archive==null)return;
         if(archive.Removed==null || archive.Kept==null)throw new InvalidDataException("Invalid wildlife");
@@ -143,9 +90,21 @@ public sealed partial class Wildlife(bool crystal=false)
             for(int i=0;i<archive.KilledIds.Length;i++)
                 if(removed.Contains(archive.KilledIds[i]) && archive.KilledDays[i]>=0)killedOn[archive.KilledIds[i]]=archive.KilledDays[i];
         var stands=new HashSet<Cell>();
+        HashSet<long> ids=[];
         foreach(var a in archive.Kept){
             if(a!=null)a.Mutated=a.NativeCrystal??crystal;
-            if(a==null || !removed.Contains(a.Id) || !kept.TryAdd(a.Id,a) || !Breeds.ContainsKey(a.Kind) ||
+            if(a?.Creature is {} id){
+                var parts=id.Split(':');
+                if(parts.Length!=2 || parts[0]=="base" || !parts.All(Items.Word))throw new InvalidDataException("Invalid creature id");
+                if(!Creatures.Known(id)){
+                    if(!removed.Contains(a.Id) || !ids.Add(a.Id) || !Breeds.ContainsKey(a.Kind))throw new InvalidDataException("Invalid animal");
+                    // Off its pedestal into storage, so the pedestal can change while it waits.
+                    if(a.Mode==Behaviour.Display){a.Mode=Behaviour.Stored;a.Stand=null;}
+                    waiting.Add(a);continue;
+                }
+            }
+            if(a!=null && Breeds.ContainsKey(a.Kind) && Creatures.Modded(a.Kind,a.Creature) && a.Health>a.MaxHealth)a.Health=a.MaxHealth;
+            if(a==null || !removed.Contains(a.Id) || !ids.Add(a.Id) || !kept.TryAdd(a.Id,a) || !Breeds.ContainsKey(a.Kind) ||
                 !Enum.IsDefined(a.Mode) || !Enum.IsDefined(a.Palette) ||
                 a.SecondPalette is CoatPalette other && (!Enum.IsDefined(other) || other<=a.Palette) ||
                 a.BreedAfter<0 || a.BreedAfter>activeTicks+CycleSeconds*10 || a.Owner is <-1 or >1 || (a.Mode==Behaviour.Wild)!=(a.Owner<0) ||
@@ -154,7 +113,7 @@ public sealed partial class Wildlife(bool crystal=false)
                 a.Name is not {Length:>0 and <=24} || a.Health<1 || a.Health>a.MaxHealth ||
                 (a.Runes & ~(Rune.Vitality|Rune.Stride))!=0 || a.Owner<0 && (a.Runes!=Rune.None || a.Fed || a.HasTreat) ||
                 !float.IsFinite(a.Feet.X+a.Feet.Y+a.Feet.Z+a.Heading) || !Valley.Inside(Cell.At(a.Feet)) ||
-                (a.Owner==-1?a.Soul!=Air:!Crystals.TryGetValue(a.Soul,out var tier) || tier.Power<a.Form.Mass+a.Form.Resistance))
+                (a.Owner==-1?a.Soul!=Air:!Crystals.TryGetValue(a.Soul,out var tier) || tier.Power<a.Form.Mass+a.Form.Resistance && !Creatures.Modded(a.Kind,a.Creature)))
                 throw new InvalidDataException("Invalid animal");
             if(a.Home==default || !Valley.Inside(Cell.At(a.Home)))a.Home=a.Feet;
         }
@@ -199,9 +158,9 @@ public sealed partial class Wildlife(bool crystal=false)
         // family's old ID range so reduced density cannot duplicate a saved catch.
         // core: the leader stands in the chunk's 4 by 4 corner nearest its 32-block patch's centre, so families of
         // neighbouring patches stand about 25 to 40 blocks apart.
-        void Family(int group,Species kind,int count,int startIndex=0,bool core=false){
+        void Family(int group,Species kind,int count,int startIndex=0,bool core=false,string? creature=null){
             int firstX=0,firstZ=0;
-            var form=FormOf(kind,crystal);
+            var form=FormOf(kind,crystal,creature);
             for(int member=0;member<count;member++){
                 int n=10000*group+(startIndex+member)*200;
                 long id=((((long)cx&0xfffffff)<<28)|((long)cz&0xfffffff))*32+group*8+startIndex+member+1;
@@ -213,7 +172,7 @@ public sealed partial class Wildlife(bool crystal=false)
                        animals.Any(a=>Vector3.DistanceSquared(a.Feet,pos)<MathF.Max(a.Form.Radius>.5 || form.Radius>.5?8:2,
                            MathF.Pow(a.Form.Radius+form.Radius+1,2))))continue;
                     if(member==0){firstX=x;firstZ=z;}
-                    animals.Add(new(){Id=id,Kind=kind,Feet=pos,Home=pos,Mutated=crystal,Health=FormOf(kind,crystal).Health,Name=FormOf(kind,crystal).Name,
+                    animals.Add(new(){Id=id,Kind=kind,Creature=creature,Feet=pos,Home=pos,Mutated=crystal,Health=form.Health,Name=form.Name,
                         Palette=CoatFor(land,cx,group*8+startIndex+member,cz),Heading=(float)Roll(n+89)*MathF.Tau,Decision=(float)Roll(n+94)*3});
                     break;
                 }
@@ -227,10 +186,13 @@ public sealed partial class Wildlife(bool crystal=false)
         double Patch(int n)=>land.Profile.Hash(px,n,pz,57719+daySalt);
         int host=(int)(Patch(1)*4);
         if(beyondStart && (cx&1)==(host&1) && (cz&1)==(host>>1) && Patch(2)<.7){
-            var family=Encounter(land,cx,cz,Patch(3),Patch(4));
-            int size=family.Low+(int)(Patch(5)*(family.High-family.Low+1));
-            int group=family.Kind switch{Fox=>1,Duck or Crab=>2,Rabbit or Chicken or Squirrel or Ferret=>0,_=>3};
-            Family(group,family.Kind,size,group==3?2:0,true);
+            if(Encounter(land,cx,cz,Patch(3),Patch(4)) is {} family){
+                var (low,high)=(family.Spawn.Low,family.Spawn.High);
+                int size=low+(int)(Patch(5)*(high-low+1));
+                var kind=family.Creature.Look;
+                int group=family.Saved!=null?3:kind switch{Fox=>1,Duck or Crab=>2,Rabbit or Chicken or Squirrel or Ferret=>0,_=>3};
+                Family(group,kind,size,group==3?2:0,true,family.Saved);
+            }
         }
         // The start area (its chunk and the eight round it) keeps its everyday animals as before: the lone fox, a few small
         // meadow groups and the shore's ducks and crabs.
@@ -328,7 +290,7 @@ public sealed partial class Wildlife(bool crystal=false)
             // Only recheck an obstructed youngster once per active second.
             if(a.Young && activeTicks>=a.BreedAfter && (activeTicks==a.BreedAfter || activeTicks%10==a.Id%10) &&
                 (!a.Out || Vector3.DistanceSquared(p.Feet,a.Feet)<28*28 && !a.Falling && a.Climb==null &&
-                 ClearFlight(land,a.Feet,FormOf(a.Kind,a.Mutated),p)))a.Young=false;
+                 ClearFlight(land,a.Feet,FormOf(a.Kind,a.Mutated,a.Creature),p)))a.Young=false;
             if(crystal && a.Owner<0 && a.Home.Y>=0){
                 if(a.Route!=null || a.Descending || a.Surfacing){Travel(land,a,Night);continue;}
                 if(!Night || a.Retreat)continue;
@@ -356,7 +318,7 @@ public sealed partial class Wildlife(bool crystal=false)
                 a.Decision-=dt;
                 if(a.Decision<=0){
                     var home=a.Home-a.Feet;
-                    a.Heading=home.LengthSquared()>25?MathF.Atan2(home.X,home.Z):Random.Shared.NextSingle()*MathF.Tau;
+                    a.Heading=RoomyHeading(land,a,home.LengthSquared()>25?MathF.Atan2(home.X,home.Z):Random.Shared.NextSingle()*MathF.Tau);
                     a.Moving=.6f+Random.Shared.NextSingle()*1.8f;
                     a.Decision=a.Moving+1+Random.Shared.NextSingle()*3;
                     if(a.Owner<0 && a.Mode==Behaviour.Wild && home.LengthSquared()<=25)
@@ -366,7 +328,14 @@ public sealed partial class Wildlife(bool crystal=false)
                 if((a.Moving-=dt)<=0)continue;
             }
             if(!StrideAcross(land,p,a,a.Pace(following)*dt)){
-                if(!following){a.Moving=0;a.Decision=a.Response==Reaction.None?0:.8f;continue;}
+                if(!following){
+                    // A calm wanderer turns along what stopped it while it has room, rather than pushing in.
+                    if(a.Response==Reaction.None && a.Moving>0){
+                        float along=a.Heading+((a.Id&1)==0?1:-1)*MathF.PI*.5f;
+                        if(ClearWay(land,a,along) || ClearWay(land,a,along+=MathF.PI)){a.Heading=along;continue;}
+                    }
+                    a.Moving=0;a.Decision=a.Response==Reaction.None?0:.8f;continue;
+                }
                 // Try a sidestep at the lip instead of dropping off or warping to the owner.
                 a.Heading+=((a.Id&1)==0?1:-1)*MathF.PI*.5f;
                 StrideAcross(land,p,a,a.Pace(true)*dt);
@@ -445,7 +414,7 @@ public sealed partial class Wildlife(bool crystal=false)
         kept.Remove(a.Id);active.Remove(a);
         killedOn[a.Id]=land.MarketDay;
         if(!p.Creative){
-            foreach(var drop in Drops(a.Kind,a.Young))land.Collect(p,a.Feet,drop.Item,drop.Count);
+            foreach(var drop in Drops(a.Kind,a.Young,a.Creature))land.Collect(p,a.Feet,drop.Item,drop.Count);
             p.Gathered++;
         }
         return a.Name+"   ·   Collected";

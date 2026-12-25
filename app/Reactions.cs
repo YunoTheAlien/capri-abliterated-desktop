@@ -75,7 +75,8 @@ namespace DesktopNeon
             return null;
         }
 
-        internal static bool Free(bool on, bool call, bool talking, bool full) { return on && !call && !talking && !full; }
+        // Held is full screen with Talk in full screen off.
+        internal static bool Free(bool on, bool call, bool talking, bool held) { return on && !call && !talking && !held; }
         internal static string Line(JealousApp app, int pick)
         {
             string[] lines = Lines;
@@ -161,7 +162,7 @@ namespace DesktopNeon
 
         private bool JealousMayClose(JealousWindow target)
         {
-            return JealousAIs && CloseAIs && JealousChosen(target.App.Id) && !CallModeOn && !preferences.CallMode && !chatting && !Hushed && !hidden && !quitting && !IsDisposed && !FullScreen();
+            return JealousAIs && CloseAIs && JealousChosen(target.App.Id) && !CallModeOn && !preferences.CallMode && !chatting && !Hushed && !hidden && !quitting && !IsDisposed && !FullScreenHolds();
         }
 
         private void DropJealous()
@@ -192,7 +193,7 @@ namespace DesktopNeon
             if (line != null) SayOwn("Other AI", line);
         }
 
-        private void CheckJealous(Sight ahead, bool full, double now)
+        private void CheckJealous(Sight ahead, bool held, double now)
         {
             if (ahead != null && ahead.Window != jealous.Front()) ahead = null;
             if (jealousOffer != null)
@@ -211,7 +212,7 @@ namespace DesktopNeon
                     PassThrough();
                 }
             }
-            bool free = Jealous.Free(JealousAIs, CallModeOn || preferences.CallMode || chatting, LineBusy || speech != null || talkState != TalkState.Off, full)
+            bool free = Jealous.Free(JealousAIs, CallModeOn || preferences.CallMode || chatting, LineBusy || speech != null || talkState != TalkState.Off, held)
                 && !Hushed && !hidden && !quitting && !dragging && !pressed && !typer.Visible && !menu.Visible && !docked && !onPanel && !riding && !falling && !hanging && job == null && working == null && jealousOffer == null;
             JealousWindow found = jealous.Notice(ahead, free, now);
             if (found == null) return;
@@ -255,7 +256,7 @@ namespace DesktopNeon
                 catch (Exception) { line = "Couldn't close it. I'll leave it."; }
                 Post(delegate
                 {
-                    if (turn != jealousTurn || ticket != asking || string.IsNullOrEmpty(line) || CallModeOn || chatting || FullScreen()) return;
+                    if (turn != jealousTurn || ticket != asking || string.IsNullOrEmpty(line) || CallModeOn || chatting || FullScreenHolds()) return;
                     SayOwn("Other AI", line);
                 });
             });
@@ -270,8 +271,9 @@ namespace DesktopNeon
         internal const int Stay = 4000;
         internal const int Most = 4;
         internal const int VoiceGap = 8000;
-        // Her brain's line has to land this soon after the moment or it's dropped. The smoke test shortens it.
-        internal static int BrainLate = 2500;
+        // No time limit by default: her brain's line shows whenever it lands, so online brains still put lines up. The
+        // smoke test sets a limit to check that a late line is dropped.
+        internal static int BrainLate = int.MaxValue;
         // Her voice for a line already on screen may follow it by this long: her HD voice takes 3 to 4 s to make one.
         internal const int VoiceLate = 6000;
         // A brain whose last three lines all came too late only gets asked this often, to see if it's quick again.
@@ -323,8 +325,8 @@ namespace DesktopNeon
         private static bool shown, voiced;
         private static int shownAt, voicedAt, streak, streakAt, asking;
 
-        // How quick her brain's been with one kind of ask: her look at a moment's pictures, or a quick line. One whose last three
-        // answers all came too late only gets asked every 30 s, so it isn't kept busy mid-game for lines that can never show.
+        // How quick her brain's been with one kind of ask: her look at a moment's pictures, or a quick line. With a time limit set,
+        // one whose last three answers all came too late only gets asked every 30 s; with none, it's never too late.
         private sealed class Timing
         {
             private readonly Queue<long> took = new Queue<long>();
@@ -389,7 +391,7 @@ namespace DesktopNeon
         }
 
         // A moment's quick line from her brain; true when asked. Small moments wait behind the line before; big ones
-        // (kill, death, win, loss) never do. It shows only if it lands within 2.5 s and isn't an example or a recent
+        // (kill, death, win, loss) never do. It shows whenever it lands, unless it's an example or a recent
         // line.
         internal static bool React(string kind, string detail = null)
         {

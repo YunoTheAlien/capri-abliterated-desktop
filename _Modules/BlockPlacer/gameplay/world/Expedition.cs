@@ -40,14 +40,45 @@ public sealed class Expedition
         VillageLot[]? Lots=null,WardZone[]? Wards=null,Settlement[]? Villages=null,ushort Travellers=0,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         bool Flat=false,Boundary[]? Boundaries=null,bool VariedForest=false,Valley.RainStore[]? Rain=null,bool Relief=false,
-        GroundDrop[]? Drops=null,bool ForestEdges=false,bool Wetlands=false,bool JungleGrowth=false);
-    static readonly JsonSerializerOptions options=new(){IncludeFields=true};
+        GroundDrop[]? Drops=null,bool ForestEdges=false,bool Wetlands=false,bool JungleGrowth=false,long Generation=0,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        ModTable? Mods=null);
+    // Settled 1001 A: version 2 keeps cell edits in region files beside the world file, 64 x 64 columns each, with their
+    // own design table; version 1 kept them all in the world file and still loads.
+    // Each save has a generation; a world file reads only region copies from its own generation or before, so the world
+    // file's .bak, or one left by a save stopped part way, still meets the regions it was saved with.
+    // A file holding mod numbers names the id behind each in Mods (ModNumbers.cs); one without is read as before.
+    record RegionFile(int Version,long Generation,int X,int Z,Edit[] Changes,DesignPart[][]? Designs=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        ModTable? Mods=null);
+    public long Generation {get;private set;}
+    // What this game last wrote to each region file, and how many a save left alone as unchanged.
+    readonly Dictionary<string,byte[]> written=[];
+    public int Skipped {get;private set;}
+    public const int RegionShift=6;
+    static readonly JsonSerializerOptions options=new(){IncludeFields=true,Converters={new TileNumbers()}};
+    // A save's tiles through its own table of mod numbers, so its mod items come back as this session's numbers.
+    static T? Read<T>(string source){
+        var bytes=File.ReadAllBytes(source);
+        var map=Items.Map(TileNumbers.TableIn(bytes,nameof(Snapshot.Mods))?.Items);
+        return TileNumbers.Through(map,()=>JsonSerializer.Deserialize<T>(bytes,options));
+    }
+    // Written once to gather the mod numbers it holds, then again with their table when there are any.
+    static byte[] Write<T>(T data,Func<T,ModTable?,T> withTable,bool listMods){
+        var bytes=TileNumbers.Gather(()=>JsonSerializer.SerializeToUtf8Bytes(data,options),out var used);
+        var mods=listMods?Mods.Loaded:Array.Empty<string>();
+        if(used.Count==0 && mods.Count==0)return bytes;
+        return JsonSerializer.SerializeToUtf8Bytes(withTable(data,new(mods.Count>0?[..mods]:null,used.Count>0?Items.Table(used):null)),options);
+    }
     static string FileName(bool crystal)=>crystal?"CrystalBasin.v1.json":"Riverside.v1.json";
+    static string RegionFolder(string folder,bool crystal)=>Path.Combine(folder,crystal?"CrystalBasin.regions":"Riverside.regions");
+    static string RegionName((int X,int Z) key)=>"r."+key.X+"."+key.Z+".json";
+    public static (int X,int Z) RegionOf(Cell c)=>(c.X>>RegionShift,c.Z>>RegionShift);
     Expedition(Snapshot s,bool crystal){
         Land=new(s.Seed,crystal,s.Relief && !s.Flat){Growth=s.Growth??new(),Flat=s.Flat,VariedForest=s.VariedForest,
             ForestEdges=s.ForestEdges,Wetlands=s.Wetlands,JungleGrowth=s.JungleGrowth};
-        Players=s.Players;
-        if(s.Version!=1 || Players is not {Length:2} || s.Changes==null)throw new InvalidDataException();
+        Players=s.Players;Generation=s.Generation;
+        if(s.Version is not (1 or 2) || Players is not {Length:2} || s.Changes==null)throw new InvalidDataException();
         foreach(var p in Players){
             if(p==null || !float.IsFinite(p.Yaw+p.Pitch) || Math.Abs(p.Pitch)>1.57 ||
                !Valley.Inside(Cell.At(p.Feet)) || p.Selected is <0 or >9 || p.Food is not (>=0 and <=ExplorerState.Full) || p.Bag==null ||
@@ -55,7 +86,7 @@ public sealed class Expedition
                p.FestivalCoins is <0 or >FestivalBoard.MaxCoins ||
                p.Outing is {} plan && (plan.Who==Guid.Empty || plan.Day<1 || !Enum.IsDefined(plan.Kind)) ||
                !p.ValidPrints() || !p.ValidHotbars() || !Valley.ValidLabel(p.InventoryName) || p.Yard?.Valid!=true ||
-               p.Bag.Any(b=>b.Key<=Air || !Enum.IsDefined(b.Key) || b.Key==Floor || b.Value is <=0 or >100000000))throw new InvalidDataException();
+               p.Bag.Any(b=>b.Key<=Air || !Items.Known(b.Key) || b.Key==Floor || b.Value is <=0 or >100000000))throw new InvalidDataException();
         }
         if(Players.Any(p=>p.Construction is {} guide && guide.Resolve(Players)==null))throw new InvalidDataException("Invalid construction guide");
         if(s.Packs!=null){
@@ -99,7 +130,7 @@ public sealed class Expedition
             if(edit.Name!=null && !Land.NameChest(edit.At,edit.Name))throw new InvalidDataException("Invalid chest label");
             if(edit.Items is { } items){
                 if(Land.Contents(edit.At) is not { } store || items.Count>Valley.ChestSlots ||
-                    items.Any(k=>!Enum.IsDefined(k.Key) || k.Key is Air or Floor || k.Value is <=0 or >100000000))
+                    items.Any(k=>!Items.Known(k.Key) || k.Key is Air or Floor || k.Value is <=0 or >100000000))
                     throw new InvalidDataException("Invalid chest");
                 foreach(var (t,n) in items)store[t]=n;
                 FittedStock.Load(store,edit.Fittings);
@@ -135,16 +166,121 @@ public sealed class Expedition
         foreach(var source in new[]{path,path+".bak"}){
             if(!File.Exists(source))continue;
             try{
-                using var stream=File.OpenRead(source);
-                var data=JsonSerializer.Deserialize<Snapshot>(stream,options)??throw new InvalidDataException();
+                var data=Read<Snapshot>(source)??throw new InvalidDataException();
+                if(data.Version==2)data=WithRegions(data,RegionFolder(folder,crystal));
                 return new Expedition(data,crystal){Recovered=source!=path};
             }catch(Exception ex) when(ex is InvalidDataException or JsonException){failure=ex;}
         }
         if(failure!=null)throw new InvalidDataException("World save unreadable. Both files were left intact.",failure);
         return crystal?new(Valley.BasinSeed,true):new(48213,relief:true);
     }
+    // Every region file read into one list of edits, each region's design numbers moved past the ones before it, so the
+    // edits apply in one pass as a version 1 file's did (wheels last, wherever their region).
+    static Snapshot WithRegions(Snapshot s,string regions){
+        List<Edit> edits=[..s.Changes];
+        List<DesignPart[]> designs=[..s.Designs??[]];
+        if(Directory.Exists(regions))
+            foreach(var file in Directory.GetFiles(regions,"r.*.json").Order(StringComparer.Ordinal)){
+                // The newest copy no newer than the world file; one only newer means the region began after it.
+                RegionFile? region=null;
+                bool damaged=false;
+                foreach(var source in new[]{file,file+".bak"}){
+                    if(!File.Exists(source))continue;
+                    try{
+                        var read=Read<RegionFile>(source);
+                        if(read is not {Version:2,Changes:not null} || Path.GetFileName(file)!=RegionName((read.X,read.Z)) ||
+                           !read.Changes.All(e=>e!=null && RegionOf(e.At)==(read.X,read.Z))){damaged=true;continue;}
+                        if(read.Generation<=s.Generation){region=read;break;}
+                    }catch(Exception e) when(e is JsonException or InvalidDataException){damaged=true;}
+                }
+                if(region==null){
+                    if(damaged)throw new InvalidDataException("Invalid region file "+Path.GetFileName(file));
+                    continue;
+                }
+                int offset=designs.Count;
+                designs.AddRange(region.Designs??[]);
+                foreach(var e in region.Changes)edits.Add(e.Design is int d?e with{Design=d+offset}:e);
+            }
+        return s with{Changes=[..edits],Designs=[..designs]};
+    }
+    Edit SaveEdit(Cell at,Tile value,Func<Cell,int?> index)=>BoundaryParts.Supports(value)?new Edit(at,Air):
+        new Edit(at,value,Land.Original(at)==value?Air:Land.Original(at),Land.Contents(at),Land.ChestName(at),
+            Land.RestingPart(at)?.SavePart(Players),index(at),FittedStock.Save(Land.Contents(at)),
+            Land.SiteAt(at),Land.OrderAt(at),FittedStock.Save(Land.OrderAt(at)?.Stock),Land.ForgeHeat(at),
+            Land.DriveAt(at)?.Save(),Land.ShaftAlongX(at));
+    // A whole save: every region, then the world file. A timed save spreads the same steps over frames (BeginSave).
     public void Save(string folder){
-        Directory.CreateDirectory(folder);
+        var plan=BeginSave(folder);
+        while(!plan.Step(long.MaxValue)){}
+    }
+    public SavePlan BeginSave(string folder)=>new(this,folder);
+    // The regions holding edits now and the region files already written; each is written or removed in turn, and the
+    // world file last, so a stop part way leaves the last whole world file.
+    public sealed class SavePlan{
+        readonly Expedition world;
+        readonly string folder,regions;
+        readonly Queue<(int X,int Z)> left;
+        bool worldDone;
+        readonly long generation;
+        public int Regions {get;}
+        internal SavePlan(Expedition world,string folder){
+            this.world=world;this.folder=folder;generation=world.Generation+1;
+            regions=RegionFolder(folder,world.Land.CrystalZone);
+            Directory.CreateDirectory(regions);
+            var keys=world.Land.Edits.Select(p=>RegionOf(p.Key)).ToHashSet();
+            foreach(var file in Directory.GetFiles(regions,"r.*.json")){
+                var part=Path.GetFileNameWithoutExtension(file).Split('.');
+                if(part.Length==3 && int.TryParse(part[1],out int x) && int.TryParse(part[2],out int z))keys.Add((x,z));
+            }
+            left=new(keys.Order());
+            Regions=left.Count;
+        }
+        // Writes regions until the budget in Stopwatch ticks is spent, at least one a call. True once all is written.
+        public bool Step(long budget){
+            if(worldDone)return true;
+            long start=System.Diagnostics.Stopwatch.GetTimestamp();
+            do{
+                if(left.Count==0){world.SaveWorld(folder,false,generation);worldDone=true;return true;}
+                world.SaveRegion(regions,left.Dequeue(),generation);
+            }while(System.Diagnostics.Stopwatch.GetTimestamp()-start<budget);
+            return false;
+        }
+    }
+    void SaveRegion(string regions,(int X,int Z) key,long generation){
+        var path=Path.Combine(regions,RegionName(key));
+        var cells=Land.EditsIn(key.X<<RegionShift,key.Z<<RegionShift,1<<RegionShift).ToArray();
+        var designs=new Dictionary<BlockDesign,int>();
+        int? Index(Cell at){
+            if(Land.DesignAt(at) is not {} design)return null;
+            if(!designs.TryGetValue(design,out int id))designs.Add(design,id=designs.Count);
+            return id;
+        }
+        var data=new RegionFile(2,generation,key.X,key.Z,cells.Select(p=>SaveEdit(p.Key,p.Value,Index)).ToArray(),
+            designs.Count==0?null:designs.OrderBy(pair=>pair.Value).Select(pair=>pair.Key.Parts.ToArray()).ToArray());
+        // Only a changed region is written: its text after the generation, against what this game last wrote there.
+        var bytes=Write(data,(d,t)=>d with{Mods=t},false);
+        int body=System.Text.Encoding.UTF8.GetString(bytes,0,Math.Min(64,bytes.Length)).IndexOf(",\"X\":",StringComparison.Ordinal);
+        var hash=System.Security.Cryptography.SHA256.HashData(bytes.AsSpan(Math.Max(0,body)));
+        if(written.TryGetValue(path,out var last) && last.AsSpan().SequenceEqual(hash) && File.Exists(path)){Skipped++;return;}
+        File.WriteAllBytes(path+".tmp",bytes);
+        written[path]=hash;
+        // A copy from a save that never reached its world file is replaced, so .bak keeps the one the world file knows.
+        if(File.Exists(path) && GenerationOf(path)<=Generation)File.Replace(path+".tmp",path,path+".bak");
+        else File.Move(path+".tmp",path,true);
+    }
+    // The generation from the start of a region file, without reading the rest; unreadable reads as newest.
+    static long GenerationOf(string path){
+        try{
+            var head=new byte[64];
+            int got;
+            using(var stream=File.OpenRead(path))got=stream.Read(head,0,head.Length);
+            var m=System.Text.RegularExpressions.Regex.Match(System.Text.Encoding.UTF8.GetString(head,0,got),"\"Generation\":(\\d+)");
+            return m.Success?long.Parse(m.Groups[1].Value):long.MaxValue;
+        }catch(IOException){return long.MaxValue;}
+    }
+    // A version 1 file, every edit inside it, as saves were before region files: for the checks of old saves.
+    public void SaveVersion1(string folder){Directory.CreateDirectory(folder);SaveWorld(folder,true,0);}
+    void SaveWorld(string folder,bool version1,long generation){
         var path=Path.Combine(folder,FileName(Land.CrystalZone));
         var designs=new Dictionary<BlockDesign,int>();
         int? Index(Cell at){
@@ -152,19 +288,16 @@ public sealed class Expedition
             if(!designs.TryGetValue(design,out int id))designs.Add(design,id=designs.Count);
             return id;
         }
-        var data=new Snapshot(1,Land.Seed,Players,Land.Edits.Select(p=>
-            BoundaryParts.Supports(p.Value)?new Edit(p.Key,Air):
-            new Edit(p.Key,p.Value,Land.Original(p.Key)==p.Value?Air:Land.Original(p.Key),Land.Contents(p.Key),Land.ChestName(p.Key),
-                Land.RestingPart(p.Key)?.SavePart(Players),Index(p.Key),FittedStock.Save(Land.Contents(p.Key)),
-                Land.SiteAt(p.Key),Land.OrderAt(p.Key),FittedStock.Save(Land.OrderAt(p.Key)?.Stock),Land.ForgeHeat(p.Key),
-                Land.DriveAt(p.Key)?.Save(),Land.ShaftAlongX(p.Key))).ToArray(),
+        Edit[] edits=version1?Land.Edits.Select(p=>SaveEdit(p.Key,p.Value,Index)).ToArray():[];
+        var data=new Snapshot(version1?1:2,Land.Seed,Players,edits,
             Land.Growing.ToArray(),Land.GrowingTime,Land.Growth,Land.Animals.Save(),
-            designs.OrderBy(pair=>pair.Value).Select(pair=>pair.Key.Parts.ToArray()).ToArray(),Players.Select(p=>FittedStock.Save(p.Bag)).ToArray(),
+            version1?designs.OrderBy(pair=>pair.Value).Select(pair=>pair.Key.Parts.ToArray()).ToArray():null,Players.Select(p=>FittedStock.Save(p.Bag)).ToArray(),
             Land.Belts.ToArray(),Land.SaveCargo(),Land.SaveFactory(),Land.Lots.ToArray(),Land.Wards.ToArray(),Land.Villages.ToArray(),Land.Travellers,Land.Flat,
-            Land.Boundaries.ToArray(),Land.VariedForest,Land.SaveRain(),Land.Relief,Land.GroundDrops.ToArray(),Land.ForestEdges,Land.Wetlands,Land.JungleGrowth);
-        using(var stream=File.Create(path+".tmp"))JsonSerializer.Serialize(stream,data,options);
+            Land.Boundaries.ToArray(),Land.VariedForest,Land.SaveRain(),Land.Relief,Land.GroundDrops.ToArray(),Land.ForestEdges,Land.Wetlands,Land.JungleGrowth,
+            generation);
+        File.WriteAllBytes(path+".tmp",Write(data,(d,t)=>d with{Mods=t},true));
         if(File.Exists(path))File.Replace(path+".tmp",path,Recovered?path+".damaged":path+".bak");
         else File.Move(path+".tmp",path);
-        Recovered=false;
+        Recovered=false;Generation=generation;
     }
 }

@@ -55,18 +55,25 @@ namespace DesktopNeon
             }
         }
 
-        // Her data folder under LocalApplicationData: DesktopNeon; an old Capri folder there is never looked at. A Store copy
-        // uses the package's private AppData by its real path, so other programs can open it; a website folder is kept.
+        // Her data folder. A Store copy uses the package's private AppData by its real path, so other programs can open it; a
+        // website folder is kept. Every other copy follows its own folder (InstallData), never %LOCALAPPDATA%.
         internal static string Home(string local)
         {
             return Home(local, AppDomain.CurrentDomain.BaseDirectory);
         }
 
-        // Her own folder first when it holds her things (a copy run from where they keep it); a program folder never does.
+        // Outside a package: her own folder when it holds her things; an installed copy's data folder; else its own folder.
+        // An old %LOCALAPPDATA%\DesktopNeon stays in use only until the data folder opens to them (InstallData.Settle).
         internal static string Home(string local, string own)
         {
-            if (FullName == null && !string.IsNullOrEmpty(own) && Ours(own)) return own.TrimEnd('\\');
             string usual = Path.Combine(local, "DesktopNeon");
+            if (FullName == null && !string.IsNullOrEmpty(own))
+            {
+                string mine = own.TrimEnd('\\');
+                if (Ours(mine) || !NeonSetup.Program.Marked(mine)) return mine;
+                string data = InstallData.Of(mine);
+                return !InstallData.Open(data) && Ours(usual) ? usual : data;
+            }
             string family = Family;
             if (family == null) return usual;
             Directory.CreateDirectory(usual);

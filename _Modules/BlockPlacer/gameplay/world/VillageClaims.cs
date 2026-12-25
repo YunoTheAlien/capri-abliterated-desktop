@@ -70,10 +70,33 @@ public sealed partial class Valley
     void JoinVillage(VillageLot lot,VillageLot? parent=null,int? builder=null,Settlement? homeTown=null){
         // Resolve once, never rebuild groups from proximity when claiming.
         var village=homeTown??(parent!=null?VillageOf(parent):Villages
-            .Where(v=>InRange(v.Centre,lot.Front,40) && (builder==null || v.Manager==null || v.Manager==builder))
+            .Where(v=>(InRange(v.Centre,lot.Front,40) || InVillageArea(v,lot.Front)) && (builder==null || v.Manager==null || v.Manager==builder))
             .MinBy(v=>Vector3.DistanceSquared(lot.Front.Centre,v.Centre.Centre)));
         if(village!=null && Lot(village.Centre)?.VillageId!=village.Id)village.Centre=lot.Front;
         lot.VillageId=(village??Found(lot.Front)).Id;
+    }
+    // A building joins any village by choice, at any distance. Only an independent
+    // village or the player's own can take it or give it up.
+    public bool CanConnect(VillageLot lot,int seat)=>Lot(lot.Front)==lot && Joinable(VillageOf(lot),seat) && Villages.Count(v=>Joinable(v,seat))>1;
+    bool Joinable(Settlement village,int seat)=>village.Manager==null || village.ManagedBy(seat);
+    public bool Connect(VillageLot lot,Settlement village,int seat){
+        if(Lot(lot.Front)!=lot || !Known(village) || lot.VillageId==village.Id)return false;
+        var old=VillageOf(lot);
+        if(!Joinable(old,seat) || !Joinable(village,seat))return false;
+        lot.VillageId=village.Id;
+        if(lot.Community!=null)lot.Community=village.Centre;
+        foreach(var t in lot.Staff)t.Call=null;
+        if(old.Centre!=lot.Front)return true;
+        var next=Members(old).OrderByDescending(l=>l.Grow).ThenByDescending(l=>l.Phase==BuildPhase.Open).FirstOrDefault();
+        if(next==null){
+            // As when the last building is taken down: a village without buildings is kept only
+            // for its residents. An arriving guest alone cannot hold it, and would not load.
+            if(old.Available.Count==0)settlements.Remove(old.Id);
+            return true;
+        }
+        old.Centre=next.Front;
+        foreach(var l in Members(old))if(l.Community==lot.Front)l.Community=l==next?null:next.Front;
+        return true;
     }
     void Depart(VillageLot lot){
         var village=VillageOf(lot);
@@ -221,9 +244,14 @@ public sealed partial class Valley
     bool StartCall(VillageLot lot,Tenant person,Cell target,bool toPlayer){
         if(person.Call?.Trip!=null)return false;
         var from=WorkerAt(lot,person);
-        if(!Inside(target) || !InRange(from,target,240) || !SafeTrip(from,target,person.Look+1))return false;
+        if(!Inside(target))return false;
+        // Past the rescue distance a resident arrives at once rather than
+        // crossing terrain in a straight line.
+        bool far=!InRange(from,target,RescueDistance);
+        if(!far && !SafeTrip(from,target,person.Look+1) || far && Warded(target,2,person.Look+1))return false;
         if(Visiting(lot,person)!=null)EndVisit(VillageOf(lot));
-        person.Call=new(from,target,Math.Max(1000,(int)Math.Ceiling(500*Vector3.Distance(from.Centre,target.Centre)))){ToPlayer=toPlayer};
+        person.Call=far?new(target,target,1000){Elapsed=1000,ToPlayer=toPlayer}:
+            new(from,target,Math.Max(1000,(int)Math.Ceiling(500*Vector3.Distance(from.Centre,target.Centre)))){ToPlayer=toPlayer};
         return true;
     }
     public int CallVillagers(Settlement village,int seat,Tenant? only=null){

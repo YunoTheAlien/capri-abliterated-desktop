@@ -1064,7 +1064,9 @@ namespace DesktopNeon
         // The app she's using ("use Minecraft") on her talk half while it lasts.
         internal static string Using;
 
-        internal static string Label(int part, bool chatting, bool muted, bool listenForName = false) { if (part == 2 && Using != null && !(chatting && muted)) return Using.Length > 9 ? Using.Substring(0, 8) + "..." : Using; return part == 1 ? "TYPE" : chatting && muted ? "MUTED" : chatting && listenForName ? "CAPRI" : "TALK"; }
+        // Her name on the pill while it listens for it, as her pack names her, cut to fit as a program's name is.
+        internal static string HerLabel { get { string name = (Brain.HerName ?? "Her").ToUpperInvariant(); return name.Length > 9 ? name.Substring(0, 8) + "..." : name; } }
+        internal static string Label(int part, bool chatting, bool muted, bool listenForName = false) { if (part == 2 && Using != null && !(chatting && muted)) return Using.Length > 9 ? Using.Substring(0, 8) + "..." : Using; return part == 1 ? "TYPE" : chatting && muted ? "MUTED" : chatting && listenForName ? HerLabel : "TALK"; }
 
         // How many of a bar's segments the mic level lights, for a level from 0 to 6.
         internal static int Lit(int bar, int level)

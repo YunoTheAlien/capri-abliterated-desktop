@@ -146,8 +146,8 @@ internal sealed partial class ForestWalk
         }
         bool test=Guid.TryParseExact(Environment.GetEnvironmentVariable("DESKTOPNEON_STORE_CHECK"),"N",out var id);
         string profile=test?"Check-"+id.ToString("N"):"TimberRoad01";
-        var file=Path.Combine(test?Path.GetTempPath():Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "DesktopNeon","BlockPlacer",profile,"days.json");
+        var file=Path.Combine(test?Path.Combine(Path.GetTempPath(),"DesktopNeon"):DataHome.Folder,
+            "BlockPlacer",profile,"days.json");
         return new ForestWalk(new ForestDistrict(),file);
     }
     void Record(){

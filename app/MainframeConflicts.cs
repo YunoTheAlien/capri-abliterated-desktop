@@ -496,11 +496,11 @@ namespace DesktopNeon
 
         // The order a collection lays its mods in: Core and Your Own first and fixed, then each mod with its grip, its place
         // and how many parts it shares, dragged to a new place; the picked one in cyan with a bar beside it.
-        private sealed class OrderList : Control
+        private sealed partial class OrderList : Control
         {
             internal sealed class Row { internal string Id, Name; internal int Clashes; }
             private sealed class Line { internal Row Row; internal int Place; internal Rectangle Bounds; }
-            private readonly float zoom;
+            private float zoom;
             private readonly List<Line> lines = new List<Line>();
             private List<Row> rows = new List<Row>();
             private string picked;
@@ -513,6 +513,10 @@ namespace DesktopNeon
             private Line dropOnto;
             private bool dropBelow;
             private const int RowTall = 26, Gap = 6;
+            // The rows fixed at its top, before the ones dragged.
+            internal string[] Pinned = { "Core", "Your Own" };
+            // Room kept right of a row's name for its clash count.
+            internal int CountRoom = 80;
 
             internal OrderList(float zoomed)
             {
@@ -531,7 +535,7 @@ namespace DesktopNeon
                 picked = pick;
                 lines.Clear();
                 int y = 0, place = 1;
-                foreach (string fixedName in new[] { "Core", "Your Own" })
+                foreach (string fixedName in Pinned)
                 {
                     lines.Add(new Line { Row = new Row { Name = fixedName }, Place = place++, Bounds = new Rectangle(Z(6), y, Width - Z(6), Z(RowTall)) });
                     y += Z(RowTall) + Z(Gap);
@@ -651,7 +655,7 @@ namespace DesktopNeon
                         if (!fixedRow) Dots(g, Grip(one));
                         int at = box.X + (fixedRow ? Z(8) : Z(20));
                         TextRenderer.DrawText(g, one.Place.ToString(), mono, new Rectangle(at, box.Y, Z(18), box.Height), Neon.Faint, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-                        TextRenderer.DrawText(g, one.Row.Name, Font, new Rectangle(at + Z(20), box.Y, box.Width - Z(80), box.Height), fixedRow ? Neon.Faint : lit ? Neon.Cyan : Neon.Rose, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                        TextRenderer.DrawText(g, one.Row.Name, Font, new Rectangle(at + Z(20), box.Y, box.Width - Z(CountRoom), box.Height), fixedRow ? Neon.Faint : lit ? Neon.Cyan : Neon.Rose, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                         if (one.Row.Clashes > 0) TextRenderer.DrawText(g, one.Row.Clashes.ToString(), mono, new Rectangle(box.Right - Z(40), box.Y, Z(30), box.Height), Neon.Rose, TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.NoPrefix);
                     }
                 if (dropY >= 0) using (Brush mark = new SolidBrush(Neon.Cyan)) g.FillRectangle(mark, 0, dropY - thin, Width, 2 * thin);

@@ -121,6 +121,7 @@ public sealed class Parcel
     public int Level {get;set;}=1;
     public int PaidWood {get;set;}
     public int PaidStone {get;set;}
+    public int PaidDirt {get;set;}
     public Dictionary<Tile,int> Spoil {get;set;}=[];
     public Tenant[] Previous {get;set;}=[];
     public bool MoveIn {get;set;}
@@ -148,7 +149,7 @@ public sealed class Parcel
                 if(b.Stock!=null || b.Name!=null || b.Parts!=null)return false;
             }else{
                 if(b.Stock==null || b.Stock.Count>Valley.ChestSlots ||
-                   b.Stock.Any(p=>p.Key is Air or Floor or Letterbox || !Enum.IsDefined(p.Key) || p.Value is <=0 or >100000000))return false;
+                   b.Stock.Any(p=>p.Key is Air or Floor or Letterbox || !Items.Known(p.Key) || p.Value is <=0 or >100000000))return false;
                 FittedStock.Load(new(b.Stock),b.Parts);
             }
         }
@@ -170,6 +171,7 @@ public sealed class VillageLot
     public List<SiteCut> Grade {get;init;}=[];
     public int Graded {get;set;}
     [System.Text.Json.Serialization.JsonIgnore] public int StoneNeeded=>Parcel.Plan.StoneCost+Grade.Skip(Graded).Count(c=>c.After==Cobble);
+    [System.Text.Json.Serialization.JsonIgnore] public int DirtNeeded=>Grade.Skip(Graded).Count(c=>c.After==Tile.Dirt);
     public bool Hidden {get;set;}
     public List<Tenant> Staff {get;init;}=[];
     public bool Grow {get;set;}
@@ -196,6 +198,10 @@ public sealed class VillageLot
     public Tile FieldSeed {get;set;}
     public int Bed {get;set;}
     public Tile Bake {get;set;}=Bread;
+    // Gaps in an open building, as offsets from Front; found again after a load.
+    [System.Text.Json.Serialization.JsonIgnore] internal HashSet<Cell> Damage {get;}=[];
+    [System.Text.Json.Serialization.JsonIgnore] internal bool DamageChecked {get;set;}
+    [System.Text.Json.Serialization.JsonIgnore] internal int Calm {get;set;}
     public Tile Smelt {get;set;}=Air;
     // Display the result of the last paid shift on the walk back to the
     // porch. These references carry no inventory and are never saved.

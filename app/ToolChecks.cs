@@ -1691,10 +1691,12 @@ namespace DesktopNeon
                     if (!Hands.Valid("neon_settings", new ToolArguments { Action = "set", Name = name, Level = "up" })) throw new Exception("Her settings tool's slider " + name + " wasn't taken.");
                 // Her sliders' steps are the ones her Mainframe's sliders stop on, by name and by value.
                 string[] mainframeNames = { "SizeNames", "WanderNames", "PopNames", "SleepNames", "VolumeNames", "PaceNames", "Lengths", "BubbleNames" };
+                string[] levelNames = { "size", "wander", "pop_ins", "sleep", "volume", "voice_speed", "replies", "bubble" };
                 for (int i = 0; i < mainframeNames.Length; i++)
                 {
                     string[] shown = (string[])typeof(Mainframe).GetField(mainframeNames[i], System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
-                    if (string.Join(",", shown) != string.Join(",", Hands.OwnSteps[i])) throw new Exception("Her settings tool's " + mainframeNames[i] + " aren't her Mainframe's: " + string.Join(",", Hands.OwnSteps[i]));
+                    string[] own = Hands.StepsOf(levelNames[i]) ?? new string[0];
+                    if (string.Join(",", shown) != string.Join(",", own)) throw new Exception("Her settings tool's " + mainframeNames[i] + " aren't her Mainframe's: " + string.Join(",", own));
                 }
                 string[,] values = { { "SizeSteps", "OwnSizes" }, { "Sleeps", "OwnSleeps" }, { "Volumes", "OwnVolumes" }, { "Paces", "OwnPaces" } };
                 for (int i = 0; i < values.GetLength(0); i++)

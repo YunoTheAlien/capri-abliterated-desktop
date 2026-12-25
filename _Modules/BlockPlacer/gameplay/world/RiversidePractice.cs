@@ -57,8 +57,8 @@ public sealed partial class StockRoom
         if(peer.Home is not {} home)return pose;
         if(person.Job==12 && land.ActiveDrill(home,person,world.Players) is {} order)
             return pose with{Angle=180,Motion=new(order)};
-        if(peer.Delivery!=null && land.CourierTime(home) is >=2000 and <4000 &&
-            home.Deliveries?.GetValueOrDefault(person.Identity) is {} parcel)return pose with{Motion=new(Parcel:parcel.Item)};
+        if(peer.Delivery!=null && home.Deliveries?.GetValueOrDefault(person.Identity) is {} parcel &&
+            land.Carrying(home,parcel))return pose with{Motion=new(Parcel:parcel.Item)};
         var product=land.ShiftProduct(home,person);
         if(product!=Tile.Air)return pose with{Motion=new(Product:product)};
         var goods=land.CounterParcelAt(home,person);

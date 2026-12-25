@@ -239,7 +239,9 @@ public sealed partial class Valley
     }
 
     public bool ThroughStop(Route line)=>destinations.GetValueOrDefault(line.To)==1 &&
-        Routes.Any(other=>other!=line && other.ThroughTo==line.To);
+        Routes.Any(other=>other!=line && (other.ThroughTo==line.To ||
+            StationName(line.To) is string here && new[]{other.ThroughName,other.Via}.Any(name=>name!=null &&
+            string.Equals(name,here,StringComparison.OrdinalIgnoreCase) && Stations(name).Count()==1)));
     public bool Unlink(Route line){
         if(ThroughStop(line))return false;
         if(!HasRoute(line) || !line.Home || !routes[line.From].Home || line.Scheduled ||
@@ -322,7 +324,8 @@ public sealed partial class Valley
             if(gauge!=0 && SurveySupports(line) is string problem)return problem;
             if(branch && !loading){
                 line.Drain=lines![0].Drain;
-                if(!line.Fleet)line.ThroughTo=lines[0].ThroughTo;
+                line.Leave=lines[0].Leave;line.LeaveAfter=lines[0].LeaveAfter;
+                if(!line.Fleet){line.ThroughTo=lines[0].ThroughTo;line.ThroughName=lines[0].ThroughName;line.RoundRobin=lines[0].RoundRobin;line.Via=lines[0].Via;line.Group=lines[0].Group;}
             }
         }
         if(!preview)Register(line,links);
@@ -337,7 +340,7 @@ public sealed partial class Valley
         if(!line.Rail || !HasRoute(line))return false;
         if(rule!=null){
             if(!Inside(rule.Controller) || !Inside(rule.Chest) || Block(rule.Controller)!=ProgramBlock ||
-                Contents(rule.Chest)==null || !Enum.IsDefined(rule.Match) || rule.Match==Floor ||
+                Contents(rule.Chest)==null || !Items.Known(rule.Match) || rule.Match==Floor ||
                 !InRange(rule.Controller,rule.Chest,6) || !line.Path.Any(p=>InRange(rule.Controller,Cell.At(p),6)))
                 return false;
             controlled.Add(line);
@@ -374,7 +377,7 @@ public sealed partial class Valley
         var lines=stops[from];
         if(enabled && lines.Count<2)return "Add a second track from this chest";
         if(source.Fleet==enabled)return null;
-        if(lines.Any(r=>r.ThroughTo!=null))return "Clear through routes first";
+        if(lines.Any(r=>r.Bound))return "Clear through routes first";
         if(lines.Any(r=>!r.Home || r.Scheduled))return "Drain and wait for trains to return";
         foreach(var line in lines)line.Fleet=enabled;
         TrackChanged();CargoRevision++;
@@ -390,7 +393,7 @@ public sealed partial class Valley
             var line=lines[(start+i)%lines.Count];
             line.Mark();
             bool home=line.Home;
-            if(home && line.ThroughTo is Cell target && ThroughDeparture(line,target)==null)continue;
+            if(home && line.Bound && (Through(line) is not Cell target || ThroughDeparture(line,target)==null))continue;
             if(!AdvanceRoute(line))continue;
             if(home && !line.Home){SelectLine(last,line);last=line;}
             CargoRevision++;
@@ -401,7 +404,7 @@ public sealed partial class Valley
     // even when Reconsider changes an upcoming junction.
     Route? Dispatch(List<Route> lines){
         var current=routes[lines[0].From];
-        if(current.Home && current.ThroughTo is Cell target)return ThroughDeparture(current,target);
+        if(current.Home && current.Bound)return Through(current) is Cell target?ThroughDeparture(current,target):null;
         if(lines.Count==1 || !current.Rail || !current.Home || !Running(current))return current;
         var store=Contents(current.From)!;
         if(store.Count==0)return current;

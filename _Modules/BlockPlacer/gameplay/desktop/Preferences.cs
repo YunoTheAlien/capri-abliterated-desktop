@@ -52,6 +52,28 @@ public sealed partial class WorkshopWindow
                 MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)ReloadLand();
         });
         load.IsEnabled=File.Exists(file);rows.Children.Add(load);
+        rows.Children.Add(SectionBand("TIMED SAVE"));
+        rows.Children.Add(ChoiceRow(Sprite("common-actions",6,34),"Timed save",
+            timedSave.On?$"Every {timedSave.Minutes} minutes":"Off",timedSave.On,()=>SetTimedSave(timedSave with{On=!timedSave.On})));
+        var every=TableLine(105,0,54);every.Height=34;
+        At(every,0,Text("Minutes",14,bright,true));
+        var minutes=Text(timedSave.Minutes.ToString(),14,gold,true);
+        var slider=new Slider{Minimum=5,Maximum=10,Value=timedSave.Minutes,TickFrequency=1,IsEnabled=timedSave.On,
+            VerticalAlignment=VerticalAlignment.Center,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,Margin=new Thickness(6)};
+        System.Windows.Automation.AutomationProperties.SetName(slider,"Timed save minutes");
+        slider.ValueChanged+=(_,_)=>{minutes.Text=((int)Math.Round(slider.Value)).ToString();if(!slider.IsMouseCaptureWithin)Finish();};
+        slider.LostMouseCapture+=(_,_)=>Finish();
+        void Finish(){if((int)Math.Round(slider.Value)!=timedSave.Minutes)SetTimedSave(timedSave with{Minutes=(int)Math.Round(slider.Value)});}
+        At(every,1,slider);At(every,2,minutes);
+        rows.Children.Add(WornPanel(every,2));
+    }
+    // A change to the timer counts from the last save, at once.
+    internal void SetTimedSave(TimedSaving next){
+        next=next.Fixed();
+        if(!SaveLocal(TimedSaving.File,next))return;
+        timedSave=next;
+        if(dirty){saveAt=0;dirty=false;SaveLater(clock.ElapsedMilliseconds);}
+        DrawSettings();
     }
     record Skin(int Coat,int Dye);
     string HistoryName=>NeonSeat?"Neon.skins.json":"Explorer.skins.json";

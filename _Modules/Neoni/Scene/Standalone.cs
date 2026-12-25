@@ -15,8 +15,9 @@ public static class Standalone
         if (verify && !isolated) return 2;
         string name = house ? "Neoni House" : "Neoni Town";
         string profile = isolated ? "Check-" + test.ToString("N") : "TimberRoad01";
-        string home = isolated ? Path.GetTempPath() : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string folder = Path.Combine(home, "DesktopNeon", "Neoni", profile);
+        // Settled 999 A: DesktopNeon's data folder, never %LOCALAPPDATA%.
+        string home = isolated ? Path.Combine(Path.GetTempPath(), "DesktopNeon") : BlockPlacer.DataHome.Folder;
+        string folder = Path.Combine(home, "Neoni", profile);
         string save = Path.Combine(folder, "days.json");
         using var guard = new Mutex(true, @"Local\DesktopNeon.Neoni." + (linked ? "Dive." : "") + profile, out bool first);
         try

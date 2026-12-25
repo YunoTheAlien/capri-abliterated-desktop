@@ -428,6 +428,9 @@ Back to stock	Voltar ao original
 BRAIN PROVIDER	PROVEDOR DO CÉREBRO
 Browse	Procurar
 Capri only	Só a Capri
+Her only	Só ela
+HER >	ELA >
+DESKTOPNEON >	DESKTOPNEON >
 DesktopNeon Remote	DesktopNeon Remote
 DesktopNeon resources	Recursos do DesktopNeon
 Clear	Limpar
@@ -607,3 +610,5 @@ Standing	De pé
 Perched	Sentada
 Lying	Deitada
 Moves	Movimentos
+Push to talk	Pressionar para falar
+Voice activation	Ativação por voz

@@ -47,7 +47,8 @@ public sealed partial class Valley
 
 public sealed record SiteChoice(Cell Front,Guid? Owner,int Design,int Style,int Level);
 public sealed record SiteView(SiteChoice Plan,BuildPhase? Phase,string? Resident,bool MovingIn,
-    int PaidWood,int PaidStone,int Fixtures,int StoneNeeded,int Completed,int Grading,Guid? Village,MarketBoard? Market=null);
+    int PaidWood,int PaidStone,int Fixtures,int StoneNeeded,int Completed,int Grading,Guid? Village,MarketBoard? Market=null,
+    bool Connectable=false);
 
 public sealed partial class StockRoom
 {
@@ -61,7 +62,8 @@ public sealed partial class StockRoom
                 site?.Phase,tenant?.Name,parcel.MoveIn,parcel.PaidWood,parcel.PaidStone,parcel.Contents.Count,
                 site?.StoneNeeded??parcel.Plan.StoneCost,site?.Completed??0,site?.Grade.Count??0,site?.VillageId,
                 site?.Phase==BuildPhase.Open && parcel.Design==Valley.MarketDesign && hit.Target==site.Sign?
-                    land.MarketBoardFor(site,player==world.Players[0]?0:1):null);
+                    land.MarketBoardFor(site,player==world.Players[0]?0:1):null,
+                site!=null && land.CanConnect(site,player==world.Players[0]?0:1));
         }
         if(hit.Kind is Letterbox or VillageSign && land.Lot(hit.Target) is {} lot &&
             (hit.Target==lot.Mail || hit.Target==lot.Sign))return Describe(lot.Front,lot.Parcel,lot);

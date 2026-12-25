@@ -147,7 +147,7 @@ namespace DesktopNeon
             + " | Remember what she sees | Mute her | Quiet timer | Focus mode | Sleep | Live reactions | Watch my screen | Never watch | Screens | Every"
             + " | Watch-along memory | Remind me | Check in on me | Pop-ins | Water | Stretch | Look away | Sleep nudge | Meals | Game break"
             + " | Doomscroll sites | Scroll limit | Pranks | Mood pranks | Chaos when upset | Jealous of other AIs | Close other AIs for me | Apps she may close"
-            + " | Gaming Mode | Game sounds | Fast hands in games | Instant reflex";
+            + " | Gaming Mode | Game sounds | Talk in full screen | Fast hands in games | Instant reflex";
 
         private void SmokeChatPanel(List<string> checks, string output)
         {

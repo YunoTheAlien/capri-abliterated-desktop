@@ -41,16 +41,7 @@ public readonly record struct CoatPair
 public sealed partial class Wildlife
 {
     public const float YoungScale=.62f;
-    static class YoungForms
-    {
-        internal static readonly Dictionary<(Species,bool),Breed> All=Enum.GetValues<Species>()
-            .SelectMany(kind=>new[]{(kind,false),(kind,true)})
-            .ToDictionary(key=>key,key=>{
-                var mature=FormOf(key.kind,key.Item2);
-                return mature with {Height=mature.Height*YoungScale,Radius=mature.Radius*YoungScale};
-            });
-    }
-    internal static Breed YoungForm(Species kind,bool basin)=>YoungForms.All[(kind,basin)];
+    internal static Breed YoungForm(Species kind,bool basin)=>Creatures.Form(kind,basin,true,null);
 
     // Generated IDs occupy the low range. Removed holds IDs even after a
     // released animal dies, so a later birth cannot reuse its roll.
@@ -73,7 +64,7 @@ public sealed partial class Wildlife
         var land=game.Land;
         if(land.Animals!=this || seat is <0 or >1 || first==second ||
             !kept.TryGetValue(first,out var a) || !kept.TryGetValue(second,out var b) ||
-            a.Owner!=seat || b.Owner!=seat || a.Kind!=b.Kind)return "Choose two of your tames of the same species";
+            a.Owner!=seat || b.Owner!=seat || a.Kind!=b.Kind || a.Creature!=b.Creature)return "Choose two of your tames of the same species";
         if(!a.Out || !b.Out)return "Call both parents into the world first.";
         if(a.Falling || b.Falling || a.Climb!=null || b.Climb!=null)return "Wait for both parents to settle.";
         long rest=Math.Max(a.BreedAfter,b.BreedAfter)-activeTicks;
@@ -137,7 +128,7 @@ public sealed partial class Wildlife
         // shared outdoor clock. No timer, scan or automatic repeat per pair.
         double restSeconds=CycleSeconds*.1*(1+a.Form.Mass*.24)*(.8+random.NextDouble()*.4);
         long ready=activeTicks+(long)Math.Ceiling(restSeconds*10);
-        child=new Animal{Id=id,Kind=a.Kind,Mutated=a.Mutated,NativeCrystal=a.NativeCrystal,Palette=coat.First,
+        child=new Animal{Id=id,Kind=a.Kind,Creature=a.Creature,Mutated=a.Mutated,NativeCrystal=a.NativeCrystal,Palette=coat.First,
             SecondPalette=coat.First==coat.Second?null:coat.Second,
             Name=a.Form.Name,Health=a.Form.Health,Feet=site,Home=site,Heading=a.Heading,
             Mode=Behaviour.Wild,Young=true,BreedAfter=ready,Decision=2};

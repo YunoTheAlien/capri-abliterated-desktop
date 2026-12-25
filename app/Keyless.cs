@@ -56,9 +56,9 @@ namespace DesktopNeon
             new Engine { Name = "AI Horde", Short = "HORDE", Address = "https://oai.aihorde.net", Prefer = @".", Key = "0000000000", Agent = true, PerMinute = 60 }
         };
 
-        // The one that looks at her pictures: OVHcloud's keyless model that sees, off her ask rotation since OVH allows one
-        // keyless ask a year now; a look waits on its budget and says nothing back until it answers.
-        internal static readonly Engine Seer = new Engine { Name = "OVHcloud AI Endpoints", Short = "OVH", Address = "https://oai.endpoints.kepler.ai.cloud.ovh.net", Prefer = @"llama[-_.]?3[-_.]3.*70b", PerMinute = 1 };
+        // The one that looks at her pictures: Kilo's free model that sees. OVHcloud left, allowing one keyless ask a week;
+        // a look waits on its budget and says nothing back until it answers.
+        internal static readonly Engine Seer = new Engine { Name = "Kilo Gateway", Short = "KILO", Address = "https://ai-gateway.kilo.ai/api", Fixed = "nvidia/nemotron-3.5-super-vl:free", Prefer = @"-vl[-:]|vision", PerMinute = 15, PerHour = 180, PerDay = 180 };
 
         // The switch, her own brain as the last to ask, and how they are reached. Set by her window; checks swap them.
         internal static Func<bool> On = delegate { return false; };
@@ -361,14 +361,25 @@ namespace DesktopNeon
             return null;
         }
 
-        // Online fallback, the Cognition engine standing in for her brain when it gives no answer: AI Horde first, then Kilo,
-        // then Pollinations. Only with its switch on; null when none of them answered.
+        // The last stop, after Online fallback's free brain: a plain chat line from AI Horde, then Kilo, then Pollinations.
+        // With Online fallback or the Cognition engine on; null when none of them answered.
         internal static readonly string[] TalkOrder = { "AI Horde", "Kilo Gateway", "Pollinations.AI" };
+        internal static Func<bool> FallbackOn = delegate { return false; };
+        [ThreadStatic] private static bool talking;
 
         internal static string Talk(string system, string words, out string who)
         {
             who = null;
-            if (!On()) return null;
+            if (!On() && !FallbackOn()) return null;
+            bool talkingWas = talking;
+            talking = true;
+            try { return TalkEach(system, words, out who); }
+            finally { talking = talkingWas; }
+        }
+
+        private static string TalkEach(string system, string words, out string who)
+        {
+            who = null;
             foreach (string name in TalkOrder)
             {
                 Engine one = Array.Find(Engines, delegate(Engine each) { return each.Name == name; });
@@ -510,7 +521,7 @@ namespace DesktopNeon
         private static string[] Listed(Engine one)
         {
             DesktopNeon.AskPace.Before(one.Address);
-            if (DesktopNeon.Brain.Off || !On()) { DesktopNeon.Brain.TurnAway(one.Address); throw new SwitchedOff(); }
+            if (DesktopNeon.Brain.Off || !On() && !talking) { DesktopNeon.Brain.TurnAway(one.Address); throw new SwitchedOff(); }
             return Models(one.Address, one.Key);
         }
 
@@ -570,7 +581,7 @@ namespace DesktopNeon
         private static void Paced(string address, HttpWebRequest request)
         {
             DesktopNeon.AskPace.Before(address);
-            if (DesktopNeon.Brain.Off || !On()) { DesktopNeon.Brain.TurnAway(address); request.Abort(); throw new SwitchedOff(); }
+            if (DesktopNeon.Brain.Off || !On() && !talking) { DesktopNeon.Brain.TurnAway(address); request.Abort(); throw new SwitchedOff(); }
         }
 
         // The budget slot of an ask that never went out, given back.
@@ -661,7 +672,7 @@ namespace DesktopNeon
         }
 #endif
 
-        // Her own picture put to a free model that sees (OVHcloud's, keyless) with a question: its answer, or null. Only the
+        // Her own picture put to a free model that sees (Kilo's, keyless) with a question: its answer, or null. Only the
         // picture and the question go out, inside that engine's own budget, waited for up to two and a half minutes.
         internal static string See(string question, byte[] png, out string who)
         {
@@ -694,7 +705,7 @@ namespace DesktopNeon
         private static string SeePost(string question, byte[] png)
         {
             Engine one = Seer;
-            if (seeing == null) seeing = Array.Find(Listed(one) ?? new string[0], model => Regex.IsMatch(model ?? "", @"(?i)qwen2\.5-vl|qwen3-vl|-vl-|vision"));
+            if (seeing == null) seeing = one.Fixed ?? Array.Find(Listed(one) ?? new string[0], model => Regex.IsMatch(model ?? "", @"(?i)qwen2\.5-vl|qwen3-vl|-vl-|vision"));
             if (seeing == null) throw new Exception("lists no model that sees pictures");
             string body = "{\"model\":" + Quoted(seeing) + ",\"max_tokens\":600,\"temperature\":0.4,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":"
                 + Quoted(question) + "},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64," + Convert.ToBase64String(png) + "\"}}]}]}";
@@ -1021,7 +1032,7 @@ namespace DesktopNeon
                 string words = Words("Sassy", "Playful", 3, "petted", new[] { "Hi, %petname%.", "Thanks, %name%.", "Nice one." });
                 if (!words.Contains("Sassy") || !words.Contains("Playful") || !words.Contains("6 out of 10") || !words.Contains("%petname%") || !words.Contains("Situation: petted"))
                     throw new Exception("The ask is missing what it should hold.");
-                if (Pick(new[] { "mistral-7b", "Meta-Llama-3_3-70B-Instruct" }, Seer.Prefer) != "Meta-Llama-3_3-70B-Instruct" || Pick(new[] { "x/y", "z:free" }, Engines[1].Prefer) != "z:free" || Pick(new string[0], ".") != null)
+                if (Pick(new[] { "mistral-7b", "nvidia/nemotron-3.5-super-vl:free" }, Seer.Prefer) != "nvidia/nemotron-3.5-super-vl:free" || Pick(new[] { "x/y", "z:free" }, Engines[1].Prefer) != "z:free" || Pick(new string[0], ".") != null)
                     throw new Exception("A service's model wasn't picked from its list as wanted.");
                 // A model cut off twice in a row is passed over for the next; with all passed, the list starts again.
                 Engine trial = new Engine { Name = "trial", Prefer = "think", Model = "a-think" };

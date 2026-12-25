@@ -1831,11 +1831,11 @@ namespace DesktopNeon
                     using (Pen edge = new Pen(CityLook.DeepEdge, line)) graphics.DrawPath(edge, shape);
                 }
                 float high = bar.Height, y = bar.Top + (high - smallFont.GetHeight(graphics)) / 2, x = bar.Left + Px(5);
-                RectangleF chip = new RectangleF(x, bar.Top + Px(4), Px(50), high - Px(8));
+                RectangleF chip = new RectangleF(x, bar.Top + Px(4), Math.Max(Px(50), graphics.MeasureString(HerChip, smallFont, PointF.Empty, Look.Exact).Width + Px(14)), high - Px(8));
                 using (GraphicsPath plate = Neon.Cut(chip, 0, 0, 4 * s, 0))
                 using (Brush fill = new SolidBrush(CityLook.Rose))
                     graphics.FillPath(fill, plate);
-                Words(graphics, "CAPRI", CityLook.OnInk, chip.Left + Px(7), y);
+                Words(graphics, HerChip, CityLook.OnInk, chip.Left + Px(7), y);
                 x = chip.Right + Px(9);
                 x = Words(graphics, "GAMING MODE", CityLook.White, x, y) + Px(9);
                 Disc(graphics, CityLook.Cyan, new PointF(x, bar.Top + high / 2), 2.6f * s);
@@ -1927,9 +1927,12 @@ namespace DesktopNeon
             return boxUsed;
         }
 
+        // Her own name on the HUD, as her pack names her, cut to fit its chip.
+        private static string HerChip { get { string name = (Brain.HerName ?? "Her").ToUpperInvariant(); return name.Length > 9 ? name.Substring(0, 8) + "." : name; } }
+
         private void Header(Graphics graphics, HudScene scene, float x, float y, RectangleF panel)
         {
-            string title = scene.Box == HudBox.Listening ? "LISTENING" : scene.Box == HudBox.Thinking ? "THINKING" : scene.Box == HudBox.Job ? "ON A JOB" : "CAPRI";
+            string title = scene.Box == HudBox.Listening ? "LISTENING" : scene.Box == HudBox.Thinking ? "THINKING" : scene.Box == HudBox.Job ? "ON A JOB" : HerChip;
             Color colour = scene.Box == HudBox.Listening || scene.Box == HudBox.Job ? CityLook.Cyan : CityLook.Rose;
             if (scene.Box == HudBox.Listening) { Disc(graphics, Look.Red, new PointF(x + 4 * s, y + 8 * s), 4 * s); x += Px(14); }
             using (Brush ink = new SolidBrush(colour)) graphics.DrawString(title, labelFont, ink, x, y, Look.Exact);

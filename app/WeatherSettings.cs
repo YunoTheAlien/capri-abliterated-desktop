@@ -55,6 +55,7 @@ namespace DesktopNeon
             weather.Poll();
             if (!weather.Waiting) return false;
             if (!preferences.CheckIns) { weather.Take(); return false; }
+            if (HeldFor(ChatRow.Reminders)) return false;
             if (outro != null || dragging || pressed || menu.Visible || typer.Visible) return false;
             if (Voicing || speech != null || talkState == TalkState.Talking || working == null && talkState == TalkState.Thinking && !InChat) return false;
             if (working == null && (asideWaiting == asking || toolEnds.Exists(end => end.Ask == asking && end.Replied))) return false;
@@ -64,7 +65,7 @@ namespace DesktopNeon
             reminderUp = true;
             reminderText = true;
             reminderTicket = -1;
-            bool bubbleOnly = InChat || Hushed;
+            bool bubbleOnly = InChat || HushedFor(ChatRow.Reminders);
             if (working != null)
             {
                 asideShown = line;

@@ -4,7 +4,10 @@ namespace BlockPlacer.Gameplay;
 
 public sealed partial class Valley
 {
-    public enum FittingKind { Pylon, Signal, Return }
+    // Signal and Return are regular posts right of the outbound and the return
+    // direction; Follower and FollowerReturn are the chain posts on those sides.
+    public enum FittingKind { Pylon, Signal, Return, Follower, FollowerReturn }
+    public static bool LeftPost(FittingKind kind)=>kind is FittingKind.Return or FittingKind.FollowerReturn;
     public readonly record struct RailFitting(float Along,FittingKind Kind);
     public sealed class Mount
     {
@@ -23,6 +26,52 @@ public sealed partial class Valley
         public float HalfGauge=>RailOffset(Heavy);
         public float PostOffset=>Width+.65f;
         public float PostHeight=>Heavy?3:1.5f;
+        // A post serves the direction it stands right of: Signal outbound,
+        // Return on the way back. The block holding a point starts at the
+        // last post passed before it in that direction.
+        // Posts on one side only make a line one-way: right posts serve
+        // outbound, left posts the way back. None, or both sides, run both ways.
+        public bool RunsForward=>!Posts(true) || Posts(false);
+        public bool RunsBack=>!Posts(false) || Posts(true);
+        bool Posts(bool left)=>Extras.Any(m=>m.Part.Kind!=FittingKind.Pylon && LeftPost(m.Part.Kind)==left);
+        internal float? BlockPost(float at,bool back){
+            float? found=null;
+            foreach(var mount in Extras){
+                var part=mount.Part;
+                if(part.Kind!=(back?FittingKind.Return:FittingKind.Signal))continue;
+                if(back?part.Along>=at && (found==null || part.Along<found):
+                    part.Along<=at && (found==null || part.Along>found))found=part.Along;
+            }
+            return found;
+        }
+        // A placed post's own light, or null to repeat the junction ahead.
+        // A regular post shows Occupied while a train on this shared line has
+        // its body in the block the post opens. A follower shows Stop while a
+        // train waits at it for a clear way past the junction.
+        public RailLight? PostAspect(Mount mount){
+            var part=mount.Part;
+            bool back=LeftPost(part.Kind);
+            if(part.Kind is FittingKind.Signal or FittingKind.Return){
+                if(Services==null)return null;
+                float end=back?0:Length;
+                foreach(var other in Extras)
+                    if(other.Part.Kind==part.Kind && (back?other.Part.Along<part.Along && other.Part.Along>end:
+                        other.Part.Along>part.Along && other.Part.Along<end))end=other.Part.Along;
+                float low=Math.Min(part.Along,end),high=Math.Max(part.Along,end);
+                foreach(var trip in Services){
+                    if(!trip.OnTrunk || trip.Back!=back)continue;
+                    float h=trip.Train.HalfLength,at=trip.TrunkPosition;
+                    if(at+h>low && at-h<high)return RailLight.Occupied;
+                }
+                return null;
+            }
+            if(part.Kind is FittingKind.Follower or FittingKind.FollowerReturn && Carrier is {Trip:{Waiting:true} waiting} train &&
+               waiting.Back==back){
+                float nose=train.Centre+(back?-train.HalfLength:train.HalfLength);
+                if(Vector3.DistanceSquared(train.TrainPoint(nose),Along(part.Along))<1)return RailLight.Stop;
+            }
+            return null;
+        }
         internal Vector3 SideAt(float along){
             var dir=Axis(along);
             return Vector3.Normalize(new(-dir.Z,0,dir.X));
@@ -63,7 +112,7 @@ public sealed partial class Valley
                 if(ProbePier(cell with{Y=cell.Y-1},cells,out floor,true) is string issue)return issue;
                 if(top.Y-floor<=.5f)return "No space below track";
             }else{
-                var mast=top+line.SideAt(at)*(part.Kind==FittingKind.Return?-line.PostOffset:line.PostOffset);
+                var mast=top+line.SideAt(at)*(LeftPost(part.Kind)?-line.PostOffset:line.PostOffset);
                 var foot=Cell.At(mast-Vector3.UnitY*.375f);
                 for(int y=foot.Y;y<=MathF.Floor(mast.Y+line.PostHeight+.65f);y++){
                     var cell=foot with{Y=y};

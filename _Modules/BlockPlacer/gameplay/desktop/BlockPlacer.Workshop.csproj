@@ -73,6 +73,7 @@
                        ../../src/block-placer-web/textures/home/directory-icons.png" Link="Land/%(Filename)%(Extension)" />
     <Content Include="../../src/block-placer-web/textures/kenney/*.txt" Link="Credits/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../native/MasterFrame.cs" Link="MasterFrame.cs" />
+    <Compile Include="../../native/DataHome.cs" Link="DataHome.cs" />
     <Content Include="../samples/*.bpclip" Link="samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="../../src/block-placer-web/textures/home/panel.png;../../src/block-placer-web/textures/home/row.png;../../src/block-placer-web/textures/home/selected.png;../../src/block-placer-web/textures/home/panel-rim.png;../../src/block-placer-web/textures/home/slot-rim.png" Link="Art/%(Filename)%(Extension)" />
     <ProjectReference Include="../BlockPlacer.Gameplay.csproj" />

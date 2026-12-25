@@ -6,10 +6,10 @@ $ErrorActionPreference = 'Stop'
 if ($env:CAPRI_DISPOSABLE_USER -ne '1') { throw 'Set CAPRI_DISPOSABLE_USER=1 in a disposable Windows profile.' }
 
 $setup = (Resolve-Path $Setup).Path
-$capriDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'DesktopNeon'
+$capriDir = Join-Path $env:ProgramFiles 'DesktopNeon'
 $app = Join-Path $capriDir 'DesktopNeon.exe'
 $uninstaller = Join-Path $capriDir 'Uninstall.exe'
-$marker = Join-Path $capriDir '.capri-install'
+$marker = Join-Path $capriDir '.neon-install'
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Capri.lnk'
 $otherLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Capri.lnk'
 $arp = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Capri.Desktop'
@@ -24,8 +24,8 @@ foreach ($pack in $packs) {
     New-Item (Join-Path $capriDir "$pack\model") -ItemType Directory -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $capriDir "$pack\model\fixture"), $pack)
 }
-New-Item (Join-Path $capriDir 'mods') -ItemType Directory -Force | Out-Null
-$kept = (Join-Path $capriDir 'kept.txt'), (Join-Path $capriDir 'mods\kept.capri-mod')
+New-Item (Join-Path $capriDir 'data\mods') -ItemType Directory -Force | Out-Null
+$kept = (Join-Path $capriDir 'data\kept.txt'), (Join-Path $capriDir 'data\mods\kept.capri-mod')
 foreach ($file in $kept) { [IO.File]::WriteAllText($file, 'theirs') }
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut($otherLink)

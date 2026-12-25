@@ -77,7 +77,7 @@ public sealed partial class WorkshopWindow
         if(ms>0){
             var before=friend.Feet;
             if(!AdvanceHelp(ms) && !AdvanceGarden(ms))friend.FollowExplorer(Land,Walker,ms*.001f);
-            if(before!=friend.Feet && !dirty){dirty=true;saveAt=clock.ElapsedMilliseconds+1500;}
+            if(before!=friend.Feet)SaveLater(clock.ElapsedMilliseconds);
         }
         if(Vector3.DistanceSquared(Walker.Feet,friend.Feet)>32*32){
             if(company!=null)ClearCompany();

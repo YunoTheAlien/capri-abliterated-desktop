@@ -46,9 +46,10 @@ namespace DesktopNeon
 
         private string HintFacts(SettingHint hint)
         {
-            if (hint.Exact != null) return hint.Exact;
+            // Her shown name in every tip, never the source's Capri.
+            if (hint.Exact != null) return Brain.AsHer(hint.Exact);
             if (hint.Control == showHide) return Brain.AsHer(hint.Topic.Facts);
-            return hint.Control == screens && screenNote != null ? screenNote + " " + HintCard.Unpathed(hint.Topic.Facts) : hint.Topic.Facts;
+            return Brain.AsHer(hint.Control == screens && screenNote != null ? screenNote + " " + HintCard.Unpathed(hint.Topic.Facts) : hint.Topic.Facts);
         }
 
         private readonly Clock.Ticker hintDelay = new Clock.Ticker("tip delay") { Interval = 400 };
@@ -105,6 +106,9 @@ namespace DesktopNeon
             if (name != null) { hint.Label = name; hints[name] = hint; }
             hint.Topic = topic;
             hint.Title = title ?? (control.Text.Length > 0 ? control.Text : topic.Name);
+            // By its source name too: a row showing her name, such as Listen for Neon, keeps its own words.
+            string own = SwitchTip(control, hint.Title) ?? SwitchTip(control, label);
+            if (own != null) hint.Exact = own;
             // While she starts, a tip's words are fitted later, a few at a time once she is up: fitted here, the
             // Mainframe's 377 tips held her start up by a second.
             if (Boot.Running) { hint.Text = null; DescribeLater(hint); return; }
@@ -112,6 +116,27 @@ namespace DesktopNeon
                 hint.Text = HintCard.Brief(HintFacts(hint), ink, Math.Max(1, Scaled(332)), 6);
             DescribeHint(hint);
         }
+
+        // A tip that's exactly these words instead of her help on the setting; nothing changes without words.
+        private void ExactTip(Control control, string words)
+        {
+            SettingHint hint;
+            if (string.IsNullOrEmpty(words) || !hints.TryGetValue(control, out hint)) return;
+            hint.Exact = words;
+            hint.Text = null;
+            if (!Boot.Running) HintText(hint);
+        }
+
+#if CHECKS
+        // For the checks: every switch's tip on her pages, its title and words, to be read against what the switch does.
+        internal List<string> SwitchTips()
+        {
+            List<string> rows = new List<string>();
+            foreach (SettingHint hint in hintRows)
+                if (hint.Control is Toggle && hint.Topic != null) rows.Add("page\t" + Brain.AsHer(hint.Title) + "\t\t" + HintFacts(hint));
+            return rows;
+        }
+#endif
 
         private readonly Queue<SettingHint> undescribed = new Queue<SettingHint>();
 
@@ -241,7 +266,7 @@ namespace DesktopNeon
             Explain(thinkingLevel, "Thinking", "Mainframe.cs", FindHintLabel("Thinking"), "Thinking");
             Explain(thinkingExtra, "Extra request JSON", "Mainframe.cs", FindHintLabel("Extra request JSON"), "Extra request JSON");
             Control[] bindings = { talkKeys, muteKeys, typeKeys, hideKeys, pushKeys, gameKeys, confirmKeys, cancelKeys, clearKeys };
-            string[] names = { "Talk key", "Mute mic key", "Type key", "Hide / Show key", "Push to talk key", "Gaming Mode key", "Confirm keys", "Cancel keys", "Turn push to talk off" };
+            string[] names = { "Talk key", "Mic toggle key", "Type key", "Hide / Show key", "Push to talk key", "Gaming Mode key", "Confirm keys", "Cancel keys", "Turn this key off" };
             for (int i = 0; i < bindings.Length; i++) Explain(bindings[i], i == 4 ? "Push to talk: not set" : "KEYS >", "Mainframe.cs", null, names[i]);
             Explain(quietKeys, "Quiet: Ctrl + Alt + P", "Mainframe.cs", null, "Quiet key");
             Explain(frameKeys, "Mainframe: Ctrl + Alt + M", "Mainframe.cs", null, "Mainframe key");
@@ -363,7 +388,7 @@ namespace DesktopNeon
             }
             if (hintCard == null || hintCard.IsDisposed) hintCard = new HintCard();
             Rectangle area = Screen.FromRectangle(hint.Bounds).WorkingArea;
-            if (!hintCard.Place(hint.Title, HintFacts(hint), Unit(), hint.Bounds, area))
+            if (!hintCard.Place(Brain.AsHer(hint.Title), HintFacts(hint), Unit(), hint.Bounds, area))
             {
                 if (tipsDriven) hintRefused = "no room beside " + hint.Bounds + " in " + area;
                 DismissHint();
@@ -500,7 +525,7 @@ namespace DesktopNeon
                 facts = Unpathed(facts);
                 int height = font.Height * Math.Max(1, lines);
                 if (Measure(facts, font, width).Height <= height) return facts;
-                const string more = " Ask Capri for more";
+                const string more = " Ask her for more";
                 string kept = "";
                 foreach (Match sentence in Regex.Matches(facts, @".+?(?:[.!?](?=\s+[A-Z]|$)|$)"))
                 {
@@ -538,7 +563,7 @@ namespace DesktopNeon
                 int lines = Math.Min(6, (room.Height - padding * 2 - gap - titleHeight) / bodyFont.Height);
                 if (lines < 1) return false;
                 Body = Brief(facts, bodyFont, inside, lines);
-                if (Body == "Ask Capri for more") return false;
+                if (Body == "Ask her for more") return false;
                 int bodyHeight = Measure(Body, bodyFont, inside).Height;
                 if (bodyHeight + titleHeight + gap + padding * 2 > room.Height) return false;
                 titleBox = new Rectangle(padding, padding, inside, titleHeight);

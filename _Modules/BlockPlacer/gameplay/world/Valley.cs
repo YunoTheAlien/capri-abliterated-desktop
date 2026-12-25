@@ -113,6 +113,7 @@ public enum Tile:ushort {
     AnnaNote,CherryNote,ChesaNote,CloverNote,FionaNote,JustinNote,KiraNote,KoraNote,
     LauraNote,LeeNote,LexNote,LucyNote,LunaNote,RenNote,SophieNote,VasNote,
     BreedingBook,
+    AreaFlatten,
 }
 public readonly record struct Cell(int X,int Y,int Z){
     public static Cell At(Vector3 p)=>new((int)MathF.Floor(p.X),(int)MathF.Floor(p.Y),(int)MathF.Floor(p.Z));
@@ -142,15 +143,16 @@ public sealed partial class Valley(int seed,bool crystal=false,bool relief=false
         or Litter or BerryBush or RipeBush or Mushrooms or Cactus or Bellcap or GlowReed or StarQuartz or GlowingSeaCucumber || Forest.Seedling(b);
     public static bool Station(Tile b)=>b is JoinerBench or Stonecutter or Spot or Table or Oven or Forge or MatterForge or Anvil or SolderBench or HandStone or EtchingTank or TripHammer;
     public static bool Device(Tile b)=>b is >=Funnel and <=ProgramBlock;
-    public static bool Detail(Tile b)=>b is >=Letterbox and <=Ward;
+    public static bool Detail(Tile b)=>b is >=Letterbox and <=Ward or AreaFlatten;
     public static bool Model(Tile b)=>BoundaryParts.Supports(b) || ColonyBlocks.Decor(b) || Detail(b) || Device(b) || CastingProp(b) || b==PrismTip || Loose(b) || Station(b) || IsShaft(b) || Wheel(b) || b is >=RainBarrel and <=StandingBucket or Chest or Pedestal or CustomBlock or BuildSite or DoubleBellows;
     public static bool CanPlace(Tile b)=>b is Mud or BogTurf || Forest.Trunk(b) || Forest.Crown(b) || BoundaryParts.Supports(b) || ColonyBlocks.Decor(b) || b is JoinerBench or Stonecutter or Ward || Device(b) || Wheel(b) || b is TripHammer or Axle or SandMould or Crucible or DoubleBellows || b is >=GrottoStone and <=GlowRim or GlowFern or PrismCluster or PrismBase or PrismTip || CosmicStarter(b) || CosmicFood(b) || b>Air && b<Water || b is CustomBlock or Table or Chest or Flagstone or Tuft or Flower
         or CarrotTop or PotatoEye or BerryBush or Seeds or Cactus or Oven or Forge or MatterForge or Anvil or SolderBench or EtchingTank or HandStone or CopperRoof or Pedestal or Bellcap or GlowReed or StarQuartz
-        or >=DirtPath and <=StandingBucket || Forest.Seedling(b);
+        or >=DirtPath and <=StandingBucket || Forest.Seedling(b) || ModArt.Block(b);
     public static bool CreativeItem(Tile t)=>CanPlace(t) || t is BreedingBook or BuilderHammer or Pick or Hatchet or IronPick or Shovel or Hoe or Spear or WateringCan or Clippers or DriveBelt or CoveredRun or FreightRail || Wildlife.Crystals.ContainsKey(t);
     public bool CrystalZone {get;}=crystal;
     public Wildlife Animals {get;}=new(crystal);
-    public static bool WorldTile(Tile b)=>b==Lava || Detail(b) || IsShaft(b) || CastingProp(b) || b==BuildSite || b<Floor || b==ClayBank || b is not (Seeds or GlowingSeaCucumber) && (CanPlace(b) || Loose(b));
+    // A placeholder stands where a missing mod's block was, so the world keeps it until the mod returns.
+    public static bool WorldTile(Tile b)=>Items.IsMod(b)?ModArt.Block(b) || Items.Placeholder(b):b==Lava || Detail(b) || IsShaft(b) || CastingProp(b) || b==BuildSite || b<Floor || b==ClayBank || b is not (Seeds or GlowingSeaCucumber) && (CanPlace(b) || Loose(b));
     public static float PropHeight(Tile b)=>b switch{
         MarshReed=>1f,LilyPad=>.13f,Litter=>.1f,
         StarPip or StarCutting or StarEye or StarTop or StarSpores=>.32f,
@@ -201,6 +203,9 @@ public sealed partial class Valley(int seed,bool crystal=false,bool relief=false
     // even when a player builds thousands of blocks above a field.
     readonly Dictionary<(int X,int Z),SortedSet<int>> raised=[];
     public IEnumerable<KeyValuePair<Cell,Tile>> Edits=>changes.Values.SelectMany(d=>d);
+    // The edits in one square column of whole chunks, x0 and z0 on chunk lines, for a region file.
+    public IEnumerable<KeyValuePair<Cell,Tile>> EditsIn(int x0,int z0,int size)=>changes.Where(p=>
+        p.Key.X>=x0>>4 && p.Key.X<(x0+size)>>4 && p.Key.Z>=z0>>4 && p.Key.Z<(z0+size)>>4).SelectMany(p=>p.Value);
     public event Action<Cell>? Changed;
     public event Action<Vector3,Tile>? Collected;
     public event Action<Cell,Tile,ToolStats>? ToolAssembled;
@@ -317,7 +322,9 @@ public sealed partial class Valley(int seed,bool crystal=false,bool relief=false
         if(value!=Forge)fire.Remove(p);
         IndexDrive(p,value);
         IndexDevice(p,value);
-        if(value==Ward)wards.TryAdd(p,new(p));else wards.Remove(p);
+        if(value==Ward)wards.TryAdd(p,new(p));
+        else if(value==AreaFlatten)wards.TryAdd(p,new(p){Radius=16,Up=16,Down=16,Square=true,Flatten=true});
+        else wards.Remove(p);
         if(Wheel(value))mills.TryAdd(p,new());
         else mills.Remove(p);
         if(value==DoubleBellows)blowers.Add(p);

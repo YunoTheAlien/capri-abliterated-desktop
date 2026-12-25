@@ -8,6 +8,8 @@ public sealed record WardZone(Cell At)
     public int Up {get;set;}=64;
     public int Down {get;set;}=64;
     public bool Square {get;set;}
+    // An area flatten: its zone lets sites grade deep and protects nothing.
+    public bool Flatten {get;set;}
     public HashSet<int> Allowed {get;set;}=[];
     [System.Text.Json.Serialization.JsonIgnore] public Cell Centre=>At+Offset;
     public bool Valid()=>Radius is >=1 and <=256 && Up is >=0 and <=256 && Down is >=0 and <=256 &&
@@ -27,12 +29,12 @@ public sealed partial class Valley
     public IEnumerable<WardZone> Wards=>wards.Values;
     public WardZone? WardAt(Cell at)=>wards.GetValueOrDefault(at);
     public bool Warded(Cell at,int height=1,int id=0){
-        foreach(var ward in wards.Values)if(ward.Covers(at,height,id))return true;
+        foreach(var ward in wards.Values)if(!ward.Flatten && ward.Covers(at,height,id))return true;
         return false;
     }
     internal void RestoreWards(WardZone[]? saved){
         foreach(var w in saved??[]){
-            if(w==null || !wards.ContainsKey(w.At) || !w.Valid())throw new InvalidDataException("Invalid ward");
+            if(w==null || !wards.TryGetValue(w.At,out var placed) || placed.Flatten!=w.Flatten || !w.Valid())throw new InvalidDataException("Invalid ward");
             wards[w.At]=w;
         }
     }

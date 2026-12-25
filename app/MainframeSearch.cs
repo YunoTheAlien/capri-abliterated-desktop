@@ -68,7 +68,7 @@ namespace DesktopNeon
                 }
                 if (!hints.TryGetValue(control, out hint)) continue;
                 string shown = hint.Label != null ? hint.Label.Text : control.Text;
-                if (Has(shown, want) || Has(hint.Title, want)) named.Add(control);
+                if (Has(shown, want) || Has(Brain.AsHer(hint.Title), want)) named.Add(control);
                 else if (Has(panel.Head.Shown, want) || Has(panel.Id, want)) paneled.Add(control);
                 else if (Has(HintText(hint), want)) tipped.Add(control);
             }
@@ -218,6 +218,113 @@ namespace DesktopNeon
                 if (perchLabel != null) perchLabel.Text = perchWas;
                 settingsSearch.Box.Text = "";
                 HideSearch();
+                ShowSettings(pagedWas);
+                if (minimisedWas) WindowState = FormWindowState.Minimized;
+            }
+        }
+
+        // Listen for keeps its row in Voice and Privacy and is found by search once its words take another name, and Mic
+        // mode sits beside it.
+        internal void CheckListenRow(List<string> checks)
+        {
+            bool pagedWas = paged, minimisedWas = WindowState == FormWindowState.Minimized, panelsWas = PanelsView;
+            string textWas = listenNeon.Text;
+            try
+            {
+                if (minimisedWas) Restore();
+                PanelsView = false;
+                ShowSettings(true);
+                listenNeon.Text = "Listen for Delta";
+                Group voice = pickGroups.Find(one => one.Name == "Voice"), privacy = pickGroups.Find(one => one.Name == "Privacy");
+                PickGroup(privacy);
+                bool inPrivacy = groupTops.ContainsKey(listenNeon);
+                PickGroup(voice);
+                Application.DoEvents();
+                bool inVoice = groupTops.ContainsKey(listenNeon) && listenNeon.Visible, modeBeside = groupTops.ContainsKey(micModeKey) && micModeKey.Visible && groupTops[micModeKey] > groupTops[listenNeon];
+                if (!inVoice || !inPrivacy || !modeBeside) throw new Exception("Listen for under another name lost its row: Voice " + inVoice + ", Privacy " + inPrivacy + ", Mic mode beside it " + modeBeside);
+                foreach (string words in new[] { "listen", "listen for", "Delta", "wake word" })
+                {
+                    settingsSearch.Box.Text = words;
+                    if (!searchFound.Contains(listenNeon)) throw new Exception("Search for \"" + words + "\" didn't find Listen for: " + string.Join(" / ", searchFound.ConvertAll(SearchLine).ToArray()));
+                }
+                settingsSearch.Box.Text = "mic mode";
+                if (!searchFound.Contains(micModeKey)) throw new Exception("Search for \"mic mode\" didn't find Mic mode");
+                settingsSearch.Box.Text = "";
+                PickGroup(pickGroups[0]);
+                GoToSetting(listenNeon);
+                Application.DoEvents();
+                if (pickedGroup == null || !groupTops.ContainsKey(listenNeon)) throw new Exception("Picking Listen for didn't open a group that shows it");
+                checks.Add("PASS Listen for under her pack's name keeps its row in Voice and Privacy, Mic mode under it, and search finds it by listen, listen for, her name and wake word");
+            }
+            finally
+            {
+                listenNeon.Text = textWas;
+                settingsSearch.Box.Text = "";
+                HideSearch();
+                PickGroup(pickGroups[0]);
+                PanelsView = panelsWas;
+                ShowSettings(pagedWas);
+                if (minimisedWas) WindowState = FormWindowState.Minimized;
+            }
+        }
+
+        // With no model name she is Neon on Settings: Listen for Neon, found by search, and no row, name or tip on any page
+        // says Capri. Paths and file names may.
+        internal void CheckNoCapri(List<string> checks)
+        {
+            bool pagedWas = paged, minimisedWas = WindowState == FormWindowState.Minimized, panelsWas = PanelsView;
+            string pathWas = Brain.PersonalityPath;
+            List<string> found = new List<string>();
+            System.Text.RegularExpressions.Regex capri = new System.Text.RegularExpressions.Regex(@"\bCapri\b(?!\.\w|[-_/\\])");
+            Action<string, string> look = delegate(string where, string text) { if (!string.IsNullOrEmpty(text) && capri.IsMatch(text)) found.Add(where + ": " + text); };
+            // A Settings page's rows: each setting, the name beside it, and their children, such as a dropdown's words.
+            Action<Control, string> walk = null;
+            walk = delegate(Control one, string page)
+            {
+                if (one == null || !one.Visible) return;
+                look(page + " " + one.GetType().Name, one.Text);
+                look(page + " " + one.GetType().Name + " name", one.AccessibleName);
+                look(page + " " + one.GetType().Name + " tip", one.AccessibleDescription);
+                foreach (Control inside in one.Controls) walk(inside, page);
+            };
+            try
+            {
+                if (minimisedWas) Restore();
+                Brain.PersonalityPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "no-name-" + Guid.NewGuid().ToString("N"), Brain.PersonalityName);
+                Brain.Rename();
+                NameWords();
+                if (Brain.HerName != "Neon") throw new Exception("With no model name she isn't Neon: " + Brain.HerName);
+                PanelsView = false;
+                ShowSettings(true);
+                if (listenNeon.Text != "Listen for Neon") throw new Exception("Settings doesn't show Listen for Neon: " + listenNeon.Text);
+                settingsSearch.Box.Text = "listen for neon";
+                if (!searchFound.Contains(listenNeon)) throw new Exception("Search for \"listen for neon\" didn't find it: " + string.Join(" / ", searchFound.ConvertAll(SearchLine).ToArray()));
+                settingsSearch.Box.Text = "";
+                foreach (Group group in pickGroups)
+                {
+                    PickGroup(group);
+                    Application.DoEvents();
+                    foreach (Control row in new List<Control>(panelOf.Keys)) walk(row, group.Name);
+                    foreach (SettingHint hint in hintRows) walk(hint.Label, group.Name);
+                }
+                foreach (SettingHint hint in hintRows)
+                {
+                    look("tip " + hint.Title, HintText(hint));
+                    look("tip title", Brain.AsHer(hint.Title));
+                }
+                foreach (string row in SwitchTips()) look("switch tip", row);
+                if (found.Count > 0) throw new Exception("Settings still says Capri with no model name: " + string.Join(" | ", found.ToArray()));
+                checks.Add("PASS with no model name she is Neon: Settings shows Listen for Neon, search for listen for neon finds it, and no row, name or tip on any Settings page says Capri");
+            }
+            finally
+            {
+                Brain.PersonalityPath = pathWas;
+                Brain.Rename();
+                NameWords();
+                settingsSearch.Box.Text = "";
+                HideSearch();
+                PickGroup(pickGroups[0]);
+                PanelsView = panelsWas;
                 ShowSettings(pagedWas);
                 if (minimisedWas) WindowState = FormWindowState.Minimized;
             }

@@ -4,11 +4,11 @@ $ErrorActionPreference = 'Stop'
 if ($env:CAPRI_DISPOSABLE_USER -ne '1') { throw 'Set CAPRI_DISPOSABLE_USER=1 in a disposable Windows profile.' }
 
 $setup = (Resolve-Path $Setup).Path
-$capriDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'DesktopNeon'
+$capriDir = Join-Path $env:ProgramFiles 'DesktopNeon'
 $marker = Join-Path $capriDir 'Capri.package'
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Capri.lnk'
 $arp = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Capri.Desktop'
-foreach ($installed in (Join-Path $capriDir '.capri-install'), (Join-Path $capriDir 'DesktopNeon.exe'), $marker, $link, $arp) {
+foreach ($installed in (Join-Path $capriDir '.neon-install'), (Join-Path $capriDir 'DesktopNeon.exe'), $marker, $link, $arp) {
     if (Test-Path $installed) { throw "Capri is already installed for this user: $installed" }
 }
 
@@ -30,13 +30,13 @@ try {
         if ($p.ExitCode -ne 2) { throw "DesktopNeon-Setup.exe $flags exited $($p.ExitCode)." }
         if ((Get-FileHash $marker -Algorithm SHA256).Hash -ne $before) { throw "DesktopNeon-Setup.exe $flags changed the marker." }
     }
-    if (!(Test-Path (Join-Path $capriDir '.capri-install'))) { throw 'A refused command removed her.' }
+    if (!(Test-Path (Join-Path $capriDir '.neon-install'))) { throw 'A refused command removed her.' }
     Run '--silent --package scoop'
     if ((Get-Content $marker -Raw).Trim() -ne 'scoop') { throw 'The package marker is not scoop.' }
     $p = Start-Process (Join-Path $capriDir 'Uninstall.exe') -ArgumentList '--uninstall --silent' -Wait -PassThru -RedirectStandardError $err
     if ($p.ExitCode -ne 0) { throw "Uninstall.exe --uninstall --silent exited $($p.ExitCode): $(Get-Content $err -Raw)" }
     if (Test-Path $marker) { throw 'Removing her left her package marker.' }
-    if ((Test-Path (Join-Path $capriDir '.capri-install')) -or (Test-Path $arp)) { throw 'The silent uninstall left her installed.' }
+    if ((Test-Path (Join-Path $capriDir '.neon-install')) -or (Test-Path $arp)) { throw 'The silent uninstall left her installed.' }
     Write-Output 'PASS package marker: --silent --package winget writes winget, a plain --silent writes manual, unknown names and --package without a silent install exit 2 and leave it alone, and a silent uninstall removes it'
 }
 finally {

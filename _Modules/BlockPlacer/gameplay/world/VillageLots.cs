@@ -18,8 +18,9 @@ public sealed partial class Valley
         var local=Relative(at,lot.Front);
         var plan=lot.Parcel.Plan;
         if(lot.Parcel.Design==VillagePlan.Mine && local.Z< -6 && local.Y>=-1)return false;
+        // An open building's own blocks can be broken: each one is damage the residents repair.
         return local.Y==-1 || plan.Contains(local) && (lot.Phase!=BuildPhase.Open ||
-            at==lot.Mail || at==lot.Sign || at==lot.Store || plan.Blocks.ContainsKey(local));
+            at==lot.Mail || at==lot.Sign || at==lot.Store);
     }
     static bool Fits(VillagePlan plan,Cell c)=>c.Y>=0 && plan.Contains(c) && c!=VillagePlan.Mail && c!=VillagePlan.Sign &&
         !plan.Blocks.ContainsKey(c) && !plan.Sweep.Contains(c) && !(c.X==0 && c.Z>=-1 && c.Y<2);
@@ -42,7 +43,6 @@ public sealed partial class Valley
             if(lots.Any(l=>l.Parcel.HomeOwner==owner))return "This resident already has a home";
             if(ResidentTown(owner) is {} town){
                 if(builder is {} seat && !town.ManagedBy(seat))return "Only the village manager can place this home";
-                if(!InRange(at,town.Centre,40))return $"Build within 40 blocks of {town.Name}";
                 homeTown=town;
             }else if(!parcel.Previous.Any(t=>t.Identity==owner))return "Recall the owner from their packed workplace first";
         }
@@ -56,16 +56,18 @@ public sealed partial class Valley
             foreach(var (p,t) in extra)parcel.Contents.Add(new(p,t,StorageBlock(t)?[]:null,Pose:plan.FurniturePose.GetValueOrDefault(p)));
             parcel.Furnished=true;
         }
-        if(free){parcel.PaidWood=plan.Timber;parcel.PaidStone=lot.StoneNeeded;}
+        if(free){parcel.PaidWood=plan.Timber;parcel.PaidStone=lot.StoneNeeded;parcel.PaidDirt=Math.Max(0,lot.DirtNeeded-DirtHeld(lot));}
+        PullFlattenDirt(lot);
         lot.Phase=Paid(lot)?BuildPhase.Building:BuildPhase.Supplies;
         JoinVillage(lot,parent,builder,homeTown);RegisterLot(lot);lot.Awake=true;Set(lot.Mail,Letterbox);
         TrackTravellers(parcel,false);return null;
     }
-    static bool Paid(VillageLot l)=>l.Parcel.PaidWood>=l.Parcel.Plan.Timber && l.Parcel.PaidStone>=l.StoneNeeded;
+    static bool Paid(VillageLot l)=>l.Parcel.PaidWood>=l.Parcel.Plan.Timber && l.Parcel.PaidStone>=l.StoneNeeded && DirtHeld(l)>=l.DirtNeeded;
     bool SiteWarded(VillageLot lot,int id)=>wards.Count!=0 &&
         Ground(lot.Front,lot.Parcel.Plan).Any(c=>Warded(c+new Cell(0,-1,0),lot.Parcel.Plan.Height+1,id));
-    static void CreditSite(VillageLot lot,bool timber,int count){
-        if(timber)lot.Parcel.PaidWood+=count;
+    static void CreditSite(VillageLot lot,bool timber,int count,bool dirt=false){
+        if(dirt)lot.Parcel.PaidDirt+=count;
+        else if(timber)lot.Parcel.PaidWood+=count;
         else lot.Parcel.PaidStone+=count;
         if(Paid(lot))lot.Phase=BuildPhase.Building;
     }
@@ -84,8 +86,9 @@ public sealed partial class Valley
             }
             return used;
         }
-        bundle.PaidWood+=Pay(bundle.Plan.Timber-bundle.PaidWood,Log,Birch,Starwood);
-        bundle.PaidStone+=Pay(lot.StoneNeeded-bundle.PaidStone,Pebble,Stone,LooseGravel);
+        bundle.PaidWood+=Pay(bundle.Plan.Timber-bundle.PaidWood,TimberStock);
+        bundle.PaidStone+=Pay(lot.StoneNeeded-bundle.PaidStone,RockStock);
+        bundle.PaidDirt+=Pay(lot.DirtNeeded-DirtHeld(lot),DirtStock);
         if(Paid(lot))lot.Phase=BuildPhase.Building;
         return lot.Phase==BuildPhase.Building;
     }
@@ -113,6 +116,15 @@ public sealed partial class Valley
             contents.Add(new(offset,kind,stock==null?null:new(stock),FittedStock.Save(stock),ChestName(at),
                 ColonyBlocks.Decor(kind)?ColonyBlocks.Pose(kind,DesignAt(at)!):0));
         }
+        // A player's block in a gap would be lost in the teardown; each gap is owed again when the building is placed.
+        int woodGaps=0,stoneGaps=0;
+        foreach(var step in plan.Steps){
+            var now=Block(lot.Front+step.Key);
+            if(now==Air){if(GapIsStone(plan,step.Key))stoneGaps++;else woodGaps++;}
+            else if(now!=step.Value)return "Take your blocks out of the building first";
+        }
+        bundle.PaidWood=Math.Max(0,bundle.PaidWood-woodGaps);bundle.PaidStone=Math.Max(0,bundle.PaidStone-stoneGaps);
+        lot.Damage.Clear();
         // Detach every chest before teardown. Its contents have exactly one owner
         // during the transition, even if saved between two construction ticks.
         bundle.Contents=contents;
@@ -222,12 +234,18 @@ public sealed partial class Valley
         buildingDebt=Math.Min(300,buildingDebt+Math.Min(ms,300));
         if(buildingDebt<100)return changed;
         buildingDebt-=100;
+        if(wards.Values.Any(w=>w.Flatten))foreach(var l in lots)if(l.Phase==BuildPhase.Supplies && l.DirtNeeded>0){
+            PullFlattenDirt(l);
+            if(Paid(l)){l.Phase=BuildPhase.Building;changed=true;}
+        }
         // A shared budget caps chunk invalidations even when many sites are active.
         int budget=8;
         for(int i=0;i<lots.Count && budget>0;i++){
             roundRobin%=lots.Count;
             var lot=lots[roundRobin++];
-            if(scheduled && !lot.Awake || lot.Phase is not (BuildPhase.Packing or BuildPhase.Building))continue;
+            if(scheduled && !lot.Awake)continue;
+            if(lot.Phase==BuildPhase.Open){changed|=Repair(lot,players,ref budget);continue;}
+            if(lot.Phase is not (BuildPhase.Packing or BuildPhase.Building))continue;
             var steps=lot.Parcel.Plan.Steps;
             if(lot.Phase==BuildPhase.Packing){
                 while(budget>0 && lot.Installed>0){
@@ -300,11 +318,11 @@ public sealed partial class Valley
                !Enum.IsDefined(lot.Training) || lot.Training!=DrillOrder.Mixed && lot.Parcel.Design!=VillagePlan.TrainingGround ||
                lot.NextStop<0 || lot.Progress is <0 or >=60000 || lot.HomeTime is <0 or >=30000 ||
                lot.Epoch<0 || lot.Owed is <0 or >maxCatch || lot.Installed<0 || lot.Installed>lot.Parcel.Contents.Count ||
-               lot.From is Cell a && !InRange(lot.Front,a,40) || lot.To is Cell bEnd && !InRange(lot.Front,bEnd,40) ||
+               lot.From is Cell a && !Inside(a) || lot.To is Cell bEnd && !Inside(bEnd) ||
                lot.Deliveries is {} runs && (runs.Count>2 || runs.Any(pair=>pair.Key==Guid.Empty ||
                    pair.Value is not {Count:>=1 and <=8} run || !CourierItem(run.Item) ||
                    run.From==run.To || !Inside(run.From) || !Inside(run.To) ||
-                   !InRange(lot.Front,run.From,40) || !InRange(lot.Front,run.To,40))) ||
+                   run.Legs is {} legs && (legs.Length!=3 || legs.Any(ms=>ms is <2000 or >600000)) || run.Done<0 || run.Done>=run.Cycles)) ||
                lot.Staff==null || lot.Staff.Count>2 || lot.Staff.Any(t=>!VillagePlan.ValidTenant(t)) ||
                lot.ShopChest && (!lot.HasShop || lot.Phase!=BuildPhase.Open) ||
                lot.Hidden && lot.Phase!=BuildPhase.Open || lot.Completed<0 || lot.Completed>lot.Parcel.Plan.Steps.Length ||
@@ -315,7 +333,8 @@ public sealed partial class Valley
             RegisterLot(lot);
             foreach(var b in lot.Parcel.Contents.Take(lot.Installed))
                 if(Block(lot.Front+b.Offset)!=b.Kind)throw new InvalidDataException("Missing furnishing");
-            foreach(var b in lot.Parcel.Plan.Steps.Take(lot.Completed))
+            // An open building may have gaps or player blocks in it: that is damage, repaired later.
+            if(lot.Phase!=BuildPhase.Open)foreach(var b in lot.Parcel.Plan.Steps.Take(lot.Completed))
                 if(Block(lot.Front+b.Key)!=b.Value || lot.Parcel.Plan.Shapes.TryGetValue(b.Key,out var expected) && !expected.Equals(DesignAt(lot.Front+b.Key)))throw new InvalidDataException("Missing structure part");
         }
     }

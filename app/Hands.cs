@@ -348,7 +348,7 @@ namespace DesktopNeon
             return Brain.Called(Told[Math.Max(0, Math.Min(Custom, preset))]);
         }
 
-        internal static string Short { get { int preset = Preset; return preset == Blackwall && !Has(Wake) ? "She never asks first." : Shorts[preset]; } }
+        internal static string Short { get { int preset = Preset; return preset == Blackwall && !Has(Wake) ? "She never asks first." : Brain.Called(Shorts[preset]); } }
 
         // Toggles 1 to 10 as 1s and 0s for their settings file, like "1111111000" for Trusted.
         internal static string Saved { get { int bits; lock (gate) bits = mask; return Marks(bits); } }
@@ -1027,7 +1027,27 @@ namespace DesktopNeon
     internal static class Hands
     {
         internal const string SpokenName = @"(?:\b[ck]app?r(?:i|ee|ie|y)\b|\b(?:kopri|recovery|капри|كابري)\b|(?<![\p{L}\p{M}\p{N}_])कैप्री(?![\p{L}\p{M}\p{N}_])|カプリ|卡普里|카프리)";
-        internal static bool HeardName(string words) { return Regex.IsMatch(words ?? "", SpokenName, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) || AlsoHeard(words); }
+        internal static bool HeardName(string words) { return Regex.IsMatch(words ?? "", SpokenName, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) || NamedNow(words) != null || AlsoHeard(words); }
+
+        // Her shown name and its heard as= spellings in what was said, as her label and ears call her: Neon with no name.
+        internal static string NamedNow(string words)
+        {
+            if (string.IsNullOrEmpty(words)) return null;
+            foreach (string name in Brain.CalledBy)
+                if (Regex.IsMatch(words, @"\b" + Regex.Escape(name) + @"\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return name;
+            return null;
+        }
+
+        // Every way she is called, as one pattern: Capri's spellings and her shown name with its heard as= spellings.
+        internal static string AnyName { get { return "(?:" + SpokenName + "|" + string.Join("|", Array.ConvertAll(Brain.CalledBy, name => @"\b" + Regex.Escape(name) + @"\b")) + ")"; } }
+
+        // What was said with her name taken out, every spelling of it.
+        internal static string WithoutName(string words)
+        {
+            string rest = Regex.Replace(words ?? "", SpokenName, " ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            foreach (string name in Brain.CalledBy) rest = Regex.Replace(rest, @"\b" + Regex.Escape(name) + @"\b", " ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            return rest;
+        }
         internal static Func<string, bool> AlsoHeard = delegate { return false; };
         internal static Func<string> AlsoCalled = delegate { return ""; };
 
@@ -1290,9 +1310,9 @@ namespace DesktopNeon
         {
             { "voice", "my voice", "Voice" }, { "quiet", "Quiet timer", "DesktopNeon" }, { "mic", "my voice chat mic", "Voice" }, { "check_ins", "Check in on me", "DesktopNeon" }, { "wander", "Wander", "Moves" },
             { "clip_my_games", "Clip my games", "Clips" }, { "save_big_moments", "Save big moments", "Clips" }, { "live_reactions", "Live reactions", "Games" }, { "gaming_mode", "Gaming Mode", "Games" }, { "hologram", "Hologram mode", "DesktopNeon" },
-            { "watch_my_screen", "Watch my screen", "Watch" }, { "game_comments", "Game comments", "Games" },
+            { "watch_my_screen", "Watch my screen", "Watch" }, { "game_comments", "Game comments", "Games" }, { "talk_in_full_screen", "Talk in full screen", "Games" },
             { "dance_to_music", "Dance to music", "Moves" }, { "chaos_when_upset", "Chaos when upset", "DesktopNeon" }, { "legacy_stand", "Legacy stand", "DesktopNeon" }, { "sit_on_windows", "Sit on windows", "Moves" }, { "always_on_top", "Always on top", "DesktopNeon" },
-            { "mini_player", "Mini player", "Moves" }, { "typing_sound", "Typing sound", "Voice" }, { "follow_ups", "Follow-up messages", "Brain" }, { "hide_in_full_screen", "Hide in full screen", "Habits" }, { "glitch_in", "Glitch in at startup", "Moves" },
+            { "mini_player", "Mini player", "Moves" }, { "typing_sound", "Typing sound", "Voice" }, { "follow_ups", "Follow-up messages", "Brain" }, { "banter", "Banter", "Brain" }, { "hide_in_full_screen", "Hide in full screen", "Habits" }, { "glitch_in", "Glitch in at startup", "Moves" },
             { "keep_awake", "Keep PC awake for jobs", "Habits" }, { "player_full_screen", "Mini player over full screen", "Habits" }, { "explore_away", "Explore while away", "Habits" },
             { "care_water", "Water check-in", "DesktopNeon" }, { "care_stretch", "Stretch check-in", "DesktopNeon" }, { "care_eyes", "Look away check-in", "DesktopNeon" }, { "care_late_night", "Sleep nudge", "DesktopNeon" },
             { "care_meals", "Meals check-in", "DesktopNeon" }, { "care_long_game", "Game break check-in", "DesktopNeon" },
@@ -1300,7 +1320,8 @@ namespace DesktopNeon
             { "voice_layers", "Voice layers", "Voice" }, { "listen_for_capri", "Listen for Capri", "Voice" }, { "voice_in_mic", "My voice in your mic", "Voice" },
             { "jealous_of_other_ais", "Jealous of other AIs", "DesktopNeon" }, { "close_other_ais", "Close other AIs for me", "DesktopNeon" },
             { "chimes", "Chimes", "Sounds" }, { "chime_sent", "Message sent chime", "Sounds" }, { "chime_heard", "Heard you chime", "Sounds" }, { "chime_listening", "Listening chime", "Sounds" },
-            { "mute_her", "Mute her", "DesktopNeon" }, { "focus_mode", "Focus mode", "DesktopNeon" }
+            { "mute_her", "Mute her", "DesktopNeon" }, { "focus_mode", "Focus mode", "DesktopNeon" },
+            { "push_to_talk", "Push to talk mic mode", "Voice" }
         };
 
         // Her own sliders her settings tool reads and moves, the same way, with their steps from the bottom up in
@@ -1308,7 +1329,7 @@ namespace DesktopNeon
         internal static readonly string[,] OwnLevels =
         {
             { "size", "my size", "DesktopNeon" }, { "wander", "Wander", "Moves" }, { "pop_ins", "Pop-ins", "Moves" }, { "sleep", "Sleep", "Moves" },
-            { "volume", "my voice's volume", "Voice" }, { "voice_speed", "my voice's speed", "Voice" }, { "replies", "Replies", "Brain" }, { "bubble", "Bubble", "Brain" },
+            { "volume", "my voice's volume", "Voice" }, { "voice_speed", "my voice's speed", "Voice" }, { "replies", "Replies", "Brain" }, { "conversation_gap_min", "Conversation gap min", "Brain" }, { "conversation_gap_max", "Conversation gap max", "Brain" }, { "bubble", "Bubble", "Brain" },
             { "explore_after", "Explore after", "Habits" }, { "glance_gap", "Time between glances", "Watch" }, { "watch_memory", "Watch-along context", "Watch" },
             { "care_water", "Water interval", "DesktopNeon" }, { "care_stretch", "Stretch interval", "DesktopNeon" }, { "care_eyes", "Look away interval", "DesktopNeon" }, { "care_late_night", "Sleep nudge after", "DesktopNeon" },
             { "care_meals", "Meals interval", "DesktopNeon" }, { "care_long_game", "Game break interval", "DesktopNeon" },
@@ -1331,7 +1352,7 @@ namespace DesktopNeon
             new[] { "Off", "Rarely", "Sometimes", "Often", "Restless" }, new[] { "Rarely", "Sometimes", "Often" },
             new[] { "Never", "1 min", "2 min", "5 min", "10 min", "30 min" },
             new[] { "Mute", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%", "125%", "150%" },
-            new[] { "0.7x", "0.8x", "0.9x", "Normal", "1.1x", "1.2x", "1.3x", "1.4x", "1.5x" }, new[] { "Short", "Medium", "Long" }, new[] { "Quick", "Normal", "Long" },
+            new[] { "0.7x", "0.8x", "0.9x", "Normal", "1.1x", "1.2x", "1.3x", "1.4x", "1.5x" }, new[] { "Short", "Medium", "Long" }, new[] { "3 s", "5 s", "8 s", "10 s", "15 s", "20 s", "30 s", "45 s", "1 min" }, new[] { "3 s", "5 s", "8 s", "10 s", "15 s", "20 s", "30 s", "45 s", "1 min" }, new[] { "Quick", "Normal", "Long" },
             new[] { "1 min", "2 min", "5 min", "10 min", "15 min", "30 min" },
             new[] { "10 s", "15 s", "30 s", "1 min", "1.5 min", "2 min", "3 min", "5 min", "10 min" }, new[] { "8 lines", "16 lines", "24 lines", "48 lines", "96 lines" },
             CareSteps(), CareSteps(), CareSteps(), new[] { "9 pm", "10 pm", "11 pm", "12 am", "1 am", "2 am", "3 am", "4 am", "5 am" },
@@ -1432,7 +1453,7 @@ namespace DesktopNeon
             { "jealous_of_other_ais", "playful teasing when another AI comes to the front, off by default" },
             { "close_other_ais", "ask Yes or No before closing only the AIs they chose in Mainframe; needs Jealous of other AIs on, off by default" },
             { "pat_stroke", "how long a stroke over you a head pat needs: Short is a quick rub, Long a slow, deliberate one" },
-            { "sit_on_windows", "you sit on their windows' top edges" }, { "mini_player", "your music player" }, { "follow_ups", "your second thought after an answer" },
+            { "sit_on_windows", "you sit on their windows' top edges" }, { "mini_player", "your music player" }, { "follow_ups", "your second thought after an answer" }, { "banter", "a running conversation with them, at the pace people talk" },
             { "glitch_in", "your entrance when DesktopNeon starts" }, { "watch_my_screen", "your timed glances at their screen" },
             { "game_comments", "how chatty she is; Chatty and Annoying keep her talking outside games too, through Watch my screen or Check in on me; Off stops game comments, in Gaming Mode too" },
             { "live_reactions", "your quick reactions over their games" }, { "gaming_mode", "you watch their game and react when something happens" }, { "clip_my_games", "keeps their game's video for clips" }, { "save_big_moments", "clips big moments by itself" },
@@ -1442,7 +1463,7 @@ namespace DesktopNeon
             { "voice_in_mic", "your voice in their mic for Discord or games; it needs a virtual cable that's set up and never installs one" },
             { "discord_presence", "what you're doing on their Discord profile" }, { "startup", "DesktopNeon starts when they log in; off until they ask for it" },
             { "voice_layers", "copies of your voice, pitched and delayed" }, { "player_full_screen", "your music player over full screen apps" },
-            { "sleep", "how long a quiet PC takes to send you to sleep" }, { "replies", "how long your replies are" }, { "bubble", "how long your replies stay up" },
+            { "sleep", "how long a quiet PC takes to send you to sleep" }, { "replies", "how long your replies are" }, { "conversation_gap_min", "the shortest pause between your lines while you banter" }, { "conversation_gap_max", "the longest pause between your lines while you banter" }, { "bubble", "how long your replies stay up" },
             { "reply_limit", "the longest a reply can be" }, { "watch_memory", "how much of a watch-along you keep in mind" }, { "sounds", "your sound effects" },
             { "explore_after", "how long they're away before you explore" },
             { "power_saver", "you go easy on their PC while a game is in front, or always: you draw less, check less and listen at a gentler pace" },
@@ -1466,6 +1487,7 @@ namespace DesktopNeon
             bool media = kit == null || kit.Has("media"), computer = kit == null || kit.Has("use_computer");
             return "Read or change your own DesktopNeon settings whenever they ask or suggest it, in any words, instead of telling them where a setting is: list says how they're set, or one with name; on or off flips a switch; set moves a slider to a level; and each change says how it's set afterwards."
                 + (HasSetting(kit, "clip_folder") ? " set clip_folder takes path." : "")
+                + (HasSetting(kit, "chat_order") ? " set chat_order takes level: rows top first, or default." : "")
                 + (HasSetting(kit, "preview_voice") ? " preview_voice plays your voice as it's set now." : "")
                 + (HasSetting(kit, "edit_check_in_lines") ? " edit_check_in_lines opens their check-in lines to edit." : "")
 #if CROSS
@@ -1497,7 +1519,8 @@ namespace DesktopNeon
             }
             return "The switch or slider; optional for list. " + string.Join(". ", groups.ToArray()) + "."
                 + (HasSetting(kit, "care_water") ? " Care switches and times sit under Check in on me in Chat & Reactions; check_ins off pauses them all, and on starts fresh timers for the ones enabled. Each check-in's level is how often it comes, and care_late_night's is the hour it starts." : "")
-                + (HasSetting(kit, "clip_folder") ? " clip_folder is where their clips are saved." : "");
+                + (HasSetting(kit, "clip_folder") ? " clip_folder is where their clips are saved." : "")
+                + (HasSetting(kit, "chat_order") ? " chat_order is which of your lines win, top first: stream, quiet (Quiet and Focus holds the rows under it), reminders, check_ins, banter, screen, chatty, mood." : "");
         }
 
         // Every name her settings tool knows, Windows-only ones too.
@@ -1507,6 +1530,7 @@ namespace DesktopNeon
             for (int i = 0; i < OwnSwitches.GetLength(0); i++) names.Add(OwnSwitches[i, 0]);
             for (int i = 0; i < OwnLevels.GetLength(0); i++) if (!names.Contains(OwnLevels[i, 0])) names.Add(OwnLevels[i, 0]);
             names.Add("clip_folder");
+            names.Add("chat_order");
             names.AddRange(SettingActions);
             return names;
         }
@@ -1541,6 +1565,7 @@ namespace DesktopNeon
             }
             for (int i = 0; i < choices.Count; i++) levels.Add(string.Join("/", sharing[i].ToArray()) + ": " + choices[i]);
             if (HasSetting(kit, "clip_folder")) names.Add("clip_folder");
+            if (HasSetting(kit, "chat_order")) { names.Add("chat_order"); levels.Add("chat_order: its rows top first, comma separated, or default"); }
             foreach (string action in SettingActions) if (HasSetting(kit, action)) actions.Add(action);
             return "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"description\":\"list, on/off, set, or an action\",\"enum\":[" + Quoted(actions) + "]},\"name\":{\"type\":\"string\",\"description\":" + Voice.Quote(SettingsNames(kit)) + ",\"enum\":[" + Quoted(names) + "]},\"level\":{\"type\":\"string\",\"description\":" + Voice.Quote("A step below, or up/down/max/min: " + string.Join("; ", levels.ToArray())) + "},\"path\":{\"type\":\"string\",\"description\":\"Existing writable folder, for set clip_folder\"}},\"required\":[\"action\"]}";
         }
@@ -5447,7 +5472,7 @@ namespace DesktopNeon
             }
             if (tool == "open_app" || tool == "check_app") return Named(args.Name);
             if (tool == "list_windows") return true;
-            if (tool == "neon_settings") return args.Action == "list" && (string.IsNullOrEmpty(args.Name) || OwnRow(args.Name) >= 0 || LevelRow(args.Name) >= 0 || args.Name == "clip_folder") || Array.IndexOf(SettingActions, args.Action) >= 0 || (args.Action == "on" || args.Action == "off") && OwnRow(args.Name) >= 0 || args.Action == "set" && (args.Name == "clip_folder" ? Named(args.Path) : LevelRow(args.Name) >= 0 && Named(args.Level));
+            if (tool == "neon_settings") return args.Action == "list" && (string.IsNullOrEmpty(args.Name) || OwnRow(args.Name) >= 0 || LevelRow(args.Name) >= 0 || args.Name == "clip_folder" || args.Name == "chat_order") || Array.IndexOf(SettingActions, args.Action) >= 0 || (args.Action == "on" || args.Action == "off") && OwnRow(args.Name) >= 0 || args.Action == "set" && (args.Name == "clip_folder" ? Named(args.Path) : (LevelRow(args.Name) >= 0 || args.Name == "chat_order") && Named(args.Level));
 #if !CROSS
             if (tool == "pc_status" || tool == "internet_status") return true;
             if (tool == "app_volume")
@@ -8203,6 +8228,11 @@ namespace DesktopNeon
                 string folderNow = SettingText(args.Name);
                 return folderNote == null ? "Clips folder is " + folderNow + "." : "Couldn't change the clips folder. " + folderNote;
             }
+            if (args.Action == "set" && args.Name == "chat_order")
+            {
+                string orderNote = SetSettingText(args.Name, args.Level);
+                return orderNote == null ? "Chat order, top first: " + SettingText(args.Name) + "." : "Couldn't change the chat order. " + orderNote;
+            }
             if (args.Action == "list")
             {
                 List<string> each = new List<string>();
@@ -8220,6 +8250,7 @@ namespace DesktopNeon
                     each.Add(OwnLevels[i, 1] + ": " + (step < 0 || step >= OwnSteps[i].Length ? "can't tell" : OwnSteps[i][step]));
                 }
                 if (HasSetting(kit, "clip_folder") && (string.IsNullOrEmpty(args.Name) || args.Name == "clip_folder")) each.Add("Clips folder: " + SettingText("clip_folder"));
+                if (HasSetting(kit, "chat_order") && (string.IsNullOrEmpty(args.Name) || args.Name == "chat_order")) each.Add("Chat order, top first: " + SettingText("chat_order"));
                 if (each.Count == 0) return "There's no setting of mine called " + (args.Name ?? "that") + ".";
                 return "How my settings are right now: " + string.Join("; ", each.ToArray()) + "." + SettingsNote(args.Name, false);
             }
@@ -8310,6 +8341,22 @@ namespace DesktopNeon
         // the PC for each one, and her windows are read every second or so.
         internal static string ProgramName(int id)
         {
+            string full = ProgramPath(id);
+            if (full.Length > 0)
+            {
+                string name = full.Substring(full.LastIndexOf('\\') + 1);
+                return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
+            }
+            // An elevated or closing window can refuse its process name during enumeration.
+            try { using (Process process = Process.GetProcessById(id)) return process.ProcessName; }
+            catch (ArgumentException) { return ""; }
+            catch (InvalidOperationException) { return ""; }
+            catch (System.ComponentModel.Win32Exception error) { Brain.Log("process", -1, error.Message); return ""; }
+        }
+
+        // The program's full path, or "" when the process won't say.
+        internal static string ProgramPath(int id)
+        {
             IntPtr handle = OpenProcess(0x1000, false, id);
             if (handle != IntPtr.Zero)
             {
@@ -8317,19 +8364,11 @@ namespace DesktopNeon
                 {
                     StringBuilder path = new StringBuilder(1024);
                     int size = path.Capacity;
-                    if (QueryFullProcessImageName(handle, 0, path, ref size))
-                    {
-                        string full = path.ToString(), name = full.Substring(full.LastIndexOf('\\') + 1);
-                        return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
-                    }
+                    if (QueryFullProcessImageName(handle, 0, path, ref size)) return path.ToString();
                 }
                 finally { CloseHandle(handle); }
             }
-            // An elevated or closing window can refuse its process name during enumeration.
-            try { using (Process process = Process.GetProcessById(id)) return process.ProcessName; }
-            catch (ArgumentException) { return ""; }
-            catch (InvalidOperationException) { return ""; }
-            catch (System.ComponentModel.Win32Exception error) { Brain.Log("process", -1, error.Message); return ""; }
+            return "";
         }
 
         private static bool Apply(OpenWindow window, string action)

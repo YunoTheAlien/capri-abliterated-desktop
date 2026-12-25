@@ -34,7 +34,8 @@ namespace DesktopNeon
                         ShowSetupPage(true);
                         Location = new Point(Screen.FromControl(this).WorkingArea.Left + 16, Screen.FromControl(this).WorkingArea.Top + 16);
                         string crowded = TextFits() ?? Overlap();
-                        if (!TiersFit || crowded != null) throw new Exception("Free key's BRAIN panel does not fit at " + percent + "%: " + crowded + " / its note says: " + Status);
+                        if (!TiersFit || crowded != null) using (Bitmap shot = new Bitmap(Width, Height)) { DrawToBitmap(shot, new Rectangle(Point.Empty, Size)); shot.Save(Path.Combine(output, "brain-" + percent + ".png"), System.Drawing.Imaging.ImageFormat.Png); }
+                        if (!TiersFit || crowded != null) throw new Exception("Free key's BRAIN panel does not fit at " + percent + "%: " + (crowded ?? TiersProblem) + " / its note says: " + Status);
                         if (!freeKey.TabStop || !freeKey.Focus()) throw new Exception("The Free key button cannot be reached by keyboard.");
                         if (hints[freeKey].Topic != SelfKnow.Setting("Mainframe.cs", "Free key")) throw new Exception("Free key lost its real help binding.");
                         foreach (string provider in new[] { "NVIDIA", "Google AI Studio", "OpenRouter" })
@@ -141,7 +142,7 @@ namespace DesktopNeon
                     Arrange(expanded);
                     Dictionary<Control, Rectangle> without = new Dictionary<Control, Rectangle>();
                     foreach (Control control in Controls) without[control] = control.Bounds;
-                    int tallWithout = ClientSize.Height, rowAt = offRung.Top;
+                    int tallWithout = ClientSize.Height, rowAt = Math.Min(offRung.Top, rungs[0].Top);
                     SaveBrainPicture(output, "brain-without-off-row-" + percent);
                     NoAiRowShown = true;
                     Arrange(expanded);
@@ -151,7 +152,7 @@ namespace DesktopNeon
                         Rectangle was;
                         // Only what shows on BRAIN's page counts: Settings' rows wait off to the side, and the setup steps are folded away.
                         // BRAIN's own column: VOICE has a column of its own on SETUP.
-                        if (control == offRung || !control.Visible || control.Left >= ClientSize.Width || control.Left >= Scaled(Column) || !without.TryGetValue(control, out was)) continue;
+                        if (control == offRung || !control.Visible || (control is Label && !(control is Head) && control.Text.Length == 0) || control.Left >= ClientSize.Width || control.Left >= Scaled(Column) || !without.TryGetValue(control, out was)) continue;
                         int moved = control.Top - was.Top, should = was.Top >= rowAt ? row : 0;
                         // Each row reaches down to the next row's top, so a row moved by a part-pixel step can be a pixel
                         // taller or shorter than before; the same pixel the move is allowed.
@@ -163,9 +164,9 @@ namespace DesktopNeon
                     {
                         ShowNoAi(on);
                         // Off, BRAIN shows the brain it had again, as her own ShowTiers does.
-                        if (!on) { brainName.Text = wasName; brainNote.Text = wasNote; brainNote.ForeColor = wasInk; tierNote.Text = wasTierNote; }
+                        if (!on) { brainName.Text = wasName; brainNote.Text = wasNote; brainNote.ForeColor = wasInk; tierNote.Text = wasTierNote; Arrange(expanded); }
                         string problem = TiersProblem ?? TextFits() ?? Overlap();
-                        if (problem != null) throw new Exception("BRAIN with OFF " + (on ? "picked" : "not picked") + " doesn't fit at " + percent + "%: " + problem);
+                        if (problem != null) { SaveBrainPicture(output, "brain-off-" + (on ? "picked" : "not-picked") + "-" + percent + "-FAIL"); throw new Exception("BRAIN with OFF " + (on ? "picked" : "not picked") + " doesn't fit at " + percent + "%: " + problem); }
                         if (NoAiShown != on) throw new Exception("BRAIN's OFF row didn't show No AI " + (on ? "on" : "off") + " at " + percent + "%.");
                         SaveBrainPicture(output, "brain-off-" + (on ? "picked" : "not-picked") + "-" + percent);
                     }

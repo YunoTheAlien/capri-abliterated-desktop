@@ -552,10 +552,19 @@ namespace DesktopNeon
                 search.Box.AccessibleDescription = "Search mods";
                 search.Box.TextChanged += delegate { first = 0; Fill(); };
                 Controls.Add(search);
-                for (int i = 0; i < filters.Length; i++)
+                // Each filter key as wide as its name needs in this PC's font, so none is drawn smaller to fit; laid from the
+                // right edge, the search box taking what is left.
+                float scale = ScaleOf(this);
+                int[] wides = new int[filters.Length];
+                int right = Wide - 28;
+                for (int i = 0; i < filters.Length; i++) wides[i] = Math.Max(60, (int)Math.Ceiling(TextRenderer.MeasureText(ModDirectory.Kinds[i], Font).Width / scale) + 22);
+                int left = right;
+                for (int i = 0; i < filters.Length; i++) left -= wides[i] + (i > 0 ? 6 : 0);
+                search.Bounds = Box(28, 74, Math.Max(160, left - 8 - 28), 26);
+                for (int i = 0, x = left; i < filters.Length; x += wides[i] + 6, i++)
                 {
                     int kind = i;
-                    filters[i] = Make(ModDirectory.Kinds[i], 306 + i * 82, 76, 76, 22, delegate { first = 0; filter = kind; Fill(); });
+                    filters[i] = Make(ModDirectory.Kinds[i], x, 76, wides[i], 22, delegate { first = 0; filter = kind; Fill(); });
                     filters[i].AccessibleName = "Show " + ModDirectory.Kinds[i].ToLowerInvariant() + " in the mods directory";
                     filters[i].AccessibleDescription = "Mod filter";
                 }

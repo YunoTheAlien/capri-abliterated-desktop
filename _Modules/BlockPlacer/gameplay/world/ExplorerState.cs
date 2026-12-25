@@ -208,27 +208,49 @@ public sealed partial class ExplorerState
     }
     public Contact? PlacementTarget(Valley land)=>
         Trace(land,out _,Held()==WateringCan || Valley.Wheel(Held()) || Held()==BuilderHammer && Valley.Wheel(BuildChoice));
+    // Building past a ledge: with nothing in reach and a plain block in hand, the first
+    // empty cell along the look that touches a solid face. An aimed block always wins.
+    static readonly Cell[] AirFaces=[new(0,-1,0),new(1,0,0),new(-1,0,0),new(0,0,1),new(0,0,-1),new(0,1,0)];
+    public bool AirBuilds(Tile item)=>Valley.Solid(item) && Valley.CanPlace(item) && !Valley.Model(item) && !Valley.StorageBlock(item);
+    public Contact? AirTarget(Valley land){
+        if(!AirBuilds(Held()) || PlacementTarget(land)!=null)return null;
+        var o=Eye();var dir=Direction();
+        for(float d=.5f;d<=4.5f;d+=.25f){
+            var c=Cell.At(o+dir*d);
+            if(!Valley.Inside(c) || land.Block(c) is not (Air or Water) || Touches(c))continue;
+            foreach(var n in AirFaces){
+                var kind=land.Block(c+n);
+                if(Valley.Solid(kind))return new(c+n,c,kind);
+            }
+        }
+        return null;
+    }
     public string? Place(Valley land,bool spot,ExplorerState other,BlockDesign? design=null){
-        if(PlacementTarget(land) is not Contact h)return "Out of reach";
-        if(!spot && Held()==Clippers && land.VineAt(h)){
+        bool air=false;
+        if(PlacementTarget(land) is not Contact found){
+            if(spot || AirTarget(land) is not Contact free)return "Out of reach";
+            found=free;air=true;
+        }
+        var h=found;
+        if(!air && !spot && Held()==Clippers && land.VineAt(h)){
             if(land.Reserved(h.Target))return "Inside a building";
             land.Set(h.Target,JungleTrunk);
             if(!Creative){land.Collect(this,h.Target.Centre,Fibre);Gathered++;}
             return null;
         }
-        if(!spot && h.Kind==Gate && Held() is not (Fence or StoneWall))return land.ToggleGate(h.Target,this,other);
-        bool extend=ExtendShaft(land,h);
-        if(!extend && HandleSite(land,h,out var siteResult))return siteResult;
-        if(!extend && land.OrderAt(h.Target) is {} order)return WorkOrder(land,h,order);
-        if(!spot && Held() is Hoe or WateringCan && h.Kind!=Chest && !Valley.Station(h.Kind))return Tend(land,h);
-        if(h.Kind==RipeBush && Held()!=Clippers && !Creative){
+        if(!air && !spot && h.Kind==Gate && Held() is not (Fence or StoneWall))return land.ToggleGate(h.Target,this,other);
+        bool extend=!air && ExtendShaft(land,h);
+        if(!air && !extend && HandleSite(land,h,out var siteResult))return siteResult;
+        if(!air && !extend && land.OrderAt(h.Target) is {} order)return WorkOrder(land,h,order);
+        if(!air && !spot && Held() is Hoe or WateringCan && h.Kind!=Chest && !Valley.Station(h.Kind))return Tend(land,h);
+        if(!air && h.Kind==RipeBush && Held()!=Clippers && !Creative){
             land.Set(h.Target,BerryBush);land.Sow(h.Target,BerryBush);
             land.Collect(this,h.Target.Centre,Berries,Random.Shared.Next(2,5));Gathered++;return null;
         }
-        if(Valley.CosmicStarter(h.Kind) || Forest.Seedling(h.Kind) || h.Kind is CarrotTop or PotatoEye or BerryBush or Sprout or GreenWheat)return "Still growing";
-        if(Valley.Loose(h.Kind))return Harvest(land,h,true)?null:"Needs a tool";
+        if(!air && (Valley.CosmicStarter(h.Kind) || Forest.Seedling(h.Kind) || h.Kind is CarrotTop or PotatoEye or BerryBush or Sprout or GreenWheat))return "Still growing";
+        if(!air && Valley.Loose(h.Kind))return Harvest(land,h,true)?null:"Needs a tool";
         Tile item=spot?Spot:Held()==BuilderHammer?BuildChoice:Held();
-        if(!extend && Valley.Station(h.Kind) || h.Kind==Chest)return "Open the work surface";
+        if(!air && (!extend && Valley.Station(h.Kind) || h.Kind==Chest))return "Open the work surface";
         if(!spot && Held()==BuilderHammer && !Plans.Contains(item))return "Choose a blueprint";
         if(!Valley.CanPlace(item))return "Choose a block";
         if(BoundaryParts.Supports(item)){
@@ -284,7 +306,7 @@ public sealed partial class ExplorerState
     bool Digging(Tile source)=>Held()==Shovel && (Valley.Soil(source) ||
         source is Mud or BogTurf or DirtPath or Sand or Gravel or Snow or ClayBank or GlowSoil);
     public int Milliseconds(Tile t){
-        if(Valley.Detail(t) && t!=Ward)return 0;
+        if(Valley.Detail(t) && t is not (Ward or AreaFlatten))return 0;
         if(t is BuildSite or HotCrucible)return 0;
         if(Creative)return 110;
         if(Held()==MatterSpewer)return 720;
@@ -305,6 +327,7 @@ public sealed partial class ExplorerState
         if(land.OrderAt(hit.Target)!=null || land.OrderAt(hit.Target+new Cell(0,1,0))!=null || land.Block(hit.Target+new Cell(0,1,0))==HotCrucible)return false;
         var source=land.Original(hit.Target);
         var recover=Creative?null:land.BoundaryAt(hit.Target);
+        var piece=Creative?null:land.VillagePiece(hit.Target);
         var machine=Creative?null:land.DeviceAt(hit.Target)?.Assembly;
         if(land.Animals.Displayed(hit.Target)!=null || Trace(land)!=hit || Milliseconds(source)==0 || land.Contents(hit.Target)?.Count>0)return false;
         bool stream=!gathering && Held()==MatterSpewer;
@@ -333,10 +356,13 @@ public sealed partial class ExplorerState
             land.Set(above,Water);Drop(hit.Target,growth);
         }
         land.Set(hit.Target,land.Block(hit.Target)==Water?Water:Air);
+        land.Damaged(hit.Target);
         if(recover is {Crafted:true})Award(hit.Target,new(recover.Kind){Finish=recover.Choice},1);
         if(Valley.Loose(extra) && !(extra==Lightvine && above.Y>0 && land.ForestEdges && !land.CrystalZone) ||
             extra is Spot or MillCasting or SandMould or GearMould or PouredGear or Crucible){land.Set(above,Air);Drop(hit.Target,extra);}
-        Drop(hit.Target,source,machine);
+        // A village building's block comes back whole, never as harvest parts.
+        if(piece is {} whole)Award(hit.Target,new(whole),1);
+        else Drop(hit.Target,source,machine);
         return true;
 
         void Drop(Cell at,Tile kind,FittedPart? assembly=null){
@@ -348,6 +374,8 @@ public sealed partial class ExplorerState
             if(Held()==Clippers && (Forest.Crown(kind) || kind is GlowSoil or StarLeaves or Bellcap or GlowReed or Leaves or Aspen or Grass or Flower or Tuft)){
                 Yield(kind);return;
             }
+            // A mod's block, or its placeholder, comes back as itself.
+            if(Items.IsMod(kind)){Yield(kind);return;}
             foreach(var part in HarvestParts[kind])
                 if(part.Chance>=1 || Random.Shared.NextDouble()<part.Chance)
                     Yield(part.Item,Random.Shared.Next(part.Min,part.Max+1));
@@ -372,7 +400,7 @@ public sealed partial class ExplorerState
     public readonly record struct Part(Tile Item,int Min=1,int Max=1,double Chance=1);
     // Native subset of harvest.js. No automatic full-cube fallback for new tiles.
     public static readonly IReadOnlyDictionary<Tile,Part[]> HarvestParts=new Dictionary<Tile,Part[]>{
-        [Ward]=[new(Ward)],
+        [Ward]=[new(Ward)],[AreaFlatten]=[new(AreaFlatten)],
         [Litter]=[new(Litter)],
         [Mud]=[new(Mud)],[BogTurf]=[new(BogTurf)],[MarshReed]=[new(Fibre,1,2)],[LilyPad]=[new(Litter)],
         [TimberBoards]=[],[TimberLog]=[],[LargeBricks]=[],[BuildingStairs]=[],[StoneWall]=[],

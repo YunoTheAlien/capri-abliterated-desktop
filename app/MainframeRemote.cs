@@ -244,7 +244,7 @@ namespace DesktopNeon
             internal RemoteSheet(Mainframe owner, float zoom, bool live) : base(owner, zoom, "DesktopNeon Remote", "REMOTE >", Wide, Tall)
             {
                 this.live = live;
-                Words("Chat with Capri from your phone", 28, 52, 544, 16, Small(), Faint);
+                Words("Chat with her from your phone", 28, 52, 544, 16, Small(), Faint);
                 power = new Toggle();
                 power.Text = "Remote";
                 power.Hint = "Sealed end to end";

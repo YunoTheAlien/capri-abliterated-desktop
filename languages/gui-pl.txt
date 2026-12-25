@@ -423,6 +423,9 @@ Back to stock	Przywróć oryginał
 BRAIN PROVIDER	DOSTAWCA MÓZGU
 Browse	Przeglądaj
 Capri only	Tylko Capri
+Her only	Tylko ona
+HER >	ONA >
+DESKTOPNEON >	DESKTOPNEON >
 DesktopNeon Remote	DesktopNeon Remote
 DesktopNeon resources	Zasoby DesktopNeon
 Clear	Wyczyść
@@ -603,3 +606,5 @@ Standing	Stojąc
 Perched	Siedząc
 Lying	Leżąc
 Moves	Ruchy
+Push to talk	Naciśnij, aby mówić
+Voice activation	Aktywacja głosowa

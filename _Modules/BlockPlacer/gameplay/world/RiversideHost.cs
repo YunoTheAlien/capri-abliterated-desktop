@@ -31,6 +31,7 @@ public sealed partial class RiversideHost : IAsyncDisposable
     readonly RiversideInvite[] invites=[new(Guid.NewGuid(),Guid.NewGuid()),new(Guid.NewGuid(),Guid.NewGuid())];
     public RiversideInvite Invite(int seat)=>invites[seat];
     public void Save(string folder)=>room.Save(folder);
+    public bool SaveStep(string folder,long budget)=>room.SaveStep(folder,budget);
     public Task Completion {get;}
     public RiversideHost(Expedition world,int explorerHealth=10,int neonHealth=10){
         room=new StockRoom(world,explorerHealth,neonHealth);
@@ -148,7 +149,7 @@ public sealed class RiversideClient(RiversideInvite invite) : IAsyncDisposable
         var reply=await Receive<PlayReply>(pipe!,ct);
         const int size=PlayView.Width;
         static bool ValidPose(ExplorerPose? pose){
-            if(pose==null || !float.IsFinite(pose.X+pose.Y+pose.Z+pose.Pitch+pose.Yaw) || !Enum.IsDefined(pose.Held))return false;
+            if(pose==null || !float.IsFinite(pose.X+pose.Y+pose.Z+pose.Pitch+pose.Yaw) || !Items.Known(pose.Held))return false;
             if(pose.Fitting is not {} fitting)return true;
             return fitting.Finish is {} finish?BoundaryParts.Supports(pose.Held) && fitting.Head==Tile.Air &&
                 finish.Valid && finish.For(pose.Held)==finish:ToolStats.Modular(pose.Held) && ToolStats.Edge(fitting.Head).Life>0;
