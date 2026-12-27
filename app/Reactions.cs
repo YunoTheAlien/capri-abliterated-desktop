@@ -264,11 +264,10 @@ namespace DesktopNeon
     }
 
     // Her live reactions in games (Lachy): when her game watching notices something, her brain writes a short line in
-    // the mood the game has put her in, shown over the game if in time. Her old fixed lines are only style examples.
+    // the mood the game has put her in, shown in her speech bubble if in time. Her old fixed lines are only style examples.
     internal static class Reactions
     {
-        // A line stays about this long, at most this many stack, and she says at most one out loud in this long.
-        internal const int Stay = 4000;
+        // Bound simultaneous requests independently of the cooldown for speaking aloud.
         internal const int Most = 4;
         internal const int VoiceGap = 8000;
         // No time limit by default: her brain's line shows whenever it lands, so online brains still put lines up. The
@@ -755,509 +754,16 @@ namespace DesktopNeon
         internal static void Reset() { lock (gate) lastKind = null; }
     }
 
-    // The feed: up to four lines stacked on the right a third of the way down, leaving the top right for the clip
-    // popup, newest at the bottom on Mainframe plates, glitching in and fading after 4 s. Click-through and never
-    // active.
-    internal sealed class ReactionFeed : Overlay
-    {
-        [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
-        [DllImport("user32.dll")] private static extern IntPtr MonitorFromRect(ref Box rectangle, int flags);
-        [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr monitor, int kind, out int x, out int y);
-        [StructLayout(LayoutKind.Sequential)] private struct Box { internal int Left, Top, Right, Bottom; }
-
-        // Its glitch is four frames of 45 ms, a slide to a new slot takes 140 ms, and a line fades over the last 400 ms of its time.
-        internal const int TearFrames = 4;
-        private const double TearStep = 0.045, SlideTime = 0.14, FadeTime = 0.4;
-
-        private sealed class Line
-        {
-            internal string Text;
-            internal bool Brain, Glitch;
-            internal double At, Moved = -1;
-            internal float Y, From, To;
-            internal int Seed;
-            internal Bitmap Plate;
-        }
-
-        private readonly List<Line> lines = new List<Line>();
-        private readonly Clock.Frames ticks = new Clock.Frames("ReactionFeed");
-        private readonly Random random = new Random();
-        private readonly object spot = new object();
-        private Rectangle area, game;
-        private float scale;
-        private Point corner;
-        private Size canvas;
-        private bool failed;
-        private double lateAt = double.NegativeInfinity;
-        internal Func<double> Clock;
-        internal bool Motion = true;
-
-        internal ReactionFeed() : base("DesktopNeon reactions")
-        {
-            Stopwatch watch = Stopwatch.StartNew();
-            Clock = delegate { return watch.Elapsed.TotalSeconds; };
-            ticks.Interval = 30;
-            ticks.Tick += delegate { Step(); };
-        }
-
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                CreateParams value = base.CreateParams;
-                value.ExStyle |= 0x00000020;
-                return value;
-            }
-        }
-
-        // Every click goes through to the game, and nothing makes it the active window.
-        protected override void WndProc(ref Message message)
-        {
-            if (message.Msg == 0x0084) { message.Result = new IntPtr(-1); return; }
-            if (message.Msg == 0x0021) { message.Result = new IntPtr(3); return; }
-            base.WndProc(ref message);
-        }
-
-        internal int Count { get { return lines.Count; } }
-        internal bool Ticking { get { return ticks.Enabled; } }
-
-        // Its lines, oldest first, so the newest is last.
-        internal string[] Texts { get { return lines.ConvertAll(line => line.Text).ToArray(); } }
-
-        // Where each line is headed, from the top of the feed, in the same order.
-        internal float[] Slots { get { return lines.ConvertAll(line => line.To).ToArray(); } }
-
-        internal bool Tearing { get { double now = Clock(); return lines.Exists(line => line.Glitch && now - line.At < TearFrames * TearStep); } }
-
-        internal bool Sliding { get { return lines.Exists(line => line.Moved >= 0); } }
-
-        internal float Scaling { get { return scale; } }
-
-        // Where its lines are on screen while any show, for her game watching to paint out of what it sees.
-        internal Rectangle Area { get { lock (spot) return area; } }
-
-        internal bool ClickThrough
-        {
-            get
-            {
-                if (!IsHandleCreated) return false;
-                int style = Native.GetWindowLong(Handle, -20);
-                return (style & 0x20) != 0 && (style & 0x08000000) != 0 && (style & 0x80000) != 0 && (style & 0x8) != 0 && ShowWithoutActivation;
-            }
-        }
-
-        // Its spot: the right of the game, a third of the way down, kept on the game's own screen. A windowed game gets it on
-        // the right of its window.
-        internal static Rectangle Spot(Rectangle game, Rectangle screen, Size size, float s)
-        {
-            Rectangle on = Rectangle.Intersect(game, screen);
-            if (on.Width <= 0 || on.Height <= 0) on = screen;
-            int x = on.Right - (int)Math.Round(24 * s) - size.Width;
-            int y = on.Top + on.Height / 3;
-            x = Math.Max(screen.Left, Math.Min(x, screen.Right - size.Width));
-            y = Math.Max(screen.Top, Math.Min(y, screen.Bottom - size.Height));
-            return new Rectangle(new Point(x, y), size);
-        }
-
-        // Windows' scale on the game's monitor, a little smaller over a small game window.
-        internal static float ScaleFor(Rectangle bounds)
-        {
-            int dpi = 96;
-            try
-            {
-                Box box = new Box { Left = bounds.Left, Top = bounds.Top, Right = bounds.Right, Bottom = bounds.Bottom };
-                int x, y;
-                if (GetDpiForMonitor(MonitorFromRect(ref box, 2), 0, out x, out y) == 0 && x > 0) dpi = x;
-            }
-            catch (EntryPointNotFoundException) { }
-            catch (DllNotFoundException) { }
-            float screen = dpi / 96f;
-            float fit = Math.Max(0.75f, Math.Min(1f, Math.Min(bounds.Width / (1280f * screen), bounds.Height / (720f * screen))));
-            return Math.Max(0.75f, (float)Math.Round(screen * fit * 4) / 4f);
-        }
-
-        internal static int Rim(float s) { return (int)Math.Round(3 * s); }
-
-        // The widest a plate gets; a longer line wraps onto a second row.
-        internal static int Widest(float s) { return (int)Math.Round(380 * s); }
-
-        private static int Gap(float s) { return (int)Math.Round(6 * s); }
-
-        // A row of a plate, and room for four two-row plates, with a little over for a tall stand-in font.
-        private static float RowTall(float s) { return 22 * s; }
-
-        internal static Size CanvasSize(float s)
-        {
-            int margin = Rim(s);
-            int tallest = (int)Math.Ceiling(2 * (RowTall(s) + 6 * s) + 16 * s);
-            return new Size(Widest(s) + margin * 2 + 2, Reactions.Most * (tallest + Gap(s)) + margin * 2 + 2);
-        }
-
-        // One line's plate in her Mainframe's look (Lachy): dark ground, wine glow, clipped corners with the red rim,
-        // and a bar like her headings' tick, white for a quick line and cyan for her brain's look. Bahnschrift for
-        // Latin, her mono otherwise.
-        internal static Bitmap Plate(string text, bool brain, float s)
-        {
-            Color ink = brain ? CityLook.Rose : CityLook.White, bar = brain ? CityLook.Cyan : CityLook.Hot;
-            int margin = Rim(s);
-            float left = 22 * s, right = 14 * s, padY = 8 * s, big = 9 * s, small = 3 * s, room = Widest(s) - left - right;
-            bool latin = Look.Drawable(text);
-            using (Bitmap scratch = new Bitmap(1, 1))
-            using (Graphics measure = Graphics.FromImage(scratch))
-            using (Font font = latin ? Neon.Type(17 * s, true, GraphicsUnit.Pixel) : Look.Mono(16 * s, FontStyle.Regular, GraphicsUnit.Pixel, text))
-            {
-                measure.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                float row = (float)Math.Ceiling(Math.Max(RowTall(s), font.GetHeight(measure))), widest = 0;
-                List<string> rows;
-                if (latin)
-                {
-                    rows = Rows(measure, text, font, room);
-                    foreach (string shown in rows) widest = Math.Max(widest, Measured(measure, shown, font));
-                }
-                else
-                {
-                    float column = Look.CharWidth(font);
-                    int columns = Math.Max(6, (int)Math.Floor(room / column));
-                    rows = Look.Wrap(text, columns);
-                    if (rows.Count > 2)
-                    {
-                        rows[1] = Look.Cut(rows[1], columns - 3).TrimEnd() + "...";
-                        rows.RemoveRange(2, rows.Count - 2);
-                    }
-                    int cells = 1;
-                    foreach (string shown in rows) cells = Math.Max(cells, Look.Cells(shown));
-                    widest = Math.Min(columns, cells) * column;
-                }
-                int wide = (int)Math.Ceiling(Math.Max(widest, 24 * s) + left + right), tall = (int)Math.Ceiling(rows.Count * row + padY * 2);
-                Bitmap image = new Bitmap(wide + margin * 2, tall + margin * 2, PixelFormat.Format32bppPArgb);
-                using (Graphics graphics = Graphics.FromImage(image))
-                using (Brush brush = new SolidBrush(ink))
-                using (StringFormat middle = new StringFormat(Look.Exact))
-                {
-                    graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                    graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                    RectangleF body = new RectangleF(margin, margin, wide, tall);
-                    using (GraphicsPath hull = Neon.Cut(body, big, small, big, small))
-                    using (LinearGradientBrush wine = new LinearGradientBrush(new RectangleF(body.Left, body.Top - 1, 16, body.Height + 2), CityLook.Glow, CityLook.Ground, LinearGradientMode.Vertical))
-                    {
-                        wine.Blend = Neon.Fade;
-                        graphics.FillPath(wine, hull);
-                    }
-                    GraphicsState state = graphics.Save();
-                    graphics.TranslateTransform(margin, margin);
-                    CityLook.Frame(graphics, new Size(wide, tall), s, big, small, 26 * s, 6 * s);
-                    graphics.Restore(state);
-                    using (Brush tick = new SolidBrush(bar)) graphics.FillRectangle(tick, body.Left + 10 * s, body.Top + 9 * s, 2.5f * s, tall - 18 * s);
-                    middle.LineAlignment = StringAlignment.Center;
-                    middle.FormatFlags |= StringFormatFlags.NoWrap;
-                    float x = body.Left + left, lift = Math.Max(0, (row - font.Height) / 2);
-                    for (int i = 0; i < rows.Count; i++)
-                    {
-                        float y = body.Top + padY + i * row;
-                        if (latin) graphics.DrawString(rows[i], font, brush, new RectangleF(x, y, wide, row), middle);
-                        else if (Look.RightToLeft(rows[i])) graphics.DrawString(rows[i], font, brush, new RectangleF(x, y + lift, body.Width - left - right, row), Look.Leftward);
-                        else Look.Draw(graphics, rows[i], font, brush, x, y + lift);
-                    }
-                }
-                return image;
-            }
-        }
-
-        private static float Measured(Graphics graphics, string text, Font font)
-        {
-            return graphics.MeasureString(text, font, PointF.Empty, Look.Exact).Width;
-        }
-
-        // A line in at most two rows that fit, breaking between words and inside a word too long for a row. A third row's
-        // words end the second with "...".
-        private static List<string> Rows(Graphics graphics, string text, Font font, float room)
-        {
-            List<string> rows = new List<string>();
-            string row = "";
-            foreach (string word in text.Split(' '))
-            {
-                if (word.Length == 0) continue;
-                string longer = row.Length == 0 ? word : row + " " + word;
-                if (Measured(graphics, longer, font) <= room) { row = longer; continue; }
-                if (row.Length > 0) rows.Add(row);
-                row = word;
-                while (row.Length > 1 && Measured(graphics, row, font) > room)
-                {
-                    int fits = row.Length - 1;
-                    while (fits > 1 && Measured(graphics, row.Substring(0, fits), font) > room) fits--;
-                    rows.Add(row.Substring(0, fits));
-                    row = row.Substring(fits);
-                }
-            }
-            if (row.Length > 0) rows.Add(row);
-            if (rows.Count > 2)
-            {
-                string rest = string.Join(" ", rows.GetRange(1, rows.Count - 1).ToArray());
-                while (rest.Length > 1 && Measured(graphics, rest.TrimEnd() + "...", font) > room) rest = rest.Substring(0, rest.Length - 1);
-                rows[1] = rest.TrimEnd() + "...";
-                rows.RemoveRange(2, rows.Count - 2);
-            }
-            if (rows.Count == 0) rows.Add("");
-            return rows;
-        }
-
-        // Her glitch: bands of the plate slip sideways and take a tint of the Mainframe's red or cyan, less each frame. Seeded,
-        // so a redraw in the same frame tears the same way.
-        internal static Bitmap Torn(Bitmap plate, float s, float amount, int seed)
-        {
-            Random roll = new Random(seed);
-            int margin = Rim(s);
-            Bitmap image = new Bitmap(plate.Width, plate.Height, PixelFormat.Format32bppPArgb);
-            using (Graphics graphics = Graphics.FromImage(image))
-            using (Brush clear = new SolidBrush(Color.Transparent))
-            {
-                graphics.DrawImage(plate, 0, 0, plate.Width, plate.Height);
-                Rectangle body = new Rectangle(margin, margin, plate.Width - margin * 2, plate.Height - margin * 2);
-                int bands = 2 + (int)Math.Round(2 * amount);
-                for (int i = 0; i < bands; i++)
-                {
-                    int band = Math.Max(2, (int)Math.Round((2 + roll.Next(6)) * s));
-                    int top = roll.Next(Math.Max(1, plate.Height - band));
-                    int shift = (roll.Next(2) == 0 ? -1 : 1) * Math.Max(1, (int)Math.Round((3 + roll.Next(8)) * s * amount));
-                    Rectangle strip = new Rectangle(0, top, plate.Width, band);
-                    graphics.SetClip(strip);
-                    graphics.CompositingMode = CompositingMode.SourceCopy;
-                    graphics.FillRectangle(clear, strip);
-                    graphics.DrawImage(plate, new Rectangle(shift, 0, plate.Width, plate.Height));
-                    graphics.CompositingMode = CompositingMode.SourceOver;
-                    graphics.SetClip(body);
-                    graphics.IntersectClip(strip);
-                    using (Brush tint = new SolidBrush(Color.FromArgb((int)(96 * amount), i % 2 == 0 ? CityLook.Hot : CityLook.Cyan))) graphics.FillRectangle(tint, strip);
-                    graphics.ResetClip();
-                }
-            }
-            return image;
-        }
-
-        // Follows the game's window, and redraws at the new scale when it moves to a screen with another one.
-        internal void Place(Rectangle bounds)
-        {
-            if (bounds.Width <= 0 || bounds.Height <= 0) return;
-            float wanted = ScaleFor(bounds);
-            if (bounds == game && wanted == scale) return;
-            game = bounds;
-            if (wanted != scale)
-            {
-                scale = wanted;
-                foreach (Line line in lines)
-                {
-                    line.Plate.Dispose();
-                    line.Plate = Plate(line.Text, line.Brain, scale);
-                }
-                Restack(false);
-            }
-            canvas = CanvasSize(scale);
-            corner = Spot(bounds, Screen.FromRectangle(bounds).Bounds, canvas, scale).Location;
-            if (lines.Count == 0) return;
-            try { Draw(); }
-            catch (Exception) { Wake(); throw; }
-        }
-
-        // A new line at the bottom. A fifth pushes the oldest out, and the rest slide up to make room.
-        internal void Add(string text, bool brain)
-        {
-            text = (text ?? "").Trim();
-            if (text.Length == 0 || scale <= 0) return;
-            // Lines past their time go first, so a feed whose timer never got its turn clears itself when the next line comes.
-            // More than a second late goes in errors.txt, at most once a minute.
-            double now = Clock(), late = 0;
-            for (int i = lines.Count - 1; i >= 0; i--)
-            {
-                double past = now - lines[i].At - Reactions.Stay / 1000.0;
-                if (past < 0) continue;
-                late = Math.Max(late, past);
-                Drop(i);
-            }
-            if (late > 1 && now - lateAt >= 60)
-            {
-                lateAt = now;
-                Brain.Log("reactions", -1, "A line stayed up " + late.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s past its time. The feed's timer didn't run.");
-            }
-            while (lines.Count >= Reactions.Most) Drop(0);
-            Line line = new Line { Text = text, Brain = brain, At = Clock(), Glitch = Motion, Seed = random.Next(1, int.MaxValue) };
-            line.Plate = Plate(text, brain, scale);
-            line.Y = line.From = line.To = -1;
-            lines.Add(line);
-            Restack(Motion);
-            // The timer starts whether or not the line could be drawn, so it always runs out and the feed always goes.
-            try { Draw(); }
-            finally { Lift(); Wake(); }
-        }
-
-        internal void Clear()
-        {
-            ticks.Stop();
-            while (lines.Count > 0) Drop(0);
-            failed = false;
-            lock (spot) area = Rectangle.Empty;
-            if (Visible) Hide();
-        }
-
-        internal void Lift()
-        {
-            if (IsHandleCreated && Visible) Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
-        }
-
-        // Hides it from her own screenshots for a moment, like her task panel.
-        internal bool Unseen(bool unseen)
-        {
-            if (!IsHandleCreated || IsDisposed) return false;
-            try { SetWindowDisplayAffinity(Handle, unseen ? 0x11u : 0u); }
-            catch (EntryPointNotFoundException) { return false; }
-            return unseen && Visible;
-        }
-
-        private void Drop(int index)
-        {
-            lines[index].Plate.Dispose();
-            lines.RemoveAt(index);
-        }
-
-        // Lines stack from the top, oldest first, so the newest is at the bottom. Without motion they jump to their slots.
-        private void Restack(bool slide)
-        {
-            double now = Clock();
-            int margin = Rim(scale);
-            float top = 0;
-            foreach (Line line in lines)
-            {
-                if (line.Y < 0) line.Y = line.From = line.To = top;
-                else if (line.To != top)
-                {
-                    if (slide) { line.From = line.Y; line.Moved = now; }
-                    else { line.Y = top; line.Moved = -1; }
-                    line.To = top;
-                }
-                top += line.Plate.Height - margin * 2 + Gap(scale);
-            }
-        }
-
-        // One frame: lines past their time go, slides and glitches move on, and fades thin out.
-        internal void Step()
-        {
-            if (IsDisposed) return;
-            double now = Clock();
-            bool gone = false;
-            for (int i = lines.Count - 1; i >= 0; i--)
-                if (now - lines[i].At >= Reactions.Stay / 1000.0) { Drop(i); gone = true; }
-            if (lines.Count == 0) { Clear(); return; }
-            if (gone) Restack(Motion);
-            foreach (Line line in lines)
-            {
-                if (line.Moved < 0) continue;
-                double done = (now - line.Moved) / SlideTime;
-                if (done >= 1 || !Motion) { line.Y = line.To; line.Moved = -1; }
-                else line.Y = line.From + (line.To - line.From) * (float)(1 - (1 - done) * (1 - done));
-            }
-            try { Draw(); }
-            finally { Wake(); }
-        }
-
-        // The timer runs only while something moves or the last frame couldn't be drawn, and otherwise sleeps until the next fade.
-        private void Wake()
-        {
-            ticks.Stop();
-            if (lines.Count == 0) return;
-            double now = Clock(), next = failed ? 0.03 : double.MaxValue, fadeAt = Reactions.Stay / 1000.0 - FadeTime;
-            foreach (Line line in lines)
-            {
-                double age = now - line.At;
-                if ((line.Glitch && age < TearFrames * TearStep) || line.Moved >= 0 || age >= fadeAt) next = Math.Min(next, 0.03);
-                else next = Math.Min(next, fadeAt - age);
-            }
-            ticks.Interval = Math.Max(15, Math.Min(4000, (int)Math.Ceiling(next * 1000)));
-            ticks.Start();
-        }
-
-        internal static float Fade(double age)
-        {
-            double left = Reactions.Stay / 1000.0 - age;
-            return left >= FadeTime ? 1f : (float)Math.Max(0, left / FadeTime);
-        }
-
-        // A frame that can't be drawn takes the feed off screen until one can, so a torn or old frame is never what stays up (fushen).
-        private void Draw()
-        {
-            if (lines.Count == 0 || IsDisposed) return;
-            Bitmap image = null;
-            try
-            {
-                image = new Bitmap(canvas.Width, canvas.Height, PixelFormat.Format32bppPArgb);
-                Rectangle used = Compose(image);
-                Present(image, corner);
-                failed = false;
-                lock (spot) area = used;
-            }
-            catch (Exception)
-            {
-                if (image != null) image.Dispose();
-                failed = true;
-                if (Visible) Hide();
-                lock (spot) area = Rectangle.Empty;
-                throw;
-            }
-        }
-
-        // Every line's plate on the feed's canvas, and where they are on screen.
-        private Rectangle Compose(Bitmap image)
-        {
-            double now = Clock();
-            Rectangle used = Rectangle.Empty;
-            using (Graphics graphics = Graphics.FromImage(image))
-                foreach (Line line in lines)
-                {
-                    double age = now - line.At;
-                    Bitmap plate = line.Plate, torn = null;
-                    if (line.Glitch && age >= 0 && age < TearFrames * TearStep)
-                    {
-                        int frame = (int)(age / TearStep);
-                        torn = Torn(plate, scale, 1 - frame / (float)TearFrames, line.Seed + frame);
-                        plate = torn;
-                    }
-                    Rectangle box = new Rectangle(canvas.Width - plate.Width, (int)Math.Round(line.Y), plate.Width, plate.Height);
-                    float alpha = Fade(age);
-                    if (alpha >= 0.999f) graphics.DrawImage(plate, box);
-                    else if (alpha > 0)
-                        using (ImageAttributes faded = new ImageAttributes())
-                        {
-                            ColorMatrix matrix = new ColorMatrix();
-                            matrix.Matrix33 = alpha;
-                            faded.SetColorMatrix(matrix);
-                            graphics.DrawImage(plate, box, 0, 0, plate.Width, plate.Height, GraphicsUnit.Pixel, faded);
-                        }
-                    if (torn != null) torn.Dispose();
-                    box.Offset(corner);
-                    used = used.IsEmpty ? box : Rectangle.Union(used, box);
-                }
-            return used;
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                ticks.Dispose();
-                foreach (Line line in lines) line.Plate.Dispose();
-                lines.Clear();
-                lock (spot) area = Rectangle.Empty;
-            }
-            base.Dispose(disposing);
-        }
-    }
-
-    // Her live reactions in her window: the switch, the feed over the game in front, and her voice for them.
+    // Her live reactions share the model's bubble. No second window over the game.
     internal sealed partial class Companion
     {
-        private ReactionFeed feed;
+        private int reactionTicket = -1;
+        private IntPtr reactionWindow;
+        private Rectangle reactionBubble;
         private readonly object reactGate = new object();
         private Rectangle reactGame;
         private int reactTurn;
-        // The smoke test's ears on what goes up in the feed and what she says.
+        // Test observers for text and speech.
         private Action<string, bool> reactTest;
         private Action<string> reactVoiceTest;
 
@@ -1273,7 +779,7 @@ namespace DesktopNeon
             {
                 // A voice still on its way stays unsaid.
                 ++reactTurn;
-                if (feed != null) feed.Clear();
+                EndReaction();
             }
             SavePreferences();
             mainframe.Sync();
@@ -1301,7 +807,12 @@ namespace DesktopNeon
         private void WireReactions()
         {
             Reactions.On = ReactionsWatch;
-            Reactions.Show = delegate(string line, bool brain) { Post(delegate { ReactionShow(line, brain); }); };
+            Reactions.Show = delegate(string line, bool brain)
+            {
+                Sight front = Computer.Glimpse();
+                if (front == null || front.Window == IntPtr.Zero) return;
+                Post(delegate { ReactionShow(line, brain, front.Window); });
+            };
             Reactions.Ask = delegate(string system, string ask) { return AskHead(system, ask, 60); };
             Reactions.Guard = delegate(string line, string game) { return ownSpeech.Take("game reaction", line, game); };
             Reactions.Meme = MemeInContext;
@@ -1313,25 +824,40 @@ namespace DesktopNeon
         {
             if (preferences.NoReactions || quitting || PlayingGame) return false;
             if (Asleep || napAsked || napping || ownNap) return false;
-            return !manualHidden || docked;
+            return !manualHidden && !hidden && !docked;
         }
 
-        // Text always shows, over the game's own screen.
-        private void ReactionShow(string line, bool brain)
+        private bool InReaction { get { return reactionTicket == asking && talkState != TalkState.Off; } }
+
+        private void EndReaction()
         {
-            if (IsDisposed || quitting || !Reactions.Running) return;
-            Rectangle game = ReactionGame;
-            if (game.IsEmpty) return;
-            if (feed == null || feed.IsDisposed) feed = new ReactionFeed();
-            feed.Motion = preferences.Motion;
-            feed.Place(game);
-            feed.Add(line, brain);
-            Action<string, bool> test = reactTest;
-            if (test != null) test(line, brain);
-            ReactionVoice(line);
+            ++reactTurn;
+            if (InReaction) CloseTalk(false);
+            reactionTicket = -1;
+            lock (reactGate) reactionBubble = Rectangle.Empty;
         }
 
-        // Out loud one every 8 s at most, never over her voice or theirs; mute, hidden, voice off, ElevenLabs chat or a call keep
+        // Like Remark, but never unhide, queue, or interrupt a question to deliver a passing moment.
+        private void ReactionShow(string line, bool brain, IntPtr window)
+        {
+            if (IsDisposed || !Reactions.Running || ReactionGame.IsEmpty || IntroShowing(clock.Elapsed.TotalSeconds)) return;
+            if (!InReaction && (talkState != TalkState.Off || speech != null)) return;
+            if (typer.Visible || box.Choosing || working != null) return;
+            Sight front = Computer.Glimpse();
+            if (front == null || front.Window != window || GameAhead(front) == null) return;
+            ++reactTurn;
+            reactionWindow = window;
+            heard = "";
+            box.Prompt = "";
+            reactionTicket = remarkTicket = ++asking;
+            Begin(reactionTicket, Them.Fill(line, true), TalkState.Talking, null);
+            if (!InReaction) return;
+            Action<string, bool> test = reactTest;
+            if (test != null) test(reply, brain);
+            ReactionVoice(reply);
+        }
+
+        // Out loud one every 8 s at most, never over her voice or theirs; mute, voice off, ElevenLabs chat or a call keep
         // them as text. Her voice is picked as for her replies: HD, or her free voice while HD wakes, rests or steps aside.
         private void ReactionVoice(string line)
         {
@@ -1353,7 +879,9 @@ namespace DesktopNeon
                 if (wav == null) { if (problem != null) Brain.Log("reaction voice", -1, problem); return; }
                 Post(delegate
                 {
-                    if (turn != reactTurn) return;
+                    if (turn != reactTurn || !InReaction) return;
+                    Sight front = Computer.Glimpse();
+                    if (front == null || front.Window != reactionWindow) return;
                     if (took.ElapsedMilliseconds > Reactions.VoiceLate) { Unvoiced(line, "her voice came " + took.ElapsedMilliseconds + " ms after the line, too late for the moment"); return; }
                     if (!ReactionVoiceFree()) return;
                     if (preferences.NoReactions || !Reactions.Running || ReactionGame != game) return;
@@ -1362,8 +890,6 @@ namespace DesktopNeon
                     CheckEars(now, true);
                     Played(wav);
                     PlayVoice(wav);
-                    // A reaction said aloud goes in her line log as said.
-                    try { Sayings.Shown(line); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                 });
             });
         }
@@ -1371,35 +897,15 @@ namespace DesktopNeon
         private bool ReactionVoiceFree()
         {
             if (CallModeOn || Hushed || preferences.Silent || quitting || (hidden && !docked) || (chatting && !local)) return false;
-            if (pushing || transcribing || typer.Visible || Voicing || (speech != null && working == null)) return false;
+            // Begin sets speech for the mouth animation even for text. Only actual audio counts here.
+            if (pushing || transcribing || typer.Visible || Voicing) return false;
             if (unchecked(Environment.TickCount - micTalked) < 1500) return false;
-            return working != null || (talkState != TalkState.Thinking && talkState != TalkState.Talking);
+            return InReaction;
         }
 
-        private bool FeedUnseen(bool unseen)
-        {
-            ReactionFeed shown = feed;
-            return shown != null && !shown.IsDisposed && shown.Unseen(unseen);
-        }
+        // Do not feed the model's own words back to game vision.
+        private Rectangle ReactionBubble { get { lock (reactGate) return reactionBubble; } }
 
-        // The feed goes with the game: away once it isn't in front or her reactions stop, and along with its window when it moves.
-        private void CheckReactions()
-        {
-            ReactionFeed shown = feed;
-            if (shown == null || shown.IsDisposed || shown.Count == 0) return;
-            Rectangle game = ReactionGame;
-            if (game.IsEmpty || !Reactions.Running)
-            {
-                ++reactTurn;
-                shown.Clear();
-                return;
-            }
-            shown.Place(game);
-            shown.Lift();
-        }
-
-        // Her own feed, painted out of a frame her game watching took of `covers`, so her eyes, her brain and a banner never read
-        // her own lines back.
         internal static void PaintOut(Bitmap frame, Rectangle covers, Rectangle hers)
         {
             if (frame == null || hers.IsEmpty || covers.Width <= 0 || covers.Height <= 0) return;

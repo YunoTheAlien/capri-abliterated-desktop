@@ -10,7 +10,8 @@ public sealed partial class StockRoom
     static ExplorerPose Pose(ExplorerState player){
         var held=player.Held();
         HandDetail? fitting=null;
-        if(!player.Creative && ToolStats.Modular(held) && player.Fitted(held)?.Tool is {} stats)
+        if(held==Tile.ChestTrolley && player.CarriedChest!=null)fitting=new(Tile.Chest,default,null);
+        else if(!player.Creative && ToolStats.Modular(held) && player.Fitted(held)?.Tool is {} stats)
             fitting=new(stats.Head,stats.Hilt,null);
         else if(BoundaryParts.Supports(held)){
             var finish=player.Creative?player.Yard:player.Fitted(held)?.Finish;

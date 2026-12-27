@@ -114,6 +114,18 @@ public enum Tile:ushort {
     LauraNote,LeeNote,LexNote,LucyNote,LunaNote,RenNote,SophieNote,VasNote,
     BreedingBook,
     AreaFlatten,
+    ScreenWeave,ScreenPetal,ScreenLozenge,ScreenSquare,
+    BuildingSlab,
+    DecorMasonrySlab,DecorMasonryStairs,
+    ScreenFan,ScreenKey,ScreenReed,ScreenStar,ScreenKnot,ScreenWave,ScreenBloom,ScreenCross,
+    CarvedWeave,CarvedPetal,CarvedLozenge,CarvedSquare,CarvedFan,CarvedKey,CarvedReed,CarvedStar,CarvedKnot,CarvedWave,CarvedBloom,CarvedCross,
+    LatticeWeave,LatticePetal,LatticeLozenge,LatticeSquare,LatticeFan,LatticeKey,LatticeReed,LatticeStar,LatticeKnot,LatticeWave,LatticeBloom,LatticeCross,
+    LatticeSlabWeave,LatticeSlabPetal,LatticeSlabLozenge,LatticeSlabSquare,LatticeSlabFan,LatticeSlabKey,LatticeSlabReed,LatticeSlabStar,LatticeSlabKnot,LatticeSlabWave,LatticeSlabBloom,LatticeSlabCross,
+    GoldRack,DiamondRack,TrainMotor,TrainTank,
+    Tin,Zinc,Silver,Nickel,RawTin,RawZinc,RawSilver,RawNickel,
+    TinGrit,ZincGrit,SilverGrit,NickelGrit,TinIngot,ZincIngot,SilverIngot,NickelIngot,
+    Bronze,Brass,Electrum,Cupronickel,NickelSilver,RoseGold,
+    Charcoal,Coke,FuelPortion,Retort,SealingPitch,ChestTrolley,
 }
 public readonly record struct Cell(int X,int Y,int Z){
     public static Cell At(Vector3 p)=>new((int)MathF.Floor(p.X),(int)MathF.Floor(p.Y),(int)MathF.Floor(p.Z));
@@ -145,10 +157,10 @@ public sealed partial class Valley(int seed,bool crystal=false,bool relief=false
     public static bool Device(Tile b)=>b is >=Funnel and <=ProgramBlock;
     public static bool Detail(Tile b)=>b is >=Letterbox and <=Ward or AreaFlatten;
     public static bool Model(Tile b)=>BoundaryParts.Supports(b) || ColonyBlocks.Decor(b) || Detail(b) || Device(b) || CastingProp(b) || b==PrismTip || Loose(b) || Station(b) || IsShaft(b) || Wheel(b) || b is >=RainBarrel and <=StandingBucket or Chest or Pedestal or CustomBlock or BuildSite or DoubleBellows;
-    public static bool CanPlace(Tile b)=>b is Mud or BogTurf || Forest.Trunk(b) || Forest.Crown(b) || BoundaryParts.Supports(b) || ColonyBlocks.Decor(b) || b is JoinerBench or Stonecutter or Ward || Device(b) || Wheel(b) || b is TripHammer or Axle or SandMould or Crucible or DoubleBellows || b is >=GrottoStone and <=GlowRim or GlowFern or PrismCluster or PrismBase or PrismTip || CosmicStarter(b) || CosmicFood(b) || b>Air && b<Water || b is CustomBlock or Table or Chest or Flagstone or Tuft or Flower
+    public static bool CanPlace(Tile b)=>b is >=Tin and <=Nickel or Mud or BogTurf || Forest.Trunk(b) || Forest.Crown(b) || BoundaryParts.Supports(b) || ColonyBlocks.Decor(b) || b is JoinerBench or Stonecutter or Ward || Device(b) || Wheel(b) || b is TripHammer or Axle or SandMould or Crucible or DoubleBellows || b is >=GrottoStone and <=GlowRim or GlowFern or PrismCluster or PrismBase or PrismTip || CosmicStarter(b) || CosmicFood(b) || b>Air && b<Water || b is CustomBlock or Table or Chest or Flagstone or Tuft or Flower
         or CarrotTop or PotatoEye or BerryBush or Seeds or Cactus or Oven or Forge or MatterForge or Anvil or SolderBench or EtchingTank or HandStone or CopperRoof or Pedestal or Bellcap or GlowReed or StarQuartz
         or >=DirtPath and <=StandingBucket || Forest.Seedling(b) || ModArt.Block(b);
-    public static bool CreativeItem(Tile t)=>CanPlace(t) || t is BreedingBook or BuilderHammer or Pick or Hatchet or IronPick or Shovel or Hoe or Spear or WateringCan or Clippers or DriveBelt or CoveredRun or FreightRail || Wildlife.Crystals.ContainsKey(t);
+    public static bool CreativeItem(Tile t)=>CanPlace(t) || t is BreedingBook or BuilderHammer or Pick or Hatchet or IronPick or Shovel or Hoe or Spear or WateringCan or Clippers or DriveBelt or CoveredRun or FreightRail or GoldRack or DiamondRack or TrainMotor or TrainTank or ChestTrolley || Wildlife.Crystals.ContainsKey(t);
     public bool CrystalZone {get;}=crystal;
     public Wildlife Animals {get;}=new(crystal);
     // A placeholder stands where a missing mod's block was, so the world keeps it until the mod returns.
@@ -273,7 +285,7 @@ public sealed partial class Valley(int seed,bool crystal=false,bool relief=false
         return Math.Clamp((top-c.Y)+WaterSurface-(eye.Y-c.Y),0,32);
     }
     public const int ChestSlots=12,ChestRange=8;
-    readonly Dictionary<Cell,Dictionary<Tile,int>> chests=[];
+    readonly Dictionary<Cell,ChestStock> chests=[];
     readonly Dictionary<Cell,string> labels=[];
     public string? ChestName(Cell at)=>labels.GetValueOrDefault(at);
     public static bool ValidLabel(string? name)=>name==null || name.Length is >0 and <=24 &&
@@ -307,7 +319,8 @@ public sealed partial class Valley(int seed,bool crystal=false,bool relief=false
         if(value==CustomBlock && !designs.ContainsKey(p))throw new ArgumentException("Missing block design");
         if(value!=Pedestal && Animals.Displayed(p)!=null)throw new InvalidOperationException("Take the crystal first");
         if(TransportBusy(p) && Block(p)!=value)throw new InvalidOperationException("Empty or disconnect transport first");
-        if(StorageBlock(value))chests.TryAdd(p,[]);
+        if(value!=Chest && ChestRack(p)!=Air)throw new InvalidOperationException("Remove the capacity rack first");
+        if(StorageBlock(value))chests.TryAdd(p,new ChestStock());
         else{
             if(chests.GetValueOrDefault(p)?.Count>0)throw new InvalidOperationException("Empty the chest first");
             chests.Remove(p);labels.Remove(p);
@@ -363,6 +376,7 @@ public sealed partial class Valley(int seed,bool crystal=false,bool relief=false
                 Changed?.Invoke(above);
             }
         }
+        if(value==Air && HasDrops)SettleAbove(p);
         Changed?.Invoke(p);
         if(!BoundaryParts.Supports(value))RefreshNeighbours(p);
     }
@@ -401,6 +415,13 @@ public sealed partial class Valley(int seed,bool crystal=false,bool relief=false
         if(ore<.02)return Coal;
         if(ore<.032)return Iron;
         if(ore<.043 && depth>=6)return Copper;
+        // Use only the former stone band. Existing metal and gem rolls stay put.
+        if(ore>=.043 && ore<.066){
+            if(ore<.051 && depth>=5)return Tin;
+            if(ore>=.051 && ore<.058 && depth>=8)return Zinc;
+            if(ore>=.058 && ore<.062 && depth>=10)return Silver;
+            if(ore>=.062 && depth>=16)return Nickel;
+        }
         if(ore<.070 && ore>=.066 && depth>=14)return Gold;
         if(ore<.0725 && ore>=.070 && depth>=20)return Diamond;
         return Profile.Hash(x,y,z,17)<.01?Gravel:Stone;

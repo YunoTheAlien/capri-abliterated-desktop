@@ -993,11 +993,11 @@ namespace DesktopNeon
             catch (Exception) { return null; }
         }
 
-        private static OpenWindow Pick()
+        private static OpenWindow Pick(IntPtr? target = null)
         {
             if (Recorders.Hold("the open windows")) return null;
             int own = Own();
-            IntPtr front = Native.GetForegroundWindow();
+            IntPtr front = target ?? Native.GetForegroundWindow();
             int process;
             if (front != IntPtr.Zero && GetWindowThreadProcessId(front, out process) != 0 && process != own && process != 0)
             {
@@ -1015,6 +1015,8 @@ namespace DesktopNeon
                 }
                 if (title.Length > 0 && !Regex.IsMatch(program, "^(explorer|ShellExperienceHost|StartMenuExperienceHost|SearchHost)$", RegexOptions.IgnoreCase)) return new OpenWindow(front, title.ToString(), program);
             }
+            // An explicit hit test must never fall through to the first app behind the cursor.
+            if (target.HasValue) return null;
             foreach (OpenWindow window in Hands.Windows())
             {
                 GetWindowThreadProcessId(window.Handle, out process);
@@ -1276,6 +1278,12 @@ namespace DesktopNeon
         {
             OpenWindow picked = Pick();
             return picked == null ? new Sight() : Framed(picked);
+        }
+
+        internal static Sight UnderPointer(Point at)
+        {
+            OpenWindow picked = Pick(WindowAt(at));
+            return picked == null ? null : Framed(picked);
         }
 
         internal static Func<List<Tune>> ExploreMedia = delegate { return Tunes.Shared(); };
@@ -2200,6 +2208,9 @@ namespace DesktopNeon
             if (tool == "type")
             {
                 if (string.IsNullOrEmpty(args.Text)) return "There's nothing to type.";
+                // A draft only goes to the already focused window. Never click, refocus or press Enter for it.
+                if (args.DraftWindow != IntPtr.Zero)
+                    return WriteDraft(args, sight, keys => SendInput(keys.Length, keys, Marshal.SizeOf(typeof(Input))));
                 string ready = KeysReady(sight, GameWindow(sight), false);
                 if (ready != null) return ready;
                 if (!Typist && ((target != null && target.Secret) || (target == null && sight.Targets.Exists(found => found.Focused && found.Secret)) || FocusedSecret())) return "Won't type in a password box. They type passwords themselves.";
@@ -2380,6 +2391,14 @@ namespace DesktopNeon
         internal const string Dots = "••••••••";
         private static readonly List<string> secrets = new List<string>();
         internal static Func<bool> SecretFocus = FocusedSecret;
+
+        internal const string DraftBlocked = "Couldn't verify the writing window. Nothing was typed.";
+
+        internal static bool DraftSafe(ToolArguments args, Sight sight)
+        {
+            return !Interrupted && args.DraftWindow != IntPtr.Zero && sight != null && sight.Window == args.DraftWindow
+                && Front() == args.DraftWindow && !Secret(args, sight) && Hands.Foreground() == args.DraftWindow;
+        }
 
         internal static bool Secret(ToolArguments args, Sight sight)
         {
@@ -2648,6 +2667,86 @@ namespace DesktopNeon
             if (up) InputRelease.Key(code, 0);
         };
 
+        // Run on the mouse worker, never on the window thread. Identify a field by its
+        // UI Automation identity, not the changing contents of the document.
+        internal static string DictationField(IntPtr window)
+        {
+            if (RunSeal.On || window == IntPtr.Zero || Native.GetForegroundWindow() != window) return null;
+            int process;
+            if (GetWindowThreadProcessId(window, out process) == 0 || process == Own() || process == 0) return null;
+            AutomationElement field = AutomationElement.FocusedElement;
+            if (field == null) return null;
+            var info = field.Current;
+            if (!info.HasKeyboardFocus || !info.IsEnabled || info.IsOffscreen || info.IsPassword || info.ProcessId != process) return null;
+            if (info.ControlType != ControlType.Edit && info.ControlType != ControlType.Document) return null;
+            object value;
+            if (field.TryGetCurrentPattern(ValuePattern.Pattern, out value))
+            {
+                if (((ValuePattern)value).Current.IsReadOnly) return null;
+            }
+            else if (info.ControlType == ControlType.Document && !info.ClassName.StartsWith("RichEdit", StringComparison.OrdinalIgnoreCase)) return null;
+            return FieldId(field);
+        }
+
+        private static Input[] UnicodeKeys(string text)
+        {
+            Input[] keys = new Input[text.Length * 2];
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (char.IsControl(text[i])) return null;
+                keys[2 * i] = new Input { Type = 1, Data = new InputUnion { Key = new KeyInput { Scan = (short)text[i], Flags = 4 } } };
+                keys[2 * i + 1] = new Input { Type = 1, Data = new InputUnion { Key = new KeyInput { Scan = (short)text[i], Flags = 6 } } };
+            }
+            return keys;
+        }
+
+        // One Unicode batch per recognised phrase. Never use the clipboard or send control keys.
+        internal static bool Dictate(IntPtr window, string field, string text, Func<bool> current)
+        {
+            if (string.IsNullOrEmpty(field) || string.IsNullOrEmpty(text) || text.Length > 8192) return false;
+            Input[] keys = UnicodeKeys(text);
+            if (keys == null) return false;
+            using (InControl.Hold())
+            {
+                if (DictationField(window) != field || !current() || Native.GetForegroundWindow() != window) return false;
+                return SendInput(keys.Length, keys, Marshal.SizeOf(typeof(Input))) == keys.Length;
+            }
+        }
+
+        // One batch for the whole draft. A short write may have reached the app, so never send the rest again.
+        private static string WriteDraft(ToolArguments args, Sight sight, Func<Input[], int> send)
+        {
+            string text = Regex.Replace(args.Text ?? "", @"[\p{Cc}\p{Zl}\p{Zp}]+", " ").Trim();
+            if (text.Length == 0 || text.Length > 131072) return "Couldn't prepare the draft for typing.";
+            Input[] keys = UnicodeKeys(text);
+            using (InControl.Hold())
+            {
+                if (keys == null || !DraftSafe(args, sight)) return DraftBlocked;
+                if (send(keys) != keys.Length || !DraftSafe(args, sight)) return "Couldn't confirm the complete draft.";
+            }
+            return "Typed it.";
+        }
+
+#if CHECKS
+        // Exercise the exact key events without passing any of them to Windows.
+        internal static string SimulateDraft(ToolArguments args, Sight sight, Func<string, int> send)
+        {
+            return WriteDraft(args, sight, keys =>
+            {
+                StringBuilder text = new StringBuilder();
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    KeyInput key = keys[i].Data.Key;
+                    if (keys[i].Type != 1 || key.Key != 0 || key.Flags != (i % 2 == 0 ? 4 : 6)
+                        || char.IsControl((char)key.Scan) || i % 2 == 1 && keys[i - 1].Data.Key.Scan != key.Scan)
+                        throw new Exception("A draft contained a control key or an unmatched Unicode event.");
+                    if (i % 2 == 0) text.Append((char)key.Scan);
+                }
+                return send(text.ToString());
+            });
+        }
+
+#endif
         private static void Write(string text)
         {
             using (InControl.Hold())
@@ -2826,11 +2925,14 @@ namespace DesktopNeon
         private int shots;
         internal readonly string Task;
         internal readonly string Words;
+        private readonly string draft;
+        private readonly IntPtr draftWindow;
         // The words, when the whole job is typing them into one app, the way her typing and writing routes put it.
         private string OnlyTyping
         {
             get
             {
+                if (draft != null) return draft;
                 Match only = Regex.Match(Task ?? "", "^Type \"(?<words>.+)\" into [^\"\\r\\n]+$", RegexOptions.Singleline);
                 return only.Success ? only.Groups["words"].Value.Trim() : null;
             }
@@ -3035,8 +3137,11 @@ namespace DesktopNeon
             internal string Picture = "";
         }
 
-        internal Job(string task, string asked = null)
+        internal Job(string task, string asked = null, string longDraft = null, IntPtr intendedWindow = default(IntPtr))
         {
+            // A valid draft can be shorter than its requested count. Keep it separate from the annotated task.
+            draft = longDraft;
+            draftWindow = intendedWindow;
             bool theirs = !string.IsNullOrWhiteSpace(asked) && !string.Equals(asked.Trim(), task.Trim(), StringComparison.OrdinalIgnoreCase);
             Task = theirs ? task + Computer.Exact + Voice.Quote(asked.Trim()) : task;
             Words = theirs ? asked.Trim() : task.Trim();
@@ -3428,13 +3533,23 @@ namespace DesktopNeon
             if (only != null && !Asking && talk.Count == 0 && Steps.Count == 0)
             {
                 Sight front = Computer.Look();
+                bool longDraft = draft != null || LongWriting.Words(only) > 140;
                 if (front != null && front.Window != IntPtr.Zero && front.Problem == null)
                 {
-                    string typed = Perform("type", new ToolArguments { Text = only }, front);
+                    ToolArguments typing = new ToolArguments { Text = only };
+                    if (longDraft)
+                    {
+                        typing.DraftWindow = draft == null ? front.Window : draftWindow;
+                        if (!Computer.DraftSafe(typing, front)) return End("failed", Computer.DraftBlocked);
+                    }
+                    string typed = Perform("type", typing, front);
                     if (Computer.Interrupted) return End("stopped", Computer.Why);
+                    if (typed == Computer.DraftBlocked) return End("failed", typed);
                     if (!Computer.Failed(typed)) return End("done", "Typed it.");
+                    if (longDraft) return End("failed", "I couldn't finish typing. Check the draft before trying again.");
                     DesktopNeon.Brain.Log("jobs", -1, "Typing it in one step didn't work, so her brain took over: " + typed);
                 }
+                else if (longDraft) return End("failed", Computer.DraftBlocked);
             }
             if (talk.Count > 0 || (Drive != null && !Asking))
                 return Drive == null ? End("failed", "My brain changed partway through that job, so I stopped. Ask me again.") : Drove();
@@ -4331,6 +4446,7 @@ namespace DesktopNeon
             if (!Computer.KeysOnly(tool, args) && tool != "find_file" && tool != "read_skill" && tool != SkillsTool.Name && tool != TreeEyes.PageTool && tool != "open_app" && tool != "open_website" && tool != "wait" && tool != "wait_for" && tool != "note" && sight != null && sight.Window != IntPtr.Zero && Computer.Front() != sight.Window)
                 return "Couldn't do that: the window in front changed.";
             bool secret = tool == "type" && Computer.Secret(args, sight);
+            if (secret && args.DraftWindow != IntPtr.Zero) return Computer.DraftBlocked;
             if (secret) Computer.Keep(args.Text);
             ToolArguments masked = secret ? Computer.Masked(args) : args;
             Action<string> progress = Progress;
@@ -4384,7 +4500,12 @@ namespace DesktopNeon
             {
                 bool playingBefore = Computer.PlayingStep;
                 Computer.PlayingStep = Playing;
-                try { using (Computer.HerOwn()) result = Computer.Act(tool, args, sight); }
+                try
+                {
+                    using (Computer.HerOwn())
+                        result = args.DraftWindow != IntPtr.Zero && !Computer.DraftSafe(args, sight)
+                            ? Computer.DraftBlocked : Computer.Act(tool, args, sight);
+                }
                 catch (Exception error) { result = Hands.Problem(error); }
                 finally { Computer.PlayingStep = playingBefore; }
             }

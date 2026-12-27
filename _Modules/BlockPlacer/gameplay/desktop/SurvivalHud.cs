@@ -39,7 +39,7 @@ public sealed partial class WorkshopWindow
             lastVitals.Value.food!=FoodShown){Changed();ShowVitals();}
         if(!result.Rescued)return false;
         CancelGarden();
-        down.Clear();EndMining();StopStream();throwing=null;wildEffects.Children.Clear();toolHand.Reset();
+        down.Clear();sneak=default;EndMining();StopStream();throwing=null;wildEffects.Children.Clear();toolHand.Reset();
         heldArt.Visibility=Visibility.Visible;mapKey=null;DrawBelt();OutdoorAim();
         return true;
     }

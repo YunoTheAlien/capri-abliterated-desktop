@@ -582,8 +582,7 @@ namespace DesktopNeon
         {
             string game = Commentary.Game();
             if (game == null || !Computer.ScreenNames(line, game)) return;
-            // With her live reactions on, every game line of hers goes up in their feed over the game, as text even while she
-            // can't talk.
+            // Quick lines and longer observations share the model's bubble and voice cooldown.
             if (Reactions.Running)
             {
                 if (ownSpeech.Repeats("game comment", line, game) || !Reactions.Post(line, true)) return;

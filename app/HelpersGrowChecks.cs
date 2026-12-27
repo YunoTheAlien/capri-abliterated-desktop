@@ -26,50 +26,96 @@ namespace DesktopNeon
             Func<string, string, string> ownWas = Keyless.OwnBrain;
             Func<Keyless.Engine, string, string, string> sendWas = Keyless.Send;
             Func<ModFile, string, bool> askWas = mainframe.ModAsk;
+            bool checkingWas = Keyless.CheckingModReplies;
+            List<Action> restore = new List<Action>();
             Queue<string> named = new Queue<string>(), figures = new Queue<string>();
             List<string> asked = new List<string>();
-            Action<Func<bool>> settle = delegate(Func<bool> done) { for (int i = 0; i < 240 && !done(); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); } };
+            Action<Func<bool>, string> settle = delegate(Func<bool> done, string step)
+            {
+                for (int i = 0; i < 240 && !done(); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                if (!done()) throw new Exception("Neoni's helpers timed out waiting for " + step);
+            };
             int windows = Application.OpenForms.Count;
             try
             {
+                // Dialogue growth must not spend the reviewers' turns on the mod's scripted answers.
+                Keyless.CheckingModReplies = true;
+                foreach (Keyless.Engine one in Keyless.Engines)
+                {
+                    DateTime[] sent;
+                    lock (one.Sent) sent = one.Sent.ToArray();
+                    int fails = one.Fails;
+                    DateTime until = one.WaitUntil;
+                    bool held = one.Held, limit = one.LimitSaid;
+                    restore.Add(delegate
+                    {
+                        lock (one.Sent) { one.Sent.Clear(); one.Sent.AddRange(sent); }
+                        one.Fails = fails; one.WaitUntil = until; one.Held = held; one.LimitSaid = limit;
+                    });
+                }
+                Keyless.OwnBrain = null;
+                string proposedBy = null;
+                bool growing = false, sameBrain = false;
+                Keyless.Send = delegate(Keyless.Engine one, string system, string words)
+                {
+                    lock (named)
+                    {
+                        if (!growing) return "Fine.";
+                        if (words.IndexOf("Name one ordinary product", StringComparison.Ordinal) >= 0)
+                        {
+                            lock (asked) asked.Add(words);
+                            if (named.Count == 0) return null;
+                            proposedBy = one.Name;
+                            return named.Dequeue();
+                        }
+                        if (words.IndexOf("take off", StringComparison.Ordinal) >= 0)
+                        {
+                            lock (asked) asked.Add(words);
+                            if (one.Name == proposedBy) sameBrain = true;
+                            return figures.Count > 0 ? figures.Dequeue() : null;
+                        }
+                    }
+                    return "Fine.";
+                };
+                Keyless.On = delegate { return true; };
                 Mods mods = ModList;
                 mainframe.ModAsk = delegate { return true; };
                 foreach (Mod old in mods.All.ToArray()) if (old.File.Id == "neoni") mods.Remove(old);
                 if (!mainframe.ImportMod(town)) throw new Exception("Neoni was refused: " + mainframe.ModStatusText);
-                settle(() => mods.PetId == "neoni");
+                settle(() => mods.PetId == "neoni", "the House to start");
                 object pet = mods.Pet;
                 if (pet == null) throw new Exception("Neoni didn't start");
-                Keyless.On = delegate { return true; };
-                Keyless.OwnBrain = null;
-                Keyless.Send = delegate(Keyless.Engine one, string system, string words)
-                {
-                    lock (asked) asked.Add(words);
-                    lock (named)
-                    {
-                        if (words.IndexOf("Name one ordinary product", StringComparison.Ordinal) >= 0) return named.Count > 0 ? named.Dequeue() : null;
-                        if (words.IndexOf("take off", StringComparison.Ordinal) >= 0) return figures.Count > 0 ? figures.Dequeue() : null;
-                    }
-                    return "Fine.";
-                };
                 System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                 Type kind = pet.GetType();
                 INeonHost host = (INeonHost)kind.GetField("neonApp", hidden).GetValue(pet);
                 string file = Path.Combine(host.Folder, "helpers.md");
                 Func<string> list = delegate { return File.Exists(file) ? File.ReadAllText(file) : ""; };
-                Func<bool> busy = delegate { return (bool)kind.GetField("helperAsking", hidden).GetValue(pet); };
+                Func<bool> houseIdle = delegate
+                {
+                    return !(bool)kind.GetField("asking", hidden).GetValue(pet) && !(bool)kind.GetField("helperAsking", hidden).GetValue(pet)
+                        && (int)kind.GetField("asksOut", hidden).GetValue(pet) == 0;
+                };
                 Func<string, object> helperFor = delegate(string job) { return kind.GetMethod("HelperFor", hidden).Invoke(pet, new object[] { job }); };
                 Func<object, string, object> field = delegate(object one, string name) { return one.GetType().GetField(name).GetValue(one); };
                 // One round of hers: the gates opened, her grow step, and its answers waited for.
                 Action<string> grow = delegate(string gate)
                 {
+                    settle(houseIdle, "earlier House answers");
+                    foreach (Keyless.Engine one in Keyless.Engines)
+                    {
+                        lock (one.Sent) one.Sent.Clear();
+                        one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.Held = false; one.LimitSaid = false;
+                    }
                     host.Store.Set(gate, "");
-                    // Free brains rested by the checks before this one, or their sends counted, are rested no longer.
-                    foreach (Keyless.Engine one in Keyless.Engines) { one.Sent.Clear(); one.Fails = 0; one.WaitUntil = DateTime.MinValue; one.LimitSaid = false; }
-                    // Her own asks out first come back: she grows her list only with none out.
-                    settle(() => !(bool)kind.GetField("asking", hidden).GetValue(pet) && !busy());
-                    kind.GetMethod("GrowHelpers", hidden).Invoke(pet, null);
-                    settle(() => !busy());
-                    for (int i = 0; i < 10; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+                    lock (named) { proposedBy = null; growing = true; }
+                    try
+                    {
+                        kind.GetMethod("GrowHelpers", hidden).Invoke(pet, null);
+                        settle(houseIdle, "the helper answers");
+                    }
+                    finally { lock (named) growing = false; }
+                    if (sameBrain) throw new Exception("A brain reviewed its own helper.");
+                    if (figures.Count != 0) throw new Exception("A helper missed its second opinion during " + gate + ".");
                 };
                 string laid = list();
                 if (laid.IndexOf("Dishwasher | Kitchen | dishes | 85% | 9 |", StringComparison.Ordinal) < 0 || laid.IndexOf("| shipped", StringComparison.Ordinal) < 0 || laid.IndexOf("Her jobs: ", StringComparison.Ordinal) < 0)
@@ -166,6 +212,8 @@ namespace DesktopNeon
                 Keyless.On = onWas;
                 Keyless.OwnBrain = ownWas;
                 Keyless.Send = sendWas;
+                foreach (Action putBack in restore) putBack();
+                Keyless.CheckingModReplies = checkingWas;
                 mainframe.ModAsk = askWas;
             }
         }

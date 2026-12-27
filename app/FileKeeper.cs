@@ -75,9 +75,7 @@ namespace DesktopNeon
         {
             string folder = null;
             if (KeeperPicker != null) folder = KeeperPicker();
-            else
-                using (System.Windows.Forms.FolderBrowserDialog picker = new System.Windows.Forms.FolderBrowserDialog { Description = "Pick the folder she keeps your files in", ShowNewFolderButton = true, SelectedPath = FileKeeperFolder ?? "" })
-                    if ((mainframe != null && mainframe.Visible ? picker.ShowDialog(mainframe) : picker.ShowDialog()) == System.Windows.Forms.DialogResult.OK) folder = picker.SelectedPath;
+            else folder = WorkPickers.Folder(mainframe != null && mainframe.Visible ? mainframe : null, "Pick the folder she keeps your files in", FileKeeperFolder);
             if (folder == null) return;
             string why = KeepFilesIn(folder);
             if (why != null) Remark("", why, true);

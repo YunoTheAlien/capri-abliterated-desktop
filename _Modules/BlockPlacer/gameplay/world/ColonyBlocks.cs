@@ -40,6 +40,8 @@ public static class ColonyBlocks
         new("lattice","Lattice screen"),
         new("shingles","Shingle course"),
         new("runner","Woven rug"),
+        ..Carvings.Pieces().Select(p=>p.Part),
+        new("brickSlab","Masonry slab",Pebble),new("brickStep","Masonry stairs",Pebble),
     ];
     internal static readonly Dictionary<string,Part> ByKey=Parts.ToDictionary(p=>p.Key);
     public static Part Lookup(ColonyChoice choice)=>ByKey[choice.Key];
@@ -95,19 +97,21 @@ public static class ColonyBlocks
         [DecorOakLattice]=new("lattice",0),[DecorBirchLattice]=new("lattice",1),[DecorStarLattice]=new("lattice",2),
         [DecorOakShingles]=new("shingles",0),[DecorBirchShingles]=new("shingles",1),[DecorStarShingles]=new("shingles",2),
         [DecorOakRunner]=new("runner",0),[DecorBirchRunner]=new("runner",1),[DecorStarRunner]=new("runner",2),
-    };
-    public static bool Decor(Tile t)=>t is >=DecorOakFrame and <=DecorStoneStairs or >=DecorOakCabinet and <=DecorStarRunner;
+        [DecorMasonrySlab]=new("brickSlab"),[DecorMasonryStairs]=new("brickStep"),
+    }.Concat(Carvings.Pieces().Select(p=>new KeyValuePair<Tile,ColonyChoice>(p.Item,new(p.Part.Key)))).ToDictionary();
+    public static bool Decor(Tile t)=>Carvings.Includes(t) || t is >=DecorOakFrame and <=DecorStoneStairs or >=DecorOakCabinet and <=DecorStarRunner
+        or DecorMasonrySlab or DecorMasonryStairs;
     static readonly Lazy<HashSet<BlockDesign>> finishes=new(()=>Items.Keys.SelectMany(t=>
         Enumerable.Range(0,8).Select(i=>Shape(t,i))).ToHashSet());
-    public static bool Finished(BlockDesign d)=>finishes.Value.Contains(d);
+    public static bool Finished(BlockDesign d)=>finishes.Value.Contains(d) || WorkplaceStone.Finished(d);
     public static bool Stonework(BlockDesign design){
         uint c=design.Parts[0].Colour;
-        return c==neutral[0] || c==neutral[1] || c==neutral[2] || woods.Any(w=>c==w[5] || c==w[6] || c==w[7]);
+        return c==neutral[0] || c==neutral[1] || c==neutral[2] || c==neutral[18] || WorkplaceStone.Finished(design) || woods.Any(w=>c==w[5] || c==w[6] || c==w[7]);
     }
     public static bool Shaped(Tile t)=>t==CustomBlock || BoundaryParts.Supports(t) || Decor(t);
     public static string Label(Tile t){
         var c=Items[t];var name=Lookup(c).Name;
-        return c.Key is "stoneStep" or "brick" or "A" or "B" or "C" or "cap" or "light" or "M" or "N" or "rope" or "O" or "P" or "Q"
+        return Carvings.Includes(t) || c.Key is "stoneStep" or "brickStep" or "brickSlab" or "brick" or "A" or "B" or "C" or "cap" or "light" or "M" or "N" or "rope" or "O" or "P" or "Q"
             ?name:VillagePlan.Styles[c.Family]+" "+name.ToLowerInvariant();
     }
     public static BlockDesign Shape(Tile t,int pose=0)=>Design(Items[t] with{Turns=pose&3,Inverted=(pose&4)!=0});
@@ -118,7 +122,7 @@ public static class ColonyBlocks
     public static bool Matches(Tile t,BlockDesign design)=>Decor(t) && Pose(t,design)>=0;
     public static IEnumerable<KeyValuePair<Tile,ExplorerState.Formula>> Recipes(){
         foreach(var (tile,c) in Items){
-            var part=Lookup(c);var station=part.Raw==Pebble?Stonecutter:JoinerBench;
+            var part=Lookup(c);var station=part.Raw is Pebble or Brick?Stonecutter:JoinerBench;
             var wood=VillagePlan.Beam(c.Family);
             ExplorerState.Ingredient[] costs=part.Raw switch{
                 Pebble=>[new(1,Cobble)],
@@ -130,7 +134,7 @@ public static class ColonyBlocks
                 RawIron=>[new(1,IronIngot)],
                 _=>[new(1,part.Raw)]
             };
-            int count=c.Key is "stoneStep" or "step" or "deck" or "cap" or "tile" or "trim" or "pole" or "rail" or "spar" or "shutter" or "peg"?4:2;
+            int count=c.Key is "brickSlab" or "brickStep" or "stoneStep" or "step" or "deck" or "cap" or "tile" or "trim" or "pole" or "rail" or "spar" or "shutter" or "peg"?4:2;
             yield return new(tile,new(station,count,600,costs));
         }
     }
@@ -161,7 +165,7 @@ public static class ColonyBlocks
         _=>new(key,family)
     };
     static readonly uint[] neutral=[0x958f83,0x77756b,0x65645f,0,0,0,0,0,0,0,0,0x45646b,0xffbf4f,
-        0x4e514f,0x587635,0xd9aa47,0xe7be63];
+        0x4e514f,0x587635,0xd9aa47,0xe7be63,0,0x86827a];
     // Frame, boards, cut end, deck, infill, tile, lit tile edge, verge, accent.
     static readonly uint[][] woods=[
         [0x573724,0x96623b,0xc3894e,0xb27b47,0xf1dfbc,0x454451,0x646171,0x302e3a,0x963c2b],
@@ -285,9 +289,11 @@ public static class ColonyBlocks
             case "crate":
                 Box('E',0,0,0,16,16,14);
                 foreach(int v in new[]{1,13})Box('N',v,0,14,2,16,2);break;
-            case "brick":
-                Box('C',0,0,0,16,16,14);Box('B',0,0,14,16,7,2);
-                Box('A',0,8,14,7,8,2);Box('B',8,8,14,8,8,2);break;
+            case var motif when Carvings.All.Any(m=>motif==m.Key || motif.StartsWith(m.Key+"-",StringComparison.Ordinal)):
+                return Carvings.Shape(kind);
+            case "brick":Box('S',0,0,0,16,16,16);break;
+            case "brickSlab":Half('S',0);break;
+            case "brickStep":Half('S',0);Box('S',0,8,0,16,8,8);break;
             case "stoneStep":Half('A',0);Box('A',0,8,0,16,8,8);break;
             case "step":Half('G',0);Box('E',0,8,0,16,8,8);break;
             case "cap":Half('A',0);break;

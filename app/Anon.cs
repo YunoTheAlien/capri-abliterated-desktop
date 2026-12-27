@@ -337,7 +337,7 @@ namespace DesktopNeon
                 Func<string, string, string[]> modelsWas = Keyless.Models;
                 int listed = 0, sleptAtList = -1;
                 Keyless.Models = delegate { listed++; lock (slept) sleptAtList = slept.Count; return new string[0]; };
-                lock (standIns) standIns.Add(Keyless.Seer.Address);
+                string seerAddressWas = Keyless.Seer.Address, seerFixedWas = Keyless.Seer.Fixed;
                 try
                 {
                     Keyless.Engine unlisted = new Keyless.Engine { Name = "Stand-in", Short = "TEST", Address = serve(LocalReply("Fine."), new List<string>()), Prefer = "." };
@@ -352,9 +352,14 @@ namespace DesktopNeon
                     AskPace.Forget(); lock (slept) slept.Clear();
                     AskPace.Readied(unlisted.Address);
                     listedAfter("a free brain's", delegate { sendWas(unlisted, "You check.", "Say fine."); });
+                    // A pinned model skips discovery. Exercise the empty list on a local server.
+                    List<string> lookAsked = new List<string>();
+                    Keyless.Seer.Address = serve(LocalReply("Fine."), lookAsked);
+                    Keyless.Seer.Fixed = null;
                     Keyless.Unseen(); AskPace.Forget();
                     AskPace.Readied(Keyless.Seer.Address);
                     listedAfter("a free look's", delegate { Keyless.SeeLive("Fine?", new byte[1]); });
+                    lock (lookAsked) if (lookAsked.Count != 0) wrong.Add("a picture was requested after an empty model list");
                     listed = 0; AskPace.Forget();
                     during = delegate { freeOn = false; };
                     try { sendWas(unlisted, "You check.", "Say fine."); wrong.Add("a model list switched off while it waited did not stop"); }
@@ -366,7 +371,8 @@ namespace DesktopNeon
                 finally
                 {
                     during = null; freeOn = true; Keyless.Models = modelsWas; Keyless.Unseen();
-                    lock (standIns) standIns.Remove(Keyless.Seer.Address);
+                    Keyless.Seer.Address = seerAddressWas;
+                    Keyless.Seer.Fixed = seerFixedWas;
                     lock (slept) slept.Clear(); AskPace.Forget();
                 }
                 // Ready again (off its rest, or its budget back): its next ask waits a gap first, even a live one. The stand-in

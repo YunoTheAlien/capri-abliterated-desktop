@@ -131,10 +131,13 @@ internal static partial class ExplorerModel
                         light+=.044f*MathF.Sin(grain*2.61f)+.022f*MathF.Sin(grain*35+s*7);
                     }
                     if(finish){
-                        // Sixteen pixels per face plus one clamped gutter on each side.
-                        int a=Math.Clamp(i-1,0,15),bRow=Math.Clamp(j-1,0,15);
-                        int horizontal=axis==0?bRow:a,vertical=axis==0?a:bRow;
-                        if(sign<0){if(axis==0)horizontal=15-horizontal;else vertical=15-vertical;}
+                        // Sample in block space. A half-height riser uses eight rows of
+                        // the same course as its neighbour, never a compressed tile.
+                        var sample=corner+u*((Math.Clamp(i-1,0,15)+.5f)/16)+v*((Math.Clamp(j-1,0,15)+.5f)/16);
+                        static int Texel(float value)=>Math.Clamp((int)(value*16),0,15);
+                        int horizontal=Texel(axis==0?sample.Z:sample.X);
+                        if(axis==0 && sign>0 || axis==2 && sign<0)horizontal=15-horizontal;
+                        int vertical=Texel(axis==1?sample.Z:1-sample.Y);
                         light=key*(1-.28f*shade)*FinishTone(colour,horizontal,vertical,axis);
                     }
                     int Channel(int shift)=>(int)Math.Min(255,((colour>>shift)&255)*light);

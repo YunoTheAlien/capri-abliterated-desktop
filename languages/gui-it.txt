@@ -314,6 +314,9 @@ Local fallback	Fallback locale
 Fallback list	Elenco di fallback
 Refresh · {n} found	Aggiorna · {n} trovati
 Fallback brain	Cervello di fallback
+MCP LINK	COLLEGAMENTO MCP
+Game link	Collegamento di gioco
+Copy link command	Copia comando di collegamento
 Brains in use	Cervelli in uso
 No cloud	Nessuna cloud
 No local	Nessuno locale
@@ -612,3 +615,5 @@ Lying	Sdraiata
 Moves	Movimenti
 Push to talk	Premi per parlare
 Voice activation	Attivazione vocale
+On demand	Su richiesta
+Type / Talk bar	Barra testo e voce

@@ -1546,13 +1546,13 @@ namespace DesktopNeon
                 // A planner calling YouTube twenty times at once, then again a round later, opens it once and hears it's done.
                 did.Clear();
                 lock (asked) asked.Clear();
-                Brain.OpenAi = FakeServer(new[] { repeated("open_website", "{\"site\":\"youtube.com\"}", 20), repeated("open_website", "{\"site\":\"youtube.com\"}", 1), says("YouTube's up, choom.") }, asked, out fake);
+                Brain.OpenAi = FakeServer(new[] { repeated("open_website", "{\"site\":\"youtube.com\"}", 20), repeated("open_website", "{\"site\":\"youtube.com\"}", 1), says("YouTube's up.") }, asked, out fake);
                 Brain planner = new Brain { Model = "gpt-5-mini", Remote = new Cloud("sk-proj-test", "gpt-5-mini"), OwnSteps = true };
                 planner.Act = opening;
                 string planned = planner.Ask("can you get youtube going for me while i eat");
                 string[] heard;
                 lock (asked) heard = asked.ToArray();
-                if (planned != "YouTube's up, choom." || string.Join(",", did.ToArray()) != "open_website:youtube.com" || heard.Length != 3 || !heard[2].Contains("Already done this turn"))
+                if (planned != "YouTube's up." || string.Join(",", did.ToArray()) != "open_website:youtube.com" || heard.Length != 3 || !heard[2].Contains("Already done this turn"))
                     throw new Exception("Her planner opened YouTube more than once: " + planned + " / " + string.Join(",", did.ToArray()) + " / " + heard.Length + " calls");
                 checks.Add("PASS an ask opens each app, site or song once: twenty calls at once from her hands open Blorbo Studio once, twenty written ones are cut to one, a planner calling YouTube twenty times at once and again a round later opens it once and hears it's done, and media still skips twice");
             }
@@ -1588,7 +1588,8 @@ namespace DesktopNeon
             string doing = SelfKnow.Matching("what can you do?") ?? "", closing = SelfKnow.Matching("Explain the Close and switch apps and tabs setting") ?? "", sizing = SelfKnow.Matching("how do I make you bigger?") ?? "";
             string changing = SelfKnow.Matching("what settings can you change yourself?") ?? "", timing = SelfKnow.Matching("how do timers work?") ?? "";
             if (!doing.Contains("maximize, snap, move, resize") || !doing.Contains("changes her own settings when you ask") || !closing.Contains("maximizing, snapping, moving and resizing windows")
-                || !SelfKnow.Matching("how do I move a window to my other monitor?").Contains("keep Discord on top, until unpin Discord") || !sizing.Contains("make yourself bigger or smaller works too") || !timing.Contains("set a timer for 10 minutes, and cancel my timer stops it") || !changing.Contains("Hologram, Watch my screen and game Comments, plus Size") || !changing.Contains("Keys, brains, her voice service, SECURITY, Remember what she sees, Listen for \"Hey Capri\" and Remember our chats stay yours"))
+                || !SelfKnow.Matching("how do I move a window to my other monitor?").Contains("keep Discord on top, until unpin Discord") || !sizing.Contains("make yourself bigger or smaller works too") || !timing.Contains("set a timer for 10 minutes, and cancel my timer stops it") || !changing.Contains("Hologram, Watch my screen and game Comments, plus Size")
+                || !changing.Contains("Keys, brains, her voice service, SECURITY, Remember what she sees, Listen for \"Hey " + Brain.HerName + "\" and Remember our chats stay yours"))
                 throw new Exception("Self knowledge didn't say what her tools do now: " + doing + " / " + closing + " / " + changing);
             string root = null;
             foreach (string start in new[] { AppDomain.CurrentDomain.BaseDirectory, Environment.CurrentDirectory })
@@ -1827,7 +1828,8 @@ namespace DesktopNeon
                 string listed = Hands.Do("neon_settings", new ToolArguments { Action = "list" });
                 string bigger = set("size", "bigger"), giant = set("size", "giant"), wander = set("wander", "often"), still = set("wander", "off"), pops = set("pop_ins", "rarely"), sleep = set("sleep", "10 min");
                 string volume = set("volume", "50%"), speed = set("voice_speed", "faster"), replies = set("replies", "long"), bubble = set("bubble", "quick");
-                if (!listed.Contains("my size: Medium; Wander: Rarely; Pop-ins: Sometimes; Sleep: 5 min; my voice's volume: 80%; my voice's speed: 1.2x; Replies: Medium; Bubble: Normal;")
+                if (!listed.Contains("my size: Medium; Wander: Rarely; Pop-ins: Sometimes; Sleep: 5 min; my voice's volume: 80%; my voice's speed: 1.2x; Replies: Medium; Conversation gap min: "
+                    + BanterGapNames[BanterMinStep] + "; Conversation gap max: " + BanterGapNames[BanterMaxStep] + "; Bubble: Normal;")
                     // Giant is 560; the steps past it (Huge+ up to Triple) came later, so Giant is no longer her largest.
                     || bigger != "Set my size to Medium+." || giant != "Set my size to Giant." || preferences.Size != 560 || Size != CanvasSize(560)
                     || wander != "Set Wander to Often." || still != "Set Wander to Off." || preferences.Wander || WanderLevel != 0 || preferences.WanderPace != 2
@@ -1871,6 +1873,8 @@ namespace DesktopNeon
         // brain's pick is never swapped.
         private void SmokePlayJobs(List<string> checks)
         {
+            var windowsWas = Hands.Windows;
+            var openedWas = Hands.Opened;
             Func<List<InstalledApp>> catalogWas = Hands.Catalog;
             Func<string, string, string> workWas = Hands.Work;
             Action<string> runWas = Hands.Run;
@@ -1893,6 +1897,8 @@ namespace DesktopNeon
                 Hands.Catalog = delegate { return new List<InstalledApp> { new InstalledApp("Bloons TD 6", "btd"), new InstalledApp("Spotify", "spotify"), new InstalledApp("Discord", "discord") }; };
                 Hands.Forget();
                 Hands.Work = delegate(string job, string asked) { lock (jobs) jobs.Add(job); return "Did it."; };
+                Hands.Windows = delegate { return new List<OpenWindow>(); };
+                Hands.Opened = delegate { return ""; };
                 Hands.Run = delegate(string id) { lock (launches) launches.Add(id); };
                 Security.Pick(Security.Trusted);
                 brain.Model = "smoke-test-model";
@@ -2019,6 +2025,8 @@ namespace DesktopNeon
                 chatting = chattingWas;
                 local = localWas;
                 lock (shortcutGate) { toolAsked = false; heardLast = null; }
+                Hands.Windows = windowsWas;
+                Hands.Opened = openedWas;
                 if (pretend != null) pretend.Dispose();
                 Hands.Catalog = catalogWas;
                 Hands.Forget();

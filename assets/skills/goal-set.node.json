@@ -1,0 +1,26 @@
+{
+  "type": "goal_set",
+  "title": "Set objective",
+  "group": "Objectives",
+  "about": "Adds an objective as open, or marks one done or dropped.",
+  "ins": [],
+  "outs": [
+    [
+      "done",
+      "true/false"
+    ]
+  ],
+  "set": [
+    {
+      "key": "goal",
+      "type": "text",
+      "def": ""
+    },
+    {
+      "key": "to",
+      "type": "text",
+      "def": "open"
+    }
+  ],
+  "uses": "goal.set"
+}

@@ -77,8 +77,15 @@ namespace DesktopNeon
                 Size size = memorySheet.ClientSize;
                 string row = keys(memorySheet);
                 float z = memorySheet.Zoom;
-                foreach (string want in new[] { "Her memory@" + (int)Math.Round(200 * z), "Her GIFs@" + (int)Math.Round(316 * z), "Her log@" + (int)Math.Round(432 * z), "Clear memory@" + (int)Math.Round(556 * z) })
-                    if (row.IndexOf(want, StringComparison.Ordinal) < 0) wrong.Add("Her memory's key row lacks " + want + ": " + row);
+                // KeysByClose aligns the finished row against the caption button after scaling.
+                int edge = (int)Math.Round((LogPart.Wide - 54) * z);
+                int stride = (int)Math.Round(110 * z) + (int)Math.Round(6 * z);
+                foreach (string caption in new[] { "Clear memory", "Her log", "Her GIFs", "Her memory" })
+                {
+                    edge -= stride;
+                    string want = caption + "@" + edge;
+                    if (Array.IndexOf(row.Split(','), want) < 0) wrong.Add("Her memory's key row lacks " + want + ": " + row);
+                }
                 Companion.Snap(memorySheet, Path.Combine(output, "joined-memory.png"));
                 for (int i = 1; i < MemoryParts.Length; i++)
                 {

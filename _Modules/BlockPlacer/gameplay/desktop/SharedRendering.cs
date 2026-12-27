@@ -70,6 +70,7 @@ public sealed partial class WorkshopWindow
             var key=>key+" +"
         });
         string RailHelp(RailFocus rail,Tile kit){
+            if(Valley.FuelDistance(kit)>0)return $"RMB refuel · +{Valley.FuelDistance(kit):N0} blocks";
             var shift=controls["run"]==System.Windows.Input.Key.LeftShift?"Shift":controls["run"].ToString();
             var undo=controls["sneak"]==System.Windows.Input.Key.LeftCtrl?"Ctrl":controls["sneak"].ToString();
             if(rail.From!=null)return $"{rail.Guides.Length}/32 guides · RMB guide or finish"+
@@ -162,7 +163,9 @@ public sealed partial class WorkshopWindow
             if(v.Outing is {} outing)heading.Text+="\n"+OutingText(outing,controls["talk"]);
             if(v.BuildNote is {} note)Hint(note);
             var aim=mirror.Land.Animals.Aim(mirror.Land,self.Eye(),self.Direction(),Wildlife.WeaponReach(v.Self.Held)).Target;
-            target.Text=v.Tick<hintUntil?hint:v.Capture is {} pick?CaptureHint(pick,v.Target):
+            target.Text=v.Tick<hintUntil?hint:
+                v.Self.Held==Tile.ChestTrolley?(v.Self.Fitting?.Head==Tile.Chest?"RMB set down chest":"RMB lift chest"):
+                v.Capture is {} pick?CaptureHint(pick,v.Target):
                 v.Guide is {Draft:true}?"":v.Guide is {} guide?SharedGuideHint(v,guide):
                 v.Self.Held==Tile.WateringCan && v.Companion is {Waiting:false} gardener &&
                     (gardener.Garden!=null || v.Target is {} bed && v.At(bed) is {} crop && GardenHelp.CanAim(crop))?
@@ -176,7 +179,7 @@ public sealed partial class WorkshopWindow
                 v.Self.Held==Tile.BuilderHammer?WheelHelp("Shift + RMB structures and rail plans"):
                 v.Site is {} site?site.Phase==null?"Right-click   Deploy "+VillagePlan.Names[site.Plan.Design]:
                     "Right-click   "+VillagePlan.Names[site.Plan.Design]+"   ·   "+site.Phase:
-                self.AimedDrop(mirror.Land) is {} drop?controls["collect"]+"   Pick up "+Label(drop.Part.Item):
+                self.AimedDrop(mirror.Land) is {} drop?$"{Label(drop.Part.Item)} × {drop.Count}":
                 v.Wheel is {Extend:false} wheel?WheelHelp(wheel.Hint):
                 v.Storage!=null?"Right-click   Open storage":v.Target is {} pos && v.At(pos) is {} tile?Label(tile):
                 v.Self.Held==Tile.Air?"Empty hand":Label(v.Self.Held);

@@ -1,0 +1,50 @@
+{
+  "type": "nearest_seen",
+  "title": "Nearest seen",
+  "group": "Eyes",
+  "about": "The nearest sighting of a label to a point (her place when unwired), with its distance and how many are in view; done is false when none is.",
+  "ins": [
+    [
+      "from",
+      "point"
+    ]
+  ],
+  "outs": [
+    [
+      "centre",
+      "point"
+    ],
+    [
+      "distance",
+      "number"
+    ],
+    [
+      "count",
+      "number"
+    ],
+    [
+      "done",
+      "true/false"
+    ]
+  ],
+  "set": [
+    {
+      "key": "label",
+      "type": "text",
+      "def": ""
+    },
+    {
+      "key": "at least",
+      "type": "number",
+      "def": 0.5,
+      "min": 0,
+      "max": 1
+    },
+    {
+      "key": "area",
+      "type": "text",
+      "def": ""
+    }
+  ],
+  "uses": "eyes.nearest"
+}

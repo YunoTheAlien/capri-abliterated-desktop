@@ -23,7 +23,7 @@ public sealed partial class WorkshopWindow
         new("left","Move left",Key.A),new("right","Move right",Key.D),
         new("previewJump","Jump",Key.Space),new("empty","Empty hand",Key.D0),
         new("run","Run",Key.LeftShift),new("sneak","Sneak",Key.LeftCtrl),
-        new("collect","Pick up",Key.F),new("drop","Drop item",Key.Q),new("save","Save",Key.F5),new("talk","Talk to resident",Key.T),
+        new("reheat","Reheat",Key.R),new("drop","Drop item",Key.Q),new("save","Save",Key.F5),new("talk","Talk to resident",Key.T),
         ..Enumerable.Range(1,9).Select(n=>new Binding("slot"+n,"Slot "+n,Key.D1+n-1))];
     string? waitingFor;
     const string keysFile="Workshop.keys.json";
@@ -90,8 +90,21 @@ public sealed partial class WorkshopWindow
         int HeldKey(string id)=>previewHeld.Contains(keys[id])?1:0;
         fitting.Input=new(HeldKey("right")-HeldKey("left"),HeldKey("forward")-HeldKey("back"));
     }
+    // Movement can stay slow after a tap. Shortcuts always read the physical key.
+    // Consuming a chord must neither enter nor cancel a latched stance.
+    struct SneakToggle {
+        bool active,pending;
+        public void Press()=>pending=true;
+        public void Modified()=>pending=false;
+        public void Release(){
+            if(pending)active=!active;
+            pending=false;
+        }
+        public readonly bool Moving(bool held)=>held || active;
+    }
+    SneakToggle sneak;
     internal void ReleaseKey(Key code){
-        down.Remove(code);
+        if(down.Remove(code) && code==keys["sneak"])sneak.Release();
         if(previewHeld.Remove(code))UpdateDirection();
     }
     bool PreviewMovement(Key code,bool repeat){
@@ -111,6 +124,9 @@ public sealed partial class WorkshopWindow
         if(code==Key.Escape && !repeat && CancelProgramming())return true;
         if(reviewYard)return YardKey(code,repeat);
         if(practice)return PracticeKey(code,repeat);
+        if(railSheet!=null && overlay.Child==railSheet && code==Key.Escape && Keyboard.FocusedElement is not TextBox){
+            CloseRailSheet();return true;
+        }
         if(MapOpen && mapTools && code==Key.Escape){
             mapTools=false;marker=null;Keyboard.ClearFocus();MapScreen();return true;
         }
@@ -165,7 +181,7 @@ public sealed partial class WorkshopWindow
 
     void OpenPanel(PanelId requested)
     {
-        down.Clear();StopWork();
+        down.Clear();sneak=default;StopWork();
         if(!State.Focused)return;
         Send(ActionId.Home);
         if(requested!=PanelId.Craft)ClearCraft();

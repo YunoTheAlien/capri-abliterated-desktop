@@ -301,6 +301,28 @@ public static class Items
         yield return "item CopperIngot metal:ingot:copper";
         yield return "item GoldIngot metal:ingot:gold #precious";
         yield return "item Steel metal:ingot:steel";
+        yield return "item Tin stone:ore:tin";
+        yield return "item RawTin metal:ore:tin #raw";
+        yield return "item TinGrit metal:grit:tin";
+        yield return "item TinIngot metal:ingot:tin";
+        yield return "item Zinc stone:ore:zinc";
+        yield return "item RawZinc metal:ore:zinc #raw";
+        yield return "item ZincGrit metal:grit:zinc";
+        yield return "item ZincIngot metal:ingot:zinc";
+        yield return "item Silver stone:ore:silver";
+        yield return "item RawSilver metal:ore:silver #raw";
+        yield return "item SilverGrit metal:grit:silver";
+        yield return "item SilverIngot metal:ingot:silver";
+        yield return "item Nickel stone:ore:nickel";
+        yield return "item RawNickel metal:ore:nickel #raw";
+        yield return "item NickelGrit metal:grit:nickel";
+        yield return "item NickelIngot metal:ingot:nickel";
+        yield return "item Bronze metal:ingot:bronze #alloy";
+        yield return "item Brass metal:ingot:brass #alloy";
+        yield return "item Electrum metal:ingot:electrum #alloy";
+        yield return "item Cupronickel metal:ingot:cupronickel #alloy";
+        yield return "item NickelSilver metal:ingot:nickel_silver #alloy";
+        yield return "item RoseGold metal:ingot:rose_gold #alloy";
         yield return "item IronGrit metal:grit:iron";
         yield return "item CopperGrit metal:grit:copper";
         yield return "item GoldGrit metal:grit:gold #precious";
@@ -308,6 +330,12 @@ public static class Items
         yield return "item CastGear metal:gear:cast";
         yield return "item WoodGear wood:gear:plain";
         yield return "item CoalPiece fuel:coal:plain #fuel #raw";
+        yield return "item Charcoal fuel:charcoal:plain #fuel #nouncraft";
+        yield return "item Coke fuel:coke:plain #fuel #nouncraft";
+        yield return "item FuelPortion fuel:portion:plain #fuel #nouncraft";
+        yield return "item ChestTrolley tool:trolley:chest";
+        yield return "item Retort tool:retort:firebrick";
+        yield return "item SealingPitch item:pitch:sealing #nouncraft";
         // Devices: the use they serve, then what they are. A connection's type is this id.
         yield return "item Oven cooking:oven:plain";
         yield return "item Table crafting:table:plain";
@@ -320,6 +348,10 @@ public static class Items
         yield return "item SolderBench electronics:solder_bench:plain";
         yield return "item EtchingTank electronics:etching_tank:plain";
         yield return "item Chest storage:chest:wood";
+        yield return "item GoldRack storage:rack:gold";
+        yield return "item DiamondRack storage:rack:diamond";
+        yield return "item TrainMotor rail:upgrade:motor";
+        yield return "item TrainTank rail:upgrade:tank";
         yield return "item ProgramBlock control:program_block:plain";
     }
 }

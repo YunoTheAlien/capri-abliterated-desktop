@@ -38,9 +38,10 @@ sealed partial class LandView
             case "crossing":Run(Vector3.UnitX,true);Run(Vector3.UnitZ,false);break;
             case "track":Run(Vector3.UnitX,heavy);break;
             case "signal":
+            case "chain":
                 Run(Vector3.UnitX,heavy);
-                var p=b.SignalPost(new(Vector3.Zero,Vector3.UnitX),heavy?3.15f:1.37f,heavy?3:1.5f,heavy)*32;
-                b.C(aspect??"!FF4625",p.X,p.Y-5,p.Z,5,10,11);
+                var p=b.SignalPost(new(Vector3.Zero,Vector3.UnitX),heavy?3.15f:1.37f,heavy?3:1.5f,heavy,part=="chain")*32;
+                b.SignalLens(aspect??"!FF4625",p,part=="chain" || aspect=="!FFC636"?0:aspect=="!47FF79"?-1:1);
                 break;
             default:throw new ArgumentOutOfRangeException(nameof(part));
         }
@@ -202,9 +203,8 @@ sealed partial class LandView
             }
         }
 
-        // Hood faces the approach. One replaceable lens; the frame and the
-        // mechanical cut-off box remain part of the frozen post mesh.
-        public Vector3 SignalPost(RailFrame f,float offset,float height,bool heavy=false){
+        // The mast and dark lenses stay fixed. Only the lit face changes.
+        public Vector3 SignalPost(RailFrame f,float offset,float height,bool heavy=false,bool chain=false){
             double side=offset*32,h=height*32,arm=side-Gauge(heavy);
             var yaw=f.Yaw;
             void B(string colour,double x,double y,double z,double w,double a,double d){
@@ -230,16 +230,29 @@ sealed partial class LandView
                 B(railBase,0,y,0,8,4,8);
                 B(lightEdge,0,y+1,0,9,1.65,9);
             }
-            B(web,0,h-4,0,13,22,17);
-            B(railBase,-6,h-2,0,5,18,16);
-            B(bronze,0,h-4,0,15,2,19);
-            B(railBase,-3,h+16,0,22,3,20);
-            B(mill,-3,h+19,0,20,1.8,18);
-            for(int s=-1;s<=1;s+=2){
-                B(bronze,1,h+3,s*8,10,3,2);
-                B(head,-9,h+13,s*6.5,2,2,2);
+            double middle=h+(chain?6:-4),span=chain?0:14;
+            B(web,0,middle-span-9,0,13,span*2+18,18);
+            B(railBase,-6,middle-span-8,0,5,span*2+16,17);
+            B(bronze,0,middle-span-10,0,15,2,19);
+            B(railBase,-3,middle+span+8,0,22,2,20);
+            B(mill,-3,middle+span+10,0,20,1.5,18);
+            for(int i=chain?0:-1;i<=(chain?0:1);i++){
+                double y=middle+i*14;
+                B("#161C21",-8,y-6,0,3,12,13);
+                string tint=chain?"#233137":i==1?"#51272A":i==0?"#50422A":"#163D36";
+                B(tint,-10,y-5,0,2,10,7);
+                B(tint,-10,y-3.5,0,2,7,10);
+                B(railBase,-11,y+5.5,0,9,1.5,15);
+                for(int s=-1;s<=1;s+=2)B(steelRim,-9,y+2,s*7,6,4,1);
             }
-            return f.At(-9,h+6,side)/32;
+            return f.At(-11,middle,side)/32;
+        }
+
+        public void SignalLens(string colour,Vector3 point,int level){
+            if(colour.StartsWith('!'))colour="opaque"+colour;
+            float y=point.Y+level*14;
+            C(colour,point.X,y-5,point.Z,2.6,10,7);
+            C(colour,point.X,y-3.5,point.Z,2.7,7,10);
         }
 
 

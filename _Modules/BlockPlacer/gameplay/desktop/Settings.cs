@@ -33,7 +33,7 @@ public sealed partial class WorkshopWindow
         foreach(var (id,label) in new[]{(PanelId.Keys,"Keybinds"),(PanelId.Video,"Display"),(PanelId.PlayerSettings,"Player"),(PanelId.Skins,"Skin history"),(PanelId.Sound,"Sound"),(PanelId.Company,"World"),(PanelId.Creative,"Creative"),(PanelId.Checkpoint,"Save & load")}){
             bool active=id==panel;
             var line=new DockPanel();
-            var arrow=Text("›",17,active?gold:muted,true);
+            var arrow=Compact("›",14,active?gold:muted,true);
             DockPanel.SetDock(arrow,Dock.Right);line.Children.Add(arrow);
             line.Children.Add(Text(label,15,active?gold:bright,true));
             var entry=OptionButton(line,()=>OpenPanel(id),active);
@@ -73,7 +73,7 @@ public sealed partial class WorkshopWindow
         scroll.ScrollChanged+=(_,_)=>{if(panel==PanelId.Keys && scroll.IsVisible)bindingOffset=scroll.VerticalOffset;};
         static int Group(string id)=>id switch{
             "forward" or "back" or "left" or "right" or "previewJump" or "run" or "sneak"=>0,
-            "map" or "blocks" or "inventory" or "collect" or "drop" or "save"=>1,
+            "map" or "blocks" or "inventory" or "reheat" or "drop" or "save"=>1,
             _=>2
         };
         foreach(var group in bindings.GroupBy(b=>Group(b.Id)).OrderBy(g=>g.Key)){

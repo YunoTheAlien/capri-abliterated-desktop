@@ -536,12 +536,72 @@ namespace DesktopNeon
             }
         }
 
+        private static void CheckHouseHarvest(object pet, INeonHost her, List<string> checks)
+        {
+            var hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            Func<string, object[], object> run = (method, args) => pet.GetType().GetMethod(method, hidden).Invoke(pet, args);
+            var backup = new Dictionary<string,string>();
+            foreach (string key in new[] { "fridge", "cockerels", "pocket", "no points", "cents carried", "earned this week", "fancy", "coop feed" })
+                backup[key] = her.Store.Get(key, null);
+            try
+            {
+                her.Store.Set("pocket", 100);
+                her.Store.Set("no points", false);
+                her.Store.Set("cents carried", 0);
+                her.Store.Set("fancy", "");
+                var food = new List<string[]>();
+                Action<string, double> pick = (name, number) => run("Harvest", new object[] { food, name, 28, number });
+                Action save = () => run("KeepFridge", new object[] { food });
+                Func<List<string[]>> read = () => (List<string[]>)run("Fridge", null);
+                for (int day = 0; day < 6; day++) { pick("eggs", 1); save(); food = read(); }
+                if (her.Store.Number("pocket", 0) != 100) throw new Exception("Her first carton was sold.");
+                pick("eggs", 6);
+                save();
+                if (her.Store.Number("pocket", 0) != 102 || read().Count != 1 || read()[0][2] != "6")
+                    throw new Exception("She did not keep six eggs and earn half price on six.");
+                food.Add((string[])run("NewRow", new object[] { "eggs", 28, 6.0, 6.0 }));
+                save();
+                food = read();
+                if (food.Count != 2) throw new Exception("Her bought eggs merged with her own laying.");
+                pick("eggs", 1);
+                if (her.Store.Number("pocket", 0) != 102) throw new Exception("Sold a bought carton or a single egg.");
+                if (!food.Exists(row => row[2] == "6" && !row[3].EndsWith("/home"))) throw new Exception("The harvest displaced her bought carton.");
+                var dishes = (System.Collections.IList)run("ParseRecipes", new object[] { "## Two eggs\n- eggs: 1\n- eggs: 1\n## Choice\n- carrot or eggs: 1" });
+                var oneEgg = new List<string[]> { (string[])run("NewRow", new object[] { "eggs", 28, 1.0, 0.0 }) };
+                if (run("PlanGroceries", new object[] { dishes[0], new List<string>(), oneEgg, null }) != null)
+                    throw new Exception("She used the same egg twice.");
+                var selected = new List<string>();
+                var purchases = (Dictionary<string, int>)run("PlanGroceries", new object[] { dishes[1], new List<string> { "eggs" }, new List<string[]>(), selected });
+                if (purchases == null || purchases.Count != 1 || purchases["eggs"] != 1 || selected[0] != "eggs")
+                    throw new Exception("She chose the ingredient missing from the shop.");
+                checks.Add("PASS House kitchen chooses stocked alternatives and counts repeated ingredients once per portion.");
+                food.Clear();
+                pick("carrot", 2);
+                if (her.Store.Number("cents carried", 0) != 0.5) throw new Exception("Lost half a point from her carrots.");
+                DateTime now = DateTime.UtcNow;
+                string grown = now.AddDays(-113).Ticks.ToString(), young = now.AddDays(-2).Ticks.ToString();
+                her.Store.Set("cockerels", grown + ";" + young);
+                her.Store.Set("fridge", "chicken|" + now.AddDays(1).Ticks + "|2|2/1");
+                run("GrowRoosters", new object[] { now });
+                if (her.Store.Get("cockerels", "") != grown + ";" + young) throw new Exception("Full fridge cost her a bird.");
+                her.Store.Set("fridge", "");
+                run("GrowRoosters", new object[] { now });
+                run("GrowRoosters", new object[] { now });
+                if (her.Store.Get("cockerels", "") != young || read().Count != 1 || read()[0][2] != "1")
+                    throw new Exception("A grown bird must become exactly one portion.");
+                checks.Add("PASS House surplus lots, mixed stock, earnings, growing birds and full fridge.");
+            }
+            finally
+            {
+                foreach (var entry in backup) if (entry.Value == null) her.Store.Remove(entry.Key); else her.Store.Set(entry.Key, entry.Value);
+            }
+        }
+
         // Neoni, Tamagotchi grown into her home: switched on, it takes Tamagotchi's place, and lays and reads her groceries
         // and recipes.
         private void SmokeNeoniMod(List<string> checks, string output, bool settingsOnly = false)
         {
-            string fresh = System.IO.Path.Combine(output, "laid-town");
-            if (System.IO.Directory.Exists(fresh)) System.IO.Directory.Delete(fresh, true);
+            string fresh = System.IO.Path.Combine(output, settingsOnly ? "laid-house-settings" : "laid-house-practice");
             System.IO.Directory.CreateDirectory(fresh);
             Mods.LayAsShipped = true;
             try { Mods.Stock(fresh); }
@@ -564,6 +624,7 @@ namespace DesktopNeon
                 // Her news a fixed list here, so no step waits on the live feeds.
                 ModHost.NewsStandIn = () => new[] { "Library opens late: Its doors stay open until nine on weekdays (Stand-in News)", "Bridge repainted: Work finishes ahead of the holidays (Stand-in News)" };
                 mods.Clear();
+                mods.LayHerPack();
                 if (!mainframe.ImportMod(tama)) throw new Exception("Tamagotchi was refused: " + mainframe.ModStatusText);
                 for (int i = 0; i < 200 && mods.PetId != TamagotchiMod; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                 // Points she had in Tamagotchi carry into Neoni as it takes its place.
@@ -571,8 +632,16 @@ namespace DesktopNeon
                 if (tamaHost != null) { ((INeonHost)tamaHost).Store.Set("points", 123.0); ((INeonHost)tamaHost).Store.Set("no points", false); }
                 // As on an update: Neoni starting for the first time, with no store of its own yet (laid in on, it may have
                 // started here before Tamagotchi had any points).
-                string townStore = System.IO.Path.Combine(System.IO.Path.Combine(mods.HomeOf("neoni"), "neoni-data"), "store.json");
-                if (System.IO.File.Exists(townStore)) System.IO.File.Delete(townStore);
+                string previous = System.IO.Path.Combine(mods.HomeOf("neoni"), "neoni-data");
+                // Keep the prior smoke's drawing book together with its store. Only reuse the installed art.
+                if (System.IO.Directory.Exists(previous))
+                {
+                    string snapshot = System.IO.Path.Combine(fresh, "previous-house-" + Guid.NewGuid().ToString("N"));
+                    System.IO.Directory.Move(previous, snapshot);
+                    System.IO.Directory.CreateDirectory(previous);
+                    string artWas = System.IO.Path.Combine(snapshot, "art");
+                    if (System.IO.Directory.Exists(artWas)) System.IO.Directory.Move(artWas, System.IO.Path.Combine(previous, "art"));
+                }
                 if (!mainframe.ImportMod(town)) throw new Exception("Neoni was refused: " + mainframe.ModStatusText);
                 for (int i = 0; i < 200 && mods.PetId != "neoni"; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                 Mod tamaMod = mods.All.Find(one => one.File.Id == TamagotchiMod), townMod = mods.All.Find(one => one.File.Id == "neoni");
@@ -586,7 +655,33 @@ namespace DesktopNeon
                 checks.Add("PASS Neoni takes Tamagotchi's place as her pet game, with Tamagotchi's points carried over, and lays her groceries (" + rows + ") and recipes (" + books + ") as files of hers");
                 mainframe.CheckInlineOptions("neoni", output);
                 checks.Add("PASS Neoni's six need rates appear under its switches in Settings and changing Energy updates the pet");
-                if (settingsOnly) return;
+                if (settingsOnly)
+                {
+                    object resident = mods.Pet;
+                    INeonHost owner = (INeonHost)Array.Find(LiveHosts(), h => h.Id == "neoni");
+                    CheckHouseHarvest(resident, owner, checks);
+                    var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+                    Func<string, object[], object> run = (method, args) => resident.GetType().GetMethod(method, flags).Invoke(resident, args);
+                    var busy = resident.GetType().GetField("asking", flags);
+                    object oldBusy = busy.GetValue(resident);
+                    bool oldFree = CheckFreeOff;
+                    try
+                    {
+                        if (!(bool)run("DrawingDue", null)) throw new Exception("Her first drawing sheet was never due.");
+                        CheckFreeOff = true;
+                        busy.SetValue(resident, true);
+                        run("Practise", null);
+                        object book = run("DrawingPractice", null);
+                        if ((int)run("DrawingPart", new[] { book }) != 1 || owner.Store.Number("sheets drawn", 0) != 1)
+                            throw new Exception("Her first drawing did not persist and unlock lines.");
+                        foreach (string stroke in new[] { "contours", "plants", "insects", "animals", "cylinders", "objects" })
+                            using (var sheet = (Bitmap)run("DrawSheet", new object[] { "study", stroke, 0.5, 17 }))
+                                sheet.Save(System.IO.Path.Combine(output, "practice-" + stroke + ".png"));
+                        checks.Add("PASS House first sheet saved, lesson reopened and six later construction studies rendered.");
+                    }
+                    finally { busy.SetValue(resident, oldBusy); CheckFreeOff = oldFree; }
+                    return;
+                }
                 // Its tile beside Tamagotchi's in TOOLS > Fun, and the window it opens, pictured as her code draws them.
                 string sectionWas = preferences.ToolSection;
                 bool shownWas = mainframe.Visible;
@@ -675,6 +770,9 @@ namespace DesktopNeon
                     // Her house: the plan, then the fridge drawer sliding open and shut as the window grows and shrinks.
                     neoni.Open();
                     Form house = shown("house");
+                    string houseFacts = brain.HouseContext();
+                    if (!houseFacts.Contains("Activity:") || !houseFacts.Contains("Coop:") || !houseFacts.Contains("Fridge:") || !brain.BanteringSystem().Contains(houseFacts))
+                        throw new Exception("Open House facts did not reach chat and Banter: " + houseFacts);
                     Snap(house, System.IO.Path.Combine(output, "neoni-window.png"));
                     // Her at her garden bed, where watering and picking put her, drawn in front of it: neoni-garden-bed.png.
                     {
@@ -698,6 +796,8 @@ namespace DesktopNeon
                     }
                     // At 150% too, her window grown with her Mainframe.
                     house.Close();
+                    if (brain.HouseContext() != "") throw new Exception("Closed House was still in chat");
+                    checks.Add("PASS House facts reach chat and Banter only while open");
                     mainframe.LayoutScale(144, 100);
                     try { neoni.Open(); Form grown = shown("house"); Snap(grown, System.IO.Path.Combine(output, "neoni-window-150.png")); grown.Close(); }
                     finally { mainframe.LayoutScale(0, 0); }
@@ -756,7 +856,9 @@ namespace DesktopNeon
                     Func<Color> herPixel = delegate
                     {
                         pet.GetType().GetMethod("LookAtHer", hidden).Invoke(pet, null);
-                        return ((Bitmap)pet.GetType().GetProperty("HerSheet", hidden).GetValue(pet, null)).GetPixel(40, 40);
+                        Bitmap current = (Bitmap)pet.GetType().GetProperty("HerSheet", hidden).GetValue(pet, null);
+                        // Without a model pack there is no longer a bundled fallback sheet.
+                        return current == null ? Color.Empty : current.GetPixel(40, 40);
                     };
                     Color wornPixel, offPixel;
                     try
@@ -779,7 +881,7 @@ namespace DesktopNeon
                     try { SkinFolder = sheetSkin; SkinAccessories = new string[0]; columnPixel = herPixel(); }
                     finally { SkinFolder = skinWas; SkinAccessories = layersWas; pet.GetType().GetMethod("LookAtHer", hidden).Invoke(pet, null); }
                     if (!isTest(columnPixel)) throw new Exception("Neoni's house didn't draw a one-column sheet of stills: " + columnPixel);
-                    checks.Add("PASS Neoni's house draws a worn skin's own walking sheet (a detailed 2048 one here, and one column of stills, 512 by 2048), and hers again once it's taken off");
+                    checks.Add("PASS Neoni House draws worn 2048 walking and 512 by 2048 still sheets and releases them when unworn");
                     // Her thoughts: the Thinking key opens them joined to her house's right; again, they shut. Lonely, it is on
                     // her mind there.
                     DesktopNeon.PetStats.Raise("social", -100);
@@ -2337,17 +2439,21 @@ namespace DesktopNeon
                             foreach (KeyValuePair<string, string> one in causesWere) if (one.Value == null) her.Store.Remove(one.Key); else her.Store.Set(one.Key, one.Value);
                         }
                     }
-                    // With a rooster of hers, a clutch let sit 22 days hatches on her coop's next day: one more hen, named.
+                    // Each clutch produces exactly one bird; the young roosters do not lay.
+                    her.Store.Set("cockerels", "");
                     int hensBefore = her.Store.Get("hens", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Length;
                     her.Store.Set("bought wants", her.Store.Get("bought wants", "") + ";Rooster|" + DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
                     her.Store.Set("clutch since", DateTime.UtcNow.AddDays(-22).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
                     her.Store.Set("coop day", "");
                     townHost.RunTimers(90);
                     int hensAfter = her.Store.Get("hens", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Length;
-                    if (hensAfter != hensBefore + 1 || her.Store.Number("hatched", 0) != 1) throw new Exception("Neoni's clutch didn't hatch into a hen: hens " + hensBefore + " to " + hensAfter + ", clutch " + her.Store.Get("clutch since", ""));
-                    // Back to her starting coop for the checks after.
+                    int males = her.Store.Get("cockerels", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Length;
+                    if (hensAfter + males != hensBefore + 1 || her.Store.Number("hatched", 0) != 1 - males || her.Store.Get("clutch since", "") != "")
+                        throw new Exception("Neoni's clutch did not hatch exactly once.");
                     her.Store.Set("hatched", 0);
                     her.Store.Set("hens", "");
+                    her.Store.Set("cockerels", "");
+                    CheckHouseHarvest(pet, her, checks);
                     // Her week (seven days by the clock) ends: rent, power and water from her pocket, then what she sells
                     // second-hand, their points covering the rest.
                     her.Store.Set("week from", DateTime.UtcNow.AddDays(-7).AddSeconds(-1).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -2754,6 +2860,7 @@ namespace DesktopNeon
                         Func<Keyless.Engine, string, string, string> sendWas = Keyless.Send;
                         Func<string, string, string> ownWas = Keyless.OwnBrain;
                         Func<string, byte[], string> seeWas = Keyless.SeeWith;
+                        Func<bool> picturesWas = Keyless.FallbackOn;
                         int perMinuteWas = Keyless.Engines[0].PerMinute, seerWas = Keyless.Seer.PerMinute;
                         string notesAsked = null, sheetAsked = null, sheetDrawn = null;
                         Func<string, Bitmap> hordeWas = HordePictures.StandIn;
@@ -2761,6 +2868,7 @@ namespace DesktopNeon
                         {
                             Keyless.Engines[0].PerMinute = 0; Keyless.Seer.PerMinute = 0;
                             HordePictures.StandIn = delegate(string words) { sheetDrawn = sheetDrawn ?? words; Bitmap made = new Bitmap(64, 64); using (Graphics g = Graphics.FromImage(made)) g.Clear(Color.SkyBlue); return made; };
+                            Keyless.FallbackOn = delegate { return true; };
                             Keyless.SeeWith = delegate(string question, byte[] png) { sheetAsked = question; return "Lines: weak, they wobble.\nWORST: the lines wobble\nCHANGE: ghost each line first"; };
                             LessonVideos.StandIn = delegate(string address)
                             {
@@ -2781,7 +2889,7 @@ namespace DesktopNeon
                             Func<bool> written = delegate { string had = System.IO.File.Exists(practice) ? System.IO.File.ReadAllText(practice) : ""; return had.IndexOf("- shoulder, not wrist", StringComparison.Ordinal) >= 0 && had.IndexOf("Feedback: the lines wobble; next time, ghost each line first.", StringComparison.Ordinal) >= 0; };
                             for (int i = 0; i < 800 && !written(); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                         }
-                        finally { LessonVideos.StandIn = pagesWas; Keyless.On = freeWas; Keyless.Send = sendWas; Keyless.OwnBrain = ownWas; Keyless.SeeWith = seeWas; Keyless.Engines[0].PerMinute = perMinuteWas; Keyless.Seer.PerMinute = seerWas; HordePictures.StandIn = hordeWas; }
+                        finally { LessonVideos.StandIn = pagesWas; Keyless.On = freeWas; Keyless.Send = sendWas; Keyless.OwnBrain = ownWas; Keyless.SeeWith = seeWas; Keyless.FallbackOn = picturesWas; Keyless.Engines[0].PerMinute = perMinuteWas; Keyless.Seer.PerMinute = seerWas; HordePictures.StandIn = hordeWas; }
                         // Each sheet looked at as a teacher would (a stand-in, nothing sent), the worst point and the change kept under it and in her notes.
                         string drawingNotes = System.IO.Path.Combine(((INeonHost)townHost).Folder, "skills", "drawing-practice.md");
                         if (sheetAsked == null || sheetAsked.IndexOf("my practice sheet of", StringComparison.Ordinal) < 0 || sheetAsked.IndexOf("WORST:", StringComparison.Ordinal) < 0
@@ -2950,6 +3058,7 @@ namespace DesktopNeon
                                 Func<Keyless.Engine, string, string, string> sendWas = Keyless.Send;
                                 Func<string, string, string> ownWas = Keyless.OwnBrain;
                                 Func<string, byte[], string> seeWas = Keyless.SeeWith;
+                                Func<bool> picturesWas = Keyless.FallbackOn;
                                 int perMinuteWas = Keyless.Engines[0].PerMinute, seerWas = Keyless.Seer.PerMinute;
                                 string modelAsked = null, modelDrawn = null;
                                 Func<string, Bitmap> hordeWas = HordePictures.StandIn;
@@ -2970,6 +3079,7 @@ namespace DesktopNeon
                                         return "Okay.";
                                     };
                                     Keyless.Engines[0].PerMinute = 0; Keyless.Seer.PerMinute = 0;
+                                    Keyless.FallbackOn = delegate { return true; };
                                     Keyless.SeeWith = delegate(string question, byte[] png) { modelAsked = question; return "WORST: its edges are sharp\nCHANGE: round them with hull"; };
                                     HordePictures.StandIn = delegate(string words) { modelDrawn = words; Bitmap made = new Bitmap(64, 64); using (Graphics g = Graphics.FromImage(made)) g.Clear(Color.White); return made; };
                                     // Only a picture in the mod's own folder is looked at: one from elsewhere gets nothing and sends nothing.
@@ -2987,7 +3097,7 @@ namespace DesktopNeon
                                 }
                                 finally
                                 {
-                                    Keyless.On = freeWas; Keyless.Send = sendWas; Keyless.OwnBrain = ownWas; Keyless.SeeWith = seeWas; Keyless.Engines[0].PerMinute = perMinuteWas; Keyless.Seer.PerMinute = seerWas; HordePictures.StandIn = hordeWas; me.Store.Set("openscad", false);
+                                    Keyless.On = freeWas; Keyless.Send = sendWas; Keyless.OwnBrain = ownWas; Keyless.SeeWith = seeWas; Keyless.FallbackOn = picturesWas; Keyless.Engines[0].PerMinute = perMinuteWas; Keyless.Seer.PerMinute = seerWas; HordePictures.StandIn = hordeWas; me.Store.Set("openscad", false);
                                     foreach (KeyValuePair<Keyless.Engine, int[]> one in limitsWas) { one.Key.PerMinute = one.Value[0]; one.Key.PerHour = one.Value[1]; one.Key.PerDay = one.Value[2]; }
                                 }
                                 string practised = System.IO.File.ReadAllText(System.IO.Path.Combine(writing, "3d-printing.md"));
@@ -3317,7 +3427,15 @@ namespace DesktopNeon
                         // On her living room spot, where her music sends her.
                         Point danceAt = ((Dictionary<string, Point>)pet.GetType().GetField("Spots", hidden).GetValue(null))["living room"];
                         herAtField.SetValue(pet, danceAt);
-                        using (Bitmap danced = (Bitmap)pet.GetType().GetMethod("Plan", hidden).Invoke(pet, null))
+                        // A clean install has no bundled character. Wear the fixture for this animation check.
+                        try
+                        {
+                            if (pet.GetType().GetProperty("HerSheet", hidden).GetValue(pet, null) == null)
+                            {
+                                SkinFolder = sheetSkin; SkinAccessories = new string[0];
+                                herPixel();
+                            }
+                            using (Bitmap danced = (Bitmap)pet.GetType().GetMethod("Plan", hidden).Invoke(pet, null))
                         {
                             // Her house window draws her over its plan at its zoom; laid on here as it does.
                             using (Graphics over = Graphics.FromImage(danced)) pet.GetType().GetMethod("HerOver", hidden).Invoke(pet, new object[] { over });
@@ -3331,6 +3449,8 @@ namespace DesktopNeon
                             if (!stick) throw new Exception("Neoni didn't dance with her glowsticks while her music was on, at " + danceAt + ".");
                             danced.Save(System.IO.Path.Combine(output, "neoni-dance.png"));
                         }
+                        }
+                        finally { SkinFolder = skinWas; SkinAccessories = layersWas; herPixel(); }
                         me.Store.Set("picked", "nothing");
                         me.Store.Set("busy until", "");
                         me.Store.Set("yard", "");

@@ -65,7 +65,7 @@ namespace DesktopNeon
                 mainframe.BudgetSaving();
                 Application.DoEvents();
                 string state = mainframe.BudgetState ?? "";
-                if (!state.StartsWith("Saving | Capri: on | fund $7,000 of $6,500", StringComparison.Ordinal) || !state.EndsWith("rows 1/1/1", StringComparison.Ordinal)) wrong.Add("the Saving tab: " + state);
+                if (!state.StartsWith("Saving | " + Brain.HerName + ": on | fund $7,000 of $6,500", StringComparison.Ordinal) || !state.EndsWith("rows 1/1/1", StringComparison.Ordinal)) wrong.Add("the Saving tab: " + state);
                 mainframe.BudgetPicture(Path.Combine(output, "budget-saving.png"));
                 mainframe.BudgetTab(false);
                 Application.DoEvents();
@@ -91,6 +91,7 @@ namespace DesktopNeon
             List<string> wrong = new List<string>();
             try
             {
+                Mainframe.CheckBudgetAxis(wrong);
                 Budget.Kept = Path.Combine(output, "budget-check.json");
                 if (File.Exists(Budget.Kept)) File.Delete(Budget.Kept);
                 Budget.Forget();
@@ -131,14 +132,14 @@ namespace DesktopNeon
                 mainframe.OpenBudget();
                 Application.DoEvents();
                 string state = mainframe.BudgetState ?? "";
-                if (!state.StartsWith("Yours | Capri: off | in $2,040, bills $540, spent $128, left over $1,372", StringComparison.Ordinal)) wrong.Add("the window: " + state);
+                if (!state.StartsWith("Yours | " + Brain.HerName + ": off | in $2,040, bills $540, spent $128, left over $1,372", StringComparison.Ordinal)) wrong.Add("the window: " + state);
                 if (!state.EndsWith("rows 4/4/2", StringComparison.Ordinal)) wrong.Add("the lists' rows with their Remove keys: " + state);
                 // Last week's one-off, the fourth pay row: its Remove key takes it out of the file and this week stays as it was.
                 if (!mainframe.BudgetRemove("pay", 3) || Budget.Book.Pay.Count != 3 || Budget.Read(Budget.Kept).Pay.Count != 3 || !(mainframe.BudgetState ?? "").EndsWith("rows 3/4/2", StringComparison.Ordinal)
                     || (mainframe.BudgetState ?? "").IndexOf("in $2,040", StringComparison.Ordinal) < 0) wrong.Add("a pay row's Remove key: " + mainframe.BudgetState);
                 mainframe.BudgetHead();
                 Application.DoEvents();
-                if (!Budget.Book.NeonSees || Budget.Line(SimTime.Now) == null || (mainframe.BudgetState ?? "").IndexOf("Capri: on", StringComparison.Ordinal) < 0) wrong.Add("her head switch didn't let her see it: " + mainframe.BudgetState);
+                if (!Budget.Book.NeonSees || Budget.Line(SimTime.Now) == null || (mainframe.BudgetState ?? "").IndexOf(Brain.HerName + ": on", StringComparison.Ordinal) < 0) wrong.Add("her head switch didn't let her see it: " + mainframe.BudgetState);
                 mainframe.BudgetHead();
                 Application.DoEvents();
                 if (Budget.Book.NeonSees || Budget.Line(SimTime.Now) != null) wrong.Add("her head switch didn't take it away again");

@@ -126,6 +126,9 @@ public sealed partial class WorkshopWindow
                 if(shift.Tea!=null)service=(service??new SocialKeys(null)) with{Special=new("Garden brew",()=>Ask(new(id,Brew)))};
                 if(shift.Special is {} offer)service=(service??new SocialKeys(null)) with{
                     Special=new(SpecialLabel(offer),()=>Ask(new(id,Special)))};
+                if(shift.Pets is {} pets)service=(service??new SocialKeys(null)) with{Special=new("Trained creatures",()=>
+                    ShowPets(pets,Work,quote=>Ask(new(id,Adopt,Pet:quote)),
+                        (line,cue,rows)=>Show(shift.Place,line,Work,null,false,cue,null,-1,null,rows)))};
                 if(shift.Joinery!=null)service=(service??new SocialKeys(null)) with{
                     Topic=new("How’s the market shelf coming along?",()=>Ask(new(id,Joinery)))};
                 Show(shift.Place,ShiftReply(shift),Social,Chat,true,VillagePlan.Roles[state.Job]+"   ·   "+shift.Town,service,-1,null,
@@ -221,6 +224,9 @@ public sealed partial class WorkshopWindow
                     if(state.Social==null || state.Spoken==null){Social();break;}
                     SocialReplies(state.Look,state.Social,state.Hearts,action.Social!,state.Spoken,Speak,StoryBook,Social,
                         (line,cue,back,rows)=>Show(TownRole(first),line,back,null,false,cue,null,-1,null,rows));
+                    break;
+                case Adopt:
+                    End("Take good care of "+action.Pet!.Name+".","Added to Tames",place:state.Work?.Place);
                     break;
                 case Special:
                     if(state.Work?.Special is not {} offer){Back();break;}

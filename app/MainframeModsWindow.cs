@@ -288,9 +288,11 @@ namespace DesktopNeon
                 // A joined window has no heading or close of its own: it goes with the window it's joined to.
                 if (heading != null)
                 {
-                    Heading(this, heading, new Point(Z(24), Z(15)), Display(15f * zoom), Rose, 0);
                     Key shut = new Key();
                     shut.Bounds = Box(wide - 54, TitleKeysTop, 26, 22);
+                    Head caption = Heading(this, heading, new Point(Z(24), 0), Display(15f * zoom), Rose, 0);
+                    // The display font's visible capitals sit one device pixel below the X glyph.
+                    caption.Top = shut.Top + (shut.Height - caption.Height) / 2 - 1;
                     shut.Glyph = 2;
                     shut.AccessibleName = "Close";
                     shut.Click += delegate { Close(); };
@@ -441,6 +443,7 @@ namespace DesktopNeon
             protected override void OnLoad(EventArgs e)
             {
                 base.OnLoad(e);
+                KeysByClose(this, Zoom);
                 if (At != null) Location = WindowPlace.Inside(At.Value, Size, WindowPlace.AreaOf(new Rectangle(At.Value, Size)));
                 else Location = Spot();
                 WindowPlace.Again(this, Spot);
@@ -587,13 +590,13 @@ namespace DesktopNeon
                     views[i] = Make("View", x + 114, y + 248, 108, 24, delegate { View(card); });
                     views[i].AccessibleDescription = "View mod";
                 }
-                back = Make("Back", 28, 710, 60, 22, delegate { first -= Cards; Fill(); });
-                page = Words("", 272, 712, 200, 18, Font, Faint);
+                back = Make("Back", 28, 702, 60, 22, delegate { first -= Cards; Fill(); });
+                page = Words("", 272, 704, 200, 18, Font, Faint);
                 page.TextAlign = ContentAlignment.MiddleCenter;
-                next = Make("Next", 656, 710, 60, 22, delegate { first += Cards; Fill(); });
+                next = Make("Next", 656, 702, 60, 22, delegate { first += Cards; Fill(); });
                 empty = Words("", 28, 280, 688, 24, Font, Faint);
                 empty.TextAlign = ContentAlignment.MiddleCenter;
-                status = Words("", 28, 738, 688, 36, Font, Faint);
+                status = Words("", 28, 726, 688, 36, Font, Faint);
                 statusTimer.Tick += delegate { statusTimer.Stop(); status.Text = ""; };
                 Frame.Fit(this);
                 Fill();

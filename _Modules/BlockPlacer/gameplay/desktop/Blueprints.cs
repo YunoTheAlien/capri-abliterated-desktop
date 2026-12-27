@@ -42,6 +42,7 @@ public sealed partial class WorkshopWindow
     }
     void Blueprints(){
         if(!Walker.Creative && buildBranch==BuildBranch.Terrain)buildBranch=BuildBranch.Blocks;
+        bool mapping=buildBranch==BuildBranch.Rail && blueprintCategory=="Train map";
         var body=new StackPanel{Width=792};
         var head=new DockPanel();
         var close=CloseScreen();DockPanel.SetDock(close,Dock.Right);head.Children.Add(close);
@@ -51,7 +52,8 @@ public sealed partial class WorkshopWindow
         var hint=Line();hint.Margin=new Thickness(10,0,0,0);hint.IsHitTestVisible=false;
         hint.Children.Add(Sprite("build-directory",8,18));hint.Children.Add(Compact("Search plans",13,muted));
         find.Children.Add(hint);DockPanel.SetDock(find,Dock.Right);head.Children.Add(find);
-        head.Children.Add(Heading("BUILD","Build"));body.Children.Add(head);
+        if(mapping)find.Visibility=Visibility.Collapsed;
+        head.Children.Add(Heading(mapping?"TRAIN MAP":"BUILD","Build"));body.Children.Add(head);
         if(!CanBind(Tile.BuilderHammer))
             body.Children.Add(Compact("Preview only   ·   Carry a builder hammer to place a plan",14,gold,true));
         var columns=TableLine(170,0,226);columns.Height=340;body.Children.Add(columns);
@@ -127,11 +129,17 @@ public sealed partial class WorkshopWindow
             RailGroup("All",Sprite("build-directory",3,23),"");
             RailGroup("Tracks",ItemArt(Tile.FreightRail,26),"Tracks");
             RailGroup("Signals",LandView.RailPreview(RailPlan.Signal,26),"Signals");
+            RailGroup("Train map",ItemArt(Tile.Chest,23),"Train map");
         }
         bool terrain=buildBranch==BuildBranch.Terrain;
         if(Walker.Creative)Branch("Terrain",ItemArt(Tile.Grass,24),terrain,false,false,()=>{
             planOwner=0;Expand(BuildBranch.Terrain);
         });
+        if(mapping){
+            catalogue.Children.Clear();
+            RailChart(catalogue,details,false);
+            FitPanel(body,true);return;
+        }
         if(terrain)owners.Visibility=Visibility.Collapsed;
         void Filter(){
             blueprintQuery=search.Text;

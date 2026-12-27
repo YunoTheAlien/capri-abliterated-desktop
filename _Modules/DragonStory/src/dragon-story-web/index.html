@@ -24,20 +24,40 @@
   </nav>
   <aside id="lib" aria-label="Area">
     <div class="h first">THE AREA</div>
+    <label class="kv">Terrain<select id="terrain"><option value="dungeon">Dungeon</option><option value="woodland">River woodland</option><option value="village">Riverside village</option></select></label>
     <div class="kv">Length<input id="ask-rooms" type="number" min="2" max="12" value="6"></div>
-    <div class="kv">Boss rooms<input id="ask-bosses" type="number" min="0" max="11" value="1"></div>
+    <div class="kv"><span id="boss-label">Boss rooms</span><input id="ask-bosses" type="number" min="0" max="11" value="1"></div>
     <div class="kv">Traps<input id="ask-traps" type="number" min="0" max="24" value="3"></div>
     <div class="kv">Seed<b id="seed">&ndash;</b></div>
     <button id="btn-area" class="btn gold wide">&#8635; New area</button>
     <div class="h">GROUNDS</div>
     <div id="grounds" class="sw"></div>
+    <section id="actions" hidden aria-label="Map actions">
+      <div class="h" id="actor">MAP ACTIONS</div>
+      <div class="tools"><button class="btn" id="search" title="Roll Wisdom (Perception) for nearby traps or a room clue">Search</button><button class="btn" id="disarm" title="Use thieves’ tools beside a spotted trap">Disarm</button></div>
+      <div class="tools"><select id="kit" aria-label="Carried equipment"></select><button class="btn" id="use-kit">Use</button></div>
+      <div id="target" aria-live="polite"></div>
+      <div class="tools" id="strike"><select id="weapon" aria-label="Attack with"></select><button class="btn" id="attack">Attack</button></div>
+      <div class="tools"><button class="btn" id="loot">Loot</button><button class="btn gold" id="fight">Start combat</button></div>
+      <div class="tools"><button class="btn gold" id="end">End turn</button><button class="btn" id="leave">End combat</button></div>
+    </section>
     <div class="h">TURN ORDER</div>
     <div id="order" class="ord"></div>
     <div id="credit" class="credit"></div>
   </aside>
   <section id="mid">
+    <div id="navigation"><b>↑ N</b><span id="position"></span><span id="route" aria-live="polite"></span></div>
     <div id="board"><canvas id="map"></canvas></div>
     <div id="story">
+      <details id="campaign">
+        <summary><span id="goal-label">Campaign</span><span>Recap</span></summary>
+        <div class="goal-edit">
+          <input id="goal" maxlength="160" aria-label="Campaign goal" placeholder="Campaign goal">
+          <button id="save-goal" class="btn">Set goal</button>
+          <button id="clear-goal" class="btn">Clear</button>
+        </div>
+        <div id="recap"></div>
+      </details>
       <div class="sh"><span id="story-head"></span><span id="chips" class="r"></span></div>
       <div id="tell" class="tell"></div>
       <div id="rolls"></div>

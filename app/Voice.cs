@@ -253,8 +253,9 @@ namespace DesktopNeon
         }
 
         // **silent** ... **/silent**: shown without the marks, never said; one left open runs to the line's end. Slips
-        // count too: one asterisk, or a bare close stuck to a face (":3/silent"); "/silent" after a space stays.
-        private const string OpenMark = @"\*{1,2}silent\*{1,2}", CloseMark = @"(?:\*{1,2}/silent\*{0,2}|(?<=\S)/silent\*{0,2}(?!\w))";
+        // count too: a bare close leading a reply or stuck to a face. Keep "run it with /silent".
+        internal const string LeadingClose = @"\A\s*/silent\*{0,2}(?=\s|$|[.,!?;:])";
+        private const string OpenMark = @"\*{1,2}silent\*{1,2}", CloseMark = @"(?:\*{1,2}/silent\*{0,2}|(?<=\S)/silent\*{0,2}(?!\w)|" + LeadingClose + ")";
         private static readonly Regex Hushed = new Regex(OpenMark + ".*?(?:" + CloseMark + "|$)|" + CloseMark, RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant);
         private static readonly Regex SilentMark = new Regex(@"[ \t]*(?:" + OpenMark + "|" + CloseMark + @")[ \t]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 

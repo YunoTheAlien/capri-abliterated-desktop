@@ -588,6 +588,16 @@ namespace DesktopNeon
         // Thai, Lao, Khmer and Burmese do the same between words. Other words break only when longer than a whole line.
         internal static List<string> Wrap(string text, int columns)
         {
+            // DrawString also wraps embedded newlines. Give each paragraph its own measured row
+            // so an action followed by dialogue never draws on top of the next typed line.
+            if (text != null && (text.IndexOf('\r') >= 0 || text.IndexOf('\n') >= 0))
+            {
+                List<string> paragraphs = new List<string>();
+                foreach (string paragraph in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    if (!string.IsNullOrWhiteSpace(paragraph)) paragraphs.AddRange(Wrap(paragraph.Trim(' '), columns));
+                if (paragraphs.Count == 0) paragraphs.Add("");
+                return paragraphs;
+            }
             List<string> lines = new List<string>();
             string line = "";
             foreach (string piece in (text ?? "").Split(' '))
@@ -638,7 +648,7 @@ namespace DesktopNeon
                 takes[i] = Math.Min(lines[i].Length, revealed);
                 revealed -= takes[i];
                 at += lines[i].Length;
-                while (at < text.Length && text[at] == ' ') { at++; revealed--; }
+                while (at < text.Length && (text[at] == ' ' || text[at] == '\r' || text[at] == '\n')) { at++; revealed--; }
             }
             return takes;
         }

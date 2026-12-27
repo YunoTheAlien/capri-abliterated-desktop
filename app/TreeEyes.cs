@@ -62,7 +62,9 @@ namespace DesktopNeon
 
         internal static string Front() { return Front(Wait); }
 
-        internal static string Front(int wait)
+        internal static string Front(int wait) { return Front(wait, null); }
+
+        internal static string Front(int wait, IntPtr? expected)
         {
             string read = null;
             Thread reader = new Thread(delegate()
@@ -70,7 +72,8 @@ namespace DesktopNeon
                 try
                 {
                     Sight sight = Reader();
-                    if (sight == null || sight.Window == IntPtr.Zero || SysLines.Skipped(sight.Program, sight.Title)) return;
+                    if (sight == null || sight.Window == IntPtr.Zero || (expected.HasValue && sight.Window != expected.Value) ||
+                        SysLines.Skipped(sight.Program, sight.Title) || ScreenTopics.Skipped(sight.Title)) return;
                     string page = null;
                     try { page = PageReader(sight.Window); }
                     catch (Exception) { }

@@ -59,7 +59,7 @@ public sealed partial class WorkshopWindow
                 new System.Windows.Documents.InlineUIContainer(BuildArt(w.Product,26)){BaselineAlignment=BaselineAlignment.Center});
             strike.Width=185;return;
         }
-        string hot=w.Hot?$"   ·   {keys["collect"]} Reheat":"";
+        string hot=w.Hot?$"   ·   {keys["reheat"]} Reheat":"";
         string tool=w.RequiredTool==Air?w.StationTool:Label(w.RequiredTool);
         if(w.Task==Operation.File && w.Product!=CastGear)tool="File";
         if(w.RequiredTool!=Air && Walker.Held()!=w.RequiredTool)tool="Equip "+tool;

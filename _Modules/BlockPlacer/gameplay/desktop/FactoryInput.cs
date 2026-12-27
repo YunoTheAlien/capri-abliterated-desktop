@@ -22,7 +22,24 @@ public sealed partial class WorkshopWindow
         return true;
     }
     static string FlowName(int direction)=>direction switch{0=>"West",1=>"North",2=>"East",3=>"South",4=>"Down",_=>"Up"};
+    Valley.RailHit? RailUnderPointer(out Cell? bay){
+        bay=null;
+        if(hammerRail!=null || programAt!=null || routeStart!=null || brushing || printActor!=null ||
+            down.Contains(keys["sneak"]) || Walker.Held()==FreightRail)return null;
+        return Land.RailTarget(Walker,out bay);
+    }
     string? FactoryHint(Contact? hit){
+        if(Walker.Driving is {CanRun:false} cab)return (cab.EngineOff?"Engine off":"Out of fuel")+" · Open train map · RMB exit";
+        if(Walker.Driving!=null)return $"{RailKey("forward")}/{RailKey("back")} drive · {RailKey("left")}/{RailKey("right")} steer · RMB exit";
+        if(kit==FreightRail && routeStart!=null)hit=Land.StopContact(hit);
+        var pointer=RailUnderPointer(out var bay);
+        if(bay!=null)return "RMB freight stop";
+        if(pointer is {} railHit){
+            int gain=Valley.FuelDistance(Walker.Held());
+            if(!railHit.Train && hit is {} pad && Land.StopAt(pad.Target)!=null)return "RMB freight stop";
+            return !railHit.Train?"RMB train map":gain>0?$"RMB refuel · +{gain:N0} blocks":"RMB board train";
+        }
+        if(hit is {} baseHit && Land.StopAt(baseHit.Target)!=null && hammerRail==null && routeStart==null && Walker.Held()!=FreightRail)return "RMB freight stop";
         if(printActor!=null){
             if(PrintActive())return PrintHint(hit);
             StopPrint();
@@ -63,6 +80,7 @@ public sealed partial class WorkshopWindow
             }
             return costHint;
         }
+        if(routeStart!=null && kit==FreightRail)return $"Rail · {guides.Count} guides · RMB guide or stop · Esc cancel";
         if(routeStart!=null)return $"{Label(kit)} · {guides.Count} guides · RMB guide or end chest · Esc cancel";
         if(hit is not {} h)return null;
         var held=Walker.Held();
@@ -71,19 +89,19 @@ public sealed partial class WorkshopWindow
                 if(rail.Fleet){
                     var lines=Land.Departures(rail.From);
                     int moving=lines.Count(r=>!r.Home);
-                    string stateText=rail.Drain?"Draining":Land.Running(rail)?"Powered":"Needs adjacent shaft";
+                    string stateText=rail.Drain?"Draining":$"{lines.Count(r=>r.CanRun)} ready";
                     return $"Dock fleet · {moving}/{lines.Count} away · {stateText} · RMB add siding";
                 }
                 string destination=rail.ThroughTo is {} to?$" → {to.X}, {to.Y}, {to.Z}":"";
                 string status=rail.ThroughUsers>0?$"{rail.ThroughUsers} through service"+(rail.ThroughUsers==1?"":"s"):
-                    !Land.Running(rail)?"Needs shaft":rail.Waiting?"Waiting":!rail.Home?$"{rail.Speed:0.#} blocks/s":
-                    rail.Stopped?"Held":rail.Drain?"Draining":"Powered";
+                    rail.EngineOff?"Engine off":!Land.Running(rail)?"Out of fuel":rail.Waiting?"Waiting":!rail.Home?$"{rail.Speed:0.#} blocks/s":
+                    rail.Stopped?"Held":rail.Drain?"Draining":"Ready";
                 return $"{(rail.Heavy?"Train":"Cart")}{destination} · {rail.Count}/{rail.Capacity} · {status} · RMB add siding";
             }
             if(held==FreightRail)return "RMB cart · Shift + RMB heavy rail";
             if(Land.Outbound(h.Target) is {} r)
                 return $"{Label(r.Rail?FreightRail:CoveredRun)} · {r.Count}/{r.Capacity} · "+
-                    (r.Drain?"Draining":Land.Running(r)?"Running":"Needs adjacent shaft")+" · Shift pause feed · Ctrl remove";
+                    (r.Drain?"Draining":Land.Running(r)?"Running":!r.Rail?"Needs adjacent shaft":r.EngineOff?"Engine off":"Out of fuel")+" · Shift pause feed · Ctrl remove";
             if(held is FreightRail or CoveredRun)return "RMB start route";
         }
         var state=Land.DeviceAt(h.Target);
@@ -115,6 +133,32 @@ public sealed partial class WorkshopWindow
         if(brushing && held==BuilderHammer && Walker.Creative){BrushClick(trace,undo);return true;}
         if(hammerRail is {} plan && routeStart==null){
             RailPress(plan,trace,range,undo);return true;
+        }
+        if(held==FreightRail || routeStart!=null && kit==FreightRail)trace=Land.StopContact(trace);
+        var pointer=RailUnderPointer(out var bay);
+        if(bay is Cell mount)trace=new Contact(mount,mount,Flagstone);
+        if(pointer is not {Train:true} && trace is {} pad && Land.StopAt(pad.Target) is {} stop && held!=FreightRail && routeStart==null && programAt==null){
+            if(undo && held==BuilderHammer){
+                var issue=Land.RemoveStop(stop.At);
+                if(issue==null)Changed();
+                Notice(issue??"Stop released");return true;
+            }
+            railDock=stop.At;railFocus=null;buildBranch=BuildBranch.Rail;blueprintCategory="Train map";
+            pending=null;OpenPanel(PanelId.Build);return true;
+        }
+        if(pointer is {} hit){
+            if(hit.Train){
+                if(Valley.FuelDistance(held)>0){
+                    if(Walker.RefuelTrain(Land,hit.Line,held) is {} error)Notice(error);
+                    else{Changed();DrawBelt();Notice($"Range · {hit.Line.FuelRange:N0} blocks");}
+                }else if(!Walker.BoardTrain(Land))Notice("Train in use");
+                else{railFocus=hit.Line;railDock=hit.Line.From;}
+                return true;
+            }
+            railDock=hit.Line.From;railFocus=hit.Line;
+            buildBranch=BuildBranch.Rail;blueprintCategory="Train map";
+            pending=null;OpenPanel(PanelId.Build);
+            return true;
         }
         if(programAt==null && routeStart==null && trace is Contact target && VillagePress(target))return true;
         if(programAt is Cell at){
@@ -155,6 +199,9 @@ public sealed partial class WorkshopWindow
             }
             if(trace is not Contact end)return true;
             if(end.Kind==Tile.Chest){
+                if(kit==FreightRail && (!Land.RailFoundation(from) || !Land.RailFoundation(end.Target))){
+                    Notice("Choose a stop or flagstone");return true;
+                }
                 int stock=Walker.Creative?int.MaxValue:Walker.Bag.GetValueOrDefault(kit);
                 if(Land.BuildRoute(from,end.Target,kit==FreightRail,guides.ToArray(),stock,wideRail) is string issue){Notice(issue);return true;}
                 var run=Land.Routes.Last(r=>r.From==from);
@@ -188,8 +235,9 @@ public sealed partial class WorkshopWindow
                 return true;
             }
             if(held is not (CoveredRun or FreightRail))return false;
+            if(held==FreightRail && !Land.RailFoundation(h.Target)){Notice("Choose a stop or flagstone");return true;}
             var source=Land.Outbound(h.Target);
-            if(Land.TransportBusy(h.Target) && !(held==FreightRail &&
+            if(Land.TransportBusy(h.Target) && Land.StopAt(h.Target)==null && !(held==FreightRail &&
                 (source is {Rail:true} || Land.Routes.Any(r=>r.To==h.Target && r.Rail)))){
                 Notice("Choose a loading chest");return true;
             }

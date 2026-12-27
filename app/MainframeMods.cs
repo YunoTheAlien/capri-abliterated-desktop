@@ -311,8 +311,9 @@ namespace DesktopNeon
                 {
                     if (none) { modSearch.Box.Text = "no mod is called this " + Guid.NewGuid().ToString("N"); FillMods(); Application.DoEvents(); }
                     string at = percent + "%" + (none ? " with no mods shown" : "") + ": ";
-                    if (modMake.Left != modImport.Left || modMake.Right != modFolder.Right || modMake.Top < modImport.Bottom || untestedSwitch.Top < modMake.Bottom)
-                        return "Mod maker doesn't span Import mod to Mods folder between them and the switch at " + at + modMake.Bounds;
+                    // LayoutItem scales the parked edges before Place restores each left. Fractional zoom can shift the right edge by one pixel.
+                    if (modMake.Left != modImport.Left || Math.Abs(modMake.Right - modFolder.Right) > 1 || modMake.Top < modImport.Bottom || untestedSwitch.Top < modMake.Bottom)
+                        return "Mod maker doesn't span Import mod to Mods folder between them and the switch at " + at + modMake.Bounds + ", import " + modImport.Bounds + ", folder " + modFolder.Bounds + ", switch " + untestedSwitch.Bounds;
                     int lastRow = modEmpty.Visible ? modEmpty.Bottom : modNoMatch.Visible ? modNoMatch.Bottom : modListHead.Bottom;
                     for (int i = 0; i < MostModRows; i++) if (modAbouts[i].Visible) lastRow = Math.Max(lastRow, Math.Max(modAbouts[i].Bottom, modPublishes[i].Bottom));
                     if (modBack.Visible)
@@ -819,6 +820,12 @@ namespace DesktopNeon
         // A code mod's own page, opened from the mod: one at a time, in a sheet like its options, bigger if it wants.
         private ModOptionsSheet pageSheet;
 
+        // House stays at the desk while Mainframe is tucked. Its joined drawers still belong to its page.
+        internal static bool IndependentHouse(string id)
+        {
+            return string.Equals(id, "neoni", StringComparison.OrdinalIgnoreCase);
+        }
+
         // group: the mod's size group for the page (API 27), its size kept for every page of the group; null keeps it by title.
         internal void OpenModPage(string id, string title, Control made, Func<Control> remake = null, string group = null)
         {
@@ -835,14 +842,20 @@ namespace DesktopNeon
             float more = remake == null ? 1f : neonApp.PageSize(id, title, group);
             pageSheet = new ModOptionsSheet(this, SheetZoom(wide, tall, more), id, title, made, wide, tall, remake, more, group);
             pageSheet.At = was;
-            pageSheet.Show(this);
+            if (IndependentHouse(id))
+            {
+                pageSheet.ShowInTaskbar = true;
+                pageSheet.Show();
+            }
+            else pageSheet.Show(this);
             pageSheet.Activate();
         }
 
-        // A mod's page up in front of them: the Mainframe shown, not minimised, with that mod's page open.
+        // Company follows the window the player can see.
         internal bool ModPageUp(string id)
         {
-            return Visible && WindowState != FormWindowState.Minimized && pageSheet != null && !pageSheet.IsDisposed && pageSheet.Visible
+            return (IndependentHouse(id) || Visible && WindowState != FormWindowState.Minimized)
+                && pageSheet != null && !pageSheet.IsDisposed && pageSheet.Visible && pageSheet.WindowState != FormWindowState.Minimized
                 && string.Equals(pageSheet.ModId, id, StringComparison.OrdinalIgnoreCase);
         }
 
@@ -1588,14 +1601,15 @@ namespace DesktopNeon
             }
             WindowState = wasState;
             checks.Add("PASS mods: removing works and Mods and Settings swap cleanly");
-            string ears = sample("ears" + Mods.Extension, "{\"format\":1,\"id\":\"ears\",\"name\":\"Ears\",\"sounds_like\":true,\"heard_as\":[\"Coppering\"],\"wake_names\":[\"Choom\"]}");
+            // Kippery supplies the K-P-R sounds and long final e independently of the active model's name.
+            string ears = sample("ears" + Mods.Extension, "{\"format\":1,\"id\":\"ears\",\"name\":\"Ears\",\"sounds_like\":true,\"heard_as\":[\"Coppering\"],\"wake_names\":[\"Choom\",\"Kippery\"]}");
             string[] missedBefore = { "Copri, what time is it", "hey coppery", "Yokapri what's up", "CAH Bree are you there", "Shum, what time is it", "hey coppering" };
             string[] stayQuiet = { "copy that file", "the copper ore", "a cobra", "show me the map", "that's a shame", "in the room", "keeper of the keys", "hum a song" };
             foreach (string line in missedBefore) if (Hands.HeardName(line)) throw new Exception("Heard a sound-alike with no mod on: " + line);
             if (!ImportMod(ears)) throw new Exception("A sounds_like mod was refused: " + modStatus.Text);
             foreach (string line in missedBefore) if (!Hands.HeardName(line)) throw new Exception("Sounds like missed: " + line);
             foreach (string line in stayQuiet) if (Hands.HeardName(line)) throw new Exception("Sounds like fired on: " + line);
-            if (!Hands.NoteFor(Hands.KitFor()).Contains("They can also call you Choom.")) throw new Exception("Her brain wasn't told only her real nickname.");
+            if (!Hands.NoteFor(Hands.KitFor()).Contains("They can also call you Choom or Kippery.")) throw new Exception("Her brain wasn't told only the two wake names.");
             SwitchMod(0);
             if (Hands.HeardName("hey coppery") || !Hands.HeardName("hey neon")) throw new Exception("Turning sounds like off left it on.");
             RemoveMod(0);

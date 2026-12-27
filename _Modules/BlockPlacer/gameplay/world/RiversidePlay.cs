@@ -7,7 +7,7 @@ using static BlockPlacer.Gameplay.Tile;
 namespace BlockPlacer.Gameplay;
 
 public enum PlayAction { Observe,Input,Stop,Equip,Place,Collect,Eat,Inspect,Take,TakeStack,Store,StoreStack,Select,Converse,Deploy,Deposit,Roster,Company,Wheel,Conveyor,Rail,
-    VisitWell,VisitGroves,VisitSurface,BuildGuide,Market }
+    VisitWell,VisitGroves,VisitSurface,BuildGuide,Market,EditBuilding,SaveBuilding }
 public enum PlayStatus { Ready,Applied,Blocked,Invalid,WrongRoom,OutOfOrder }
 public sealed record PlayCommand(PlayAction Action,Tile Item=Air,Cell At=default,
     int Right=0,int Forward=0,float Yaw=0,float Pitch=0,bool Jump=false,bool Run=false,bool Sneak=false,bool Mine=false,
@@ -101,7 +101,7 @@ public sealed partial class StockRoom
         var held=input.Held;
         player.Seconds+=ms*.001;
         player.Walk(land,ms*.001f,held==null?default:new Vector2(held.Right,held.Forward),
-            held?.Jump==true,held?.Run==true,held?.Sneak==true);
+            held?.Jump==true,held?.Run==true,held?.Sneak==true,collectDrops:true);
         if(player.AdvanceSurvival(land,ms,maximum,input.Digging).Rescued){
             if(seat==0)StopGarden();
             land.EndTalk(seat);input.Release();return;
@@ -177,7 +177,7 @@ public sealed partial class StockRoom
         if(seat==0 && gardenNote!=null){note=gardenNote;gardenNote=null;}
         var tool=gardenHelp!=null?WateringCan:guide?.Assigned!=null?BuilderHammer:Air;
         var contents=conveyor==null && target is {} cell && !player.Creative && land.NearStorage(player.Eye(),cell)?
-            land.Contents(cell)?.Select(p=>new PackCount(p.Key,p.Value)).Take(Valley.ChestSlots).ToArray():null;
+            land.Contents(cell)?.Select(p=>new PackCount(p.Key,p.Value)).Take(land.StorageSlots(cell)).ToArray():null;
         return new(clock,Pose(player),seats[1-seat].Input==null?null:Pose(world.Players[1-seat]),
             player.Food,player.Health(maxHealth[seat]),player.Survival.Breath,player.Bar().ToArray(),pack,pages,drops,animals,
             target,seats[seat].Input!.Worked,origin,blocks,
@@ -227,6 +227,8 @@ public sealed partial class StockRoom
             case PlayAction.Roster:input.Release();return Roster(seat,cmd.Roster);
             case PlayAction.Market:input.Release();return Market(seat,cmd);
             case PlayAction.Deploy:
+            case PlayAction.EditBuilding:
+            case PlayAction.SaveBuilding:
             case PlayAction.Deposit:
                 input.Release();return Build(p,cmd);
             case PlayAction.Observe:return new(PlayStatus.Ready);
@@ -250,8 +252,11 @@ public sealed partial class StockRoom
                 input.Release();
                 if(p.Held() is Letterbox or DriveBelt or FreightRail or CoveredRun || land.AimBelt(p)!=null)return Applied(false);
                 if(p.Trace(land) is {} h && Valley.Wheel(h.Kind) && !p.ExtendShaft(land,h))return Applied(false);
-                return Applied(p.Place(land,false,world.Players[1-seat])==null);
-            case PlayAction.Collect:return Applied(Valley.Inside(cmd.At) && p.TakeDrops(land,cmd.At));
+                p.HandToGround=true;
+                try{return Applied(p.Place(land,false,world.Players[1-seat])==null);}
+                finally{p.HandToGround=false;}
+            // Keep the old wire value reserved. Only host-simulated footsteps collect piles.
+            case PlayAction.Collect:return new(PlayStatus.Blocked);
             case PlayAction.Eat:return Applied(p.Eat());
             default:
                 var action=cmd.Action switch{

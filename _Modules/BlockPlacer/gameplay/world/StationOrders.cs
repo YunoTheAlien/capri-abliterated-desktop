@@ -14,13 +14,13 @@ public sealed class StationOrder
     public Tile[][]? ToolRows {get;set;}
     public Dictionary<Tile,int> Stock {get;init;}=[];
     public ExplorerState.Formula Recipe()=>ExplorerState.Resolve(Product,Choices)!;
-    public int Missing(ExplorerState.Ingredient slot)=>Count*slot.Count-slot.Choices.Sum(t=>Stock.GetValueOrDefault(t));
+    public int Missing(ExplorerState.Ingredient slot)=>Math.Max(0,Count*slot.Count-slot.Available(Stock));
     internal bool Valid(Tile station){
         if(Hits<0 || Hits>(station==TripHammer?Strikes():0) || Product==HotCrucible && Count!=1 || Choices?.Count>16 || Count is <1 or >CraftWork.ManualLimit || Stock==null ||
            ExplorerState.Plans.Contains(Product) || ExplorerState.Resolve(Product,Choices) is not {} r ||
            !Valley.Station(station) || r.Station==Air || !ExplorerState.Supports(station,r.Station,Product))return false;
         if(!Stock.All(s=>s.Value is >0 and <=10000 && r.Parts.Any(p=>p.Choices.Contains(s.Key))) ||
-           !r.Parts.All(p=>Missing(p)>=0))return false;
+           !r.Parts.All(p=>p.Choices.Sum(t=>Stock.GetValueOrDefault(t))<=p.Count*Count))return false;
         if(ToolRows==null)return true;
         if(!ToolStats.Modular(Product) || ToolRows.Length!=r.Parts.Length)return false;
         for(int i=0;i<ToolRows.Length;i++){
@@ -61,7 +61,7 @@ public sealed partial class ExplorerState
         if(!order.Valid(h.Kind) || h.Kind==TripHammer && !land.Powered(h.Target,Valley.HammerLoad))return false;
         var supplies=Supplies(land,true,nearbyFirst);
         var recipe=AtStation(h.Kind,item,selected);
-        if(supplies.Capacity(item,recipe)<count)return false;
+        if(supplies.Capacity(item,recipe)<count || !supplies.CanReturnFuel(recipe,count))return false;
         if(count>1 && ToolStats.Modular(item))order.ToolRows=new Tile[recipe.Parts.Length][];
         for(int i=0;i<recipe.Parts.Length;i++){
             var part=recipe.Parts[i];
@@ -110,9 +110,9 @@ public sealed partial class ExplorerState
             return null;
         }
         var stock=new Sources(this,[job.Stock]);
-        if(stock.Capacity(job.Product,recipe)<job.Count)return "Check tools and pack space";
+        if(stock.Capacity(job.Product,recipe)<job.Count || !stock.CanReturnFuel(recipe,job.Count,true))return "Check tools and pack space";
         int n=checked((int)stock.OutputFor(recipe,job.Count));
-        var tool=stock.Pay(recipe,job.Count,job.Product,job.ToolRows);
+        var tool=stock.Pay(recipe,job.Count,job.Product,job.ToolRows,true);
         Give(job.Product,n);
         land.SetOrder(h.Target,null);
         if(Valley.CanPlace(job.Product) || WorkshopRecipes.Tool(job.Product) ||

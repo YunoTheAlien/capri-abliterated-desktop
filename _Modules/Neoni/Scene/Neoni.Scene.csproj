@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Product>Neoni</Product>
-    <Description>Shared scenes, characters and simulation for Neoni House and Neoni Town</Description>
+    <Description>Scenes, characters and simulation for Neoni House</Description>
     <World>../../BlockPlacer/gameplay</World>
     <Scenes>$(World)/desktop</Scenes>
     <TownArt>../../../mods/neoni-art</TownArt>
@@ -15,7 +15,9 @@
   <!-- Source reuse only. No game project, game launcher, web page or installed mod is loaded. -->
   <ItemGroup>
     <Using Include="System.IO" />
+    <Compile Include="../../_Shared/Residents/ResidentAssets.cs" Link="ResidentAssets.cs" />
     <Compile Include="$(World)/Commands.cs;$(World)/world/*.cs" />
+    <EmbeddedResource Include="$(World)/world/Carvings.txt" LogicalName="Carvings.txt" />
     <EmbeddedResource Include="$(World)/world/BoundaryStock.gz" LogicalName="BoundaryStock.gz" />
     <Compile Include="$(World)/view/*.cs" Exclude="$(World)/view/WorkshopMeshes.cs" />
     <EmbeddedResource Include="$(TownArt)/dive-walk-*.png" Exclude="$(TownArt)/dive-walk-*-*.png;$(TownArt)/dive-walk-capri.png" LogicalName="Town/%(Filename)%(Extension)" />

@@ -14,6 +14,7 @@ public sealed partial class WorkshopWindow
         internal void StartSlotDrag(Button source)=>slots.StartSlotDrag(source);
         internal bool DropOnSlot(FrameworkElement target)=>slots.FinishSlotDrag(slots.SlotCentre(target));
         RosterQuery? directory;
+        Guid? linkTarget;
         internal RosterPage? Residents {get;private set;}
         RosterQuery? pending;
         bool equipment,jobs,assigning;
@@ -33,16 +34,17 @@ public sealed partial class WorkshopWindow
             selected=null;direction=0;offset=0;gear=new();
             equipment=jobs=assigning=false;vacancy=null;rosterMessage=null;applicant=null;
         }
-        // connect: the building picking its village; the claim button reads "Connect to village".
-        void OpenDirectory(Guid village=default,DeliveryQuery? routes=null,Cell? connect=null){
+        // Keep the source fixed while paging through destinations.
+        void OpenDirectory(Guid village=default,DeliveryQuery? routes=null,Cell? connect=null,Cell? tenants=null){
+            linkTarget=null;
             ClearSite();ReleaseInput();stopPending=false;ClearRoster();
             shade.Visibility=Visibility.Visible;
-            RequestRoster(new(village,Routes:routes,Connect:connect));
+            RequestRoster(new(village,Routes:routes,Connect:connect,TenantsAt:tenants));
         }
         void RequestRoster(RosterQuery query){
             if(pending!=null || ending)return;
             pending=query;shade.IsHitTestVisible=false;
-            directory=new(query.Village,query.Page,query.Search,query.BuildingPage,Routes:query.Routes,Connect:query.Connect);
+            directory=new(query.Village,query.Page,query.Search,query.BuildingPage,Routes:query.Routes,Connect:query.Connect,Discover:query.Discover,TenantsAt:query.TenantsAt);
             Queue(new(PlayAction.Roster,Roster:query));
         }
         void Manage(RosterAction action,StaffEntry? person=null,int value=0,int slot=-1,Cell? target=null){
@@ -52,6 +54,10 @@ public sealed partial class WorkshopWindow
         }
         void ReceiveRoster(RosterQuery query,PlayResult result){
             if(directory==null)return;
+            if(query.Action==RosterAction.Disconnect && ReferenceEquals(pending,query) && Snapshot?.Site is {} sign &&
+                query.Post==sign.Plan.Front){
+                ClearRoster();OpenSite(sign);return;
+            }
             var page=result.Roster;
             if(page==null){Menu("The village list is unavailable.");return;}
             if(pending==null){
@@ -64,7 +70,8 @@ public sealed partial class WorkshopWindow
             directory=page.Routes is {} routes?
                 new(query.Village,query.Page,query.Search,query.BuildingPage,Routes:new(routes.Front,routes.Page,routes.Nearby),Connect:query.Connect):
                 new(page.Town?.Id??default,page.Page,page.Town==null?"":query.Search,page.BuildingPage,
-                    Connect:page.Linked==null?null:query.Connect);
+                    Connect:page.Linked==null?null:query.Connect,Discover:page.Discovered!=null,TenantsAt:query.TenantsAt);
+            if(result.Status==PlayStatus.Applied && query.Action==RosterAction.Connect){OpenDirectory(query.Village);return;}
             Residents=page;rosterMessage=result.Message;
             if(page.Town?.Mine!=true){jobs=assigning=false;vacancy=null;applicant=null;}
             if(page.Preview is {} offer){
@@ -84,6 +91,7 @@ public sealed partial class WorkshopWindow
             ShowDirectory();
         }
         static bool SameDirectory(RosterPage a,RosterPage b){
+            if(a.Linked!=b.Linked || a.Linking!=b.Linking || !(a.Discovered??[]).SequenceEqual(b.Discovered??[]))return false;
             if(a.Routes!=null || b.Routes!=null)return a.Town==b.Town && a.Routes!=null && b.Routes!=null && a.Routes.Matches(b.Routes);
             if(a.Town!=b.Town || a.Pages!=b.Pages || a.Page!=b.Page || a.BuildingPage!=b.BuildingPage ||
                 a.BuildingPages!=b.BuildingPages || !a.Villages.SequenceEqual(b.Villages) ||
@@ -91,12 +99,13 @@ public sealed partial class WorkshopWindow
             for(int i=0;i<a.People.Length;i++){
                 var x=a.People[i];var y=b.People[i];
                 if(x.Meeting && x.Position!=y.Position)return false;
-                if((x with{Armour=y.Armour,Position=y.Position})!=y || !x.Armour.SequenceEqual(y.Armour))return false;
+                if(!(x.Pets??[]).SequenceEqual(y.Pets??[]) || (x with{Pets=y.Pets,Armour=y.Armour,Position=y.Position})!=y || !x.Armour.SequenceEqual(y.Armour))return false;
             }
             return true;
         }
         void DirectoryBack(){
-            if(directory?.Routes!=null)RequestRoster(directory with{Routes=null});
+            if(directory?.Discover==true)OpenDirectory(directory.Village);
+            else if(directory?.Routes!=null)RequestRoster(directory with{Routes=null});
             else if(applicant!=null){ResetSelection();ShowDirectory();}
             else if(equipment || jobs || assigning){equipment=jobs=assigning=false;vacancy=null;ShowDirectory();}
             else if(directory?.Village!=Guid.Empty)OpenDirectory(connect:directory?.Connect);
@@ -124,21 +133,21 @@ public sealed partial class WorkshopWindow
                 if(selected!=null)ResetSelection();
                 person=page.People.FirstOrDefault();selected=person?.Id;
             }
-            var body=new StackPanel{Width=village==null?646:equipment?698:808};
+            var body=new StackPanel{Width=page.Linking!=null?848:village==null?646:equipment?698:808};
             body.Resources[typeof(ScrollBar)]=FindResource("FieldScroll");
             var head=new DockPanel();
             Docked(head,VillageButton("Back to game",Resume),Dock.Right);
             bool detail=equipment || applicant!=null;
             Docked(head,VillageButton(detail?"Residents":village==null?"Menu":"All villages",
                 ()=>{if(detail)DirectoryBack();else if(village==null)Menu();else OpenDirectory(connect:query.Connect);}),Dock.Right);
-            if(village!=null && !detail){
+            if(village!=null && !detail && page.Discovered==null){
+                if(village.Mine || village.Manager==null)
+                    Docked(head,VillageButton("Add structure",()=>RequestRoster(new(village.Id,Discover:true))),Dock.Right);
                 Docked(head,VillageButton("Delivery routes",()=>RequestRoster(query with{Routes=new(person?.Post?.Front)})),Dock.Right);
-                var manage=query.Connect!=null && page.Linked==village.Id?VillageButton("Connected",()=>{}):
-                    query.Connect!=null?VillageButton("Connect to village",()=>Manage(RosterAction.Connect),true):
-                    village.Manager==null?VillageButton("Claim village",()=>Manage(RosterAction.Claim),true):
+                var manage=village.Manager==null?VillageButton("Claim village",()=>Manage(RosterAction.Claim),true):
                     village.Mine?ConfirmAction("Stop managing","Confirm stop",()=>Manage(RosterAction.Release)):
                     VillageButton("Managed by "+(village.Manager==1?"Neon":"Explorer"),()=>{});
-                manage.IsEnabled=(village.Mine || village.Manager==null) && !(query.Connect!=null && page.Linked==village.Id);
+                manage.IsEnabled=village.Mine || village.Manager==null;
                 Docked(head,manage,Dock.Right);
             }
             if(equipment && village?.Mine==true && person!=null && folder!=null){
@@ -150,9 +159,27 @@ public sealed partial class WorkshopWindow
                         Job=person.Job,Outfit=new(set),Value=dye});
                 });
             }
-            head.Children.Add(Text(village==null?"ALL VILLAGES":equipment?"EQUIPMENT":village.Name.ToUpperInvariant(),19,bright,true));
+            head.Children.Add(Text(page.Linking!=null?"CONNECT TO VILLAGE":village==null?"ALL VILLAGES":equipment?"EQUIPMENT":village.Name.ToUpperInvariant(),19,bright,true));
             body.Children.Add(head);
-            if(village==null){
+            if(village!=null && page.Discovered is {} found){
+                body.Children.Add(SectionBand("ADD STRUCTURE",village.Name));
+                var rows=new StackPanel();
+                foreach(var option in found){
+                    rows.Children.Add(ChoiceRow(ItemArt(Tile.Letterbox,32),VillagePlan.Names[option.Design],
+                        $"{option.Front.X}, {option.Front.Z}",false,()=>{
+                            linkTarget=village.Id;RequestRoster(new(village.Id,Connect:option.Front));
+                        },compact:true));
+                }
+                if(found.Length==0)rows.Children.Add(Text("Enter a plot to discover it.",14,muted));
+                var scroll=VillageRows(rows);scroll.Height=310;body.Children.Add(WornPanel(scroll));
+                if(page.BuildingPages>1)body.Children.Add(Pager(page.BuildingPage,page.BuildingPages,n=>RequestRoster(query with{BuildingPage=n})));
+                body.Children.Add(VillageButton("Back",DirectoryBack));
+            }else if(page.Linking is {} building && page.Linked is {} current){
+                LinkPanel(body,building,VillagePlan.For(building.Design,building.Style,building.Level,building.TierPlan,building.AccessPlan,building.FinishPlan),page.Villages,
+                    current,linkTarget,Distance,id=>{linkTarget=id;ShowDirectory();},
+                    id=>RequestRoster(query with{Village=id,Action=RosterAction.Connect}));
+                if(page.Pages>1)body.Children.Add(Pager(page.Page,page.Pages,n=>RequestRoster(new(Page:n,Connect:query.Connect))));
+            }else if(village==null){
                 var grid=TableLine(318,0);grid.Height=338;body.Children.Add(grid);
                 for(int col=0;col<2;col++){
                     var group=page.Villages.Where(v=>v.Mine==(col==0)).ToList();
@@ -182,12 +209,12 @@ public sealed partial class WorkshopWindow
         void ListResidents(StackPanel body,RosterPage page,VillageEntry village,StaffEntry? person,RosterQuery query){
             var columns=TableLine(249,284,0);columns.Height=394;body.Children.Add(columns);
             var left=new DockPanel();var centre=new StackPanel();var right=new StackPanel();
-            At(columns,0,WornPanel(left));At(columns,1,WornPanel(centre));At(columns,2,WornPanel(right));
-            Docked(left,SectionBand("RESIDENTS",village.Count.ToString()));
+            At(columns,0,WornPanel(left));At(columns,1,WornPanel(centre));At(columns,2,WornPanel(VillageRows(right)));
+            Docked(left,query.TenantsAt!=null?SectionBand("TENANTS",page.People.Length.ToString()):SectionBand("RESIDENTS",village.Count.ToString()));
             var (finder,search,hint)=RecipeSearch(query.Search,"Search villagers");
             search.MaxLength=64;
             void Hint()=>hint.Visibility=search.Text.Length==0?Visibility.Visible:Visibility.Hidden;
-            void Search(){ResetSelection();RequestRoster(new(village.Id,Search:search.Text));}
+            void Search(){ResetSelection();RequestRoster(new(village.Id,Search:search.Text,TenantsAt:query.TenantsAt));}
             Hint();search.TextChanged+=(_,_)=>Hint();
             search.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;Search();}};
             var bar=new DockPanel();Docked(bar,Small("Find",Search),Dock.Right);bar.Children.Add(finder);Docked(left,bar);
@@ -206,6 +233,7 @@ public sealed partial class WorkshopWindow
             foreach(var entry in page.People)
                 rows.Children.Add(ChoiceRow(VillagerIcon(entry.Model(),44),entry.Name,$"{Distance(entry.Position)} blocks · {entry.Role}",
                     entry.Id==selected,()=>{ResetSelection();offset=list.VerticalOffset;selected=entry.Id;ShowDirectory();},compact:true));
+            right.Children.Add(SectionBand("TREASURY · 5%",village.Treasury+" coins"));
             if(person==null){rows.Children.Add(Text("No matching villagers",14,muted));return;}
             var model=person.Model();
             centre.Children.Add(SectionBand(person.Name.ToUpperInvariant()));
@@ -252,6 +280,9 @@ public sealed partial class WorkshopWindow
                 right.Children.Add(BuildingStyle(post.Style,$"{VillagePlan.Styles[post.Style]} · Level {post.Level}"));
                 right.Children.Add(Compact($"{post.Front.X}, {post.Front.Z}",13,muted));
             }else right.Children.Add(Compact("Unassigned",14,muted));
+            if(person.Pets is {} pets)PetRows(right,pets,quote=>RequestRoster(query with{
+                Action=RosterAction.Adopt,Who=person.Id,Post=person.Post?.Front,Pet=quote
+            }));
             if(person.Meeting)right.Children.Add(Compact($"Meet   {person.Position.X}, {person.Position.Y}, {person.Position.Z}",13,gold));
             if(person.Home is {} home)right.Children.Add(Compact($"{person.HomeTask??"Home"}   {home.X}, {home.Z}",13,gold));
             if(person.Order is {} order){

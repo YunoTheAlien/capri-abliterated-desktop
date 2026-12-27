@@ -12,6 +12,11 @@ public sealed partial class WorkshopWindow
     internal sealed partial class SharedWindow
     {
         readonly HashSet<Key> held=[];
+        SneakToggle sneak;
+        internal bool Sneaking=>sneak.Moving(held.Contains(controls["sneak"]));
+        internal void ReleaseKey(Key key){
+            if(held.Remove(key) && key==controls["sneak"])sneak.Release();
+        }
         readonly Queue<PlayCommand> actions=[];
         readonly CameraPointer pointer=new();
         float yaw,pitch;
@@ -24,7 +29,7 @@ public sealed partial class WorkshopWindow
                 if(client==null || !client.Connected)return;
                 e.Handled=Press(e.Key,e.IsRepeat);
             };
-            PreviewKeyUp+=(_,e)=>held.Remove(e.Key);
+            PreviewKeyUp+=(_,e)=>ReleaseKey(e.Key);
             world.MouseDown+=(_,e)=>Use(e.ChangedButton,true);
             world.MouseUp+=(_,e)=>Use(e.ChangedButton,false);
             world.LostMouseCapture+=(_,_)=>{if(capture && !Paused && !ending)Pause();};
@@ -33,6 +38,7 @@ public sealed partial class WorkshopWindow
             };
         }
         internal void Use(MouseButton button,bool down){
+            if(down)sneak.Modified();
             if(Paused)return;
             if(Snapshot?.Capture is {} pick){
                 if(down && button==MouseButton.Right){
@@ -45,6 +51,9 @@ public sealed partial class WorkshopWindow
                 if(down && !mining)primaryPressed=true;
                 mining=down;
             }else if(button==MouseButton.Right){
+                if(down && Snapshot is {Self.Held:Tile.ChestTrolley}){
+                    building=false;placeOnce=true;nextBuild=0;return;
+                }
                 if(down && Snapshot?.Guide is {} guide){
                     building=placeOnce=false;
                     if(held.Contains(controls["run"])){RailMenu();return;}
@@ -147,12 +156,10 @@ public sealed partial class WorkshopWindow
             }
             if(key==controls["talk"] && AskCompany())return true;
             if(key==controls["save"] && server!=null){Pause();SaveShared(true);return true;}
-            if(key==controls["collect"] && mirror?.Self.AimedDrop(mirror.Land) is {} drop)
-                Queue(new(PlayAction.Collect,At:drop.At));
-            else if(key==controls["empty"])Queue(new(PlayAction.Select,Slot:ExplorerState.BindingCount));
+            if(key==controls["empty"])Queue(new(PlayAction.Select,Slot:ExplorerState.BindingCount));
             else if(Array.FindIndex(rowBindings,k=>controls[k]==key) is >=0 and var slot)
                 Queue(new(PlayAction.Select,Slot:slot));
-            else held.Add(key);
+            else if(held.Add(key) && key==controls["sneak"])sneak.Press();
             return true;
         }
         void Queue(PlayCommand cmd){
@@ -172,7 +179,7 @@ public sealed partial class WorkshopWindow
             Turn((float)delta.X*.0031f,(float)-delta.Y*.0031f);
         }
         void ReleaseInput(){
-            held.Clear();mining=primaryPressed=building=placeOnce=false;actions.Clear();stopPending=true;
+            held.Clear();sneak=default;mining=primaryPressed=building=placeOnce=false;actions.Clear();stopPending=true;
             world.Cursor=null;pointer.Reset();
             if(world.IsMouseCaptured)world.ReleaseMouseCapture();
         }
@@ -194,7 +201,7 @@ public sealed partial class WorkshopWindow
                 mining?PrimaryButton.Held:PrimaryButton.Up;
             primaryPressed=false;
             return new(PlayAction.Input,Right:Axis("right")-Axis("left"),Forward:Axis("forward")-Axis("back"),
-                Yaw:yaw,Pitch:pitch,Jump:Axis("previewJump")==1,Run:Axis("run")==1,Sneak:Axis("sneak")==1,Primary:primary);
+                Yaw:yaw,Pitch:pitch,Jump:Axis("previewJump")==1,Run:Axis("run")==1,Sneak:Sneaking,Primary:primary);
         }
         internal async Task UpdateRoom(bool force=false){
             if(ending || busy || client?.Connected!=true || Snapshot is not {} prior)return;
@@ -319,7 +326,8 @@ public sealed partial class WorkshopWindow
                     var name=tool==null?Label(entry.Item):ToolName(entry.Item,tool.Head);
                     row.Children.Add(SharedItem(entry.Item,24,tool));
                     var label=Text(name+"  × "+entry.Count,13,bright,true);
-                    label.Width=chest?130:122;label.TextTrimming=TextTrimming.CharacterEllipsis;
+                    label.Width=chest?130:v.Storage!=null?110:122;label.TextTrimming=TextTrimming.CharacterEllipsis;
+                    label.ToolTip=label.Text;
                     row.Children.Add(label);
                     void Stock(bool all){
                         if(v.Target is {} pos)Queue(new(chest?all?PlayAction.TakeStack:PlayAction.Take:

@@ -489,14 +489,15 @@ namespace DesktopNeon
 #endif
 
 #if CHECKS
-        // Cognition engine in Settings' CAPRI: directly under Hologram, with its tip, and in step with its Toggles row both
-        // ways (asked twice). Null when right.
+        // Check the displayed rows after Settings groups them, then both directions of the Toggles link.
         internal string BetterTalkCheck()
         {
             List<string> wrong = new List<string>();
-            if (betterTalk == null || !Controls.Contains(betterTalk) || betterTalk.Text != "Cognition engine") return "no Cognition engine row in Settings' CAPRI";
-            if (betterTalk.Left != hologram.Left || betterTalk.Top <= hologram.Top || betterTalk.Top - hologram.Top > hologram.Height + Scaled(10) || betterTalk.Top >= togglesKey.Top)
-                wrong.Add("not directly under Hologram: " + hologram.Bounds + " / " + betterTalk.Bounds);
+            if (betterTalk == null || !Controls.Contains(betterTalk) || betterTalk.Text != "Cognition engine") return "no Cognition engine row in Settings";
+            Panel chat = FindPanel("WATCH");
+            if (chat == null || !chat.Offsets.ContainsKey(betterTalk) || !chat.Offsets.ContainsKey(patStroke)
+                || Math.Abs(StackTop(betterTalk) - StackTop(chat.Head) - Row) > 4 || Math.Abs(StackTop(patStroke) - StackTop(betterTalk) - Row) > 4)
+                wrong.Add("Cognition engine should start " + ChatPanelName + " directly above Interaction stroke");
             SettingHint hint;
             if (!hints.TryGetValue(betterTalk, out hint) || hint.Topic == null || hint.Topic.Facts.IndexOf("RPG-style prompts", StringComparison.Ordinal) < 0) wrong.Add("its tip doesn't say what it does");
             ToolStripMenuItem row = null;

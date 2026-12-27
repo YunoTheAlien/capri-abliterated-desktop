@@ -179,7 +179,7 @@ namespace DesktopNeon
             bool current = turn == answerTurn && ticket == asking && !IsDisposed;
             // They spoke again while it was being voiced: heard now it would answer an older message, so it isn't played.
             bool answered = heardThen != theirsCount;
-            if (answered && !run.Stopped && current) Unvoiced(pieces[index], "they had spoken again before it was voiced");
+            if (answered && !run.Stopped && current) Unvoiced(pieces[index], "they had spoken again before it was voiced", turn, audio);
             bool audible = current && audio == audioTurn && !run.Stopped && !answered;
             bool last = index == pieces.Count - 1 || wav == null;
             double seconds = wav == null ? 0 : Voice.Seconds(wav);
@@ -195,13 +195,13 @@ namespace DesktopNeon
             {
                 // The whole answer's length, from how long its first piece runs, paces her bubble.
                 double whole = seconds > 0 && share > 0 ? seconds / share : 0;
-                if (reply == null && talkState == TalkState.Thinking) Begin(ticket, said, state, audible ? wav : null, whole);
-                else if (audible && FollowDelivery(ticket) && talkState != TalkState.Off && box.Leaving < 0 && Shows(said) && (freeVoice || !preferences.Quiet)) PlayReply(reply, wav);
+                if (reply == null && talkState == TalkState.Thinking) Begin(ticket, said, state, audible ? wav : null, whole, pieces[index]);
+                else if (audible && FollowDelivery(ticket) && talkState != TalkState.Off && box.Leaving < 0 && Shows(said) && (freeVoice || !preferences.Quiet)) PlayReply(reply, wav, pieces[index]);
                 played = audible && wav != null && voiceUntil > clock.Elapsed.TotalSeconds;
             }
             else if (audible && wav != null && talkState != TalkState.Off && box.Leaving < 0 && Shows(said))
             {
-                PlayMore(reply, wav);
+                PlayMore(reply, wav, pieces[index], turn, audio);
                 played = true;
             }
             // Nothing more of it plays once a piece didn't: the rest isn't voiced.
@@ -215,7 +215,7 @@ namespace DesktopNeon
 
         // The next piece of an answer, straight after what's still playing: her mouth, the levels her ears hold against her own
         // voice and how long she's talking run on with it, as if it had all come in one WAV.
-        private void PlayMore(string said, byte[] wav)
+        private void PlayMore(string said, byte[] wav, string piece, int turn, int audio)
         {
             double seconds = Voice.Seconds(wav);
             if (seconds < 0.05) return;
@@ -233,7 +233,8 @@ namespace DesktopNeon
             else spokenLevels = Joined(spokenLevels, (int)Math.Round((starts - spokenAt) * 10), levels, 0.0);
             voiceUntil = starts + seconds + 0.6;
             CheckEars(now);
-            PlayVoice(wav);
+            bool started = PlayVoice(wav);
+            AudioLine(piece, OutputState(started, Voice.Loudness <= 0), turn, audio);
         }
 
         // head, then pad until at (never over what head already holds), then tail.

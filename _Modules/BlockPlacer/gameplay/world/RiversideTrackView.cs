@@ -11,6 +11,9 @@ internal sealed class RiversideTrackView
         public readonly bool Rail=rail,Heavy=heavy;
         public readonly byte[] Lights=new byte[sections];
         public TrainPose Train;
+        public RailHead[]? Heads;
+        public bool Relay;
+        public byte[]? Aspects;
         public byte[]? Layout;
         public int Received;
         public Route? Line;
@@ -85,14 +88,23 @@ internal sealed class RiversideTrackView
         for(int i=0;i<n;i++){
             int id=r.ReadInt32(),flags=r.ReadByte(),zones=r.ReadByte();
             bool rail=(flags&1)!=0,heavy=(flags&2)!=0,stabled=(flags&4)!=0,loaded=(flags&8)!=0;
-            Require(id>0 && active.Add(id) && flags<64 && zones<=65 && (!stabled || !loaded) &&
-                (rail || !heavy && stabled && zones==0));
+            Require(id>0 && active.Add(id) && zones<=65 && (!stabled || !loaded) &&
+                (rail || !heavy && stabled && zones==0 && flags<64));
             if(!entries.TryGetValue(id,out var entry))entries.Add(id,entry=new(rail,heavy,zones));
             Require(entry.Rail==rail && entry.Heavy==heavy && entry.Lights.Length==zones);
             for(int j=0;j<zones;j++)Require((entry.Lights[j]=r.ReadByte())<16);
+            entry.Relay=(flags&64)!=0;
+            if((flags&128)!=0){
+                int groups=r.ReadByte();
+                // At most one starter, 128 installed and two per section.
+                Require(groups>0 && groups<=(129+2*zones+3)/4);
+                entry.Aspects??=new byte[groups];
+                Require(entry.Aspects.Length==groups);
+                r.BaseStream.ReadExactly(entry.Aspects);
+            }else Require(entry.Aspects==null);
             float along=stabled?0:r.ReadSingle();
             Require(float.IsFinite(along) && along>=0);
-            entry.Train=new((RailLight)(flags>>4),stabled,loaded,along,stabled?default:Car(r),
+            entry.Train=new((RailLight)((flags>>4)&3),stabled,loaded,along,stabled?default:Car(r),
                 heavy && !stabled?Car(r):default);
         }
         while(r.BaseStream.Position<r.BaseStream.Length){
@@ -116,6 +128,14 @@ internal sealed class RiversideTrackView
         foreach(var entry in entries.Values){
             if(entry.Line is not {} line)continue;
             line.DisplayTrain=entry.Train;
+            line.Relay=entry.Relay;
+            if(entry.Aspects is {} packed){
+                entry.Heads??=line.SignalHeads().ToArray();
+                Require((entry.Heads.Length+3)/4==packed.Length);
+                line.DisplayHeads??=new();
+                for(int i=0;i<entry.Heads.Length;i++)
+                    line.DisplayHeads[entry.Heads[i]]=(RailLight)((packed[i/4]>>((i%4)*2))&3);
+            }
             for(int j=0;j<line.Signals.Count;j++)line.Signals[j].DisplayLights=entry.Lights[j];
             visible.Add(line);
         }

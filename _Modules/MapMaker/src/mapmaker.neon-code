@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: mapmaker
 // name: MapMaker
-// version: 0.5.1
+// version: 0.5.2
 // author: Yuno
 // description: Top-down maps painted and built by hand, or made as a town from a seed: grounds, walls with openings, pieces placed, turned, mirrored and flipped, in four layers. Its own page, made only of its own files.
 // permissions: web
@@ -35,7 +35,7 @@ public class MapMaker : INeonMod
     {
         neonApp = host;
         Ready(true);
-        neonApp.Mainframe.AddTile("MapMaker", "house", delegate { neonApp.Web.Open("MapMaker", "index.html", FromPage); });
+        neonApp.Mainframe.AddTile("MapMaker", "mapmaker", delegate { neonApp.Web.Open("MapMaker", "index.html", FromPage); });
         neonApp.Mods.Received += delegate(string from, string topic, string data) { Asked(from, topic, data); };
     }
 

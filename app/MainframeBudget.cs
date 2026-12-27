@@ -34,6 +34,18 @@ namespace DesktopNeon
         internal void BudgetHead() { if (budgetSheet != null && !budgetSheet.IsDisposed) budgetSheet.FlipHead(); }
         internal string BudgetCrowded { get { return budgetSheet == null || budgetSheet.IsDisposed ? null : budgetSheet.Crowded(); } }
 #if CHECKS
+        internal static void CheckBudgetAxis(List<string> wrong)
+        {
+            foreach (double rough in new[] { 0, .05, .25, .5, 1, 2.5, 20, 24, 2000 })
+            {
+                double step = BudgetBoard.Nice(rough);
+                if (step < rough) wrong.Add("budget axis below range " + rough);
+                HashSet<string> labels = new HashSet<string>();
+                for (int i = -2; i <= 4; i++)
+                    if (!labels.Add(Budget.Money(step * i))) wrong.Add("repeated budget tick for " + rough);
+            }
+        }
+
         internal bool BudgetLists(string name) { return budgetSheet != null && !budgetSheet.IsDisposed && budgetSheet.Lists(name); }
 #endif
         internal void BudgetPicture(string path) { if (budgetSheet != null && !budgetSheet.IsDisposed) budgetSheet.Picture(path); }
@@ -43,9 +55,10 @@ namespace DesktopNeon
         private sealed class BudgetSheet : ModSheet
         {
             internal const int Wide = 980, Tall = 640, ListLeft = 28, ListWide = 344, RowTall = 44;
-            // Each list down the left: its heading's top and its list's top and height.
+            // Each list down the left: its heading's top and its list's top and height; its keys sit under it, off the band.
             private static readonly string[] Names = { "PAY", "BILLS", "SPENDING THIS WEEK" };
-            private static readonly int[] HeadTops = { 92, 266, 440 }, ListTops = { 124, 298, 472 }, ListTalls = { 124, 124, 140 };
+            private static readonly int[] HeadTops = { 92, 266, 440 }, ListTops = { 124, 298, 472 }, ListTalls = { 96, 96, 112 };
+            private const int KeysUnder = 8;
             // The right: this week's figures, the weeks before and where it went, under headings at the lists' heights.
             private static readonly string[] Rights = { "THIS WEEK", "WEEK BY WEEK", "WHERE IT WENT (4 WEEKS)" };
             internal const int BoardLeft = ListLeft + ListWide + 28;
@@ -64,7 +77,9 @@ namespace DesktopNeon
             // Yours' last board: where it went over 4 weeks, or each kind over 6 months.
             internal bool Months;
             private readonly HeadSwitch head;
-            private readonly Label says, weekName;
+            private readonly Label weekName;
+            // Whether she sees the budget, for the checks; her head on the title line shows it.
+            private string says = "";
             private readonly BudgetBoard[] boards = new BudgetBoard[3];
             private readonly Head[] heads = new Head[3];
             private readonly Key[] adds = new Key[3];
@@ -77,24 +92,22 @@ namespace DesktopNeon
             internal BudgetSheet(Mainframe owner, float zoom) : base(owner, zoom, "Budget", "BUDGET >", Wide, Tall)
             {
                 ShowInTaskbar = true;
-                Tucks(null);
-                // Six tabs, narrower so they stop before her status.
+                // Six tabs, then her head, which shows whether she sees the budget, then close.
                 for (int i = 0; i < tabKeys.Length; i++) { int which = i; tabKeys[i] = Make(TabNames[i], 190 + i * 94, 17, 92, 24, delegate { ShowTab(which); }); }
-                says = Words("", Wide - 224, 21, 82, 18, Small(), Faint);
-                says.TextAlign = ContentAlignment.MiddleRight;
-                head = new HeadSwitch { Bounds = Box(Wide - 140, 9, 42, 42), AccessibleName = "Let " + Brain.HerName + " see your budget" };
+                head = new HeadSwitch { Bounds = Box(Wide - 54 - TitleKeysGap - 42, 9, 42, 42), AccessibleName = "Let " + Brain.HerName + " see your budget" };
                 head.Click += delegate { FlipHead(); };
                 Controls.Add(head);
-                weekName = Words("", 24, 54, 400, 22, Type(12f * zoom, true), White);
+                weekName = Words("", 24, 54, 250, 22, Type(12f * zoom, true), White);
                 string[] adding = { "pay", "bill", "spend" };
                 for (int i = 0; i < 3; i++)
                 {
                     string kind = adding[i];
                     int at = i;
-                    // The band runs the width of its list, its Add key on the band's right end.
-                    heads[i] = Heading(this, Names[i], new Point(Z(ListLeft - 4), Z(HeadTops[i])), Type(10f * zoom, true), White, ListWide + 31);
+                    // The band runs the width of its list frame; its Add key under the list.
+                    // The band starts on its list frame's left edge, clear of the window's frame.
+                    heads[i] = Heading(this, Names[i], new Point(Z(ListLeft + 10), Z(HeadTops[i])), Type(10f * zoom, true), White, ListWide + 17);
                     // Its right edge on the list frame's right edge below it (the frame is 4 out from the list and round its bar).
-                    adds[i] = Make("Add", ListLeft + ListWide + 13 - 62, HeadTops[i] - 4, 62, 22, delegate { if (Adding[tab][at] != null) Edit(Adding[tab][at], null); });
+                    adds[i] = Make("Add", ListLeft + ListWide + 13 - 62, ListTops[i] + ListTalls[i] + KeysUnder, 62, 22, delegate { if (Adding[tab][at] != null) Edit(Adding[tab][at], null); });
                     adds[i].AccessibleName = "Add " + (i == 0 ? "pay" : i == 1 ? "a bill" : "spending");
                     ScrollPanel list = new ScrollPanel { BackColor = Ground, Bounds = Box(ListLeft, ListTops[i], ListWide, ListTalls[i]) };
                     SlimBar bar = new SlimBar { Bounds = new Rectangle(list.Right + Z(3), list.Top + Z(2), Z(SlimBar.Thin), list.Height - Z(4)), BackColor = Ground };
@@ -105,10 +118,10 @@ namespace DesktopNeon
                     lists.Add(list);
                     bars[i] = bar;
                 }
-                for (int i = 0; i < 3; i++) rightHeads[i] = Heading(this, Rights[i], new Point(Z(BoardLeft + 10), Z(HeadTops[i])), Type(10f * zoom, true), White, Wide - 20 - BoardLeft);
-                // Yours' WHERE IT WENT: 4 weeks or 6 months, on the band's right end as the lists' Add keys are.
-                weeksKey = Make("4 weeks", Wide - 24 - 152, HeadTops[2] - 4, 72, 22, delegate { ShowMonths(false); });
-                monthsKey = Make("6 months", Wide - 24 - 76, HeadTops[2] - 4, 72, 22, delegate { ShowMonths(true); });
+                for (int i = 0; i < 3; i++) rightHeads[i] = Heading(this, Rights[i], new Point(Z(BoardLeft + 24), Z(HeadTops[i])), Type(10f * zoom, true), White, Wide - 34 - BoardLeft);
+                // Yours' WHERE IT WENT: 4 weeks or 6 months, under its board as the lists' Add keys are.
+                weeksKey = Make("4 weeks", Wide - 24 - 152, ListTops[2] + ListTalls[2] + KeysUnder, 72, 22, delegate { ShowMonths(false); });
+                monthsKey = Make("6 months", Wide - 24 - 76, ListTops[2] + ListTalls[2] + KeysUnder, 72, 22, delegate { ShowMonths(true); });
                 // Each panel framed under its heading, its top and bottom level with the list's frame beside it.
                 for (int i = 0; i < 3; i++)
                 {
@@ -159,8 +172,8 @@ namespace DesktopNeon
             {
                 bool sees = Budget.Book.NeonSees;
                 head.Off = !sees;
-                head.Visible = says.Visible = !onHers;
-                says.Text = Brain.HerName + (sees ? ": on" : ": off");
+                head.Visible = !onHers;
+                says = Brain.HerName + (sees ? ": on" : ": off");
                 head.AccessibleName = Brain.HerName + (sees ? " sees your budget" : " doesn't see your budget");
                 head.Invalidate();
                 string week = Budget.WeekOf(SimTime.Now).ToString("d MMM", CultureInfo.InvariantCulture);
@@ -409,12 +422,12 @@ namespace DesktopNeon
                     BudgetBook book = Budget.Book;
                     DateTime week = Budget.WeekOf(SimTime.Now);
                     string rows = " | rows " + Rows(0) + "/" + Rows(1) + "/" + Rows(2);
-                    if (tab == SavingTab) return "Saving | " + says.Text + " | fund " + Budget.Money(book.Savings) + " of " + Budget.Money(Budget.Floor(book, SimTime.Now))
+                    if (tab == SavingTab) return "Saving | " + says + " | fund " + Budget.Money(book.Savings) + " of " + Budget.Money(Budget.Floor(book, SimTime.Now))
                         + " | rows " + Rows(0) + "/" + removes[1].Count + "/" + removes[2].Count;
                     if (tab == PlanTab) return "Plan | in " + Budget.Money(Budget.In(book, week)) + ", given " + Budget.Money(Budget.Given(book, SimTime.Now)) + ", to plan " + Budget.Money(Budget.ToPlan(book, SimTime.Now)) + ", weeks ahead " + Budget.WeeksAhead(book, SimTime.Now) + rows;
                     if (tab == BillsTab) return "Bills | due " + Budget.Money(Budget.DueThisMonth(book, SimTime.Now, false)) + ", paid " + Budget.Money(Budget.DueThisMonth(book, SimTime.Now, true)) + rows;
                     if (tab == AccountsTab) return "Accounts | have " + Budget.Money(Budget.Have(book)) + ", owe " + Budget.Money(Budget.Owe(book)) + ", net worth " + Budget.Money(Budget.NetWorth(book)) + rows;
-                    return (onHers ? "Hers" : "Yours") + " | " + says.Text + " | in " + Budget.Money(Budget.In(book, week)) + ", bills " + Budget.Money(Budget.Bills(book, week))
+                    return (onHers ? "Hers" : "Yours") + " | " + says + " | in " + Budget.Money(Budget.In(book, week)) + ", bills " + Budget.Money(Budget.Bills(book, week))
                         + ", spent " + Budget.Money(Budget.Spent(book, week)) + ", left over " + Budget.Money(Budget.LeftOver(book, week))
                         + " | rows " + removes[0].Count + "/" + removes[1].Count + "/" + removes[2].Count + (tab == YoursTab && Months ? " | 6 months" : "");
                 }
@@ -943,11 +956,13 @@ namespace DesktopNeon
 
             private static string Count(int value) { return value.ToString("N0", CultureInfo.InvariantCulture); }
 
-            private static double Nice(double rough)
+            internal static double Nice(double rough)
             {
-                if (rough <= 0) return 1;
+                // The axis uses whole dollars. Fractional ticks round to repeated labels.
+                if (rough <= 1) return 1;
                 double power = Math.Pow(10, Math.Floor(Math.Log10(rough)));
-                foreach (double step in new[] { 1, 2, 2.5, 5, 10 }) if (step * power >= rough) return step * power;
+                foreach (double step in new[] { 1, 2, 2.5, 5, 10 })
+                    if (step * power >= rough && step * power == Math.Floor(step * power)) return step * power;
                 return 10 * power;
             }
         }

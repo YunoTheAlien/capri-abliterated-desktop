@@ -243,6 +243,10 @@ namespace DesktopNeon
             Explain(answers, "She answers in", "Mainframe.cs", null, "She answers in");
             Explain(micLoudness, "Her voice in your mic: loudness", "Mainframe.cs", micLoudnessName, "Her voice in your mic: loudness");
             Explain(micMeter, "Mic sensitivity", "Mainframe.cs", micMeterName, "Mic sensitivity");
+            Explain(micAuto, "Mic sensitivity", "Mainframe.cs", null, "Mic sensitivity: Auto");
+            Explain(micModeKey, "Mic mode", "Mainframe.cs", null, "Mic mode");
+            Explain(mixInput, "Her voice in your mic", "Mainframe.cs", null, "Mic input");
+            Explain(mixOutput, "Her voice in your mic", "Mainframe.cs", null, "Mic output");
             Explain(showHide, "Hide DesktopNeon", "Mainframe.cs", null, "Hide / Show DesktopNeon");
             NameHint();
             Explain(perch, "Ride cursor", "Mainframe.cs", null, "Ride cursor / Hop off");

@@ -1,11 +1,10 @@
 <div align="center">
 
-<img src="assets/capri.png" alt="Capri" width="240">
+# DesktopNeon
 
-# Capri
+**A desktop companion for Windows**
 
-**An overhaul of Lachy's Capri Desktop: bring Capri (back lol) to life as a desktop companion!**<br>
-She sits on your windows, talks back, joins your calls, plays your games and gets into everything.
+Talk by voice or text, point to something on your screen, or invite her into a game.
 
 <a href="https://github.com/YunoTheAlien/capri-abliterated-desktop/releases/latest"><img src="https://img.shields.io/badge/Latest%20release%20for%20Windows-05d9e8?style=for-the-badge" alt="Download the latest release of this overhaul for Windows"></a>
 <a href="https://github.com/lachydotmcg/capri-desktop"><img src="https://img.shields.io/badge/The%20original%20by%20Lachy-ff2a6d?style=for-the-badge" alt="Lachy's original Capri Desktop"></a>
@@ -17,46 +16,31 @@ She sits on your windows, talks back, joins your calls, plays your games and get
 
 </div>
 
-<table align="center">
-  <tr>
-    <td align="center"><img src="assets/readme/idle.webp" alt="Capri idling and blinking" width="140"><br><sub>Hanging out</sub></td>
-    <td align="center"><img src="assets/readme/talk.webp" alt="Capri talking" width="140"><br><sub>Talking</sub></td>
-    <td align="center"><img src="assets/readme/tossed.webp" alt="Capri flailing while dragged" width="140"><br><sub>Getting tossed</sub></td>
-    <td align="center"><img src="assets/readme/glitch.webp" alt="Capri glitching" width="140"><br><sub>Glitching</sub></td>
-    <td align="center"><img src="assets/readme/sleep.webp" alt="Capri asleep, then booting back up" width="140"><br><sub>Napping</sub></td>
-  </tr>
-</table>
-
-<table align="center">
-  <tr>
-    <td align="center"><img src="assets/readme/perch.webp" alt="Capri sitting on a window with her legs over the edge, blinking" width="110"><br><sub>Perching on your window</sub></td>
-    <td align="center"><img src="assets/readme/perch-music.webp" alt="Capri swaying to music while she sits on a window" width="110"><br><sub>Swaying to your music</sub></td>
-  </tr>
-</table>
-
-> [!NOTE]
-> Capri is an unofficial fan project and is not approved or endorsed by CD PROJEKT RED, the anime's rights holders or its voice actors.
-
 > [!TIP]
-> Capri's files are called DesktopNeon now (DesktopNeon.exe, DesktopNeon-Setup). Run the setup over an older install and everything of hers moves over. She is still Capri.
+> Upgrading from an older Capri installation? Run DesktopNeon-Setup over your existing installation to keep your settings.
 
 ## What this build adds
 
+Banter can follow a new subject during a pause. Bring up an earlier conversation to pick it up again. When you ask her to look, point at the detail you mean. A screen you selected takes priority.
+
+With the matching mod updates, DragonStory keeps your party’s objective in view through encounters. BlockPlacer adds train schedules, freight stops and cargo cranes.
+
 DesktopNeon 0.10.551 supports shared artwork for native game mods. Circuit designer opens from Learning and includes a PCB layout preview.
 
-DesktopNeon 0.10.170 gives Neoni Town its own clock and calendar. Plan visits and fishing trips with neighbours, follow the east road to Mulberry Green and take the south pier to Tidebell Beach. The BlockPlacer update fits blades, hilts and shovel heads to their tools.
+<p align="center">
+  <a href="#neoni-house">Neoni House</a> ·
+  <a href="#neoni-world">Neoni World</a> ·
+  <a href="#blockplacer">BlockPlacer</a> ·
+  <a href="#dragonstory">DragonStory</a> ·
+  <a href="#mapmaker">MapMaker</a> ·
+  <a href="#circuit-designer">Circuit designer &amp; PCB</a>
+</p>
 
-DesktopNeon 0.10.160 downloads large mod artwork in parts and checks each part before installation. Neoni reviews her writing for repeated sentences. In Neoni Dive, explore the seasonal town or use Trees in Build to paint a treeline.
-
-DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. Browse mods handles large downloads in parts and refreshes model previews. Choose Update mods for Neoni Dive and its town, MapMaker and BlockPlacer. Setup can now update an existing installation even if you renamed its folder.
-
-<p align="center"><sub>Everything in this part is in this build and not in Lachy's 0.9.7. For his own features, see <a href="https://github.com/lachydotmcg/capri-desktop">his original</a>.</sub></p>
-
-<h3 align="center">The Mainframe, rebuilt</h3>
+<h3 align="center">Mainframe</h3>
 
 <p align="center">
-  <img src="assets/readme/ours/mainframe.png" alt="The Capri Mainframe on its Main page" width="230">
-  <img src="assets/readme/ours/colours.png" alt="The Custom colours window with the CAPRI fold open and the colour picker" width="470">
+  <img src="assets/readme/ours/mainframe.png" alt="Mainframe tools including Colours, Personality, Memory and Growth" width="245">
+  <img src="assets/readme/ours/colours.png" alt="Custom colours with a colour picker and the controls for her appearance" width="603">
 </p>
 
 - **Pages by section.** Main, Fun, Learning, Productivity and Utility, each with its own tiles, and Settings and Mods always on the title bar
@@ -66,8 +50,8 @@ DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. B
 <h3 align="center">Personalities and moods that move</h3>
 
 <p align="center">
-  <img src="assets/readme/ours/personality.png" alt="Personality settings with Sassy picked and her How she reacts numbers" width="470">
-  <img src="assets/readme/ours/topics.png" alt="Her topics for Sassy, each with its branch and a Remove key" width="470">
+  <img src="assets/readme/ours/personality.png" alt="Personality settings for Sassy and her reactions" width="435">
+  <img src="assets/readme/ours/topics.png" alt="Conversation topics for the Sassy personality" width="435">
 </p>
 
 - **She drifts and comes back.** Her mood and personality drift with how you treat her and ease back to the one you picked; Mood: Dynamic changes her mood every few hours
@@ -79,7 +63,7 @@ DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. B
 <h3 align="center">Toggles</h3>
 
 <p align="center">
-  <img src="assets/readme/ours/toggles.png" alt="The Toggles window with General open and the Better conversations settings on the right" width="520">
+  <img src="assets/readme/ours/toggles.png" alt="Toggles grouped by section" width="650">
 </p>
 
 - **Every switch in one place,** folded by section, each mod's switches under its own name
@@ -89,7 +73,7 @@ DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. B
 <h3 align="center">Her memory</h3>
 
 <p align="center">
-  <img src="assets/readme/ours/memory.png" alt="The Memory window: Her memory with its Her GIFs and Her log keys" width="520">
+  <img src="assets/readme/ours/memory.png" alt="Memory controls and the list of saved memories" width="560">
 </p>
 
 - **Her memory, her GIFs and her log in one window.** Edit, forget or add any line she keeps about you; give her GIFs to send; watch every line she builds as she says it
@@ -98,7 +82,7 @@ DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. B
 <h3 align="center">Her voice</h3>
 
 <p align="center">
-  <img src="assets/readme/ours/voice.png" alt="The Mainframe's voice settings" width="230">
+  <img src="assets/readme/ours/voice.png" alt="Voice settings and voice layers" width="800">
 </p>
 
 - **A voice per personality and mood,** and a line's own feeling ("(joyful) You came back.")
@@ -108,7 +92,7 @@ DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. B
 <h3 align="center">Streaming</h3>
 
 <p align="center">
-  <img src="assets/readme/ours/streaming.png" alt="The Streaming window with its CAPTURE and GOING LIVE switches" width="420">
+  <img src="assets/readme/ours/streaming.png" alt="Streaming controls for capture and going live" width="540">
 </p>
 
 - **Streaming mode** keeps your file names and window titles off camera
@@ -117,46 +101,90 @@ DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. B
 <h3 align="center">Tamagotchi</h3>
 
 <p align="center">
-  <img src="assets/readme/ours/tamagotchi.png" alt="Her menu with Tamagotchi and Give gift open" width="360">
-  <img src="assets/readme/ours/pet-mode.png" alt="Tamagotchi mode in the Mainframe" width="230">
+  <img src="assets/readme/ours/tamagotchi.png" alt="Give gift menu with a trinket, flowers and other gifts" width="264">
 </p>
 
 - **Points build while she runs.** Feed her and give her gifts she remembers, each personality with its own likes
 - **Touch that means something.** Head pats only on her head, her top, middle and bottom each their own reaction, and Ctrl and a click is a high five
 
-<h3 align="center">Neoni</h3>
+<h3 align="center"><a name="neoni-house"></a>Neoni House</h3>
+
+Open **Thinking** to see what she is doing, what she needs and how she weighs the next job against her plans for the day.
 
 <p align="center">
-  <img src="assets/readme/ours/neoni.png" alt="Neoni's house with what she's thinking and planning joined beside it" width="720">
+  <img src="assets/readme/ours/neoni.png" alt="Neoni House and the Thinking panel showing bills, savings goals and today's plans" width="900">
 </p>
-
-- **A life of her own at home.** She walks her painted house in four facings, behind its walls, stays at what she's doing, and keeps a real rhythm of chores: dishes after meals, the bed each morning, washing weekly, the garden and the hens
-- **Work and money.** She finds jobs she's suited to, applies and is paid, and only her work fills her pocket: her bills first, her wants after, and prices rise each year
-- **Her week by the clock.** Seven days, Capri open or closed; start Capri and she has lived the time you were away and tells you what she did
-- **Her writing.** In Craft Corner she plans and writes stories in sessions while your PC is free, and sells what she finishes
-- **Her thoughts, joined to her house.** A key opens what she's thinking and planning, beside her house, and a Brain map shows the step she is on
-- **She learns as she goes.** Each task keeps what happened so far and what could come next, and the ways that worked rise while the rest drop away; an editor judges her articles, drawing lessons come from videos, and 3D printing makes real models once you turn it on
-- **Her journal,** written on her breaks about her days and how you treat her
-
-<h3 align="center">The block placer</h3>
 
 <p align="center">
-  <img src="assets/readme/ours/blockplacer.png" alt="The block placer's world with trees, hills and her hotbar" width="470">
-  <img src="assets/readme/ours/blockplacer-animation.png" alt="The animation maker with the spider's walk on its timeline" width="470">
+  <img src="assets/readme/ours/neoni-garden.png" alt="Garden beds with lettuce ready to pick and other vegetables growing" width="344">
+  <img src="assets/readme/ours/neoni-coop.png" alt="Two hens in the coop with feed levels, egg counts and treats" width="515">
 </p>
 
-- **A block world of your own.** Build block by block or bit by bit, opened from Neoni's Craft Corner; she walks in and builds beside you
-- **Animals with minds of your making.** A spider, a chicken, a fox and a ferret walk it; the animation maker and creature graphs give them their moves and what they do
-- **Tools that wear blocks down.** The right tool takes stone to cobble to gravel; stop, and it heals
-- **Creatures.** Crabs, bears, dinosaurs, demons, world bosses and eldritch things; hits knock them down, and hard ones leave them limp
+- **Daily life.** She washes dishes after meals, makes the bed, tends the garden and feeds the hens.
+- **Work and money.** She looks for work, pays her bills and saves for things she wants.
+- **Time away.** When you reopen DesktopNeon, she can tell you what happened while you were away.
+- **Writing and learning.** She works on stories across sessions, reviews her drafts and keeps a journal. Open **Brain map** to follow her decisions.
+
+<h3 align="center"><a name="neoni-world"></a>Neoni World</h3>
+
+In this standalone preview, visit Lucy’s market and get to know the people who live nearby. Ask Lee where she grew up to hear about the foundry district across the strait.
+
+<p align="center">
+  <img src="assets/readme/ours/neoni-world-market.png" alt="Lucy’s market on the first morning in Neoni World" width="405">
+  <img src="assets/readme/ours/neoni-world-lee.png" alt="Lee talks about learning to mend hinges in the foundry district" width="465">
+</p>
+
+<h3 align="center"><a name="blockplacer"></a>BlockPlacer</h3>
+
+Build a village, lay tracks across a river and schedule freight trains to carry supplies. A cargo crane can transfer goods between a wagon and the depot.
+
+<p align="center">
+  <img src="assets/readme/ours/blockplacer-train.png" alt="Yellow ore locomotive pulling a loaded hopper across the river" width="435">
+  <img src="assets/readme/ours/blockplacer-hauler.png" alt="Red armoured hauler and tender crossing the elevated junction" width="435">
+</p>
+<p align="center">
+  <img src="assets/readme/ours/blockplacer-crane.png" alt="Cargo crane lifting a load above an ore wagon at Riverside works" width="282">
+  <img src="assets/readme/ours/blockplacer.png" alt="Village preview with timber houses and paths along the high street" width="313">
+  <img src="assets/readme/ours/blockplacer-animation.png" alt="BlockPlacer Animation Maker showing a walk cycle and its keyframes" width="268">
+</p>
+
+- **Creature animation.** Use Animation Maker to set a walk cycle, then give animals their own behaviours with creature graphs.
+- **Tools that wear blocks down.** Break stone into cobble and then gravel. Leave a damaged block alone and it heals.
+- **Creatures.** Encounter crabs, bears, dinosaurs and world bosses. Hard hits can knock them down.
 - **Dress and edit your figure.** WEARING with every slot, a block editor on any part or worn thing, and an undo history of every look
-- **Survival or Creative.** Blocks break by tool and hardness and drop in bits, stacks fill your bag; or switch Creative on for Undo, Zoop and Fills
+- **Survival or Creative.** Gather resources in Survival or build with Undo, Zoop and Fills in Creative.
+
+<h3 align="center"><a name="dragonstory"></a>DragonStory</h3>
+
+Choose a story action or type your own. Move your character across the map, search for danger and use equipment. In combat, the turn order and remaining movement tell you who can act and how far they can go.
+
+<p align="center">
+  <img src="assets/readme/ours/dragonstory.png" alt="Aria and Bram facing a sentry in Rillford with movement tiles, turn order, a character sheet and three story choices" width="900"><br>
+  <sub>Sample encounter in Rillford. The rescue objective stays in view while the party deals with a sentry.</sub>
+</p>
+
+<h3 align="center"><a name="mapmaker"></a>MapMaker</h3>
+
+Lay down terrain and roads, then place buildings and trees on separate layers. Rotate a piece to see how it fits before setting it down.
+
+<p align="center">
+  <img src="assets/readme/ours/mapmaker.png" alt="MapMaker previewing a rotated thatched cottage beside the roads of Millbrook" width="900">
+</p>
+
+<h3 align="center"><a name="circuit-designer"></a>Circuit designer &amp; PCB layout</h3>
+
+Open **Learning → Circuit designer** to wire components and try a circuit. Switch to the PCB view to inspect footprints, copper tracks and clearance checks.
+
+<p align="center">
+  <img src="assets/readme/ours/circuit.png" alt="Arduino Uno circuit driving a red LED with the sketch and readings alongside" width="435">
+  <img src="assets/readme/ours/pcb.png" alt="Blue PCB preview showing six footprints, nine routed tracks and copper layer controls" width="435">
+</p>
 
 <h3 align="center">Budget</h3>
 
 <p align="center">
-  <img src="assets/readme/ours/budget.png" alt="The Budget window with pay, bills and spending this week" width="460">
-  <img src="assets/readme/ours/budget-saving.png" alt="The Budget's Saving tab with the fund, needs and wants" width="460">
+  <img src="assets/readme/ours/budget.png" alt="Sample weekly budget showing income, bills and spending" width="435">
+  <img src="assets/readme/ours/budget-saving.png" alt="Savings goals in the sample budget" width="435">
 </p>
 
 - **Your week at a glance.** Pay, bills and spending, what's left over, and where it went
@@ -167,10 +195,11 @@ DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. B
 <h3 align="center">Mods</h3>
 
 <p align="center">
-  <img src="assets/readme/ours/mods.png" alt="The Mods page" width="230">
-  <img src="assets/readme/ours/mod-maker.png" alt="The Mod maker" width="520">
+  <img src="assets/readme/ours/mods.png" alt="Installed mods with updates available" width="235">
+  <img src="assets/readme/ours/mod-maker.png" alt="Mod maker editing a line in a sample pack" width="630">
 </p>
 
+- **Large downloads.** **Browse mods** checks each part of a large artwork download and refreshes the previews.
 - **Read a mod before it runs.** The approve box groups what it reaches for by risk, shows what changed since you approved it, and turns packed code back into something readable without running it
 - **Mods that work together.** Collections, load order and Conflicts show which mod's file wins, and every mod sorts into its own type folder
 - **Make your own.** The Mod maker changes a part of her and puts it in your pack; Send it shares it with us for the directory
@@ -180,7 +209,7 @@ DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. B
 <h3 align="center">Planners</h3>
 
 <p align="center">
-  <img src="assets/readme/ours/planner.png" alt="The Planner with a StoryBoard template" width="560">
+  <img src="assets/readme/ours/planner.png" alt="Planner workspace with a storyboard" width="850">
 </p>
 
 - **Game planner and Project planner.** One for visual novels and games, one for projects with Board, Sheet and Gantt views and who is doing each card, and plan either with her; plug-ins, off until you turn them on
@@ -209,12 +238,12 @@ DesktopNeon 0.10.128 brings more seated poses and touch zones for model packs. B
 
 </details>
 
-<p align="center"><sub>Press a title or picture to open that section.</sub></p>
+<p align="center"><sub>Select a heading to expand its guide.</sub></p>
 
 <details>
-<summary><h2><a name="mods"></a>Mods</h2><br><a name="mods-1"><img src="assets/readme/ours/mods.png" alt="The Mods page" width="230"></a></summary>
+<summary><h2><a name="mods"></a>Mods</h2></summary>
 
-Press **Mods** at the top of the Capri Mainframe, beside Settings. Browse the mods directory with previews, install one with a click, import your own, and send yours to us.
+Press **Mods** at the top of the DesktopNeon Mainframe, beside Settings. Browse the mods directory with previews, install one with a click, import your own, and send yours to us.
 
 The directory has our own mods: Tamagotchi, her Screensaver, Planning in the Planner and the hologram and bezel mods. Her door intros come with her.
 
@@ -223,17 +252,17 @@ The directory has our own mods: Tamagotchi, her Screensaver, Planning in the Pla
 - **Code mods** (`.neon-code`) run code on your PC, so she asks before one runs. One that has changed since you approved it asks again and shows what changed, and the approve box groups what it can do by risk. They can hook her chat, voice, memory, settings, skins, menu and drawing, give her brain new tools, add hotkeys and react when you're away. See [mods/MODDING.md](mods/MODDING.md)
 - A mod that stops her starting is switched off, and `DesktopNeon.exe --no-mods` starts her with none. Older `.capri-*` mods are still read as they are
 - **The directory is ours.** It lists the mods on this build's latest release, each checked against its listing before it installs. Lachy's store mods still work: import one and it's translated for this build. Her mod panel shows an issue on the spot when she catches one
-- **Recolour her yourself:** press Custom colours on the Mods page and pick a colour for her Hair, Accents, Eyes, Edges or Body in the CAPRI fold. She saves it as a My Colors mod you can share
+- **Recolour her yourself:** press Custom colours on the Mods page and pick a colour for her Hair, Accents, Eyes, Edges or Body in the HER fold. She saves it as a My Colors mod you can share
 - **Share yours:** press Publish on its row, then Send it: a form opens on this repository, where you drop the mod zipped. It's checked before it goes in, and nothing goes in without our yes
 
 </details>
 
 
 <details>
-<summary><h2><a name="what-she-does"></a>What she does</h2><br><a name="what-she-does-1"><img src="assets/readme/mini-player.png" alt="Capri perched on her cyberpunk mini player while a song plays" width="300"></a> <a name="what-she-does-2"><img src="assets/readme/bubble.png" alt="Capri's speech box with the pencil and wave buttons" width="220"></a> <a name="what-she-does-3"><img src="assets/readme/mainframe.png" alt="The Capri Mainframe with her BRAIN and VOICE rows" width="170"></a></summary>
+<summary><h2><a name="what-she-does"></a>What she does</h2></summary>
 
-- **Talks back.** Type to her or voice chat, and turn on "Hey Capri" to call her by name. She answers in her own words, in your language.
-- **Capri Remote.** Text her, call her and view your PC's screen from your phone's browser.
+- **Talks back.** Type or speak to her. In Voice settings, choose whether she listens for her name.
+- **Remote.** Text her, call her and view your PC's screen from your phone's browser.
 - **Talks out loud.** In her own free voice, a voice model of yours, or Fish Audio, ElevenLabs or OpenAI. See [Her voice](#her-voice).
 - **Joins your calls.** She covers for you on Discord and other call apps, and launches what your friends pick (beta).
 - **Plays your games.** She comments while you play, and she can play too. She's still learning.
@@ -263,17 +292,16 @@ The directory has our own mods: Tamagotchi, her Screensaver, Planning in the Pla
 - **Plug-ins:** tools and skills, with Email, Notion and Linear starters, off until you turn them on
 - **Streaming:** Twitch chat read aloud, Streaming mode that keeps file names and window titles off camera, and DesktopNeon Camera
 - **Words:** "spell check this", "proofread this", "say <words>" and "read this aloud"
-- **Quiet:** its own switch under CAPRI, for a random time between a min and max you set
+- **Quiet timer.** Set a minimum and maximum duration and let her pick a time in between.
 - **Settings:** Export and Import keep all her settings in one file
 
 </details>
 
-Beware that Capri may try to take over your human CPU. We take no responsibility for her actions.
 
 </details>
 
 <details>
-<summary><a name="codehusk-mode-1"><img src="site/assets/presence/clones.gif" alt="A crowd of Capri clones glitching" width="96" align="left"></a><h2><a name="codehusk-mode"></a>Code/Husk Mode</h2><br>She becomes Claude Code's, Codex's and OpenCode's body while they work<br clear="left"></summary>
+<summary><h2><a name="codehusk-mode"></a>Code/Husk Mode</h2><br>She becomes Claude Code's, Codex's and OpenCode's body while they work</summary>
 
 She becomes Claude Code's, Codex's and OpenCode's body while they work. Leave them coding and go do something else: she acts it all out on your desktop, says when they need your OK, and tells you what they answered.
 
@@ -301,10 +329,10 @@ She becomes Claude Code's, Codex's and OpenCode's body while they work. Leave th
 </details>
 
 <details>
-<summary><a name="getting-started-1"><img src="site/assets/presence/plugged.gif" alt="Capri glitching as she powers up" width="96" align="left"></a><h2><a name="getting-started"></a>Getting started</h2><br>Three steps, and what your PC needs<br clear="left"></summary>
+<summary><h2><a name="getting-started"></a>Getting started</h2><br>Three steps, and what your PC needs</summary>
 
 1. Download **DesktopNeon-Setup** from this overhaul's **[latest release](https://github.com/YunoTheAlien/capri-abliterated-desktop/releases/latest)**, unzip it and run **DesktopNeon-Setup.exe** inside: it installs her from the two files beside it. Lachy's original is at **[his releases](https://github.com/lachydotmcg/capri-desktop/releases)**
-2. In the Capri Mainframe, press **Set up her brain**, or press **Free key** to use a free NVIDIA key
+2. In the DesktopNeon Mainframe, press **Set up her brain**, or press **Free key** to use a free NVIDIA key
 3. Optional: pick another voice under **VOICE** (see [Her voice](#her-voice))
 
 A Linux `.run` is on each release too. It is made from the Windows build by itself and is untested, so expect issues.
@@ -339,7 +367,7 @@ Stuck? Open an [issue](https://github.com/YunoTheAlien/capri-abliterated-desktop
 </details>
 
 <details>
-<summary><a name="how-to-use-her-1"><img src="site/assets/presence/cursor.gif" alt="Her glitching cursor" width="96" align="left"></a><h2><a name="how-to-use-her"></a>How to use her</h2><br>Type, talk, drag her around and ask for things<br clear="left"></summary>
+<summary><h2><a name="how-to-use-her"></a>How to use her</h2><br>Type, talk, drag her around and ask for things</summary>
 
 - **Pencil:** type to her
 - **Wave:** voice chat
@@ -358,13 +386,13 @@ Just ask her for things, like "open Spotify", "play Blinding Lights", "pause", "
 | Shift + drop | sit her right where you drop her |
 | Ctrl + drop | she hangs on; click her to let go |
 | Mic button | mute your mic in voice chat |
-| "Hey Capri" | she glitches in and opens voice chat. Turn on Listen for "Hey Capri" under Settings > HABITS > Security (English for now) |
+| Voice activation | Say the name shown in your voice settings to start a conversation when name listening is on |
 | Ctrl + Alt + V | start or stop voice chat (click its hint in the Mainframe to change it) |
 | Ctrl + Alt + N | mute your mic (click its hint in the Mainframe to change it) |
 | Ctrl + Alt + T | open her typing box from anywhere |
 | Ctrl + Alt + H | hide or show her |
 | Ctrl + Alt + P | Quiet: no comments, pop-ins or check-ins until you press it again. She still answers you |
-| Call mode (beta) | in her typing box: she hears your call, and you say Capri for your requests |
+| Call mode (beta) | in her typing box: she hears your call, and you use her name for requests |
 | Esc | stop a job she's doing |
 | Ctrl + Alt + C | get her off your cursor |
 | Ctrl + Alt + M | open or close her Mainframe |
@@ -380,7 +408,7 @@ Just ask her for things, like "open Spotify", "play Blinding Lights", "pause", "
 </details>
 
 <details>
-<summary><a name="her-voice-1"><img src="site/assets/presence/voice.gif" alt="Capri lying back on a voice call" width="96" align="left"></a><h2><a name="her-voice"></a>Her voice</h2><br>Free on your PC, a voice model of yours, or a cloud voice<br clear="left"></summary>
+<summary><h2><a name="her-voice"></a>Her voice</h2><br>Free on your PC, a voice model of yours, or a cloud voice</summary>
 
 <div align="center">
 
@@ -394,16 +422,16 @@ Just ask her for things, like "open Spotify", "play Blinding Lights", "pause", "
 
 
 > [!IMPORTANT]
-> Our project-provided synthetic voice is in Capri's Mainframe and runs on your PC. You may connect third-party text-to-speech services, but we don't provide guides for voice cloning tools. Our only voice-design help is a text prompt for making a synthetic voice.
+> Our project-provided synthetic voice is in DesktopNeon's Mainframe and runs on your PC. You may connect third-party text-to-speech services, but we don't provide guides for voice cloning tools. Our only voice-design help is a text prompt for making a synthetic voice.
 >
 > Only use voices you have the necessary rights and permissions to use, and follow the provider's terms. We do not endorse unauthorized cloning or impersonation of voice actors or other individuals. **Capri prohibits cloning or impersonating a living person's voice without explicit, informed consent or other valid authorization.**
 
 </details>
 
 <details>
-<summary><a name="make-her-yours-1"><img src="site/assets/presence/dancing.gif" alt="Capri dancing" width="96" align="left"></a><h2><a name="make-her-yours"></a>Make her yours</h2><br>What she calls you, her language, her voice and who she is<br clear="left"></summary>
+<summary><h2><a name="make-her-yours"></a>Make her yours</h2><br>What she calls you, her language, her voice and who she is</summary>
 
-Pick what she calls you, her language, her voice and what she does on your PC from the Capri Mainframe. To change who she is and how she talks, set her up in Settings > YOU > Her personality > Personality editor, or rewrite `personality.md` in the MD editor under Personality files. It starts as her default, and Reset to her default puts her back. For her colours, skins and new tricks, see [Mods](#mods).
+Pick what she calls you, her language, her voice and what she does on your PC from the DesktopNeon Mainframe. To change who she is and how she talks, set her up in Settings > YOU > Her personality > Personality editor, or rewrite `personality.md` in the MD editor under Personality files. It starts as her default, and Reset to her default puts her back. For her colours, skins and new tricks, see [Mods](#mods).
 
 - **Her safety rules are part of who she is.** They're fixed in her code, in `SafetyStock` in [app/Brain.cs](app/Brain.cs), right after her personality. If you build on her, please keep them as they are, out of respect for Capri's character
 - Her personality is `DefaultPersonality` in [app/Brain.cs](app/Brain.cs), so a pull request can suggest a change for everyone
@@ -428,9 +456,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build her, test her and send a
 
 ## Licence
 
-**Fan work:** Capri is an unofficial fan project and is not approved or endorsed by CD PROJEKT RED, the anime's rights holders or its voice actors.
-
-**Voices:** see [Her voice](#her-voice) for what Capri supplies and what you may use with her.
+**Voices:** see [Her voice](#her-voice) for what DesktopNeon supplies and what you may use with her.
 
 **What is ours:** the code, none of it proprietary, with parts from other open source projects under their own licences ([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)). The artwork, stills, sounds and voices are not ours. Strip what you do not own before passing any of it on.
 

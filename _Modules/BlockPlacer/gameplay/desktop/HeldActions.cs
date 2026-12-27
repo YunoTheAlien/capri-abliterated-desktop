@@ -74,7 +74,7 @@ public sealed partial class WorkshopWindow
     string? UseAt(Contact h,bool build){
         var item=Walker.Held();
         int duration=UseDelay();
-        // What this right-click gathers lands on the ground as its drop, to pick up with Pick up.
+        // What this right-click gathers lands on the ground for walk-over pickup.
         string? message;
         Walker.HandToGround=true;
         try{message=Walker.Place(Land,build,journey!.Players[NeonSeat?0:1],SavedDesign);}

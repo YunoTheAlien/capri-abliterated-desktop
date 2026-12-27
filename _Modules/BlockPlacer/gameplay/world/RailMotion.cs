@@ -39,7 +39,7 @@ public sealed partial class Valley
         readonly Band? entrance,exit;
         bool Following=>entrance!=null;
         bool Shared(int i)=>share && i>0 && i<Legs.Length-1 && Legs[i].Begin==0 && Legs[i].End==Legs[i].Line.Last;
-        internal Journey(Leg[] legs,bool allowSharing=true,bool allowFollowing=true,bool onward=false){
+        internal Journey(Leg[] legs,bool allowSharing=true,bool allowFollowing=true,bool onward=false,float? pace=null){
             Legs=legs;train=legs[0].Line;Onward=onward;offsets=new float[legs.Length];
             // The first and last legs are private berths. Sharing only full
             // intermediate lines leaves room for a return without reversing
@@ -59,7 +59,8 @@ public sealed partial class Valley
             void Add(Section signal,float at)=>passes.Add(new(signal,at+signal.Start,at+signal.End));
             void Group(){
                 foreach(var pass in passes.OrderBy(p=>p.Start)){
-                    if(bands.Count==0 || pass.Start>bands[^1].End+4)bands.Add(new(pass.Start,pass.End));
+                    if(bands.Count==0 || pass.Start>bands[^1].End+4 ||
+                        pass.Signal.BlockEntry && bands[^1].End<=pass.Start)bands.Add(new(pass.Start,pass.End));
                     var zone=bands[^1];
                     zone.End=Math.Max(zone.End,pass.End);
                     zone.Signals.Add(pass);
@@ -67,7 +68,7 @@ public sealed partial class Valley
             }
             // An independent approach and exit must fit at both ends. If
             // either junction reaches a berth, keep the whole-line token.
-            if(allowFollowing && legs.Length==3 && Shared(1) && legs[1].Line.AllowsFollowing()){
+            if(allowFollowing && legs.Length==3 && Shared(1) && !legs[1].Line.Circuit && legs[1].Line.AllowsFollowing()){
                 var line=legs[1].Line;
                 Add(line.Entrance,offsets[1]);Add(line.Exit,offsets[1]);Group();
                 var first=bands.First(b=>b.Signals.Any(p=>p.Signal==line.Entrance));
@@ -80,11 +81,18 @@ public sealed partial class Valley
                 }
             }
             if(!Following){
-                for(int i=1;i<legs.Length-1;i++)if(Shared(i))Add(legs[i].Line.SingleTrack,offsets[i]);
+                for(int i=1;i<legs.Length-1;i++)if(Shared(i)){
+                    var line=legs[i].Line;
+                    // A regular post on clear one-way track separates consecutive
+                    // reservations. Junctions on either side stay indivisible.
+                    if(line.Blocks.Count!=0){
+                        foreach(var block in line.Blocks)Add(block,offsets[i]);
+                    }else Add(line.SingleTrack,offsets[i]);
+                }
                 Group();
             }
             // Preserve the straight, clear line's historic travel time.
-            cruise=Range/MathF.Ceiling(Length/2);
+            cruise=Range/MathF.Ceiling(Length/(pace??train.Pace));
             brake=train.Heavy?.35f:.6f; // blocks per half-second pulse squared
             Speed=train.Bound?0:cruise;
         }
@@ -94,6 +102,21 @@ public sealed partial class Valley
             if(index<0)index=Math.Max(0,~index-1);
             var leg=Legs[index];
             return leg.Line.Along(leg.Start+along-offsets[index]);
+        }
+
+        // Convert this consist's occupied interval into the coordinates of
+        // the requested leg, including the overhang across a join.
+        internal bool Covers(Route line,float low,float high){
+            if(train.Manual!=null)return false;
+            for(int i=0;i<Legs.Length;i++){
+                var leg=Legs[i];
+                if(leg.Line!=line)continue;
+                float left=Math.Max(low,leg.Start),right=Math.Min(high,line.DistanceAt(leg.End));
+                if(right<=left)continue;
+                float centre=Centre-offsets[i]+leg.Start;
+                if(centre+train.HalfLength>=left && centre-train.HalfLength<=right)return true;
+            }
+            return false;
         }
 
         internal bool Free{
@@ -119,7 +142,12 @@ public sealed partial class Valley
                 if((uint)i>=(uint)bands.Count)throw new InvalidDataException("Missing signal");
                 var band=bands[i];
                 float gap=Back?Centre-band.End:band.Start-Centre;
-                if(gap<=0 || gap>ApproachLimit || !Book(band))
+                // The train may have booked the crossing at a follower well before
+                // reaching the junction. Still reconstruct the post and recheck each claim.
+                float limit=ApproachLimit+(train.Circuit?train.Spacing:0);
+                if(gap>limit && Follower(i,Back,true) is float post)
+                    limit+=train.HalfLength+(Back?post-band.End:band.Start-post);
+                if(gap<=0 || gap>limit || !Book(band))
                     throw new InvalidDataException("Conflicting rail approach");
             }
             if(OnTrunk && !CanJoin(true))throw new InvalidDataException("Conflicting trains on the shared line");
@@ -194,7 +222,7 @@ public sealed partial class Valley
 
         // The nearest follower facing the way of travel between the nose and
         // band i, in journey distance. Null when none guards that band.
-        float? Follower(int i,bool back){
+        float? Follower(int i,bool back,bool includePassed=false){
             var band=bands[i];
             float nose=Centre+(back?-train.HalfLength:train.HalfLength);
             float before=back?(i+1<bands.Count?bands[i+1].Start:float.PositiveInfinity):(i>0?bands[i-1].End:float.NegativeInfinity);
@@ -206,8 +234,8 @@ public sealed partial class Valley
                 foreach(var mount in leg.Line.Extras){
                     if(mount.Part.Kind!=kind || mount.Part.Along<leg.Start || mount.Part.Along>end)continue;
                     float at=offsets[l]+mount.Part.Along-leg.Start;
-                    if(back?at>band.End && at<before && at<nose+.001f && (found==null || at<found):
-                        at<band.Start && at>before && at>nose-.001f && (found==null || at>found))found=at;
+                    if(back?at>band.End && at<before && (includePassed || at<nose+.001f) && (found==null || at<found):
+                        at<band.Start && at>before && (includePassed || at>nose-.001f) && (found==null || at>found))found=at;
                 }
             }
             return found;
@@ -345,6 +373,13 @@ public sealed partial class Valley
         internal bool Step(){
             bool back=Back;
             float limit=back?Distance:Range-Distance;
+            // Posts can change after the itinerary has been reserved.
+            for(int i=0;i<Legs.Length;i++){
+                if(back?offsets[i]>=Centre:offsets[i]+Legs[i].Span<=Centre)continue;
+                if(back?Legs[i].Line.RunsBack:Legs[i].Line.RunsForward)continue;
+                Waiting=true;Held=back?TrainWait.WayRound:TrainWait.NoRoute;Speed=0;
+                return false;
+            }
             float requested=Math.Min(cruise,Speed+brake);
             if(train.Bound)requested=Math.Min(requested,StopSpeed(limit));
             float horizon=requested+requested*requested/(2*brake);
@@ -363,6 +398,8 @@ public sealed partial class Valley
                 // and only lets the train on once it can clear the whole band.
                 float? follower=Follower(i,back);
                 float stop=follower is float post?(back?Centre-train.HalfLength-post:post-Centre-train.HalfLength)-.1f:gap-.1f;
+                if(train.Circuit && band.Signals[0].Signal.BlockEntry)
+                    stop=Math.Min(stop,gap-train.Spacing);
                 if(stop+.1f>horizon+.1f)break;
                 if((follower==null || ExitClear(band)) && Book(band))continue;
                 float room=Math.Max(0,stop);
@@ -371,8 +408,10 @@ public sealed partial class Valley
                 break;
             }
             Speed=requested;
-            float move=Math.Min(limit,Speed);
+            float start=Distance;
+            float move=Math.Min(Math.Min(limit,Speed),(float)train.FuelRange);
             Distance=move>=limit-.00001f?(back?0:Range):Distance+(back?-move:move);
+            train.Burn(Distance-start);
             if(!Locate())throw new InvalidOperationException("Train passed its protected section");
             bool arrived=back?Distance==0:Distance==Range;
             if(arrived && train.Bound)Speed=0;

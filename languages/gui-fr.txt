@@ -314,6 +314,9 @@ Local fallback	Secours local
 Fallback list	Liste de secours
 Refresh · {n} found	Actualiser · {n} trouvé
 Fallback brain	Cerveau de secours
+MCP LINK	LIEN MCP
+Game link	Lien de jeu
+Copy link command	Copier la commande de lien
 Brains in use	Cerveaux utilisés
 No cloud	Pas de cloud
 No local	Pas de local
@@ -612,3 +615,5 @@ Lying	Allongée
 Moves	Mouvements
 Push to talk	Appuyer pour parler
 Voice activation	Activation vocale
+On demand	À la demande
+Type / Talk bar	Barre texte et voix

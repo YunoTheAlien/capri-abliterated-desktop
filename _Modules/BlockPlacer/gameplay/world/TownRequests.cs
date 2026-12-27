@@ -139,10 +139,7 @@ public sealed partial class Valley
             default:
                 int i=choice.Action-CounterAction.First;
                 var lotItem=shop.Stock[i];
-                if(Grocer(worker.Look)){
-                    if(worker.Till>int.MaxValue-lotItem.Price)return false;
-                    worker.Till+=lotItem.Price;
-                }
+                Sale(lot,lotItem.Price,Grocer(worker.Look)?worker:null);
                 player.FestivalCoins-=lotItem.Price;
                 if(offer.Goods.Line(i)==ShopSource.Cart){
                     village.Cart=village.Cart.Change(shop.Supply(i),-1);

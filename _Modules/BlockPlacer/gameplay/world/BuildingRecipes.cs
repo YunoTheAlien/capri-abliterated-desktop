@@ -4,21 +4,21 @@ namespace BlockPlacer.Gameplay;
 public sealed partial class ExplorerState
 {
     public static IReadOnlyList<Tile> BuildingProducts(Tile station)=>station switch{
-        JoinerBench=>[TimberBoards,TimberLog,BuildingStairs,Fence,Gate],
-        Stonecutter=>[LargeBricks,BuildingStairs,StoneWall,Fence,Gate],
+        JoinerBench=>[TimberBoards,TimberLog,BuildingStairs,BuildingSlab,Fence,Gate],
+        Stonecutter=>[LargeBricks,BuildingStairs,BuildingSlab,StoneWall,Fence,Gate],
         _=>[]
     };
 
     // One unit of a finish is a physical item, even when it shares a stack
     // with a different material. Nothing is debited until the full bill fits.
     public static Formula? BuildingRecipe(Tile station,Tile item,BoundaryChoice choice){
-        if(!BuildingProducts(station).Contains(item) || !choice.Valid)return null;
+        if(!BuildingProducts(station).Contains(item) || !choice.Valid || BoundaryParts.Hidden(BoundaryParts.Materials[choice.Material]))return null;
         bool timber=BoundaryParts.Materials[choice.Material].Wood;
         if(timber!=(station==JoinerBench))return null;
         var parts=new List<Ingredient>();
         int width=item==Gate?choice.Width:1;
         int output=item switch{
-            BuildingStairs=>4,TimberBoards or LargeBricks or StoneWall=>2,Fence when timber=>2,_=>1
+            BuildingStairs or BuildingSlab=>4,TimberBoards or LargeBricks or StoneWall=>2,Fence when timber=>2,_=>1
         };
         if(timber){
             parts.Add(new(width,Forest.Timber(choice.Material)));
@@ -34,16 +34,11 @@ public sealed partial class ExplorerState
                 "ice-spar"=>IceShard,
                 "prism" or "prism-base" or "violet-spar" or "star-quartz" or "cinder-vein" or "ember-slag" or "underworld-red-rock"=>StarShard,
                 _ when material.Contains("grotto")=>StarShard,
-                _ when material.EndsWith("coal-ore")=>CoalPiece,
-                _ when material.EndsWith("diamond-ore")=>Gem,
-                _ when material.EndsWith("gold-ore")=>RawGold,
-                _ when material.EndsWith("iron-ore")=>RawIron,
-                _ when material.EndsWith("copper-ore")=>RawCopper,
                 _=>Air
             };
             if(accent!=Air)parts.Add(new(1,accent));
             if(item is Gate or Fence || choice.Inlay){
-                var finish=choice.Metal switch{"copper"=>CopperIngot,"steel"=>Steel,"gold"=>GoldIngot,_=>IronIngot};
+                var finish=choice.Metal switch{"copper"=>CopperIngot,"steel"=>Steel,"gold"=>GoldIngot,"diamond"=>Gem,_=>IronIngot};
                 bool hingesOnly=item==Gate && choice.Panel && choice.Plain;
                 parts.Add(hingesOnly?new(1,IronIngot):new(item==Fence && choice.Tall?2:width,finish));
             }

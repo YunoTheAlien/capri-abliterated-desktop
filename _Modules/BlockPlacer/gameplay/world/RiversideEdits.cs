@@ -55,7 +55,10 @@ internal sealed class RiversideEdits
                     parcel.Plan.Shapes.TryGetValue(d,out var shape) && shape.Equals(design)){
                     bytes[begin]|=128;
                     bytes[n++]=(byte)parcel.Design;
-                    bytes[n++]=(byte)(parcel.Style+3*(parcel.Level-1));
+                    // Keep the original 0..8 codes for pre-upgrade layouts.
+                    bool tiered=parcel.TierPlan && VillagePlan.Workplace(parcel.Design);
+                    bytes[n++]=(byte)(parcel.Style+3*(parcel.Level-1)+(tiered?128:0)+(parcel.TierPlan && parcel.AccessPlan?64:0)+
+                        (parcel.TierPlan && parcel.AccessPlan && parcel.FinishPlan && parcel.Design<VillagePlan.Colony?32:0));
                     bytes[n++]=(byte)(64+d.X);bytes[n++]=(byte)(64+d.Y);bytes[n++]=(byte)(64+d.Z);
                 }else{
                     bytes[begin+1]|=128;
@@ -111,9 +114,14 @@ internal sealed class RiversideEdits
             Tile? build=null;
             if(plan){
                 var fields=RiversideParts.Take(ref data,Width);
-                if(detail || tile!=Tile.CustomBlock || fields[0]>=VillagePlan.Names.Length || fields[1]>=9)
+                bool tiered=(fields[1]&128)!=0;
+                bool access=(fields[1]&64)!=0;
+                bool finish=(fields[1]&32)!=0;
+                int code=fields[1]&31;
+                if(detail || tile!=Tile.CustomBlock || fields[0]>=VillagePlan.Names.Length || finish && (!access || fields[0]>=VillagePlan.Colony) ||
+                    (tiered || access) && tiered!=VillagePlan.Workplace(fields[0]) || code>=3*(tiered?VillagePlan.MaxLevel(fields[0]):3))
                     throw new InvalidDataException("Invalid building part");
-                var layout=VillagePlan.For(fields[0],fields[1]%3,1+fields[1]/3);
+                var layout=VillagePlan.For(fields[0],code%3,1+code/3,tiered || access,access,finish);
                 if(!layout.Shapes.TryGetValue(new(fields[2]-64,fields[3]-64,fields[4]-64),out shape))
                     throw new InvalidDataException("Unknown building part");
             }else if(detail){

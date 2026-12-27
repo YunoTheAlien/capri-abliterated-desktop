@@ -5,7 +5,13 @@ namespace BlockPlacer.Gameplay;
 public sealed partial class ExplorerState
 {
     public string? InventoryName {get;set;}
-    public sealed record Ingredient(int Count,params Tile[] Choices);
+    public sealed record Ingredient(int Count,params Tile[] Choices){
+        // Keep the unit when the player narrows a fuel slot to one material.
+        public bool Heat {get;init;}=Choices.Contains(FuelPortion);
+        public int Units(Tile t)=>Heat?Fuel.Value(t):1;
+        public int Available(Dictionary<Tile,int> stock)=>(int)Math.Min(100000000L,
+            Choices.Sum(t=>(long)Units(t)*stock.GetValueOrDefault(t)));
+    }
     public sealed record Formula(Tile Station,int Output,int Milliseconds,params Ingredient[] Parts){
         // Reusable tools must be carried. Only Parts participate in payment.
         public Tile[] Tools {get;init;}=[];
@@ -25,8 +31,13 @@ public sealed partial class ExplorerState
         [Hatchet]=HandTool(Spot,350,FlintAxeHead,IronAxeHead,SteelAxeHead,RunedAxeHead),
         [Spear]=HandTool(Spot,640,FlintPoint,CopperPoint,IronPoint,SteelPoint,RunedPoint),
         [Hoe]=HandTool(Spot,420,FlintHoeHead,CopperHoeHead,IronHoeHead),
-        [StandingBucket]=new(Table,1,800,new(3,Planks),new(1,Bark,Fibre)),
-        [RainBarrel]=new(Table,1,1200,new(6,Planks),new(2,Bark,Fibre)),
+        [Charcoal]=new(Oven,2,2000,new Ingredient(2,Forest.Logs),new(1,Planks,FuelPortion,CoalPiece,Coke)),
+        [Retort]=new(Table,1,1600,new(2,Brick),new(1,IronIngot),new(2,Rivets)),
+        // Feed coal stays separate from the firing fuel.
+        [Coke]=new(Forge,2,3200,new(3,CoalPiece),new(1,Planks,FuelPortion,Charcoal)){Tools=[Retort]},
+        [SealingPitch]=new(Oven,3,1700,new(2,Bark),Fuel.Oven()){Tools=[Retort]},
+        [StandingBucket]=new(Table,1,800,new(3,Planks),new(1,Bark,Fibre,SealingPitch)),
+        [RainBarrel]=new(Table,1,1200,new(6,Planks),new(2,Bark,Fibre,SealingPitch)),
         [Clippers]=new(Spot,1,1100,new(2,Flint),new(1,Bark,Fibre,Litter),new(2,Stick)),
         [Planks]=new(Spot,2,700,new Ingredient(1,Forest.Logs)),
         [Stick]=new(Spot,4,480,new Ingredient(1,Planks)),
@@ -42,16 +53,20 @@ public sealed partial class ExplorerState
         [Shingle]=new(Table,2,850,new Ingredient(2,Planks)),
         [Oven]=new(Spot,1,1800,new(1,Cobble),new(3,Clay)),
         [Flour]=new(Spot,2,800,new Ingredient(2,Wheat)),
-        [Bread]=new(Oven,1,1900,new(1,Flour),new(1,Planks,CoalPiece)),
-        [BerryTart]=new(Oven,1,2100,new(1,Flour),new(2,Berries),new(1,Planks,CoalPiece)),
-        [ApplePie]=new(Oven,1,2300,new(1,Flour),new(2,Apple),new(1,Planks,CoalPiece)),
-        [MushroomPie]=new(Oven,1,2200,new(1,Flour),new(2,Mushroom),new(1,Planks,CoalPiece)),
-        [LooseBrick]=new(Oven,4,1700,new(2,Clay),new(1,Planks,CoalPiece)),
+        [Bread]=new(Oven,1,1900,new(1,Flour),Fuel.Oven()),
+        [BerryTart]=new(Oven,1,2100,new(1,Flour),new(2,Berries),Fuel.Oven()),
+        [ApplePie]=new(Oven,1,2300,new(1,Flour),new(2,Apple),Fuel.Oven()),
+        [MushroomPie]=new(Oven,1,2200,new(1,Flour),new(2,Mushroom),Fuel.Oven()),
+        [LooseBrick]=new(Oven,4,1700,new(2,Clay),Fuel.Oven()),
         [Forge]=new(Table,1,2600,new(2,Brick),new(1,Cobble),new(2,Clay)),
-        [Glass]=new(Forge,1,2400,new(3,Sand,Shard),new(1,CoalPiece)),
-        [IronIngot]=new(Forge,1,2300,new(1,RawIron,IronGrit),new(1,CoalPiece)),
-        [CopperIngot]=new(Forge,1,1800,new(1,RawCopper,CopperGrit),new(1,CoalPiece)),
-        [GoldIngot]=new(Forge,1,2000,new(1,RawGold,GoldGrit),new(1,CoalPiece)),
+        [Glass]=new(Forge,1,2400,new(3,Sand,Shard),Fuel.Forge()),
+        [IronIngot]=new(Forge,1,2300,new(1,RawIron,IronGrit),Fuel.Forge()),
+        [CopperIngot]=new(Forge,1,1800,new(1,RawCopper,CopperGrit),Fuel.Forge()),
+        [TinIngot]=new(Forge,1,1650,new(1,RawTin,TinGrit),Fuel.Forge()),
+        [ZincIngot]=new(Forge,1,1850,new(1,RawZinc,ZincGrit),Fuel.Forge()),
+        [SilverIngot]=new(Forge,1,2000,new(1,RawSilver,SilverGrit),Fuel.Forge()),
+        [NickelIngot]=new(Forge,1,2450,new(1,RawNickel,NickelGrit),Fuel.Forge()),
+        [GoldIngot]=new(Forge,1,2000,new(1,RawGold,GoldGrit),Fuel.Forge()),
         [IronPick]=HandTool(Forge,800,IronPickHead,CopperPickHead,SteelPickHead,RunedPickHead),
         [Shovel]=HandTool(Table,800,IronShovelHead,CopperShovelHead,SteelShovelHead,RunedShovelHead),
         [SoulCrystal]=new(Spot,1,950,new(2,Flint),new(1,Clay),new(1,Berries)),
@@ -65,11 +80,11 @@ public sealed partial class ExplorerState
         [BarkPaper]=new(Spot,2,650,new(1,Bark),new(1,Fibre)),
         [BreedingBook]=new(Spot,1,950,new(2,BarkPaper),new(1,Fibre)),
         [RiverKite]=new(Table,1,1000,new(1,BarkPaper),new(2,Stick),new(1,Fibre)),
-        [CupGame]=new(Oven,1,1300,new(2,Clay),new(1,Pebble),new(1,Planks,CoalPiece)),
+        [CupGame]=new(Oven,1,1300,new(2,Clay),new(1,Pebble),Fuel.Oven()),
         [LanternFrame]=new(Table,1,850,new(2,Stick),new(1,Fibre)),
-        [Roast]=new(Oven,1,1800,new(1,RawMeat),new(1,Planks,CoalPiece)),
-        [VegetableSoup]=new(Oven,1,2000,new(1,Carrot),new(1,Potato),new(1,Planks,CoalPiece)),
-        [MeatStew]=new(Oven,1,2600,new(1,RawMeat),new(1,Carrot),new(1,Potato),new(1,Planks,CoalPiece)),
+        [Roast]=new(Oven,1,1800,new(1,RawMeat),Fuel.Oven()),
+        [VegetableSoup]=new(Oven,1,2000,new(1,Carrot),new(1,Potato),Fuel.Oven()),
+        [MeatStew]=new(Oven,1,2600,new(1,RawMeat),new(1,Carrot),new(1,Potato),Fuel.Oven()),
         [CopperRoof]=new(Table,3,1200,new(1,CopperIngot),new(2,Planks)),
         [JoinerBench]=new(Table,1,950,new(4,Planks),new(2,Stick),new(1,Flint)),
         [Stonecutter]=new(Table,1,1100,new(3,Cobble),new(2,Planks),new(1,IronIngot)),
@@ -82,7 +97,7 @@ public sealed partial class ExplorerState
         var parts=recipe.Parts.ToArray();
         foreach(var (slot,material) in selected){
             if(slot<0 || slot>=parts.Length || !parts[slot].Choices.Contains(material))return null;
-            parts[slot]=new Ingredient(parts[slot].Count,material);
+            parts[slot]=parts[slot] with{Choices=[material]};
         }
         return recipe with {Parts=parts,Output=recipe.Yields?[parts[0].Choices[0]]??recipe.Output};
     }
@@ -104,7 +119,8 @@ public sealed partial class ExplorerState
     public bool MoveStock(Valley land,Cell at,Tile item,bool take,int count){
         if(count<1 || Creative || !land.NearStorage(Eye(),at) || land.Contents(at) is not { } store)return false;
         var from=take?store:Bag;var to=take?Bag:store;
-        if(!take && store.Count>=Valley.ChestSlots && !store.ContainsKey(item))return false;
+        if(!take && !land.AcceptsStock(at,item))return false;
+        if(!take && store.Count>=land.StorageSlots(at) && !store.ContainsKey(item))return false;
         if(!from.TryGetValue(item,out int n))return false;
         n=Math.Min(n,count);
         if(to.GetValueOrDefault(item)+n>100000000)return false;
@@ -160,18 +176,30 @@ public sealed partial class ExplorerState
     public sealed class Sources(ExplorerState owner,List<Dictionary<Tile,int>> stores){
         public int CabinetCount {get;init;}
         public int NearbyCount=>stores.Count-1;
-        public int Carried(Ingredient part)=>part.Choices.Sum(t=>owner.Bag.GetValueOrDefault(t));
+        public int Carried(Ingredient part)=>part.Available(owner.Bag);
         public int Available(Ingredient part)=>(int)Math.Min(100000000L,
-            stores.Sum(b=>part.Choices.Sum(t=>(long)b.GetValueOrDefault(t))));
+            stores.Sum(b=>(long)part.Available(b)));
         // Walk stacks in payment order for both the preview and the actual craft.
         internal IEnumerable<(Dictionary<Tile,int> Store,Tile Item,int Count)> Take(Ingredient part,int units){
-            foreach(var store in stores)foreach(var t in part.Choices){
-                int n=Math.Min(units,store.GetValueOrDefault(t));
+            foreach(var store in stores)foreach(var t in part.Heat?Fuel.Priority(part.Choices):part.Choices){
+                int n=Math.Min(part.Heat?Fuel.Pieces(t,units):units,store.GetValueOrDefault(t));
                 if(n<=0)continue;
                 yield return (store,t,n);
-                units-=n;
-                if(units==0)yield break;
+                units-=n*part.Units(t);
+                if(units<=0)yield break;
             }
+        }
+        // A saved order owns its entire deposit, including older orders
+        // loaded before whole lumps were worth multiple firings.
+        internal bool CanReturnFuel(Formula recipe,int count,bool deposited=false){
+            foreach(var part in recipe.Parts){
+                if(!part.Heat)continue;
+                int needed=part.Count*count;
+                long returned=deposited?Available(part):Take(part,needed).Sum(s=>s.Count*part.Units(s.Item));
+                long spent=deposited?0:Take(part,needed).Where(s=>s.Store==owner.Bag && s.Item==FuelPortion).Sum(s=>s.Count);
+                if(owner.Bag.GetValueOrDefault(FuelPortion)-spent+returned-needed>100000000)return false;
+            }
+            return true;
         }
         public Tile First(Ingredient part){
             foreach(var stack in Take(part,1))return stack.Item;
@@ -211,19 +239,27 @@ public sealed partial class ExplorerState
         }
         public bool Ready(Tile item)=>Recipes.TryGetValue(item,out var r) && Capacity(item,r)>0;
         // Preview the first unit of this batch, not the oldest tool in the bag.
-        internal ToolStats? Pay(Formula recipe,int count,Tile output=Air,Tile[][]? order=null){
+        internal ToolStats? Pay(Formula recipe,int count,Tile output=Air,Tile[][]? order=null,bool deposited=false){
             var rows=FittedPart.Track(output)?new List<PartRun>[recipe.Parts.Length]:null;
             for(int i=0;i<recipe.Parts.Length;i++){
                 var part=recipe.Parts[i];
                 List<PartRun>? paid=rows==null?null:rows[i]=[];
-                var stacks=order==null?Take(part,count*part.Count):
+                int heat=0;
+                var stacks=order==null?Take(part,deposited && part.Heat?Available(part):count*part.Count):
                     order[i].Select(t=>(Store:stores[0],Item:t,Count:1));
                 foreach(var (store,t,n) in stacks){
+                    if(part.Heat)heat+=n*part.Units(t);
                     if(store==owner.Bag)owner.Spend(t,n,paid);
                     else{
                         FittedStock.Remove(store,t,n,paid);
                         if((store[t]-=n)==0)store.Remove(t);
                     }
+                }
+                if(part.Heat){
+                    int used=count*part.Count;
+                    if(heat>used)owner.Give(FuelPortion,heat-used);
+                    // Fitted items record the portions spent, never a whole lump per item.
+                    if(rows!=null)rows[i]=[new(new(FuelPortion),used)];
                 }
             }
             if(rows==null)return null;
@@ -243,7 +279,7 @@ public sealed partial class ExplorerState
     internal bool Produce(Valley land,Tile item,int count,bool chestsFirst,Formula recipe,out ToolStats? tool){
         tool=null;
         var sources=Supplies(land,true,chestsFirst);
-        if(count>sources.Capacity(item,recipe))return false;
+        if(count>sources.Capacity(item,recipe) || !sources.CanReturnFuel(recipe,count))return false;
         int output=checked((int)sources.OutputFor(recipe,count));
         tool=sources.Pay(recipe,count,item);
         Give(item,output);

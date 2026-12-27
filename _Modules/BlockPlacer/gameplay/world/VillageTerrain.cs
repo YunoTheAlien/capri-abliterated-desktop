@@ -27,9 +27,10 @@ public sealed partial class Valley
         var fills=new List<SiteCut>();
         foreach(var foot in Ground(at,plan)){
             if(Lot(foot)!=null)return "Overlaps another building";
-            if(parcel.Design==VillagePlan.Mine && foot.Z<at.Z-6)continue;
             var baseCell=foot+new Cell(0,-1,0);
             var ground=Block(baseCell);
+            if(ground==DirtPath)return "Keep the road clear";
+            if(parcel.Design==VillagePlan.Mine && foot.Z<at.Z-6)continue;
             if(!Base(ground)){
                 if(plan.Tunnel.Contains(Relative(baseCell,at)) || quarry)return "Choose a level entrance";
                 if(DeepFill(baseCell,at,players,fills) is string hole)return hole;

@@ -314,6 +314,9 @@ Local fallback	Lokalny tryb awaryjny
 Fallback list	Lista trybu awaryjnego
 Refresh · {n} found	Odśwież · znaleziono {n}
 Fallback brain	Tarczowa awaryjna
+MCP LINK	ŁĄCZE MCP
+Game link	Łącze gry
+Copy link command	Kopiuj polecenie łącza
 Brains in use	Używane tarcze
 No cloud	Bez chmury
 No local	Bez lokalnego
@@ -608,3 +611,5 @@ Lying	Leżąc
 Moves	Ruchy
 Push to talk	Naciśnij, aby mówić
 Voice activation	Aktywacja głosowa
+On demand	Na żądanie
+Type / Talk bar	Pasek tekstu i mowy

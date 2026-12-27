@@ -64,6 +64,7 @@ namespace DesktopNeon
         {
             get
             {
+                if (ModsOff.RetiredTown(Folder) || ModsOff.RetiredTown(Id)) return false;
                 if (NativeGameId(Folder) || NativeGameId(Id))
                 {
                     if (WebSha != null || WebSize != 0 || WebManifest != null) return false;
@@ -81,7 +82,6 @@ namespace DesktopNeon
             {
                 case "block-placer": return "BlockPlacer";
                 case "neoni-house": return "NeoniHouse";
-                case "neoni-town": return "NeoniTown";
                 case "neoni-world": return "neoniWorld";
                 default: return null;
             }
@@ -149,7 +149,7 @@ namespace DesktopNeon
         private static readonly Regex PreviewFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/preview\.png$");
         private static readonly Regex WebFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/web\.zip$");
         private static readonly Regex ArtFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/art\.zip$");
-        private static readonly Regex GameFile = new Regex(@"^mods/(block-placer|neoni-house|neoni-town|neoni-world)/game\.zip$");
+        private static readonly Regex GameFile = new Regex(@"^mods/(block-placer|neoni-house|neoni-world)/game\.zip$");
         internal const long LargestWeb = Largest;
         private static readonly Regex ReadmeFile = new Regex(@"^mods/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/((?i:README\.md))$");
         // The README lines View has read this session, by folder. Reads finish on worker threads, so it's locked.
@@ -1180,6 +1180,8 @@ namespace DesktopNeon
             if (read(old + "," + pair("neoni", "web.zip") + "," + pair("neon-town", "web.zip") +
                      "," + pair("neoni-town", "web.zip") + "," + pair("neoni-dive", "web.zip")).Count != 0 ||
                 read(game + "," + entry("block-placer/web.zip")).Count != 0 ||
+                read(pair("neoni-town", "game.zip") + "," + entry("neoni-dive/neoni-dive.neon-code")).Count != 0 ||
+                read(pair("neoni-world", "game.zip")).Count != 1 ||
                 read(entry("block-placer/block-placer.neon-code")).Count != 0 ||
                 read(pair("ordinary", "web.zip")).Count != 1)
                 throw new Exception("Unexpected game or web listing");

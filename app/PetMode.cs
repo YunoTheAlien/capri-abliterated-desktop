@@ -38,6 +38,7 @@ namespace DesktopNeon
                 petHidden = hidden;
                 hidden = false;
                 petDocked = true;
+                drawnClip = null; // The well needs a first frame even when the desktop pose is unchanged.
                 if (box.Visible) box.Hide();
                 pill.Hide();
                 Hide();
@@ -48,6 +49,7 @@ namespace DesktopNeon
             else
             {
                 petDocked = false;
+                drawnClip = null;
                 if (petHidden) { petHidden = false; ApplyHidden(true); }
                 else if (!hidden && !docked)
                 {
@@ -456,8 +458,8 @@ namespace DesktopNeon
                 settle();
                 if (Visible || !hidden) wrong.Add("closing Tamagotchi mode while she was hidden showed her");
                 // Hidden before it opens: she is drawn in the well all the same, and stays hidden once it closes.
-                mainframe.ShowPetMode(true);
                 taken = mainframe.PetFramesTaken;
+                mainframe.ShowPetMode(true);
                 settle();
                 if (!petDocked || Visible || mainframe.PetFramesTaken == taken) wrong.Add("Tamagotchi mode opened while she was hidden drew nothing into the well");
                 mainframe.ShowPetMode(false);

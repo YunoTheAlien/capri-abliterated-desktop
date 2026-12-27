@@ -35,7 +35,7 @@ public sealed partial class WorkshopWindow
     }
     static Image StatIcon(int i,int size=17)=>i<6?Sprite("stats-condition",i,size):Sprite("stats-secondary",i-6,size);
     internal static bool CoversTameChest(int item)=>item>=0 && item<coats.Length && coats[item].CoversChest;
-    static Viewport3D CoatIcon(int i,int size)=>LandView.FittingIcon(Chest,i,size);
+    static Image CoatIcon(int i,int size)=>LandView.FittingIcon(Chest,i,size);
     int[] Totals(int? change=null)=>OutfitTotals(hidden,zone==Chest?change??settings.Coat:settings.Coat,change==null?null:zone);
     static int[] OutfitTotals(HashSet<string> hidden,int coat,string? preview=null){
         var result=(int[])baseline.Clone();
@@ -184,6 +184,7 @@ public sealed partial class WorkshopWindow
     }
     static Button GearChoice(FrameworkElement icon,string name,string full,bool selected,Action choose){
         var choice=new DockPanel();
+        icon.Margin=new Thickness(1,0,7,0);
         choice.Children.Add(icon);
         choice.Children.Add(Compact(name,14,selected?gold:bright));
         var button=Pick(choice,choose,selected);
@@ -201,7 +202,7 @@ public sealed partial class WorkshopWindow
     static Button PanelTab(FrameworkElement icon,string name,bool selected,Action select,bool compact=false){
         var label=Line();
         label.Children.Add(icon);
-        var title=Compact(name,14,bright,true);
+        var title=Compact(name,compact?13:14,bright,true);
         if(compact)title.Margin=new Thickness(2,0,0,0);
         label.Children.Add(title);
         var tab=Pick(label,()=>{if(!selected)select();},selected);

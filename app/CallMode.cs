@@ -721,6 +721,7 @@ namespace DesktopNeon
         private void CallSaid(string who, string words)
         {
             if (!CallModeOn || string.IsNullOrWhiteSpace(words)) return;
+            if (who == "CAPRI") AudioLine(words, "call-caption", answerTurn, audioTurn);
             if (callCaptions.Count > 0 || callCaptionRun && DateTime.UtcNow < callCaptionAt)
             {
                 callCaptions.Enqueue(new CallPart { FromCall = who == CallApps.Current.Caption, Who = who, Words = words.Trim(), At = who == "CAPRI" ? -1 : 0 });

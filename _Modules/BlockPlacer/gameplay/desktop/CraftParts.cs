@@ -66,6 +66,7 @@ public sealed partial class WorkshopWindow
         FlintPickHead or FlintAxeHead or Flint or IronIngot=>"Head",Stick=>"Handle",Bark=>"Binding",Log=>"Timber",Planks=>"Fuel",Sand=>"Glass mix",_=>Label(material)
     };
     string PartName(ExplorerState.Ingredient slot){
+        if(slot.Heat)return "Fuel";
         var material=slot.Choices[0];
         return (product,material) switch{
             (Spear,FlintPoint)=>"Point",
@@ -138,7 +139,7 @@ public sealed partial class WorkshopWindow
             int need=cost.Count*quantity;
             var chosenMaterial=selectedParts.GetValueOrDefault(partIndex);
             bool auto=kind==Air;
-            var option=auto?cost:new ExplorerState.Ingredient(cost.Count,kind);
+            var option=auto?cost:cost with{Choices=[kind]};
             int have=stock.Available(option),pack=stock.Carried(option);
             string title=auto?"Auto":Label(kind);
             bool current=chosenMaterial==kind || cost.Choices.Length==1;
@@ -160,6 +161,7 @@ public sealed partial class WorkshopWindow
             string origin=auto?"Any compatible mix":have==0?WhereFound(kind):
                 have==pack?$"{pack} in pack":$"{pack} pack · {have-pack} chest";
             if(origin=="")origin=ExplorerState.Recipes.TryGetValue(kind,out var r)?StationName(r.Station):"Missing";
+            if(!auto && cost.Heat)origin=$"{Fuel.Value(kind)} per piece · {have} firings";
             if(!auto && partIndex==0 && ExplorerState.Recipes[product].Yields is { } yields)
                 origin=$"Makes {yields[kind]}  ·  {origin}";
             if(!auto || !dense)description.Children.Add(Compact(origin,12,muted));

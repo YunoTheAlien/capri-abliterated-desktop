@@ -296,6 +296,7 @@ namespace DesktopNeon
                 shut.Left = right - Z(54);
                 grow.Bounds = new Rectangle(right - Z(84), shut.Top, shut.Width, shut.Height);
                 tuck.Bounds = new Rectangle(right - Z(114), shut.Top, shut.Width, shut.Height);
+                KeysByClose(this, Zoom);
                 // The page stays inside the frame's rails, as her plates and bands do, so none of it sits under her edge.
                 int rim = Armour.On ? (int)Math.Ceiling(Armour.Inside * Zoom) : Z(3);
                 well.Bounds = new Rectangle(rim, Z(Bar), ClientSize.Width - 2 * rim, ClientSize.Height - Z(Bar) - rim);

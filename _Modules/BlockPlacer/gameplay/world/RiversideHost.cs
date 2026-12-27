@@ -151,6 +151,7 @@ public sealed class RiversideClient(RiversideInvite invite) : IAsyncDisposable
         static bool ValidPose(ExplorerPose? pose){
             if(pose==null || !float.IsFinite(pose.X+pose.Y+pose.Z+pose.Pitch+pose.Yaw) || !Items.Known(pose.Held))return false;
             if(pose.Fitting is not {} fitting)return true;
+            if(pose.Held==Tile.ChestTrolley)return fitting.Head==Tile.Chest && fitting.Hilt==default && fitting.Finish==null;
             return fitting.Finish is {} finish?BoundaryParts.Supports(pose.Held) && fitting.Head==Tile.Air &&
                 finish.Valid && finish.For(pose.Held)==finish:ToolStats.Modular(pose.Held) && ToolStats.Edge(fitting.Head).Life>0;
         }
@@ -177,7 +178,7 @@ public sealed class RiversideClient(RiversideInvite invite) : IAsyncDisposable
             reply.View.Impact is {} hit && !hit.Valid(reply.View.Tick) ||
             reply.View.OtherImpact is {} strike && !strike.Valid(reply.View.Tick) ||
             reply.View.Tracks is {Length:0 or >RiversideRails.Limit} ||
-            reply.View.Rail is {} focus && (!focus.Valid() || reply.View.Self.Held is not (Tile.FreightRail or Tile.CoveredRun or Tile.BuilderHammer)) ||
+            reply.View.Rail is {} focus && (!focus.Valid() || Valley.FuelDistance(reply.View.Self.Held)==0 && reply.View.Self.Held is not (Tile.FreightRail or Tile.CoveredRun or Tile.BuilderHammer)) ||
             reply.View.Belts is {} belts && (belts.Length>Valley.BeltLimit || belts.Length%4!=0) ||
             reply.View.Conveyor is {} conveyor && !conveyor.Valid() ||
             reply.View.Tools is {} tools && (tools.Length>StockRoom.ToolLookLimit ||
@@ -190,7 +191,7 @@ public sealed class RiversideClient(RiversideInvite invite) : IAsyncDisposable
             reply.View.Selected is <0 or >9 || reply.View.BarCounts?.Length!=ExplorerState.BindingCount ||
             reply.View.MaxHealth<1 || reply.View.Edits==null || reply.View.Residents==null || reply.View.Residents.Length>16 ||
             reply.View.Site is {} site && (site.Plan==null || (uint)site.Plan.Design>=VillagePlan.Names.Length ||
-                site.Plan.Style is <0 or >2 || site.Plan.Level is <1 or >3 || site.Phase is {} phase && !Enum.IsDefined(phase)) ||
+                site.Plan.Style is <0 or >2 || site.Plan.Level<1 || site.Plan.Level>VillagePlan.MaxLevel(site.Plan.Design) || site.Phase is {} phase && !Enum.IsDefined(phase)) ||
             reply.Result.Visit is {} visit && (visit.Look is <0 or >=Tenant.Generated || visit.Hearts is <0 or >Tenant.TownHearts ||
                 visit.Social is {} social && !social.Valid() ||
                 visit.Evening is {} invite && (!invite.Valid() || invite.Day!=visit.Day) ||
@@ -202,6 +203,7 @@ public sealed class RiversideClient(RiversideInvite invite) : IAsyncDisposable
                 visit.Break is {} pause && (visit.Work!=null || string.IsNullOrWhiteSpace(pause.Friend) ||
                     string.IsNullOrWhiteSpace(pause.Task) || !VillagePlan.Names.Contains(pause.Place)) ||
                 visit.Work?.Stalls is {} stalls && (!stalls.Valid() || stalls.Day!=visit.Day) ||
+                visit.Work?.Pets is {} pets && (visit.Job!=VillagePlan.Trainer || pets.Length>3 || pets.Any(a=>a==null || !a.Valid)) ||
                 visit.Work?.Joinery is {} shelfNews && !shelfNews.Valid() ||
                 visit.Work?.Special is {} special && (!special.Valid(visit.Look) || special.Who!=visit.Id ||
                     special.Job!=visit.Job || special.Day!=visit.Day) ||

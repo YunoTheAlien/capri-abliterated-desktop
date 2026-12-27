@@ -10,6 +10,9 @@ public sealed class Settlement
     public List<Tenant> Available {get;init;}=[];
     public Tenant? Arrival {get;set;}
     public bool ReceivedVisitor {get;set;}
+    // A detached plot retains its own staff and inventory until the player links it again.
+    [JsonInclude] public long Treasury {get;internal set;}
+    [JsonInclude] public bool Detached {get;internal set;}
     [JsonInclude] public Guid? MovingGuest {get;internal set;}
     [JsonInclude] public long? NextArrivalDay {get;internal set;}
     [JsonInclude] public TableVisit? Visit {get;internal set;}
@@ -67,35 +70,67 @@ public sealed partial class Valley
         settlements.Add(village.Id,village);
         return village;
     }
+    Settlement? Destination(Cell front,VillageLot? parent,int? builder,Settlement? homeTown)=>
+        homeTown??(parent!=null?VillageOf(parent):Villages
+            .Where(v=>!v.Detached && (InRange(v.Centre,front,40) || InVillageArea(v,front)) && (builder==null || v.Manager==null || v.Manager==builder))
+            .MinBy(v=>Vector3.DistanceSquared(front.Centre,v.Centre.Centre)));
     void JoinVillage(VillageLot lot,VillageLot? parent=null,int? builder=null,Settlement? homeTown=null){
         // Resolve once, never rebuild groups from proximity when claiming.
-        var village=homeTown??(parent!=null?VillageOf(parent):Villages
-            .Where(v=>(InRange(v.Centre,lot.Front,40) || InVillageArea(v,lot.Front)) && (builder==null || v.Manager==null || v.Manager==builder))
-            .MinBy(v=>Vector3.DistanceSquared(lot.Front.Centre,v.Centre.Centre)));
+        var village=Destination(lot.Front,parent,builder,homeTown);
         if(village!=null && Lot(village.Centre)?.VillageId!=village.Id)village.Centre=lot.Front;
-        lot.VillageId=(village??Found(lot.Front)).Id;
+        if(village!=null)village.Detached=false;
+        village??=Found(lot.Front);
+        lot.VillageId=village.Id;
+        village.Treasury+=lot.Parcel.PackedTreasury;
+        lot.Parcel.PackedTreasury=0;
     }
     // A building joins any village by choice, at any distance. Only an independent
     // village or the player's own can take it or give it up.
-    public bool CanConnect(VillageLot lot,int seat)=>Lot(lot.Front)==lot && Joinable(VillageOf(lot),seat) && Villages.Count(v=>Joinable(v,seat))>1;
+    public bool CanConnect(VillageLot lot,int seat)=>Lot(lot.Front)==lot && Joinable(VillageOf(lot),seat) && Villages.Any(v=>!v.Detached && v.Id!=lot.VillageId && Joinable(v,seat));
+    public bool CanDisconnect(VillageLot lot,int seat)=>seat is 0 or 1 && Lot(lot.Front)==lot &&
+        lot.Phase==BuildPhase.Open && VillageOf(lot) is {Detached:false} village && Joinable(village,seat) &&
+        Members(village).Skip(1).Any();
+    public bool Disconnect(VillageLot lot,int seat){
+        if(!CanDisconnect(lot,seat))return false;
+        var separate=Found(lot.Front);
+        if(!Connect(lot,separate,seat)){settlements.Remove(separate.Id);return false;}
+        separate.Detached=true;
+        return true;
+    }
+    // A building outside town starts as a one-site settlement. Discovery belongs
+    // to the plot, so a new building on the same ground starts undiscovered.
+    public IEnumerable<VillageLot> DiscoveredSites(Settlement destination,int seat){
+        if(seat is <0 or >1 || !Known(destination) || !Joinable(destination,seat))yield break;
+        var singles=lots.GroupBy(l=>l.VillageId).Where(g=>g.Key!=destination.Id && g.Count()==1);
+        foreach(var group in singles){
+            var site=group.First();
+            if((site.SeenBy & (1<<seat))!=0 && site.Phase==BuildPhase.Open && VillageOf(site).Manager==null &&
+                site.Community==null && !VillagePlan.Hall(site.Parcel.Design))yield return site;
+        }
+    }
     bool Joinable(Settlement village,int seat)=>village.Manager==null || village.ManagedBy(seat);
     public bool Connect(VillageLot lot,Settlement village,int seat){
-        if(Lot(lot.Front)!=lot || !Known(village) || lot.VillageId==village.Id)return false;
+        if(seat is <0 or >1 || Lot(lot.Front)!=lot || !Known(village) || village.Detached || lot.VillageId==village.Id)return false;
         var old=VillageOf(lot);
         if(!Joinable(old,seat) || !Joinable(village,seat))return false;
+        if(Lot(village.Centre)?.VillageId!=village.Id)village.Centre=lot.Front;
         lot.VillageId=village.Id;
-        if(lot.Community!=null)lot.Community=village.Centre;
+        if(lot.Community!=null)lot.Community=lot.Front==village.Centre?null:village.Centre;
         foreach(var t in lot.Staff)t.Call=null;
         if(old.Centre!=lot.Front)return true;
         var next=Members(old).OrderByDescending(l=>l.Grow).ThenByDescending(l=>l.Phase==BuildPhase.Open).FirstOrDefault();
         if(next==null){
             // As when the last building is taken down: a village without buildings is kept only
             // for its residents. An arriving guest alone cannot hold it, and would not load.
+            village.Treasury+=old.Treasury;old.Treasury=0;
             if(old.Available.Count==0)settlements.Remove(old.Id);
             return true;
         }
         old.Centre=next.Front;
-        foreach(var l in Members(old))if(l.Community==lot.Front)l.Community=l==next?null:next.Front;
+        foreach(var l in Members(old)){
+            if(l.Community==lot.Front)l.Community=l==next?null:next.Front;
+            foreach(var t in l.Staff)t.Call=null;
+        }
         return true;
     }
     void Depart(VillageLot lot){
@@ -103,6 +138,7 @@ public sealed partial class Valley
         if(village.Centre!=lot.Front)return;
         var next=Members(village).OrderByDescending(l=>l.Grow).ThenByDescending(l=>l.Phase==BuildPhase.Open).FirstOrDefault();
         if(next==null){
+            lot.Parcel.PackedTreasury=village.Treasury;village.Treasury=0;
             if(village.Available.Count==0)settlements.Remove(village.Id);
             return;
         }
@@ -129,7 +165,7 @@ public sealed partial class Valley
         var known=lots.SelectMany(l=>l.Staff).Select(t=>t.Identity).ToHashSet();
         var moving=new HashSet<Guid>();
         foreach(var village in saved){
-            if(village==null || village.Id==Guid.Empty || village.Manager is <0 or >1 ||
+            if(village==null || village.Treasury is <0 or >1000000000000000 || village.Id==Guid.Empty || village.Manager is <0 or >1 ||
                village.NextArrivalDay<0 || village.MovingGuest is {} id && (id==Guid.Empty || !moving.Add(id) || village.NextArrivalDay!=null) ||
                (village.MovingGuest!=null || village.NextArrivalDay!=null) && (!village.ReceivedVisitor || village.Arrival!=null) ||
                village.TableClock is <0 or >=60000 || village.SharedTables<0 || village.LastFishingDay<0 ||
@@ -167,7 +203,7 @@ public sealed partial class Valley
     }
     public bool Claim(Settlement village,int seat){
         if(!Known(village) || seat is not (0 or 1) || village.Manager!=null)return false;
-        village.Manager=seat;
+        village.Detached=false;village.Manager=seat;
         if(!village.ReceivedVisitor)Welcome(village);
         return true;
     }

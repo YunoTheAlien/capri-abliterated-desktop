@@ -379,6 +379,8 @@ namespace DesktopNeon
                 && Voice.Unsilenced(quiet) == "XD hi :<" && Voice.Unsilenced("ok **silent**:3**/silent**.") == "ok :3."
                 && Voice.Unsilenced("hey :3/silent") == "hey :3" && Voice.Unsilenced("*silent*:3*/silent* ok") == ":3 ok" && Voice.Unsilenced("**silent**:3/silent ok") == ":3 ok"
                 && Voice.Unsilenced("run it with /silent") == "run it with /silent" && Voice.Spoken("hey **silent**:3/silent there") == "hey there"
+                && Voice.Unsilenced(" /SILENT Hello") == "Hello" && Voice.Spoken("/silent Here I am.") == "Here I am."
+                && Brain.Clean("/silent Good morning.") == "Good morning." && Voice.Unsilenced("/silent/file") == "/silent/file"
                 && Voice.Spoken(Brain.Clean("**silent**:3**/silent** Look at that, *waves* disaster.")) == "Look at that, disaster.";
             bool kept = Said.SameTokens("a **silent**x**/silent**", "b **silent**x**/silent**") && !Said.SameTokens("a **silent**x**/silent**", "b x");
             if (!spoken || !kept) throw new Exception("A silent part or a face reached her voice, or its marks reached her bubble: spoken " + spoken + " (" + Voice.Spoken(quiet) + " / " + Voice.Unsilenced(quiet) + "), translation " + kept);
@@ -666,7 +668,7 @@ namespace DesktopNeon
             try
             {
                 Mood.Feel(0, 30);
-                CalledOn("Capri, are you there?");
+                CalledOn(Brain.HerName + ", are you there?");
                 bool cold = nameCalledAt < 0;
                 Mood.Feel(30, 0);
                 CalledOn("what time is it");
@@ -675,13 +677,13 @@ namespace DesktopNeon
                 string opened = null;
                 for (int i = 0; i < 40 && opened == null; i++)
                 {
-                    CalledOn("Capri, what time is it?");
+                    CalledOn(Brain.HerName + ", what time is it?");
                     string said = NameLine(7, "It's three.");
                     if (said != "It's three.") opened = said;
                 }
-                CalledOn("Capri, again?");
+                CalledOn(Brain.HerName + ", again?");
                 string rested = NameLine(7, "Still three.");
-                CalledOn("Capri?");
+                CalledOn(Brain.HerName + "?");
                 string other = NameLine(8, "Not a reply.");
                 if (!cold || !unnamed || opened == null || !opened.EndsWith(" It's three.", StringComparison.Ordinal) || !name.Exists(one => opened.StartsWith(one.TrimEnd('.'), StringComparison.Ordinal)) || rested != "Still three." || other != "Not a reply.")
                     throw new Exception("A line from said my name didn't open her reply only right after her name while she's very willing, once in two hours: cold " + cold + ", unnamed " + unnamed + ", opened " + opened + ", rested " + rested + ", other " + other);

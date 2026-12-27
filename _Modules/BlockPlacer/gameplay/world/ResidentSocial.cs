@@ -99,7 +99,9 @@ public sealed partial class Valley
             if(task.Missing==Planks && person.Job==2){
                 foreach(var fuel in OvenFuel)if(Offer(fuel) is {Count:>0} option)return option;
             }else if(person.Job==3 && lot.Smelt!=Air){
-                foreach(var part in ExplorerState.Recipes[lot.Smelt].Parts)
+                var recipe=ExplorerState.Recipes[lot.Smelt];
+                if(recipe.Tools.Contains(task.Missing) && Offer(task.Missing).Count>0)return (task.Missing,1);
+                foreach(var part in recipe.Parts)
                     if(part.Choices[0]==task.Missing)
                         foreach(var material in part.Choices)
                             if(Offer(material) is {Count:>0} option)return option;

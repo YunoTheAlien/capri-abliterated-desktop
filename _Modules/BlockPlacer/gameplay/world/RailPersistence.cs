@@ -37,6 +37,15 @@ public sealed partial class Valley
                 if(source.Fleet || CleanStationName(group)!=group)throw new InvalidDataException("Invalid train group");
                 foreach(var line in stops[source.From])line.Group=group;
             }
+            if(data.QueuedStops is {} pending){
+                if(!source.Rail || source.Siding && !source.Fleet || (pending.Length==0?data.Schedule==null:!ValidStops(pending,source.From)))
+                    throw new InvalidDataException("Invalid queued orders");
+                source.QueuedStops=pending;
+            }
+            if(data.Schedule is {} schedule){
+                RestoreSchedule(source,schedule,lines,data);
+                continue;
+            }
             if(data.Journey is {} motion){
                 if(source.Home || !source.Rail || motion.Legs==null || motion.Legs.Length==0 ||
                     motion.Legs.Length>lines.Length*33 || motion.Approach==null)
@@ -75,5 +84,6 @@ public sealed partial class Valley
                 trip.Start();
             }
         }
+        RestoreCabs(lines,saved);
     }
 }

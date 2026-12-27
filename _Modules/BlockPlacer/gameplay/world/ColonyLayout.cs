@@ -8,13 +8,56 @@ public sealed partial class ColonyLayout
 {
     public sealed record Piece(Tile Tile,BlockDesign? Shape=null,bool Side=false);
     readonly int family;
+    readonly int tier;
     readonly bool district;
     Cell start;
     readonly Dictionary<Cell,Piece> cells=[];
     public IReadOnlyDictionary<Cell,Piece> Cells=>cells;
-    public ColonyLayout(int id,int style,bool district=false){
-        family=style;this.district=district;
+    public ColonyLayout(int id,int style,bool district=false,int tier=1,bool access=true){
+        family=style;this.district=district;this.tier=tier;
         if(district)DistrictPlot(id);else StylePlot(id);
+        if(access)ConnectRooms(id);
+    }
+    // Finish the passages after the shop fittings and district furniture are in place.
+    void ConnectRooms(int id){
+        switch(id){
+            case 0 or 2 when district:
+                // Lift the projecting wing's low eave over the aisle behind the bed.
+                int back=id==2?-17:-16;
+                Open(5,4,back+1);
+                Open(5,4,back+2);
+                Put(5,7,back+1,"D");Put(5,7,back+2,"D");
+                break;
+            case 6 when district:
+                Open(9,0,-12);Open(9,0,-9);break;
+            case 6:
+                Open(6,0,-5);break;
+            case 9:
+                // Keep a continuous quay past the hoist and its two mooring posts.
+                Band(2,9,-1,-4,-4,"G");
+                Band(3,3,-1,-9,-8,"G");
+                Put(2,-1,-8,"G");break;
+            case 10:
+                Open(-6,0,-5);break;
+            case 11 when !district:
+                Open(-2,0,-5);Open(2,0,-5);Open(2,0,-11);break;
+            case 17:
+                Open(6,0,-3);break;
+            case 20:
+                foreach(int x in new[]{-5,5})Put(x,3,-8,"G");
+                break;
+            case 21 when !district:
+                Open(3,0,-4);break;
+            case 22 when district:
+                Open(-3,0,-11);break;
+            case 26:
+                // Side entrances on both sides of the glass furnace.
+                Open(2,0,-12);Open(2,0,-7);break;
+            case 28:
+                Open(-3,4,-14);
+                foreach(int x in new[]{-5,5})Put(x,3,-9,"G");
+                break;
+        }
     }
     public static void FitWheel(WaterwheelDrive drive){
         drive.Fit(GearWork.Wood,new(){[GearWork.Wood]=1});
@@ -28,7 +71,7 @@ public sealed partial class ColonyLayout
             "slateL"=>new("shingles",family,1),"slateR"=>new("shingles",family,3),
             _ when choice.Key=="roofF"=>choice with {Key="shingles"},_=>choice
         };
-        cells[At(x,y,z)]=new(CustomBlock,ColonyBlocks.Design(choice));
+        cells[At(x,y,z)]=new(CustomBlock,WorkplaceStone.Dress(choice,At(x,y,z).Y,tier));
     }
     void Native(int x,int y,int z,Tile tile)=>cells[At(x,y,z)]=new(tile);
     void Band(int x,int x2,int y,int z,int z2,string key){

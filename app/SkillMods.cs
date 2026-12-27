@@ -836,7 +836,7 @@ namespace DesktopNeon
                     {
                         string prompted = new Job("Check the skill").Prompted(hands);
                         bare.Add(prompted);
-                        if (prompted != Computer.Allowing(hands)) throw new Exception("A job prompt with no skills on wasn't what it was before skills.");
+                        if (prompted != Brain.AsHer(Computer.Allowing(hands))) throw new Exception("A job prompt with no skills on wasn't what it was before skills.");
                     }
                     foreach (string prompt in bare)
                         if (prompt.Contains("Skills on in Mods") || prompt.Contains("read_skill") || prompt.Contains("read one of your skills")) throw new Exception("A prompt or tool list told her about skills with none on.");

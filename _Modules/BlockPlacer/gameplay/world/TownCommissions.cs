@@ -75,7 +75,7 @@ public sealed partial class Valley
                     if(order.Buyer!=lucy.Identity || order.Cargo!=DecorOakBookcase ||
                         lex.Till>int.MaxValue-order.Deposit || !TradeRoute(home,shop,market,id))return false;
                     lucy.ShopShelf=order.Cargo;
-                    lex.Till+=order.Deposit;lex.Order=null;
+                    Sale(shop,order.Deposit,lex);lex.Order=null;
                     RecordRun(home,courier,shop,market,order.Cargo,order.Count);
                     return true;
                 }
@@ -89,7 +89,7 @@ public sealed partial class Valley
                     int shifts=shop.Parcel.Level>=3?1:2;
                     lucy.Till-=ShelfOrder.Price;
                     lex.Till-=ShelfOrder.Cost;
-                    supplier.Till+=ShelfOrder.Cost;
+                    Sale(source,ShelfOrder.Cost,supplier);
                     Debit(bin,Planks,2);
                     lex.Order=new(lucy.Identity,MarketDay,ShelfDue(MarketDay,shifts),shifts,0,MarketDay,ShelfOrder.Price,Planks,2);
                     RecordRun(home,courier,source,shop,Planks,2);

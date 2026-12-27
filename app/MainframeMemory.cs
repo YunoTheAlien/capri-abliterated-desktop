@@ -504,7 +504,7 @@ namespace DesktopNeon
                 Brain.TopUpNotes();
                 string mended = File.ReadAllText(hurt);
                 bool slotted = mended.IndexOf("- awakeHours=\n- workHours=\n- petNames= boss\n", StringComparison.Ordinal) >= 0;
-                bool single = mended.IndexOf(">! workHours is when", StringComparison.Ordinal) == mended.LastIndexOf(">! workHours is when", StringComparison.Ordinal);
+                bool single = mended == Brain.NotesHead.Replace("- petNames=\n", "- petNames= boss\n") + "- They like cats\n";
                 string again = mended;
                 Brain.TopUpNotes();
                 if (!slotted || !single || File.ReadAllText(hurt) != again || !mended.Contains("- They like cats")) throw new Exception("A me.md missing a key wasn't mended right: back in its place " + slotted + ", its note once " + single + " / " + mended);

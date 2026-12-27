@@ -14,7 +14,10 @@ namespace BlockPlacer.Workshop;
 public sealed partial class WorkshopWindow : Window
 {
     string Region=>journey?.Land.CrystalZone==true?"Crystal Basin":"Riverside";
-    string WindowTitle=>KyotoKitchen.Joinery?"BlockPlacer · Mulberry joinery · PgUp / PgDn views · F6 entry · F7 flight":
+    static readonly int Mainline=Environment.GetCommandLineArgs().Contains("--mainline-30")?30:
+        Environment.GetCommandLineArgs().Contains("--mainline-12")?12:0;
+    static readonly bool RailTrial=Environment.GetCommandLineArgs().Contains("--rail-world");
+    string WindowTitle=>Mainline!=0?$"BlockPlacer · Mainline {Mainline} · M → Train map":RailTrial?"BlockPlacer · Freight valley · Map → Train map":KyotoKitchen.Joinery?"BlockPlacer · Mulberry joinery · PgUp / PgDn views · F6 entry · F7 flight":
         KyotoKitchen.Quarry?"BlockPlacer · Glowpool quarry · PgUp / PgDn views · F6 path · F7 flight":
         KyotoKitchen.Smith?"BlockPlacer · Lee’s smithy · PgUp / PgDn views · F6 entry · F7 flight":
         KyotoKitchen.House?"BlockPlacer · Neoni House · PgUp / PgDn rooms · F6 entry · F7 flight":
@@ -69,6 +72,8 @@ public sealed partial class WorkshopWindow : Window
         if(FlatTour)profile=KyotoKitchen.Joinery?"NeoniJoinery01":KyotoKitchen.Quarry?"NeoniQuarry01":
             KyotoKitchen.Smith?"NeoniSmithy01":KyotoKitchen.House?"NeoniHouse04":KyotoKitchen.Active?"KyotoKitchen01":
             ColonyYard.Styles?"ColonyStyles2":"ColonyFlatworld";
+        if(RailTrial)profile="FreightValleyFuel";
+        if(Mainline!=0)profile="FreightMainlineFuel"+Mainline;
         if(check)profile="Check-"+test.ToString("N");
         using var focus=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\DesktopNeon.BlockPlacer.Focus."+profile);
         using var single=new Mutex(true,"Local\\DesktopNeon.BlockPlacer."+profile,out bool first);
@@ -142,7 +147,7 @@ public sealed partial class WorkshopWindow : Window
     internal void LoseFocus()
     {
         previewHeld.Clear();UpdateDirection();
-        down.Clear();StopWork();
+        down.Clear();sneak=default;StopWork();
         noticePanel.Visibility=Visibility.Collapsed;
         waitingFor=null;
         Send(ActionId.Blur);
@@ -156,7 +161,7 @@ public sealed partial class WorkshopWindow : Window
     void SwitchPlayer()
     {
         if(State.Page!=Page.Home || !State.Focused)return;
-        down.Clear();StopWork();
+        down.Clear();sneak=default;StopWork();
         noticePanel.Visibility=Visibility.Collapsed;
         candidate=null;gearPage=GearPage.Gear;
         ClearCompany();
@@ -167,7 +172,7 @@ public sealed partial class WorkshopWindow : Window
     internal void Navigate(ActionId action)
     {
         CancelProgramming();
-        down.Clear();StopWork();
+        down.Clear();sneak=default;StopWork();
         panel=PanelId.Home;waitingFor=null;ClearCraft();
         Send(action);
         Rebuild();

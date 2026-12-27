@@ -13,16 +13,21 @@ public sealed partial class WorkshopWindow
     sealed record MapOptions(int Zoom,bool Mobs,bool Pins,MapPin[] Places);
     MapOptions chart=new(1,true,true,[]);
     bool mapTools,mapPins;
+    System.Numerics.Vector3? mapCentre;
+    double? mapScale;
+    internal Cell MapFocus=>Cell.At(mapCentre??Walker.Feet) with{Y=Cell.At(Walker.Feet).Y};
     Cell? marker;
     string PinFile=>$"map-{Land.Seed}-{Land.CrystalZone}-{Seat}.json";
     void OpenChart(){
         mapTools=mapPins=false;marker=null;
+        mapCentre=Walker.Feet;mapScale=null;
         var saved=LoadLocal<MapOptions>(PinFile);
         chart=saved is {Zoom:>=0 and <=3,Places.Length:<=100} && saved.Places.All(p=>p is {Name.Length:>0 and <=24})?
             saved:new(1,true,true,[]);
     }
     void MapScreen(){
-        var focus=Cell.At(Walker.Feet);
+        var focus=MapFocus;
+        var player=Cell.At(Walker.Feet);
         int side=new[]{181,121,81,41}[chart.Zoom];
         const int size=483;
         var layers=new Grid();overlay.Child=layers;
@@ -30,18 +35,35 @@ public sealed partial class WorkshopWindow
         var head=new DockPanel();main.Children.Add(head);
         var closeMap=CloseScreen();DockPanel.SetDock(closeMap,Dock.Right);head.Children.Add(closeMap);
         void Tools(bool pins){mapTools=true;mapPins=pins;MapScreen();}
+        var railway=VillageButton("Train map",()=>{mapScale??=(double)size/side;ExpandedRailMap(true);},false,ItemArt(Tile.FreightRail,18));
+        DockPanel.SetDock(railway,Dock.Right);head.Children.Add(railway);
         head.Children.Add(Heading("MAP","Map"));
         var board=new Grid{Height=size};
-        var image=MapImage(side,size);
+        var image=MapImage(side,size,focus);
         image.HorizontalAlignment=HorizontalAlignment.Left;
-        board.Children.Add(image);
         var marks=new Canvas{Width=size,Height=size,HorizontalAlignment=HorizontalAlignment.Left,IsHitTestVisible=false,ClipToBounds=true};
-        board.Children.Add(marks);
         void Mark(int x,int z,string glyph,Brush colour,string name=""){
             double a=(x-(double)focus.X)*size/side+size*.5,b=(z-(double)focus.Z)*size/side+size*.5;
             if(a<0 || b<0 || a>=size || b>=size)return;
-            var label=Compact(glyph+name,14,colour,true);label.Background=Ink("BE201808");label.Margin=new Thickness(0);
-            Canvas.SetLeft(label,a-6);Canvas.SetTop(label,b-9);marks.Children.Add(label);
+            TextBlock Tag(string text){
+                var tag=Compact(text,14,colour,true);
+                tag.Background=Ink("BE201808");tag.Margin=new Thickness(0);
+                tag.TextTrimming=TextTrimming.CharacterEllipsis;
+                tag.Measure(new Size(size,size));
+                Canvas.SetTop(tag,Math.Clamp(b-tag.DesiredSize.Height/2,0,size-tag.DesiredSize.Height));
+                marks.Children.Add(tag);
+                return tag;
+            }
+            // Name length must never move the marker. Flip only its caption.
+            var icon=Tag(glyph.TrimEnd());
+            var width=icon.DesiredSize.Width;
+            double left=Math.Clamp(a-width/2,0,size-width),right=left+width;
+            Canvas.SetLeft(icon,left);Panel.SetZIndex(icon,1);
+            if(name.Length==0)return;
+            var label=Tag(name);
+            bool before=label.DesiredSize.Width>size-right && left>size-right;
+            label.MaxWidth=before?left:size-right;
+            Canvas.SetLeft(label,before?Math.Max(0,left-label.DesiredSize.Width):right);
         }
         if(chart.Mobs)foreach(var creature in Land.Animals.Nearby.Where(a=>a.Out)){
             var point=Cell.At(creature.Feet);
@@ -86,8 +108,31 @@ public sealed partial class WorkshopWindow
             if(ChartAt(new(pin.X,pin.Y,pin.Z))==ChartAt(focus))Mark(pin.X,pin.Z,"⚑ ",gold,pin.Name);
         if(marker is Cell pinAt)Mark(pinAt.X,pinAt.Z,"✚",gold);
         image.Cursor=Cursors.Cross;
+        var layerView=new Grid{Width=size,Height=size,ClipToBounds=true,HorizontalAlignment=HorizontalAlignment.Left};
+        layerView.Children.Add(image);layerView.Children.Add(marks);board.Children.Add(layerView);
+        var pan=new TranslateTransform();
+        image.RenderTransform=marks.RenderTransform=pan;
+        Point? pressed=null;
+        bool moved=false;
         image.MouseLeftButtonDown+=(_,e)=>{
-            var pos=e.GetPosition(image);
+            pressed=e.GetPosition(layerView);moved=false;image.CaptureMouse();e.Handled=true;
+        };
+        image.MouseMove+=(_,e)=>{
+            if(pressed is not {} start || !image.IsMouseCaptured)return;
+            var shift=e.GetPosition(layerView)-start;
+            if(!moved && shift.Length<4)return;
+            moved=true;pan.X=shift.X;pan.Y=shift.Y;
+        };
+        image.LostMouseCapture+=(_,_)=>{pressed=null;pan.X=pan.Y=0;};
+        image.MouseLeftButtonUp+=(_,e)=>{
+            if(pressed is not {} start)return;
+            var pos=e.GetPosition(layerView);
+            var delta=pos-start;
+            image.ReleaseMouseCapture();e.Handled=true;
+            if(moved || delta.Length>=4){
+                mapCentre=focus.Centre-new System.Numerics.Vector3((float)(delta.X*side/size),0,(float)(delta.Y*side/size));
+                MapScreen();return;
+            }
             int x=focus.X+(int)(pos.X*side/size)-side/2,z=focus.Z+(int)(pos.Y*side/size)-side/2;
             var layer=ChartAt(focus);
             var shelf=Land.DescentShelf(x,z);
@@ -101,7 +146,7 @@ public sealed partial class WorkshopWindow
             if(!SaveLocal(PinFile,next))return;
             chart=next;MapScreen();
         }
-        void Zoom(int delta)=>Change(chart with{Zoom=Math.Clamp(chart.Zoom+delta,0,3)});
+        void Zoom(int delta){mapScale=null;Change(chart with{Zoom=Math.Clamp(chart.Zoom+delta,0,3)});}
         image.MouseWheel+=(_,e)=>{Zoom(Math.Sign(e.Delta));e.Handled=true;};
         var legend=new StackPanel{Margin=new Thickness(size+8,0,0,0)};
         legend.Children.Add(SectionBand(Region.ToUpperInvariant(),"N ↑"));
@@ -111,22 +156,29 @@ public sealed partial class WorkshopWindow
         tools.Children.Add(OptionButton("Map settings",()=>Tools(false),mapTools && !mapPins));
         tools.Children.Add(OptionButton("Waypoints",()=>Tools(true),mapTools && mapPins));
         legend.Children.Add(tools);
-        image.ToolTip="Click to add a waypoint";
+        image.ToolTip="Drag to pan · Click for a waypoint";
+        if(focus!=player){
+            var home=VillageButton("Find me",()=>{mapCentre=Walker.Feet;MapScreen();});
+            DockPanel.SetDock(home,Dock.Right);head.Children.Insert(2,home);
+        }
         legend.Children.Add(SectionBand("WAYPOINTS",chart.Places.Length.ToString()));
         var saved=new StackPanel();
         foreach(var p in chart.Places){
             var line=TableLine(0,81);
-            var name=Compact(p.Name,14,gold,true);name.TextTrimming=TextTrimming.CharacterEllipsis;At(line,0,name);
-            int range=(int)Math.Min(int.MaxValue,Math.Sqrt(Math.Pow(focus.X-(double)p.X,2)+Math.Pow(focus.Z-(double)p.Z,2)));
+            var name=Compact(p.Name,14,gold,true);name.TextTrimming=TextTrimming.CharacterEllipsis;name.ToolTip=p.Name;At(line,0,name);
+            int range=(int)Math.Min(int.MaxValue,Math.Sqrt(Math.Pow(player.X-(double)p.X,2)+Math.Pow(player.Z-(double)p.Z,2)));
             At(line,1,Compact(range+" m",13,muted));
-            saved.Children.Add(OptionButton(line,()=>{marker=new Cell(p.X,p.Y,p.Z);Tools(true);}));
+            saved.Children.Add(OptionButton(line,()=>{marker=new Cell(p.X,p.Y,p.Z);mapCentre=marker.Value.Centre;Tools(true);}));
         }
         legend.Children.Add(new ScrollViewer{Content=saved,Height=306,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         board.Children.Add(legend);main.Children.Add(WornPanel(board,3));
         FrameworkElement Sheet(FrameworkElement content,string name,bool right=false){
             content.Resources[typeof(ScrollBar)]=FindResource("FieldScroll");
-            return Floating(new Viewbox{Child=Plate(content),MaxWidth=right?Math.Min(420,Math.Max(305,root.ActualWidth*.39)):980,
-                VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center},name,right);
+            var view=new Viewbox{Child=Plate(content),MaxWidth=right?420:980,
+                VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
+            var sheet=Floating(view,name,right);
+            if(right)sheet.SizeChanged+=(_,e)=>view.MaxWidth=Math.Clamp(e.NewSize.Width*.39,305,420);
+            return sheet;
         }
         layers.Children.Add(Sheet(main,"World map"));
         if(!mapTools)return;
@@ -169,7 +221,9 @@ public sealed partial class WorkshopWindow
                 var row=new DockPanel();
                 var remove=OptionButton("×",()=>Change(chart with{Places=chart.Places.Where(x=>x!=p).ToArray()}));
                 remove.ToolTip="Remove "+p.Name;DockPanel.SetDock(remove,Dock.Right);row.Children.Add(remove);
-                var info=new StackPanel();info.Children.Add(Compact(p.Name,13,gold,true));
+                var info=new StackPanel();
+                var name=Compact(p.Name,13,gold,true);name.TextWrapping=TextWrapping.Wrap;
+                info.Children.Add(name);
                 info.Children.Add(Compact($"{p.X}, {p.Y}, {p.Z}",12,muted));row.Children.Add(info);entries.Children.Add(row);
             }
             editor.Children.Add(new ScrollViewer{Content=entries,Height=155,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});

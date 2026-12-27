@@ -5,12 +5,15 @@ public sealed partial class Valley
 {
     static readonly Tile[] FieldChoices=[Air,Seeds,CarrotTop,PotatoEye,BerryBush];
     static readonly Tile[] KitchenChoices=[Bread,BerryTart,ApplePie,MushroomPie,Roast,VegetableSoup,MeatStew];
-    static readonly Tile[] OvenFuel=[Planks,CoalPiece];
-    static readonly Tile[] SmithChoices=[Air,IronIngot,CopperIngot,GoldIngot,Glass];
+    static readonly Tile[] OvenFuel=Fuel.Oven().Choices;
+    static readonly Tile[] SmithChoices=[Air,IronIngot,CopperIngot,GoldIngot,Glass,
+        TinIngot,ZincIngot,SilverIngot,NickelIngot,Bronze,Brass,Electrum,Cupronickel,NickelSilver,RoseGold];
     const int SmithBatches=4;
     static int SmithReserve(VillageLot lot,Tile item,Dictionary<Tile,int> bin){
         if(lot.Smelt==Air || !lot.Staff.Any(t=>t.Job==3))return 0;
+        if(ExplorerState.Recipes[lot.Smelt].Tools.Contains(item))return 1;
         foreach(var part in ExplorerState.Recipes[lot.Smelt].Parts){
+            if(part.Heat)continue;
             int keep=SmithBatches*part.Count;
             foreach(var kind in part.Choices){
                 if(kind==item)return Math.Max(0,keep);
@@ -40,10 +43,17 @@ public sealed partial class Valley
         if(lot.FieldSeed!=Air && lot.FieldSeed==item && lot.Staff.Any(t=>t.Job==1))return 6+bait;
         if(bait>0)return bait;
         int smith=SmithReserve(lot,item,bin);
-        if(lot.Bake==Bread || !lot.Staff.Any(t=>t.Job==2))return smith;
-        if(!OvenFuel.Contains(item))return smith+(KitchenUses(lot.Bake,item)?8:0);
-        if(item==Planks)return 4;
-        return item==CoalPiece?smith+Math.Max(0,4-bin.GetValueOrDefault(Planks)):0;
+        bool cooking=lot.Bake!=Bread && lot.Staff.Any(t=>t.Job==2);
+        if(!OvenFuel.Contains(item))return smith+(cooking && KitchenUses(lot.Bake,item)?8:0);
+        if(item==Planks)return cooking?4:0;
+        int heat=cooking?Math.Max(0,4-bin.GetValueOrDefault(Planks)):0;
+        if(lot.Smelt!=Air && lot.Staff.Any(t=>t.Job==3))heat+=SmithBatches;
+        foreach(var kind in Fuel.Forge().Choices){
+            if(kind==item)return smith+Fuel.Pieces(item,heat);
+            heat-=bin.GetValueOrDefault(kind)*Fuel.Value(kind);
+            if(heat<=0)break;
+        }
+        return smith;
     }
     static bool KitchenUses(Tile product,Tile item)=>
         ExplorerState.Recipes[product].Parts.Any(part=>part.Choices.Contains(item));
@@ -128,31 +138,43 @@ public sealed partial class Valley
     // all groups before spending. Glass can combine sand with glass shards.
     static FarmTask ProduceBatch(Tile product,Dictionary<Tile,int> stock){
         var recipe=ExplorerState.Recipes[product];
+        foreach(var tool in recipe.Tools)
+            if(stock.GetValueOrDefault(tool)<1)return new(tool==Crucible?"Needs crucible":"Needs tool",Missing:tool);
         foreach(var part in recipe.Parts){
-            int need=part.Count;
-            foreach(var item in part.Choices)need-=stock.GetValueOrDefault(item);
+            int need=part.Count-part.Available(stock);
             if(need<=0)continue;
             var missing=part.Choices[0];
             return new(missing switch{
                 Flour=>"Needs flour",RawMeat when product==MeatStew=>"Needs stew meat",RawMeat=>"Needs meat",
-                Carrot or Potato=>"Needs vegetables",Planks=>"Needs oven fuel",CoalPiece=>"Needs coal",
-                Sand=>"Needs glass materials",RawIron or RawCopper or RawGold=>"Needs ore",_=>"Needs filling"
+                Carrot or Potato=>"Needs vegetables",Planks=>"Needs oven fuel",CoalPiece or FuelPortion=>"Needs fuel",
+                Sand=>"Needs glass materials",RawIron or RawCopper or RawGold or >=RawTin and <=RawNickel=>"Needs ore",
+                GoldIngot or CopperIngot or >=TinIngot and <=NickelIngot=>"Needs ingots",_=>"Needs filling"
             },Missing:missing);
         }
-        if(!CanCredit(stock,product,recipe.Output))return new("Storage full");
+        // Test the final slot count, including any stacks emptied by this shift.
+        // Keep fitted items in the real store until both credits fit.
+        var after=new ChestStock(stock);
+        var debits=new List<(Tile Item,int Count)>();
+        int change=0;
         foreach(var part in recipe.Parts){
             int need=part.Count;
-            foreach(var item in part.Choices){
-                int take=Math.Min(need,stock.GetValueOrDefault(item));
-                if(take>0)Debit(stock,item,take);
-                need-=take;
-                if(need==0)break;
+            foreach(var item in part.Heat?Fuel.Priority(part.Choices):part.Choices){
+                int take=Math.Min(part.Heat?Fuel.Pieces(item,need):need,after.GetValueOrDefault(item));
+                if(take==0)continue;
+                debits.Add((item,take));
+                if((after[item]-=take)==0)after.Remove(item);
+                need-=take*part.Units(item);
+                if(need<=0)break;
             }
+            change-=need;
         }
+        if(!Credit(after,product,recipe.Output) || change>0 && !Credit(after,FuelPortion,change))return new("Storage full");
+        foreach(var (item,count) in debits)Debit(stock,item,count);
         Credit(stock,product,recipe.Output);
+        if(change>0)Credit(stock,FuelPortion,change);
         string task=product switch{
             Roast=>"Roasting",VegetableSoup or MeatStew=>"Simmering",Glass=>"Making glass",
-            IronIngot or CopperIngot or GoldIngot=>"Smelting",_=>"Baking"
+            IronIngot or CopperIngot or GoldIngot or >=TinIngot and <=RoseGold=>"Smelting",_=>"Baking"
         };
         return new(task,product,recipe.Output);
     }

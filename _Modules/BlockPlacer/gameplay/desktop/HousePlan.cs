@@ -34,15 +34,15 @@ internal sealed partial class HousePlan:Window
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
         Width=Math.Min(Width,SystemParameters.WorkArea.Width);Height=Math.Min(Height,SystemParameters.WorkArea.Height);
         var page=new DockPanel();Content=page;
-        StackPanel Bar(Dock dock){
-            var strip=new StackPanel{Orientation=Orientation.Horizontal,Background=Paint("#222A2B"),Height=dock==Dock.Top?64:48};
+        WrapPanel Bar(Dock dock){
+            var strip=new WrapPanel{Background=Paint("#222A2B"),ItemHeight=dock==Dock.Top?64:48};
             DockPanel.SetDock(strip,dock);page.Children.Add(strip);return strip;
         }
-        void Label(StackPanel bar,TextBlock t,string title,int size){
+        void Label(Panel bar,TextBlock t,string title,int size){
             t.Text=title;t.Margin=new(20,0,16,0);t.VerticalAlignment=VerticalAlignment.Center;
             t.FontSize=size;t.Foreground=Paint(size>15?"#F1C786":"#D0D6CD");bar.Children.Add(t);
         }
-        void ActionButton(StackPanel bar,Button btn,string text,Action action){
+        void ActionButton(Panel bar,Button btn,string text,Action action){
             btn.Content=text;btn.Margin=new(3,9,3,9);btn.Padding=new(7,1,7,1);
             btn.BorderThickness=new(0);btn.Background=Paint("#354243");btn.Foreground=Paint("#FAEEDB");
             btn.FontSize=13;btn.Cursor=Cursors.Hand;btn.Focusable=false;

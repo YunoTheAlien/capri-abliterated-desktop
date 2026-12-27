@@ -42,10 +42,9 @@ namespace CircuitLab
             ink=palette; folder=path;
             AutoScaleMode=AutoScaleMode.None;
             StartPosition=FormStartPosition.CenterScreen;
-            MinimumSize=new Size(1040,680);
-            ClientSize=new Size(1440,900);
+            SetupFrame();
             Font=small;KeyPreview=true;
-            Controls.AddRange(new Control[]{bar,left,inspector,sheet,dock,footer});
+            workspace.Controls.AddRange(new Control[]{bar,left,inspector,sheet,dock,footer});
             bar.Height=60;bar.Dock=DockStyle.Top;
             footer.Height=32;footer.Dock=DockStyle.Bottom;
             var pcb=TextKey(bar,"PCB  ↗",12,12,82,()=>BoardMode(true));
@@ -174,7 +173,7 @@ namespace CircuitLab
                 origin=new Point(e.X-(int)(p.X*zoom),e.Y-(int)(p.Y*zoom));RefreshView();
             };
             timer.Tick+=delegate { Step(); };
-            Resize+=delegate { Arrange(); };
+            workspace.Resize+=delegate { Arrange(); };
             FormClosing+=delegate(object s,FormClosingEventArgs e){ if(!shutting&&!MayLeave())e.Cancel=true; };
             FormClosed+=delegate { timer.Stop(); };
             Arrange();
@@ -184,19 +183,19 @@ namespace CircuitLab
         }
         void Arrange()
         {
-            int h=ClientSize.Height-92,w=ClientSize.Width-222-256;
-            left.SetBounds(0,60,218,h);inspector.SetBounds(ClientSize.Width-254,60,254,h);
+            int h=workspace.ClientSize.Height-92,w=workspace.ClientSize.Width-222-256;
+            left.SetBounds(0,60,218,h);inspector.SetBounds(workspace.ClientSize.Width-254,60,254,h);
             int dh=Math.Min(234,h/3);
             sheet.SetBounds(220,62,w,h-dh-5);
             dock.SetBounds(220,60+h-dh,w,dh);
             ArrangeBoard(w,h);
-            scale.Left=ClientSize.Width-236;status.Width=scale.Left-25;
+            scale.Left=workspace.ClientSize.Width-236;status.Width=scale.Left-25;
         }
         protected override void Dispose(bool disposing)
         {
             if(disposing) { timer.Dispose(); tips.Dispose();scope.Dispose();meterText.Dispose(); }
             base.Dispose(disposing);
-            if(disposing) { resistorArt.Dispose();glyph.Dispose();small.Dispose();bold.Dispose();mono.Dispose(); }
+            if(disposing) { captionFont.Dispose();resistorArt.Dispose();glyph.Dispose();small.Dispose();bold.Dispose();mono.Dispose(); }
         }
         internal void Shutdown()
         {
@@ -210,9 +209,9 @@ namespace CircuitLab
         }
         public void Recolour(Ink value)
         {
-            ink=value;BackColor=ink.Rule;
+            ink=value;workspace.BackColor=ink.Rule;RefreshFrame();
             foreach(var rail in new[]{library.Bar,layers.Bar,inspector.Bar,editor.Down,editor.Across,serial.Down,serial.Across})rail.Palette=value;
-            foreach(Control root in Controls)
+            foreach(Control root in workspace.Controls)
             {
                 root.BackColor=ink.Panel;root.ForeColor=ink.Text;
                 var popup=root as Rows;

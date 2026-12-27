@@ -98,7 +98,7 @@ namespace DesktopNeon
                         before = after; readAt = DateTime.UtcNow;
                         if (notes.Count >= 25) { Summarise(notes); notes.Clear(); }
                     }
-                    else if (pending.Count == 0 && (DateTime.UtcNow - readAt).TotalSeconds > 2) { before = ReadNow(); readAt = DateTime.UtcNow; }
+                    else if (pending.Count == 0 && (DateTime.UtcNow - readAt).TotalSeconds > 2) { before = ReadNow(); readAt = DateTime.UtcNow; WatchLabel(before); }
                     Thread.Sleep(40);
                 }
             }

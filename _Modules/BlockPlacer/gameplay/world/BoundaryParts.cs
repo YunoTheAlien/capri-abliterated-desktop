@@ -30,10 +30,13 @@ public readonly record struct BoundaryBox(Vector3 Min,Vector3 Size,string Skin,s
 // Geometry and PNGs come from the same catalogue used in the terrain reviewer.
 public static class BoundaryParts
 {
-    public static bool Supports(Tile item)=>item is Fence or Gate or TimberBoards or TimberLog or LargeBricks or BuildingStairs or StoneWall;
+    public static bool Supports(Tile item)=>item is Fence or Gate or TimberBoards or TimberLog or LargeBricks or BuildingStairs or BuildingSlab or StoneWall;
     public static bool Allows(Tile item,Family material)=>item switch{
         TimberBoards or TimberLog=>material.Wood,LargeBricks or StoneWall=>!material.Wood,_=>true
     };
+    // Ore bricks stay in the stock so saved worlds still load them, but they are hidden.
+    // Nothing should use these, village buildings included.
+    public static bool Hidden(Family material)=>material.Id.EndsWith("-ore",StringComparison.Ordinal);
     public sealed record Family(string Id,string Name,bool Wood,Dictionary<string,string> Skins);
     sealed record Piece(float X,float Y,float Z,float W,float H,float D,string Skin,string Top,int Hinge);
     sealed record Stock(Family[] Materials,Dictionary<string,string[]> Metals,Dictionary<string,Piece[]> Shapes);
@@ -45,6 +48,9 @@ public static class BoundaryParts
         using var stream=File.Exists(path)?File.OpenRead(path):typeof(BoundaryParts).Assembly.GetManifestResourceStream("BoundaryStock.gz")!;
         using var gzip=new GZipStream(stream,CompressionMode.Decompress);
         stock=JsonSerializer.Deserialize<Stock>(gzip,new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        stock.Metals["diamond"]=["317e8a","7fe6ef"];
+        foreach(string finish in new[]{"wood","plain","iron"})
+            stock.Shapes[finish+"slab"]=stock.Shapes[finish+"stairs"].Where(p=>p.Y+p.H<=8).ToArray();
         Materials=stock.Materials.ToDictionary(m=>m.Id);
     }
     static Piece[] Pieces(Boundary b,int mask){
@@ -54,6 +60,7 @@ public static class BoundaryParts
         if(b.Kind==TimberLog)return stock.Shapes["woodlog"];
         if(b.Kind==LargeBricks)return stock.Shapes[finish+"bricks"];
         if(b.Kind==BuildingStairs)return stock.Shapes[finish+"stairs"];
+        if(b.Kind==BuildingSlab)return stock.Shapes[finish+"slab"];
         if(b.Kind==StoneWall)return stock.Shapes[finish+"wall"+mask];
         string kind=wood?"wood":b.Kind==Fence && b.Choice.Tall?"tall":"stone";
         string style=!wood && b.Choice.Panel?(b.Choice.Plain?"plain":"panel"):kind+"gate";
@@ -75,6 +82,10 @@ public static class BoundaryParts
         };
     }
 
+    // Keep the smooth reveal continuous where a wall meets a gate pier.
+    static bool Smooth(Boundary b,Piece p)=>b.Kind is LargeBricks or BuildingStairs or BuildingSlab or StoneWall &&
+        !Materials[b.Choice.Material].Wood && b.Choice.Inlay && (p.Y==0 || p.Y>=15);
+
     // Use the east arm as a profile, including its finial and trim. Fit the
     // remaining pickets from the last regular upright to the near pier face.
     internal static void Join(Dictionary<Cell,List<BoundaryBox>> result,Boundary gate,Boundary fence,
@@ -94,7 +105,7 @@ public static class BoundaryParts
         float last=run-(Materials[fence.Choice.Material].Wood?4:2.85f);
         int count=wall?0:(int)MathF.Ceiling((last-previous)/pitch);
         foreach(var piece in arm){
-            string colour=Paint(fence,piece.Skin);
+            string colour=Paint(fence,Smooth(fence,piece)?"smooth":piece.Skin);
             void Add(Vector3 a,Vector3 b,float width){
                 var half=new Vector3(a.X==b.X?width/2:0,0,a.Z==b.Z?width/2:0);
                 var min=Vector3.Min(a,b)-half+Vector3.UnitY*piece.Y;
@@ -138,7 +149,8 @@ public static class BoundaryParts
             for(int i=0;i<b.Turns;i++)(x,z,w,d)=(16-z,x,d,w);
             var min=new Vector3(x-w/2,b.Inverted?16-p.Y-p.H:p.Y,z-d/2)/16;
             var max=min+new Vector3(w,p.H,d)/16;
-            Cut(result,b.At,min,max,Paint(b,p.Skin),Paint(b,p.Top));
+            bool lip=Smooth(b,p);
+            Cut(result,b.At,min,max,Paint(b,lip?"smooth":p.Skin),Paint(b,lip?"smooth":p.Top));
         }
         return result;
     }

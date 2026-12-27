@@ -2,12 +2,12 @@ using System.Numerics;
 
 namespace BlockPlacer.Gameplay;
 
-public enum ConversationAction { Greet,Reply,Gift,Supply,Activity,Invite,Cancel,Meet,Finish,Welcome,TakeHome,SelectHome,HelpHome,Demonstrate,Propose,Separate,Commission,Neighbours,Lantern,Stall,Counter,Daily,Brew,Special,SmallTalk,AfterWork,Joinery }
+public enum ConversationAction { Greet,Reply,Gift,Supply,Activity,Invite,Cancel,Meet,Finish,Welcome,TakeHome,SelectHome,HelpHome,Demonstrate,Propose,Separate,Commission,Neighbours,Lantern,Stall,Counter,Daily,Brew,Special,SmallTalk,AfterWork,Joinery,Adopt }
 public sealed record TownChoice(Guid Who,ConversationAction Action,TownReply Reply=TownReply.None,
     Tile Supply=Tile.Air,int Count=0,ActivityOffer? Offer=null,int Option=0,OutingKind Kind=OutingKind.Tea,
     TownOuting? Plan=null,Cell? Address=null,ServiceOffer? Service=null,LanternTalk? Lantern=null,FestivalOrder? Trade=null,
     ConstructionBill? Bill=null,CounterChoice? Purchase=null,DailyQuestion? Question=null,BrewOffer? Cup=null,
-    TownSpecial? Order=null,SocialRequest? Social=null,GardenPot? Tea=null,EveningOffer? Evening=null);
+    TownSpecial? Order=null,SocialRequest? Social=null,GardenPot? Tea=null,EveningOffer? Evening=null,PetOffer? Pet=null);
 public sealed record ResidentPose(Guid Id,int Look,int Job,int Dye,int[] Armour,float X,float Y,float Z,double Angle,ResidentMotion? Motion=null){
     internal static ResidentPose From(Neighbourhood.Candidate peer){
         var t=peer.Person;var p=peer.Centre;
@@ -18,7 +18,7 @@ public sealed record ResidentPose(Guid Id,int Look,int Job,int Dye,int[] Armour,
 public sealed record ShiftReport(string Task,Tile Item,bool Receive,Tile Needed,int Count,string Place,
     string Town,string? Parcel,int ParcelCount,int Range,OutingKind? Trip,bool Returning,ServiceOffer? Service=null,
     string? Friend=null,FestivalBoard? Stalls=null,CounterOffer? Counter=null,BrewOffer? Tea=null,TownSpecial? Special=null,
-    ShelfNews? Joinery=null);
+    ShelfNews? Joinery=null,PetOffer[]? Pets=null);
 public sealed record TownVisit(Guid Id,string Name,int Job,int Look,bool Isolated,int Hearts,int Dates,int Wait,
     TownReply Last,bool Married,bool Date,bool Gifted,bool CanGive,long Day,bool Festival,ActivityOffer? Offer,
     ShiftReport? Work,TownOuting? Plan,string? Companion,bool Walking,bool Ready,string? Reason,int[] Memories,HomeReport? Home,bool CanPractise,
@@ -61,7 +61,7 @@ public sealed partial class Valley
         return new(task,item,lot.Receive,need,n,VillagePlan.Names[place.Parcel.Design],VillageOf(lot).Name,
             parcel,quantity,person.GuardRange,walk?.Kind,walk?.Returning??false,ServiceAt(lot,person,player),
             BreakPartner(lot,person),StallsAt(lot,person,player,seat),CounterAt(lot,person,player,seat),
-            BrewAt(lot,person,player,seat),SpecialAt(lot,person,player,seat,companion),MarketShelf(lot,person));
+            BrewAt(lot,person,player,seat),SpecialAt(lot,person,player,seat,companion),MarketShelf(lot,person),PetStock(lot,person));
     }
 }
 
@@ -105,6 +105,9 @@ public sealed partial class StockRoom
         switch(choice.Action){
             case ConversationAction.Greet:
             case ConversationAction.Neighbours:break;
+            case ConversationAction.Adopt:
+                if(lot==null || choice.Pet==null || !land.BuyPet(lot,t,p,seat,choice.Pet))return blocked;
+                break;
             case ConversationAction.Joinery:
                 if(lot==null || land.MarketShelf(lot,t)==null)return blocked;
                 break;

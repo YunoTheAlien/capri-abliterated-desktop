@@ -50,6 +50,7 @@ public sealed partial class Valley
         var companion=seat==0 && !guest && players.Length>1?players[1]:null;
         if(SpecialAt(lot,person,player,seat,companion) is not {} current || current!=order || !current.Ready)return false;
         player.FestivalCoins-=TownSpecial.Price;
+        Sale(lot,TownSpecial.Price);
         if(current.Kind==SpecialKind.Lunch){
             var town=VillageOf(lot);
             town.Cart=town.Cart.Change(CartLine.Meal,-1);

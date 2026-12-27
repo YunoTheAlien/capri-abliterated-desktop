@@ -8,16 +8,17 @@ public sealed partial class Valley
     public readonly record struct TrainPose(RailLight Signal,bool Stabled,bool Loaded,float Along,CarPose Front,CarPose Wagon);
     public sealed partial class Route
     {
+        public const float WagonOffset=2.9f;
         internal Guide[] Knots=>guides;
         internal TrainPose? DisplayTrain;
         public TrainPose Presentation(float pulse){
             if(DisplayTrain is {} shown)return shown;
             var signal=Stopped || Drain?RailLight.Stop:!Home?RailLight.Reserved:RailLight.Clear;
             if(!Rail || Stabled)return new(signal,true,false,0,default,default);
-            float along=TrainCentre(DrawnCart(pulse));
-            CarPose Car(float at)=>new(TrainPoint(at),TrainAxis(at));
+            float along=Manual!=null?Centre:TrainCentre(DrawnCart(pulse));
+            CarPose Car(float at)=>Manual!=null?CabCar(at-Centre):new(TrainPoint(at),TrainAxis(at));
             // Each car can be on a different leg at a through junction.
-            return new(signal,false,Count>0,along,Car(along+(Heavy?2:0)),Heavy?Car(along-2.9f):default);
+            return new(signal,false,Count>0,Manual?.Wheel??along,Car(along+(Heavy?2:0)),Heavy?Car(along-WagonOffset):default);
         }
     }
 }
@@ -32,6 +33,8 @@ internal sealed class RiversideRails
     {
         public readonly int Id=id,Revision=line.FittingRevision;
         public readonly Section? First=line.Signals.FirstOrDefault();
+        public readonly bool Relay=line.Relay;
+        public readonly RailHead[] Heads=line.Rail?line.SignalHeads().ToArray():[];
         public byte[]? Bytes=Layout(line);
         public int Offset;
     }
@@ -57,7 +60,7 @@ internal sealed class RiversideRails
     }
     static float Distance(Route line,Vector3 eye){
         // A through train can be close even when its entire departure track is far away.
-        float d=line.Trip==null?float.PositiveInfinity:Vector3.DistanceSquared(eye,line.TrainPoint(line.Centre));
+        float d=line.Trip==null && line.Manual==null?float.PositiveInfinity:Vector3.DistanceSquared(eye,line.TrainPoint(line.Centre));
         if(Vector3.DistanceSquared(eye,line.Path[0])>336*336)return d;
         d=Math.Min(d,Vector3.DistanceSquared(eye,line.Path[^1]));
         for(int i=0;i<line.Path.Count;i+=16)d=Math.Min(d,Vector3.DistanceSquared(eye,line.Path[i]));
@@ -76,16 +79,28 @@ internal sealed class RiversideRails
         w.Write((byte)0);
         foreach(var (_,line) in nearby){
             var train=line.Presentation(land.PulseFraction);
-            int size=6+line.Signals.Count+(train.Stabled?0:line.Heavy?52:28);
-            if(buffer.Position+size>MotionLimit || active.Count==MaxLines)break;
-            active.Add(line);
             if(!sent.TryGetValue(line,out var entry) || entry.Revision!=line.FittingRevision ||
-                entry.First!=line.Signals.FirstOrDefault())sent[line]=entry=new(++serial,line);
+                entry.First!=line.Signals.FirstOrDefault() || entry.Relay!=line.Relay)entry=new(++serial,line);
+            int groups=(entry.Heads.Length+3)/4;
+            int size=6+line.Signals.Count+(train.Stabled?0:line.Heavy?52:28)+(groups>0?1+groups:0);
+            if(buffer.Position+size>MotionLimit || active.Count==MaxLines)break;
+            active.Add(line);sent[line]=entry;
             w.Write(entry.Id);
             w.Write((byte)((line.Rail?1:0)|(line.Heavy?2:0)|(train.Stabled?4:0)|
-                (train.Loaded?8:0)|((int)train.Signal<<4)));
+                (train.Loaded?8:0)|((int)train.Signal<<4)|(line.Relay?64:0)|(groups>0?128:0)));
             w.Write((byte)line.Signals.Count);
             foreach(var zone in line.Signals)w.Write((byte)((int)zone.Aspect(false)|((int)zone.Aspect(true)<<2)));
+            // Two bits per visible head, including relay approaches where the
+            // train pose lives on a different route or outside the guest view.
+            if(groups>0){
+                w.Write((byte)groups);
+                for(int start=0;start<entry.Heads.Length;start+=4){
+                    int packed=0;
+                    for(int j=0;j<4 && start+j<entry.Heads.Length;j++)
+                        packed|=(int)line.HeadAspect(entry.Heads[start+j],train)<<(2*j);
+                    w.Write((byte)packed);
+                }
+            }
             if(train.Stabled)continue;
             w.Write(train.Along);Point(w,train.Front.Point);Point(w,train.Front.Axis);
             if(line.Heavy){Point(w,train.Wagon.Point);Point(w,train.Wagon.Axis);}

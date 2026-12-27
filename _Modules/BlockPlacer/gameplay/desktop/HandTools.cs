@@ -113,8 +113,9 @@ sealed partial class LandView
         }
         return implements[name]=new(b.Build().Terrain,null,new(0,22f/32,0));
     }
-    internal static bool IsTool(Tile t)=>ExplorerState.IsTongs(t) || t is BuilderHammer or SmithHammer or FishingRod or Pick or IronPick or Shovel or Hoe or Spear or WateringCan or Hatchet or Clippers or SolderIron or IronChisel or StoneChisel or IronSword or MatterSpewer;
+    internal static bool IsTool(Tile t)=>ExplorerState.IsTongs(t) || t is ChestTrolley or BuilderHammer or SmithHammer or FishingRod or Pick or IronPick or Shovel or Hoe or Spear or WateringCan or Hatchet or Clippers or SolderIron or IronChisel or StoneChisel or IronSword or MatterSpewer;
     internal static ToolShape Tool(Tile kind,bool unbound=false,Tile head=Air,SwordHilt hilt=default){
+        if(kind==ChestTrolley)return TrolleyModel(head==Chest);
         if(kind==MatterSpewer)return new(Weapon(kind),null,new(-1,9f/32,0));
         if(kind==IronSword){
             var height=head switch{CopperBlade=>27,SteelBlade or RunedBlade=>32,_=>29};
@@ -357,6 +358,60 @@ sealed partial class LandView
 
     // Match the timber head and steel hoops of the pack icon. Keep both
     // striking faces flush at x = ±10, including the station's mallet.
+    static readonly ToolShape?[] trolleys=new ToolShape?[2];
+    internal static ToolShape TrolleyModel(bool loaded){
+        int index=loaded?1:0;
+        if(trolleys[index] is {} ready)return ready;
+        var b=new Batch();
+        const string paint="#CF551F",edge="#F69A36",shadow="#843823",iron="#42475B",
+            steel="#7E91A6",rim="#B9D1D0",tyre="#252332",leather="#41282A";
+        // The toe extends away from the operator. Leave the axle behind the load.
+        b.C(iron,0,0,-9,28,1.5,21);
+        b.C(steel,0,1.5,-9,28,.5,21);
+        b.C(rim,0,.6,-19.8,28,1.4,.6);
+        for(int i=-2;i<=2;i++)b.C(iron,i*5,2,-10,.7,.2,12);
+        b.C(iron,0,4,4,29,2,2);
+        foreach(int y in new[]{6,15,24,33}){
+            b.C(shadow,0,y,0,17,3,1.8);
+            b.C(paint,0,y+.65,0,17,1.85,2);
+            b.C(edge,0,y+2.5,0,17,.5,2.2);
+        }
+        foreach(int s in new[]{-1,1}){
+            int x=s*10;
+            b.C(paint,x,2,0,3,39,3);
+            b.C(edge,x+s*1.25,2,0,.7,38.95,3.1);
+            b.C(shadow,x,2,2,3.4,6,6);
+            b.C(steel,x,39,3,3,3,9);
+            b.C(edge,x,38,0,3.2,2,3.2);
+            b.C(leather,x,38.5,10,4,4,8);
+            for(int i=0;i<4;i++)b.C("#724137",x,38.4,7+i*1.8,4.2,4.2,.8);
+            b.C(iron,x,38.25,14,4.5,4.5,1);
+            foreach(int y in new[]{7,16,25,34})b.C(rim,x,y,0,1.2,1.2,3.5);
+            // Stepped rubber tread, independent faces and a capped bronze hub.
+            for(int i=-4;i<=4;i++){
+                int span=Math.Abs(i) switch{4=>4,3=>7,_=>9};
+                b.C(tyre,s*14,4+i,4,4,1,span);
+            }
+            b.C(steel,s*14,2,4,4.5,5,5);
+            b.C(iron,s*14,2.5,4,5,4,4);
+            b.C(edge,s*14,3,4,5.5,3,3);
+            b.C(rim,s*14,4,4,6,1,1);
+        }
+        var model=new Model3DGroup{Children={b.Build().Terrain}};
+        if(loaded){
+            var chest=stock.Value[StockName(Chest)!];
+            var box=chest.Bounds;
+            double zoom=.82/box.SizeX;
+            var m=Matrix3D.Identity;
+            m.Translate(new(-box.X-box.SizeX*.5,-box.Y,-box.Z));
+            m.Rotate(new(new(0,1,0),180));
+            m.Scale(new(zoom,zoom,zoom));m.Translate(new(0,2.2/32,-1.6/32));
+            model.Children.Add(new Model3DGroup{Children={chest},Transform=new MatrixTransform3D(m)});
+        }
+        model.Freeze();
+        return trolleys[index]=new(model,null,new(0,0,-.62f));
+    }
+
     static ToolShape BuilderMallet(){
         var b=new Batch();
         const string oak="#A35D2C",end="#E5A152",grain="#FFCD7E",walnut="#69361C",dark="#40211B",

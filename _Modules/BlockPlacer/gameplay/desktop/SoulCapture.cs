@@ -169,6 +169,11 @@ public sealed partial class WorkshopWindow
         }
         if(lastVillagePulse!=Land.VillagePulse && mapKey is Cell focus)CompassVillagers(focus);
         TerrainView.ShowWards(Walker);
+        TerrainView.ShowPlot(Walker,Walker.Held() switch{
+            Tile.BuilderHammer when placeStructure=>HousePlan,
+            Tile.Letterbox=>Walker.Fitted(Tile.Letterbox)?.Building?.Plan,
+            _=>null
+        });
         Probe.End("forges and village",probe);
         if(Land.PoweredPours!=casts){Changed();OutdoorAim();}
         // Running wear waits for the timed save like any other change.
@@ -202,7 +207,7 @@ public sealed partial class WorkshopWindow
         targetLabel.Text=HeldPet is {} pet?pet.Name+(pet.Out?" · RMB recall":" · RMB place"):
             mining is {} hit?Label(Land.Original(hit.Target)):
             !Walker.Creative && Walker.AimedDrop(Land) is {} loot?
-                $"{keys["collect"]}  Pick up   ·   {Label(loot.Part.Item)} × {loot.Count}":
+                $"{Label(loot.Part.Item)} × {loot.Count}":
             FactoryHint(block) is {} hint?hint:Land.AimBelt(Walker) is {} cargo?BeltLabel(cargo):
             a!=null?$"{a.Name}   ·   {a.Health}/{a.MaxHealth}   ·   "+
             (a.Owner>=0?"Tame":Wildlife.Crystals[Wildlife.Required(a.Form)].Name):block.HasValue?FieldHint(block.Value):"";

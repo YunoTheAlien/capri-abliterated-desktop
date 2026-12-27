@@ -67,7 +67,7 @@ public sealed partial class WorkshopWindow
     }
     static Grid PortraitStage()=>new(){Background=new RadialGradientBrush(Color.FromRgb(77,51,31),Color.FromArgb(0,23,16,11))};
     void PackSite(VillageLot lot){
-        if(lot.Staff.Count>0 && lot.Parcel.Previous.Skip(2-lot.Staff.Count).Any(t=>journey!.Players.Any(p=>p.Spouse==t.Identity))){
+        if(lot.Staff.Count>0 && lot.Parcel.Previous.Skip(lot.Parcel.Capacity-lot.Staff.Count).Any(t=>journey!.Players.Any(p=>p.Spouse==t.Identity))){
             siteMessage="Recall your previous partner before packing again";BuildingPanel();return;
         }
         if(Land.Pack(lot) is string issue){siteMessage=issue;BuildingPanel();return;}
@@ -80,7 +80,7 @@ public sealed partial class WorkshopWindow
         var body=SiteFrame(VillagePlan.Names[parcel.Design].ToUpperInvariant(),808,lot);
         var columns=TableLine(249,284,0);columns.Height=394;body.Children.Add(columns);
         var left=new DockPanel();var centre=new StackPanel();var right=new StackPanel();
-        At(columns,0,WornPanel(left));At(columns,1,WornPanel(centre));At(columns,2,WornPanel(right));
+        At(columns,0,WornPanel(left));At(columns,1,WornPanel(centre));At(columns,2,WornPanel(VillageRows(right)));
         var entries=new StackPanel();
         var scroll=new ScrollViewer{Content=entries,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
@@ -98,7 +98,7 @@ public sealed partial class WorkshopWindow
         var available=Land.VillageOf(lot).Available;
         var person=choosingResident?(returning is {} villager?villager with{Job=hiring}:
             castChoice<0?randomRecruit! with{Job=hiring}:Land.Visitor(lot,hiring,castChoice)):visiting;
-        var title=SectionBand(choosingResident?"RECRUIT":"TENANTS",choosingResident?(16+available.Count).ToString():$"{lot.Staff.Count} / 2");
+        var title=SectionBand(choosingResident?"RECRUIT":"TENANTS",choosingResident?(16+available.Count).ToString():$"{lot.Staff.Count} / {lot.Parcel.Capacity}");
         DockPanel.SetDock(title,Dock.Top);left.Children.Add(title);
         var lower=new StackPanel();DockPanel.SetDock(lower,Dock.Bottom);left.Children.Add(lower);
         left.Children.Add(scroll);
@@ -131,13 +131,15 @@ public sealed partial class WorkshopWindow
                 },compact:true);
                 entries.Children.Add(row);
             }
-            if(manage && lot.Staff.Count<2){
+            if(manage && lot.Staff.Count<parcel.Capacity){
                 foreach(var former in parcel.Previous)
                     entries.Children.Add(VillageButton("Recall "+former.Name,()=>{
                         siteMessage=Land.Recruit(lot,former)?"":"Tenant unavailable";Refresh();
                     }));
                 entries.Children.Add(VillageButton("Recruit",()=>Browse(true)));
             }
+            if(manage && lot.Staff.Count<parcel.Capacity && available.Count>0)
+                lower.Children.Add(VillageButton("Assign",()=>Browse(true)));
             BuildingControls(lower,lot,Refresh);
             if(manage)lower.Children.Add(VillageButton("Pack / remodel",()=>PackSite(lot)));
             if(manage && signMenu)lower.Children.Add(VillageButton(lot.Hidden?"Show letterbox":"Hide letterbox",()=>{

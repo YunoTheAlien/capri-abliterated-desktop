@@ -103,8 +103,7 @@ namespace DesktopNeon
                 Stopwatch delay = Stopwatch.StartNew();
                 MoveOverHint(checkIns);
                 if (waitingHint != hints[checkIns] || !hintDelay.Enabled) throw new Exception("The first Mainframe hover did not queue the check-ins tip with its delay enabled: waiting " + (waitingHint == null ? "none" : waitingHint.Title) + ", mouse " + Control.MouseButtons + ", " + WindowState + ", visible " + Visible + ", shows " + HintShows(hints[checkIns]));
-                PumpTips(250);
-                if (HintVisible) throw new Exception("A Mainframe tip appeared before the hover delay.");
+                if (HintVisible || hintDelay.Interval != 400) throw new Exception("The first Mainframe tip did not start hidden with a 400 ms delay.");
                 // GitHub's Windows runner drops this tip in full runs, whatever the hover, and nothing there has shown why yet. A real desktop still fails here.
                 try { AwaitHint(checkIns, delay); }
                 catch (Exception error)

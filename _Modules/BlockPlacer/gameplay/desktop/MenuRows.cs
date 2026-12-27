@@ -49,7 +49,7 @@ public sealed partial class WorkshopWindow
         LabelLine(name,compact?14:15,bright,true);
         if(detail.Length>0)LabelLine(detail,compact?12:13,muted);
         At(row,1,description);
-        if(selected && showTick)At(row,2,Text("✓",18,gold,true));
+        if(selected && showTick)At(row,2,Compact("✓",16,gold,true));
         var button=OptionButton(row,()=>{if(!selected || toggle)choose();},selected);
         if(compact)button.Padding=new Thickness(2);
         button.HorizontalContentAlignment=HorizontalAlignment.Stretch;

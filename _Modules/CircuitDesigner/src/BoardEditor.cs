@@ -29,7 +29,7 @@ namespace CircuitLab
         }
         void SetupBoard()
         {
-            Controls.AddRange(new Control[]{boardSheet,boardBar});
+            workspace.Controls.AddRange(new Control[]{boardSheet,boardBar});
             boardSheet.Visible=boardBar.Visible=false;
             boardSheet.AllowDrop=true;
             boardSheet.DragEnter+=delegate(object s,DragEventArgs e){if(pending!=null)e.Effect=DragDropEffects.Copy;};
@@ -46,7 +46,7 @@ namespace CircuitLab
         }
         void ArrangeBoard(int w,int h)
         {
-            boardBar.SetBounds(0,0,ClientSize.Width,60);
+            boardBar.SetBounds(0,0,workspace.ClientSize.Width,60);
             boardSheet.SetBounds(220,62,w,h-3);
             LayoutTools();
         }

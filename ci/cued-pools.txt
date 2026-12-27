@@ -211,41 +211,41 @@ assets/lines/kuudere.sfw.md|Kuudere|When you give her a trinket
 assets/lines/kuudere.sfw.md|Kuudere|When you give her flowers
 assets/lines/kuudere.sfw.md|Kuudere|When you give her a plushie
 assets/lines/kuudere.sfw.md|Kuudere|When you give her a gift
-app/pools/Moments.txt|Capri's own moments|On Halloween
-app/pools/Moments.txt|Capri's own moments|When a game she knows is on
-app/pools/Moments.txt|Capri's own moments|When a song she knows is on
-app/pools/Moments.txt|Capri's own moments|When her brain sends nothing
-app/pools/Moments.txt|Capri's own moments|When her copies fake a scare
-app/pools/Moments.txt|Capri's own moments|When her copies haul your things
-app/pools/Moments.txt|Capri's own moments|When her copies leave you a note
-app/pools/Moments.txt|Capri's own moments|When her copies own up to the scare
-app/pools/Moments.txt|Capri's own moments|When her copies want a sorry
-app/pools/Moments.txt|Capri's own moments|When she drops the pipe
-app/pools/Moments.txt|Capri's own moments|When she is hungry
-app/pools/Moments.txt|Capri's own moments|When she is lonely
-app/pools/Moments.txt|Capri's own moments|When she is peckish
-app/pools/Moments.txt|Capri's own moments|When she is playing keep away
-app/pools/Moments.txt|Capri's own moments|When she misses you
-app/pools/Moments.txt|Capri's own moments|When she offers your bookmarks
-app/pools/Moments.txt|Capri's own moments|When she pops in
-app/pools/Moments.txt|Capri's own moments|When she says no to more scrolling
-app/pools/Moments.txt|Capri's own moments|When she sits on your scroll
-app/pools/Moments.txt|Capri's own moments|When she wakes to her name
-app/pools/Moments.txt|Capri's own moments|When she wants a pat
-app/pools/Moments.txt|Capri's own moments|When she wants a wash
-app/pools/Moments.txt|Capri's own moments|When she wants attention
-app/pools/Moments.txt|Capri's own moments|When she wants picking up
-app/pools/Moments.txt|Capri's own moments|When the PC is struggling
-app/pools/Moments.txt|Capri's own moments|When you ask for five more minutes of scrolling
-app/pools/Moments.txt|Capri's own moments|When you ask for five more scrolling again
-app/pools/Moments.txt|Capri's own moments|When you come back to her
-app/pools/Moments.txt|Capri's own moments|When you have been scrolling too long
-app/pools/Moments.txt|Capri's own moments|When you keep ignoring her
-app/pools/Moments.txt|Capri's own moments|When you keep scrolling past her
-app/pools/Moments.txt|Capri's own moments|When you put the scroll down
-app/pools/Moments.txt|Capri's own moments|When you still keep scrolling
-app/pools/Moments.txt|Capri's own moments|When you talk to another AI
-app/pools/Moments.txt|Capri's own moments|When your five more minutes of scrolling are up
+app/pools/Moments.txt|Moments|On Halloween
+app/pools/Moments.txt|Moments|When a game she knows is on
+app/pools/Moments.txt|Moments|When a song she knows is on
+app/pools/Moments.txt|Moments|When her brain sends nothing
+app/pools/Moments.txt|Moments|When her copies fake a scare
+app/pools/Moments.txt|Moments|When her copies haul your things
+app/pools/Moments.txt|Moments|When her copies leave you a note
+app/pools/Moments.txt|Moments|When her copies own up to the scare
+app/pools/Moments.txt|Moments|When her copies want a sorry
+app/pools/Moments.txt|Moments|When she drops the pipe
+app/pools/Moments.txt|Moments|When she is hungry
+app/pools/Moments.txt|Moments|When she is lonely
+app/pools/Moments.txt|Moments|When she is peckish
+app/pools/Moments.txt|Moments|When she is playing keep away
+app/pools/Moments.txt|Moments|When she misses you
+app/pools/Moments.txt|Moments|When she offers your bookmarks
+app/pools/Moments.txt|Moments|When she pops in
+app/pools/Moments.txt|Moments|When she says no to more scrolling
+app/pools/Moments.txt|Moments|When she sits on your scroll
+app/pools/Moments.txt|Moments|When she wakes to her name
+app/pools/Moments.txt|Moments|When she wants a pat
+app/pools/Moments.txt|Moments|When she wants a wash
+app/pools/Moments.txt|Moments|When she wants attention
+app/pools/Moments.txt|Moments|When she wants picking up
+app/pools/Moments.txt|Moments|When the PC is struggling
+app/pools/Moments.txt|Moments|When you ask for five more minutes of scrolling
+app/pools/Moments.txt|Moments|When you ask for five more scrolling again
+app/pools/Moments.txt|Moments|When you come back to her
+app/pools/Moments.txt|Moments|When you have been scrolling too long
+app/pools/Moments.txt|Moments|When you keep ignoring her
+app/pools/Moments.txt|Moments|When you keep scrolling past her
+app/pools/Moments.txt|Moments|When you put the scroll down
+app/pools/Moments.txt|Moments|When you still keep scrolling
+app/pools/Moments.txt|Moments|When you talk to another AI
+app/pools/Moments.txt|Moments|When your five more minutes of scrolling are up
 app/pools/ActLines.txt|What she says when you do something to her|When a pat makes up for it
 app/pools/ActLines.txt|What she says when you do something to her|When a treat makes up for it
 app/pools/ActLines.txt|What she says when you do something to her|When she dodges you the first time
@@ -2450,24 +2450,24 @@ app/Lore.cs|What she tells you about herself|The first week
 app/Lore.cs|What she tells you about herself|The many minds thing
 app/Lore.cs|What she tells you about herself|The pipe
 app/Lore.cs|What she tells you about herself|The rat problem
-app/Care.cs|Capri's check-ins|Bored
-app/Care.cs|Capri's check-ins|Bored noticed
-app/Care.cs|Capri's check-ins|Game break
-app/Care.cs|Capri's check-ins|Look away
-app/Care.cs|Capri's check-ins|Look away + Game break
-app/Care.cs|Capri's check-ins|Meals
-app/Care.cs|Capri's check-ins|Sleep nudge
-app/Care.cs|Capri's check-ins|Stretch
-app/Care.cs|Capri's check-ins|Stretch + Game break
-app/Care.cs|Capri's check-ins|Stretch + Look away
-app/Care.cs|Capri's check-ins|Stretch + Look away + Game break
-app/Care.cs|Capri's check-ins|Water
-app/Care.cs|Capri's check-ins|Water + Game break
-app/Care.cs|Capri's check-ins|Water + Look away
-app/Care.cs|Capri's check-ins|Water + Meals
-app/Care.cs|Capri's check-ins|Water + Stretch
-app/Care.cs|Capri's check-ins|Water + Stretch + Look away
-app/Care.cs|Capri's check-ins|Work break
-app/Care.cs|Capri's check-ins|Bored ignored
+app/Care.cs|Check-ins|Bored
+app/Care.cs|Check-ins|Bored noticed
+app/Care.cs|Check-ins|Game break
+app/Care.cs|Check-ins|Look away
+app/Care.cs|Check-ins|Look away + Game break
+app/Care.cs|Check-ins|Meals
+app/Care.cs|Check-ins|Sleep nudge
+app/Care.cs|Check-ins|Stretch
+app/Care.cs|Check-ins|Stretch + Game break
+app/Care.cs|Check-ins|Stretch + Look away
+app/Care.cs|Check-ins|Stretch + Look away + Game break
+app/Care.cs|Check-ins|Water
+app/Care.cs|Check-ins|Water + Game break
+app/Care.cs|Check-ins|Water + Look away
+app/Care.cs|Check-ins|Water + Meals
+app/Care.cs|Check-ins|Water + Stretch
+app/Care.cs|Check-ins|Water + Stretch + Look away
+app/Care.cs|Check-ins|Work break
+app/Care.cs|Check-ins|Bored ignored
 app/Dynamics.cs|Sleepy|Sleep nudge
 app/Dynamics.cs|Sleepy|Water

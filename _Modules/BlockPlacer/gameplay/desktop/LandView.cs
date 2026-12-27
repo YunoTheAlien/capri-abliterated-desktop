@@ -60,12 +60,19 @@ sealed partial class LandView
                 || name.StartsWith("shade-",StringComparison.Ordinal)
                 || name.StartsWith("grove-",StringComparison.Ordinal) || name.StartsWith("drift-",StringComparison.Ordinal)
                 ?"Terrain/":"Land/";
-            string source=Reviewed(name) is string id?"Terrain/Reviewed/"+id:path+name;
+            string source=OreFace(name) is string ore?"Terrain/"+ore:Reviewed(name) is string id?"Terrain/Reviewed/"+id:path+name;
             image=new BitmapImage(new Uri("pack://application:,,,/BlockPlacer;component/"+source+".png"));
             image.Freeze();pictures[name]=image;
         }
         return image;
     }
+    static string? OreFace(string name)=>name switch{
+        "stone_tin"=>"tin-ore","stone_tin_cool"=>"grove-tin-ore",
+        "stone_zinc"=>"zinc-ore","stone_zinc_cool"=>"grove-zinc-ore",
+        "stone_silver"=>"silver-ore","stone_silver_cool"=>"grove-silver-ore",
+        "stone_nickel"=>"nickel-ore","stone_nickel_cool"=>"grove-nickel-ore",
+        _=>null
+    };
     static bool TerrainSheet(string name)=>name is "turf" or "loam" or "turf-edge" or "sand" or "limestone"
         or "cobbles" or "brick" or "flagstone" or "gravel_stone" or "clay" or "snow" or "snow-bank" or "ice"
         or "bark" or "trunk_white_side" or "planks" or "stone_coal" or "stone_copper" or "stone_iron" or "stone_gold" or "stone_diamond";
@@ -82,7 +89,7 @@ sealed partial class LandView
         image.Freeze();return image;
     }
     static ImageBrush TerrainBrush(string name){
-        var image=Reviewed(name)==null?Art(name):PixelTile(Pixels(Art(name)));
+        var image=Reviewed(name)==null && OreFace(name)==null?Art(name):PixelTile(Pixels(Art(name)));
         var brush=new ImageBrush(image){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,1,1)};
         RenderOptions.SetBitmapScalingMode(brush,BitmapScalingMode.NearestNeighbor);
         return brush;
@@ -111,12 +118,30 @@ sealed partial class LandView
         if(!materials.TryGetValue(name,out var paint)){
             if(name.StartsWith("yard/",StringComparison.Ordinal)){
                 var key=name.Split('/');
-                var png=BoundaryParts.Materials[key[1]].Skins[key[2]];
+                bool smooth=key[2]=="smooth";
+                var png=BoundaryParts.Materials[key[1]].Skins[smooth?"bricks":key[2]];
                 using var bytes=new System.IO.MemoryStream(Convert.FromBase64String(png));
                 var image=BitmapFrame.Create(bytes,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
                 // WPF filters 3D samplers even on a nearest-neighbour brush.
                 // Replicate each texel before upload to retain the small grain.
-                var tile=PixelTile(Pixels(image));
+                var pixels=Pixels(image);
+                if(key[1]=="orange-terracotta"){
+                    // Shift the clay towards fired red before averaging the smooth trim edges.
+                    // Offsets keep the grain and mortar contrast in the shaded faces.
+                    for(int i=0;i<pixels.Length;i++){
+                        int pixel=pixels[i];
+                        int red=Math.Min(255,((pixel>>16)&255)+15);
+                        int green=Math.Max(0,((pixel>>8)&255)-27);
+                        int blue=Math.Max(0,(pixel&255)-18);
+                        pixels[i]=(pixel&unchecked((int)0xff000000))|(red<<16)|(green<<8)|blue;
+                    }
+                }
+                if(smooth){
+                    // Match this stone's own colour, without carrying mortar beyond the inlay.
+                    int Mean(int shift)=>(int)pixels.Average(pixel=>(pixel>>shift)&255);
+                    Array.Fill(pixels,unchecked((int)0xff000000)|(Mean(16)<<16)|(Mean(8)<<8)|Mean(0));
+                }
+                var tile=PixelTile(pixels);
                 var tileBrush=new ImageBrush(tile){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,1,1)};
                 RenderOptions.SetBitmapScalingMode(tileBrush,BitmapScalingMode.NearestNeighbor);
                 paint=new DiffuseMaterial(tileBrush);paint.Freeze();
@@ -173,6 +198,7 @@ sealed partial class LandView
         Birch=>side<2?"trunk_white_top":"trunk_white_side",Leaves=>"leaves",Aspen=>"leaves_aspen",
         Brick=>"brick",Shingle=>"shingle",Glass=>"glass",Gravel=>"gravel_stone",Snow=>"snow",Ice=>"ice",
         Coal=>"stone_coal",Copper=>"stone_copper",Iron=>"stone_iron",Gold=>"stone_gold",Diamond=>"stone_diamond",
+        Tin=>"stone_tin",Zinc=>"stone_zinc",Silver=>"stone_silver",Nickel=>"stone_nickel",
         Lava=>"grove-lava",Water=>"water",Floor=>"#342F33",ClayBank=>"clay",CopperRoof=>"#98452B",
         _ when Items.IsMod(t)=>ModFace(t,side),_=>"flagstone"
     };
@@ -645,7 +671,7 @@ sealed partial class LandView
                     if(ground==null || ground.Value.X!=x || ground.Value.Z!=z)ground=Sample(x,z);
                     if(SurfaceFace(ground.Value,cell,t,At(x,y+1,z),i) is {} soil){b.Quad(soil,i,x,y,z);continue;}
                 }
-                if(cave && t is Stone or Coal or Copper or Iron or Gold or Diamond or GrottoStone or StarLeaves or Starwood or GlowCap or GlowRim or GlowGills or GlowSoil or ClayBank){
+                if(cave && t is Stone or Coal or Copper or Iron or Gold or Diamond or >=Tin and <=Nickel or GrottoStone or StarLeaves or Starwood or GlowCap or GlowRim or GlowGills or GlowSoil or ClayBank){
                     if(rock==null || rockX!=x || rockZ!=z){
                         rock=land.CaveRock(x,z);rockX=x;rockZ=z;
                         dark=!rock.Value.Hot && land.CaveLight(x,z)==CaveHabitat.Dark;
@@ -653,14 +679,14 @@ sealed partial class LandView
                     if(t is GrottoStone or ClayBank or Coal && UnderFace(cell,t,i,rock.Value.Hot,rock.Value.Kind,At(x,y+1,z)) is {} lower){
                         b.Quad(lower,i,x,y,z);continue;
                     }
-                    if(!rock.Value.Hot && t is Stone or Coal or Copper or Iron or Gold or Diamond){
+                    if(!rock.Value.Hot && t is Stone or Coal or Copper or Iron or Gold or Diamond or >=Tin and <=Nickel){
                         b.Quad(t==Stone?"muted-rock":Face(t,i)+"_cool",i,x,y,z);
                         continue;
                     }
                 }
                 // Only opaque cubes with repeating textures can share a rectangle.
                 if(!cave && t is Grass or Dirt or Sand or Stone or Cobble or Planks or Log or Birch or Brick or
-                    Shingle or Gravel or Snow or Coal or Copper or Iron or Gold or Diamond or Flagstone || t==ClayBank && !cave){
+                    Shingle or Gravel or Snow or Coal or Copper or Iron or Gold or Diamond or >=Tin and <=Nickel or Flagstone || t==ClayBank && !cave){
                     blockFaces.Add(t,i,x,y,z);
                     continue;
                 }
@@ -753,6 +779,10 @@ sealed partial class LandView
         if(p.ThirdPerson)Follow(p,ref eye,ref dir);
         else External=false;
         CameraEye=eye;CameraDirection=dir;
+        // Ride updates the seat every frame. Keep its train on that same pose
+        // between factory ticks, without refreshing the whole rail network.
+        if(p.Driving is {} engine && trackModels.TryGetValue(engine,out var visual))
+            visual.PositionCars(engine,engine.Presentation(1));
         SyncGroundDrops();
         camera.Position=new(eye.X,eye.Y,eye.Z);camera.LookDirection=new(dir.X,dir.Y,dir.Z);
         if(land.CrystalZone)WellHaze();

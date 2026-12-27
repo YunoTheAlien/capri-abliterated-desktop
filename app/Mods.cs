@@ -674,6 +674,7 @@ namespace DesktopNeon
                 }
                 if (File.Exists(art)) { CheckArt(art); pictures = true; }
                 string gameId = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
+                if (ModsOff.RetiredTown(gameId)) throw new ModException("This town has retired. Your saves are unchanged.");
                 if (gameId == "neoni-house" && string.Equals(Mods.Kind(file), CodeExtension, StringComparison.OrdinalIgnoreCase))
                 {
                     var pin = Regex.Match(File.ReadAllText(fixedUp.File), @"(?m)^// house-art: ([a-f0-9]{64})\r?$");
@@ -962,11 +963,11 @@ namespace DesktopNeon
                 return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant() == digest;
         }
 
-        // Dive may launch only the enabled signed module. Never select by folder date
+        // Check the enabled signed House package. Never select by folder date
         // or fall back to an old executable next to DesktopNeon.
-        internal string VillageGame(bool house)
+        internal string HouseGame()
         {
-            string id = house ? "neoni-house" : "neoni-town";
+            const string id = "neoni-house";
             Mod mod = All.Find(one => one.Code && one.On && !one.Changed && one.File.Id == id);
             if (mod == null) return null;
             try
@@ -1009,7 +1010,6 @@ namespace DesktopNeon
             if (id == "neoni-house") return home && art.Count == 4;
             if (!art.ContainsKey("Novel/lucy.png") || !art.ContainsKey("Residents/agency.json") ||
                 !art.ContainsKey("Residents/censored.json") || !art.ContainsKey("Residents/interests.json")) return false;
-            if (id == "neoni-town") return home;
             if (id != "neoni-world") return false;
             foreach (string key in art.Keys)
                 if (!key.StartsWith("Novel/",StringComparison.Ordinal) &&

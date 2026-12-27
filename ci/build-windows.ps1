@@ -122,18 +122,14 @@ $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\door-intro') -Fi
 # Startup Intros and Grammar to be checked against, in the test build only; the public build reads our signed list for them.
 if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods') -File | Where-Object { $_.Name -eq 'startup-intros.capri-code' -or $_.Name -eq 'grammar.neon-code' }  | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Neon.Checked.' + $_.Name } }
 # Neoni's pictures (her dishes), in the test build only; the public build's come in Neoni's art.zip from the directory.
-if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\neoni-art') -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'REJECTED' } | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Neon.NeoniArt.' + $_.Name } }
+if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $root 'mods\neoni-art') -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'REJECTED|^FixTail_|^dive-|^ui-craft-dive\.' } | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Neon.NeoniArt.' + $_.Name } }
 # Her food pictures from the block placer's item sheets (ci/pack-neoni-items.py), with her pictures zipped beside them in
 # out\neoni-items\neoni-art.zip for the mods directory; carried like her other pictures, in the test build only.
 $neoniItems = Join-Path $root 'out\neoni-items'
-if (Test-Path -LiteralPath (Join-Path $modules 'BlockPlacer\src\block-placer-web\js\workstations.js')) {
-    & python -I (Join-Path $root 'ci\export-dive-recipes.py') --check
-    if ($LASTEXITCODE -ne 0) { throw 'Neoni workshop recipes are out of date.' }
-}
 if (Test-Path -LiteralPath (Join-Path $modules 'BlockPlacer\item-packs\neoni-provisioning.json')) {
     & python -I (Join-Path $root 'ci\pack-neoni-items.py') (Join-Path $modules 'BlockPlacer') (Join-Path $root 'mods\neoni-art') (Join-Path $root 'mods\neoni.neon-code') $neoniItems | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Neoni food pictures did not pack.' }
-    if ($Checks -or $Carry) { $resources += Get-ChildItem -LiteralPath (Join-Path $neoniItems 'items') -File | Sort-Object Name | ForEach-Object { '/resource:' + $_.FullName + ',Neon.NeoniArt.' + $_.Name } }
+    if ($Checks -or $Carry) { $resources += Get-Content -LiteralPath (Join-Path $neoniItems 'house-items.txt') | ForEach-Object { Get-Item -LiteralPath (Join-Path $neoniItems ('items/' + $_)) } | ForEach-Object { '/resource:' + $_.FullName + ',Neon.NeoniArt.' + $_.Name } }
 }
 # Spout2's SpoutLibrary (BSD 2-Clause), for Transparent through OBS's Spout2 plugin; laid in her folder when used.
 $spout = Join-Path $root 'native\spout\SpoutLibrary.dll'
@@ -148,12 +144,13 @@ $resources += ('/resource:' + (Join-Path $root 'mods\MODDING.md') + ',Neon.Moddi
 # Mod templates, laid as loose files into her mods\templates, never read as mods.
 $templates = Join-Path $root 'mods\templates'
 $resources += Get-ChildItem -LiteralPath $templates -File -Recurse | Sort-Object FullName | ForEach-Object { '/resource:' + $_.FullName + ',Neon.Template.' + $_.FullName.Substring($templates.Length + 1).Replace('\', '/') }
-# Her own model pack, as every model is a pack, her stories inside it: skin.json, personality.md and lore.md from
+# Her own model pack, including her stories and the separate Neoni House walking sheet, from
 # model-packs\Capri, zipped as capri.neon-skin with fixed times (the same files, the same bytes) and laid in on start.
 $herPack = @((Join-Path $projectTop '_Modules\model-packs\Capri'), (Join-Path $projectTop 'model-packs\Capri')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if (-not $herPack) { $herPack = Join-Path $projectTop '_Modules\model-packs\Capri' }
 if (Test-Path -LiteralPath (Split-Path -Parent $herPack)) {
-    foreach ($need in @('skin.json', 'personality.md', 'lore.md')) {
+    $packFiles = @('skin.json', 'personality.md', 'lore.md', 'house_her.png')
+    foreach ($need in $packFiles) {
         if (-not (Test-Path -LiteralPath (Join-Path $herPack $need))) { throw "Her pack has no $need in model-packs\Capri." }
     }
     if ((Get-Item -LiteralPath (Join-Path $herPack 'lore.md')).Length -gt 4MB) { throw 'Her lore.md is over the 4 MB a pack may hold.' }
@@ -161,7 +158,7 @@ if (Test-Path -LiteralPath (Split-Path -Parent $herPack)) {
     $herZip = Join-Path $out 'capri.neon-skin'
     if (Test-Path -LiteralPath $herZip) { Remove-Item -LiteralPath $herZip }
     $archive = [IO.Compression.ZipFile]::Open($herZip, [IO.Compression.ZipArchiveMode]::Create)
-    foreach ($need in @('skin.json', 'personality.md', 'lore.md')) {
+    foreach ($need in $packFiles) {
         $entry = $archive.CreateEntry($need, [IO.Compression.CompressionLevel]::Optimal)
         $entry.LastWriteTime = New-Object DateTimeOffset 2026, 1, 1, 0, 0, 0, ([TimeSpan]::Zero)
         $bytes = [IO.File]::ReadAllBytes((Join-Path $herPack $need))
@@ -273,6 +270,7 @@ $sources = @(
     'Bookmarks',
     'BoxSizes',
     'Brain',
+    'LongWriting',
     'CableSetup',
     'CallEars',
     'CallMode',
@@ -442,6 +440,7 @@ $sources = @(
     'MainframeStreaming',
     'StreamDouble',
     'WindowShots',
+    'WindowKeyChecks',
     'MainframeSwipe',
     'MainframeSystem',
     'MainframeTips',
@@ -486,6 +485,11 @@ $sources = @(
     'LearnFromMe',
     'OfflineMap',
     'OfflineProduction',
+    'OfflineBuild',
+    'OfflineData',
+    'OfflineVision',
+    'OfflineCraft',
+    'OfflineSmelt',
     'OfflineMissions',
     'OfflinePower',
     'OfflineOrders',
@@ -495,6 +499,7 @@ $sources = @(
     'OfflineDemonstration',
     'OfflineBlueprints',
     'OfflineFortify',
+    'OfflineMcp',
     'SkillsHands',
     'SkillsSides',
     'SkillsAsk',
@@ -514,8 +519,7 @@ $sources = @(
     'ModWeb',
     'MapMakerChecks',
     'GameTileChecks',
-    'NeoniDive', 'DiveWorld', 'DiveView', 'DiveRecipes', 'DiveWorkshop', 'DiveCounter', 'DiveTown', 'DiveFestival', 'DiveChats', 'DiveLane', 'DiveAtlas', 'DiveScenery', 'DiveMap', 'DiveLandscape', 'DiveStreets', 'DivePlanning', 'DiveCaves', 'DiveGrotto', 'DiveRiver', 'DiveHearth', 'DiveGather', 'DiveHome', 'DivePlanView', 'DiveBuilder', 'DiveConnections',
-    'DiveAreas', 'DiveCounters', 'DiveLife', 'DiveFixtures', 'DiveFarmView', 'DiveSurfaces', 'DiveSurfaceView', 'DiveFloors',
+    'NeoniHouseArt',
     'MainframeAnchors',
     'OwnTouchLines',
     'WearFit',
@@ -527,7 +531,7 @@ $sources = @(
     'LessonVideos',
     'ModImportRun',
     'ModMusic',
-    'ModPetHooks', 'PageSizes', 'PageGripChecks', 'NoticeHushChecks', 'CraftCornerChecks', 'NeoniHouseChecks', 'TownCostChecks', 'WornNameChecks', 'LoreModelChecks', 'HelpersGrowChecks',
+    'ModPetHooks', 'PageSizes', 'PageGripChecks', 'NoticeHushChecks', 'CraftCornerChecks', 'NeoniHouseChecks', 'WornNameChecks', 'LoreModelChecks', 'HelpersGrowChecks',
     'ModReadout',
     'Mods',
     'ModsOff',
@@ -681,7 +685,6 @@ $sources = @(
     'WorkApps',
     'Working',
     'Workspace',
-    'TimberRoad',
     'WorkspaceLook',
     'WorkspaceParts',
     'WorkspaceWindow',
@@ -691,6 +694,13 @@ $sources = @(
 # AniCraft's crates as ported to C# (app\AniCraft) go into the test build with their tests; nothing in the
 # release uses them yet.
 if ($Checks) { $sources += @(Get-ChildItem -LiteralPath (Join-Path $root 'app\AniCraft') -Filter '*.cs' -File -Recurse | Sort-Object FullName | ForEach-Object { $_.FullName }) }
+# The flat source export leaves out private trials. Its ordinary Banter checks still run.
+$banterTrial = Join-Path $root 'tests\BanterChoices.cs'
+if ($Checks -and (Test-Path -LiteralPath $banterTrial)) {
+    $shared += '/define:BANTER_TRIAL'
+    $sources += (Join-Path $modules '_Shared\src\choices\Choice.cs')
+    $sources += $banterTrial
+}
 # Any *.local.cs in app\ is compiled in when present; none are named here. A build without them is the ordinary one.
 $local = @(Get-ChildItem -LiteralPath (Join-Path $root 'app') -Filter '*.local.cs' -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { $_.FullName })
 # Silent when there is nothing to compile in: an ordinary build says nothing about what it does not have.

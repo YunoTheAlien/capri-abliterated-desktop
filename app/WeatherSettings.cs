@@ -108,7 +108,7 @@ namespace DesktopNeon
             weatherCity.Box.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; UseWeatherCity(); } };
             weatherCity.Box.LostFocus += delegate { UseWeatherCity(); };
             SettingHint cityTip;
-            if (hints.TryGetValue(weatherCity, out cityTip)) { cityTip.Exact = CityTip; cityTip.Title = ""; }
+            if (hints.TryGetValue(weatherCity, out cityTip)) cityTip.Exact = CityTip;
         }
 
         internal const string CityTip = "From Open-Meteo, no key. Only the city you type is sent. I never look you up by IP.";

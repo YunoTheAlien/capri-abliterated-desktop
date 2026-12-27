@@ -95,7 +95,7 @@ namespace DesktopNeon
                 language = Words("", 24, 54, 400, 22, Type(12f * zoom, true), White);
                 for (int i = 0; i < 3; i++)
                 {
-                    heads[i] = Heading(this, "", new Point(Z(ListLeft - 4), Z(HeadTops[i])), Type(10f * zoom, true), White, ListWide + 31);
+                    heads[i] = Heading(this, "", new Point(Z(ListLeft + 10), Z(HeadTops[i])), Type(10f * zoom, true), White, ListWide + 17);
                     ScrollPanel list = new ScrollPanel { BackColor = Ground, Bounds = Box(ListLeft, ListTops[i], ListWide, ListTalls[i]) };
                     SlimBar bar = new SlimBar { Bounds = new Rectangle(list.Right + Z(3), list.Top + Z(2), Z(SlimBar.Thin), list.Height - Z(4)), BackColor = Ground };
                     list.Scrolled += delegate { bar.Invalidate(); };
@@ -105,7 +105,7 @@ namespace DesktopNeon
                     lists.Add(list);
                     bars[i] = bar;
                 }
-                for (int i = 0; i < 3; i++) rightHeads[i] = Heading(this, "", new Point(Z(BoardLeft + 10), Z(HeadTops[i])), Type(10f * zoom, true), White, Wide - 20 - BoardLeft);
+                for (int i = 0; i < 3; i++) rightHeads[i] = Heading(this, "", new Point(Z(BoardLeft + 24), Z(HeadTops[i])), Type(10f * zoom, true), White, Wide - 34 - BoardLeft);
                 for (int i = 0; i < 3; i++)
                 {
                     boards[i] = new LearnBoard(this, i) { Bounds = Box(BoardLeft + 10, ListTops[i] - 4, Wide - 24 - BoardLeft - 10, ListTalls[i] + 8), Font = Type(9.5f * zoom) };
@@ -276,7 +276,7 @@ namespace DesktopNeon
                 // Setup's check takes the right's top two boards as one.
                 boards[0].Bounds = Box(BoardLeft + 10, ListTops[0] - 4, Wide - 24 - BoardLeft - 10, tab == 0 ? 70 : (tab == 3 ? ListTops[1] + ListTalls[1] - ListTops[0] : ListTalls[0]) + 8);
                 // Cards: the stage's figures in a short board, the round in one tall board under its heading.
-                rightHeads[1].Location = new Point(Z(BoardLeft + 10), Z(tab == 0 ? 218 : HeadTops[1]));
+                rightHeads[1].Location = new Point(Z(BoardLeft + 24), Z(tab == 0 ? 218 : HeadTops[1]));
                 boards[1].Bounds = tab == 0 ? Box(BoardLeft + 10, 246, Wide - 24 - BoardLeft - 10, 370) : Box(BoardLeft + 10, ListTops[1] - 4, Wide - 24 - BoardLeft - 10, ListTalls[1] + 8);
                 // The Adventure starts its story the first time it shows at a place.
                 if (tab == 2 && (Learn.Story == null || Learn.Story.Place != place.Name))

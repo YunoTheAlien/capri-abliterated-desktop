@@ -79,7 +79,9 @@ public sealed partial class Valley
                 Warded(site.Front,2) || Members(VillageOf(site)).Any(l=>l.Admits(VisitorKind.Resident) &&
                     l.Staff.Any(t=>t.Job==12 && InRange(l.Front,site.Front,t.GuardRange) &&
                     SafeTrip(l.Front,site.Front,t.Look+1)));
-            if(defended){site.Defences++;site.LastRaid="Raid repelled";}
+            if(!defended && DefendWithPet(site) is {} pet){
+                site.Defences++;site.LastRaid=pet.Name+" repelled the raid";
+            }else if(defended){site.Defences++;site.LastRaid="Raid repelled";}
             else{
                 // Recovery is shared. Average the protection of the workers at this address.
                 int protection=site.Staff.Count==0?0:site.Staff.Sum(t=>t.Protection)/site.Staff.Count;

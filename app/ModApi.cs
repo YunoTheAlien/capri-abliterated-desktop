@@ -206,6 +206,13 @@ namespace DesktopNeon
         string[] Meals { get; }
     }
 
+    // API 39. One way: a short, public description of the visible pet scene, or empty.
+    // Called on the UI thread. Never read a chat, advance play or include private writing.
+    public interface INeonPetScene
+    {
+        string SceneNow { get; }
+    }
+
     // Her side of a pet game: how fed she is, each feed as it lands, and her Tamagotchi menu. API 9, "pet".
     public interface INeonPetHost
     {
@@ -643,7 +650,7 @@ namespace DesktopNeon
         // where YouTube gives them; none while her free brains are off. Only the words go out. API 17.
         void Videos(string words, Action<string[]> got);
         // A picture file in the mod's own folder put to a free model that sees, with a question: got(its answer), or null when
-        // none answered or it isn't the mod's. Only that picture and the question go, while free brains are on. API 17.
+        // none answered or it isn't the mod's. The free reviewer needs Cognition AND Online fallback. API 17.
         void LookAt(string picture, string question, Action<string> got);
         // The know-how of one of the skills she carries herself (her own, not the Mods list's), by its id, or null. API 17.
         string Skill(string id);
@@ -845,7 +852,8 @@ namespace DesktopNeon
     {
         // API 35: signed BlockPlacer art. 36: signed native House, Town and World games. 37: NeonRow.Struck, a row
         // dimmed and struck through once done. 38: the DesktopNeon and INeon names, so an older build refuses such a mod.
-        internal const int Api = 38;
+        // 39: a pet can describe its visible scene without access to chat.
+        internal const int Api = 39;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =

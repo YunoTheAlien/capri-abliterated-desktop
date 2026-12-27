@@ -45,37 +45,39 @@ namespace DesktopNeon
         private const int ValueSide = 160;
         private const int GroupTop = 108, BandToRow = 30, GroupGap = 12;
 
-        // A group's line: a row's or key's words, "PANEL/words" for a shared name, "^words" for a line starting with
-        // them, "*PANEL" for a whole panel, or the control. A row taking her name, like Listen for, is named by its control.
+        // A group's line: a row's words, "PANEL/words", "^words" for a start, "*PANEL" for a whole panel, "!words" for
+        // a row left out, or the control, for a row whose words change (Listen for, the personality key).
         private void BuildGroups()
         {
             // Each group holds every setting of its kind, even one another group holds too (the same control, so turning it
-            // off in one turns it off in all). Chat is the Chat & Reactions list as sorted in 3784.
+            // off in one turns it off in all). A button that opens another window ends its section.
             pickGroups.Add(new Group { Name = "You" }
                 .Add("ABOUT YOU", "What should she call you?", nickname, "Pronouns")
                 .Add("YOUR PROMPT", "Your prompt")
-                .Add("HER FILES", "Her personality", "Obsidian vault"));
+                .Add("HER FILES", personalityKey, "Obsidian vault"));
             pickGroups.Add(new Group { Name = "General" }
                 .Add("MAINFRAME", "Save Mainframe position", "Always on top", "Mainframe size", "Mainframe colours", "Custom colours...")
                 .Add("STARTUP", "Start with Windows", "Glitch in at startup", "Show on Discord")
                 .Add("EVERY SWITCH", "Toggles...")
-                .Add("PERFORMANCE", "Power saver", "GENERAL SETTINGS/Frame rate", "Keep PC awake for jobs", "Free voice in games")
+                .Add("PERFORMANCE", "Power saver", "GENERAL SETTINGS/Frame rate", "Keep PC awake for jobs")
                 .Add("SETTINGS FILE", "Export settings"));
             pickGroups.Add(new Group { Name = "Brain" }
                 .Add("MODEL", "Code/Husk Mode", "Thinking", "Custom model name", "^Custom model note", "Cloud model lock")
-                .Add("LOCAL FALLBACK", "Local fallback", "Fallback list", "Fallback brain", "Brains in use", "Local priority")
                 .Add("HOW SHE TALKS", "Cognition engine", "Replies", "Max reply", "Verbosity", "Follow-up messages", "Bubble", "Lines come back")
                 .Add("MEMORY", "Memory", "Memory size", "Remember our chats", "Remember what she sees", "Watch-along memory", "Open her memories")
                 .Add("PROMPTS", "Her prompt", "Your prompt")
                 .Add("ADVANCED", "Extra request JSON"));
             pickGroups.Add(new Group { Name = "Companion" }
-                .Add("HER", "Her personality", "Hologram", "CAPRI/Size", "Legacy stand")
+                .Add("HER", personalityKey, "Hologram", "CAPRI/Size", "Legacy stand")
                 .Add("TOUCH", "Interaction stroke")
                 .Add("MOVES", "Mini player", "Wander", "Dance to music", "Pop-ins", "Pop-in times", "Sleep")
                 .Add("MOOD", "Chaos when upset", "Mood pranks", "Jealous of other AIs")
                 .Add("WHILE YOU'RE AWAY", "Explore while I'm away", "Explore after"));
             pickGroups.Add(new Group { Name = "Chat" }
-                .Add(ChatPanelName, "Cognition engine", "Interaction stroke", "Comments", "Conversation gap min", "Conversation gap max", "Banter", "Replies", "Follow-up messages", "Bubble", "Lines come back", "Remember what she sees", "Mute her", "Quiet timer", "Focus mode", FocusLabel, "Sleep", "Live reactions", "Watch my screen", "Never watch", "Screens", "Every", "Watch-along memory")
+                .Add("HEARING", talkBar)
+                .Add(ChatPanelName, "Cognition engine", "Interaction stroke", "Comments", "Live reactions", "Conversation gap min", "Conversation gap max", "Banter", "Replies", "Follow-up messages", "Bubble", "Lines come back")
+                .Add("FOCUS & QUIET", "Mute her", "Quiet timer", "Focus mode", "Sleep", FocusLabel)
+                .Add("WATCH", "Watch my screen", "Never watch", "Screens", "Every", "Watch-along memory", "Remember what she sees")
                 .Add("CHECK-INS", "Remind me", "Check in on me", "Pop-ins", "Pop-in times", "Water", "Stretch", "Look away", "Sleep nudge", "Meals", "Game break", "Edit check-in lines")
                 .Add("MOOD & ACTIONS", "Doomscroll sites", "Scroll limit", "Pranks", "Mood pranks", "Chaos when upset", "Jealous of other AIs", "Close other AIs for me", "Apps she may close")
                 .Add("GAMES", "Gaming Mode", "Game sounds", "Talk in full screen", "Fast hands in games", "Instant reflex")
@@ -85,14 +87,14 @@ namespace DesktopNeon
                 .Add("CALENDAR", "Remind me", "My calendar")
                 .Add("WEATHER", "Weather", "City"));
             pickGroups.Add(new Group { Name = "Focus & quiet" }
-                .Add("QUIET", "Mute her", "Quiet timer", "Focus mode", FocusLabel, "Sleep", "^Quiet:")
+                .Add("FOCUS & QUIET", "Mute her", "Quiet timer", "Focus mode", "Sleep", "^Quiet:", FocusLabel)
                 .Add("HOW OFTEN SHE SPEAKS UP", "Comments", "Live reactions", "Follow-up messages", "Check in on me", "Pop-ins", "Chimes")
                 .Add("DOOMSCROLL", "Doomscroll sites", "Scroll limit")
                 .Add("FULL SCREEN", "Talk in full screen", "Hide in full screen", "Mini player over full screen"));
             pickGroups.Add(new Group { Name = "Voice" }
-                .Add("HER VOICE", "Voice settings", "VOICE/Pitch", "VOICE/Speed", "VOICE/Robot", "VOICE/Glitch", "Volume", "I speak", "She answers in", "Free voice in games")
-                .Add("HEARING", listenNeon, micModeKey, "Listen window", "Hearing", "Call mode (beta)")
-                .Add("HER VOICE IN YOUR MIC", "VOICE/Her voice in your mic", "^Needs VB-CABLE", mixInput, mixOutput, "^Her voice in your mic:", micLoudness, "^Mic sensitivity", micAuto)
+                .Add("HER VOICE", layersKey, "VOICE/Pitch", "VOICE/Speed", "VOICE/Robot", "VOICE/Glitch", "Volume", "I speak", "She answers in", "Free voice in games")
+                .Add("HEARING", listenNeon, micModeKey, "Listen window", "Hearing", micMeterName, micAuto, "Call mode (beta)", talkBar)
+                .Add("HER VOICE IN YOUR MIC", "VOICE/Her voice in your mic", "^Needs VB-CABLE", mixInput, mixOutput, "^Her voice in your mic:", micLoudness)
                 .Add("VOICE KEYS", "^Talk:", "^Push to talk:", "^Mic toggle:"));
             pickGroups.Add(new Group { Name = "Sounds" }
                 .Add("SOUNDS", "Volume", "VOICE/Sounds", "Typing sound", "Game sounds")
@@ -116,7 +118,7 @@ namespace DesktopNeon
                 .Add("WHILE YOU PLAY", "Power saver", "Free voice in games", "Hide in full screen", "Mini player over full screen")
                 .Add("CLIPS", "Clip my games", "Save big moments", "Save folder", clipPath, "Open clips folder", "Default length", "CLIPS/Frame rate", "Resolution", "Video bitrate")
                 .Add("GAME KEYS", "^Gaming Mode:"));
-            pickGroups.Add(new Group { Name = "Keys" }.Add("KEYS", "*KEYS"));
+            pickGroups.Add(new Group { Name = "Keys" }.Add("KEYS", "!Mic mode", "*KEYS"));
             pickGroups.Add(new Group { Name = "Danger zone" }.Add("DANGER ZONE", "*DANGER ZONE"));
             for (int i = 0; i < pickGroups.Count; i++)
             {
@@ -326,6 +328,13 @@ namespace DesktopNeon
             foreach (object line in named)
             {
                 string words = line as string;
+                // "!words" leaves that row out of the lines after it: Mic mode shows in Voice, not in Keys.
+                if (words != null && words.StartsWith("!", StringComparison.Ordinal))
+                {
+                    Control left = Anchor(words.Substring(1));
+                    if (left != null) Line(left, taken);
+                    continue;
+                }
                 if (words != null && words.StartsWith("*", StringComparison.Ordinal))
                 {
                     Panel whole = null;
@@ -433,9 +442,11 @@ namespace DesktopNeon
             return found;
         }
 
-        // The first group a control shows in, for search.
+        // Search points to the actual page, not the panel that originally built a row.
         private Group GroupOf(Control control)
         {
+            if (control == gameMute || control == quietSwitch || control == focusSwitch || control == focusKey)
+                return pickGroups.Find(one => one.Name == "Focus & quiet");
             foreach (Group group in pickGroups)
             {
                 foreach (KeyValuePair<string, object[]> section in group.Sections)
@@ -574,6 +585,9 @@ namespace DesktopNeon
                 string report = GroupsReport(out unplaced);
                 System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "groups.txt"), report);
                 List<string> shot = new List<string>();
+                List<string> checklist = new List<string>();
+                HashSet<Control> pictured = new HashSet<Control>();
+                List<Control> targets = new List<Control>();
                 foreach (Group group in pickGroups)
                 {
                     PickGroup(group);
@@ -609,7 +623,7 @@ namespace DesktopNeon
                     if (thumbWay.Right > ClientSize.Width - WellRim * Unit()) wrong.Add(group.Name + ": the scroll thumb at " + thumbWay + " runs past the rows' well, which ends at " + (ClientSize.Width - WellRim * Unit()));
                     foreach (Control row in groupTops.Keys)
                         if (row.Visible && !(row is Head) && row.Right > thumbWay.Left) { wrong.Add(group.Name + ": " + Named(row) + " reaches the scroll thumb at " + thumbWay.Left); break; }
-                    for (int part = 0; part < 4; part++)
+                    for (int part = 0; ; part++)
                     {
                         if (part > 0)
                         {
@@ -646,12 +660,52 @@ namespace DesktopNeon
                             CutToShape(picture, this);
                             string name = group.Name.Replace(" & ", "-").Replace(" ", "-") + (part > 0 ? "-" + (part + 1) : "") + ".png";
                             picture.Save(System.IO.Path.Combine(folder, name), System.Drawing.Imaging.ImageFormat.Png);
+                            foreach (Control row in shown)
+                            {
+                                if (!Steerable(row) || row.Top < Scaled(SettingsTop) || row.Bottom > ClientSize.Height - Scaled(16) || !pictured.Add(row)) continue;
+                                targets.Add(row);
+                                checklist.Add(name + "\t" + row.Top + "\t" + row.GetType().Name);
+                            }
                             shot.Add(name);
                         }
                     }
                     if (topZone != null) topZone.Dispose();
+                    foreach (Control row in shown)
+                        if (Steerable(row) && !pictured.Contains(row)) wrong.Add(group.Name + ": no picture for " + Named(row));
                     ScrollPage(0);
                 }
+                // Also start from the search index. A candidate on no page would never be in a picture.
+                foreach (KeyValuePair<Control, int> entry in pageLeft)
+                {
+                    Control candidate = entry.Key;
+                    Panel origin;
+                    if (!SearchTarget(candidate, out origin)) continue;
+                    if (!pictured.Contains(candidate)) wrong.Add("Search has no visible row for " + Named(candidate) + " in " + origin.Id);
+                }
+                foreach (string word in new[] { "pitch", "speed", "robot", "glitch", "voice activation", "on demand" })
+                {
+                    Control route = word == "voice activation" || word == "on demand" ? micModeKey : layersKey;
+                    if (!FindSettings(word).Contains(route)) wrong.Add("Missing voice shortcut for " + word);
+                }
+                // Follow every result after taking the pictures so the search mark cannot cover the next row.
+                for (int index = 0; index < targets.Count; index++)
+                {
+                    Control target = targets[index];
+                    string query = SearchName(target);
+                    int rank = FindSettings(query).IndexOf(target) + 1;
+                    string label = SearchLine(target);
+                    if (rank > 0) GoToSetting(target);
+                    bool reached = rank > 0 && groupTops.ContainsKey(target) && target.Visible && searchMark.Visible &&
+                        label.EndsWith("  -  " + pickedGroup.Name, StringComparison.Ordinal) &&
+                        target.Left >= Scaled(NamesRight) && target.Right <= ClientSize.Width &&
+                        searchMark.Top == target.Bottom + Scaled(2) &&
+                        target.Top >= Scaled(SettingsTop) && target.Bottom <= ClientSize.Height - Scaled(16);
+                    checklist[index] += "\t" + query + "\t" + rank + "\t" + SearchLine(target) + (reached ? "\tPASS" : "\tFAIL");
+                    if (!reached) wrong.Add("search: " + checklist[index]);
+                }
+                if (searchMark != null) { searchFade.Stop(); searchMark.Visible = false; }
+                System.IO.File.WriteAllLines(System.IO.Path.Combine(folder, "checklist.tsv"), checklist.ToArray());
+                if (wrong.Count == 0) checks.Add("PASS Settings search: " + targets.Count + " unique controls reached in the named groups, voice shortcuts resolved, no unseen candidates");
                 // The armour on the other pages: the front page, her Brain page, Mods and Custom colours.
                 Action<Control, string> draw = delegate(Control window, string name)
                 {

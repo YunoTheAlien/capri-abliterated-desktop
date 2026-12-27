@@ -955,14 +955,14 @@ namespace DesktopNeon
             return said.ToString();
         }
 
-        // Her unpacked folder as her pack has it: no strips added, and skin.json, personality.md and lore.md as packed.
+        // House art isn't a desktop strip. Like the pack text, it must match the trusted archive byte for byte.
         private static bool Holds(string home, byte[] pack)
         {
             try
             {
                 if (HasStrips(home)) return false;
                 using (ZipArchive zip = new ZipArchive(new MemoryStream(pack), ZipArchiveMode.Read))
-                    foreach (string name in new[] { SkinDetails, Brain.PersonalityName, Lore.PackName })
+                    foreach (string name in new[] { SkinDetails, Brain.PersonalityName, Lore.PackName, HouseSheet })
                     {
                         ZipArchiveEntry entry = zip.GetEntry(name);
                         string file = Path.Combine(home, name);
@@ -1360,7 +1360,7 @@ namespace DesktopNeon
 
         private static bool HasStrips(string home)
         {
-            try { return Directory.Exists(home) && Directory.GetFiles(home, "*.png").Length > 0; }
+            try { return Directory.Exists(home) && Array.Exists(Directory.GetFiles(home, "*.png"), file => Path.GetFileName(file) != HouseSheet); }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
         }
@@ -2240,6 +2240,7 @@ namespace DesktopNeon
         private void CheckLegacyStand(List<string> checks, string output)
         {
             Mods mods = ModList;
+            if (mods.HerPack == null) mods.LayHerPack();
             bool motionWas = preferences.Motion, leftWas = facingLeft, veiledWas = veiled, legacyWas = preferences.LegacyStand;
             double veilWas = veilUntil, leanWas = leanAngle, glitchWas = nextGlitch;
             Clip clipWas = clip;
@@ -2465,7 +2466,8 @@ namespace DesktopNeon
             }
             finally
             {
-                foreach (Mod left in mods.All.ToArray()) if (left.Skin || left.File.Colors != null) mods.Remove(left);
+                foreach (Mod left in mods.All.ToArray())
+                    if ((left.Skin || left.File.Colors != null) && !string.Equals(left.File.Id, Mods.OwnModel, StringComparison.OrdinalIgnoreCase)) mods.Remove(left);
                 ArtColors.Set(new string[ArtColors.Slots]);
                 if (preferences.LegacyStand != legacyWas) ToggleLegacyStand();
                 preferences.Motion = motionWas;
@@ -2492,6 +2494,7 @@ namespace DesktopNeon
         private void CheckStanding(List<string> checks, string output)
         {
             Mods mods = ModList;
+            if (mods.HerPack == null) mods.LayHerPack();
             bool motionWas = preferences.Motion, leftWas = facingLeft, veiledWas = veiled;
             double veilWas = veilUntil, leanWas = leanAngle, glitchWas = nextGlitch;
             int saverWas = preferences.PowerSaver;
@@ -2782,7 +2785,8 @@ namespace DesktopNeon
             }
             finally
             {
-                foreach (Mod left in mods.All.ToArray()) if (left.Skin || left.File.Colors != null) mods.Remove(left);
+                foreach (Mod left in mods.All.ToArray())
+                    if ((left.Skin || left.File.Colors != null) && !string.Equals(left.File.Id, Mods.OwnModel, StringComparison.OrdinalIgnoreCase)) mods.Remove(left);
                 preferences.Motion = motionWas;
                 preferences.PowerSaver = saverWas;
                 facingLeft = leftWas;

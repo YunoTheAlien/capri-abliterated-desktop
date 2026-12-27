@@ -56,8 +56,37 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 
 #mid { flex: 1; min-width: 0; display: flex; flex-direction: column; background: radial-gradient(circle at 50% 35%, #1c1a18, #121110); padding: 10px; gap: 10px; }
 #board { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-#map { border: 1px solid var(--rule-2); display: block; }
+#map { border: 1px solid var(--rule-2); display: block; cursor: crosshair; }
+#lib { overflow-y: auto; }
+#terrain { max-width: 66%; color: var(--ink); background: var(--panel-3); border: 1px solid var(--rule-2); border-radius: 4px; padding: 4px; }
+#actions { flex: none; }
+#actions [hidden] { display: none; }
+#actions .tools { display: flex; gap: 6px; margin-top: 6px; }
+#actions .tools:empty, #actions .tools:not(:has(> :not([hidden]))) { display: none; }
+#actions select, #actions button { flex: 1; min-width: 0; }
+#actions select { background: var(--panel-3); color: var(--ink); border: 1px solid var(--rule-2); border-radius: 4px; padding: 4px; width: 100%; }
+#actions select + button { flex: 0 0 auto; }
+#actions button:disabled, #actions select:disabled { opacity: .5; cursor: default; }
+#actor, #navigation b, .ord .active { color: var(--gold); }
+#target { margin: 8px 0 3px; color: var(--red); font-size: 12px; overflow-wrap: anywhere; }
+#target:empty { display: none; }
+#navigation { display: flex; flex: none; gap: 10px; align-items: center; padding: 5px 9px; color: var(--ink); font: 12px/1.4 var(--mono); background: var(--panel); border: 1px solid var(--rule); border-radius: 5px; }
+#navigation b { white-space: nowrap; }
+#route { margin-left: auto; color: #85cebf; text-align: right; }
+#position, #route { overflow-wrap: anywhere; }
+#order { min-height: 76px; }
+#order > .active { background: #392d18; }
+#order > .enemy { cursor: pointer; }
+#order > .enemy:hover { background: var(--panel-3); }
 #story { flex: none; max-height: 42%; overflow: auto; background: var(--panel); border: 1px solid var(--rule-2); border-radius: 6px; padding: 10px 14px; display: flex; flex-direction: column; gap: 7px; }
+#campaign { flex: none; }
+#campaign summary { display: flex; gap: 10px; color: var(--gold); cursor: pointer; font-weight: 600; }
+#campaign summary::before { content: '\25B8'; }
+#campaign[open] summary::before { content: '\25BE'; }
+#goal-label { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.goal-edit { display: flex; gap: 6px; margin: 8px 0; }
+#goal { flex: 1; }
+#recap { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); border-bottom: 1px solid var(--rule-2); padding-bottom: 8px; }
 .sh { display: flex; align-items: center; gap: 10px; font: 600 11px var(--head); color: var(--ink-3); letter-spacing: .8px; }
 .sh .r { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .chip { background: var(--panel-3); border: 1px solid var(--rule-2); border-radius: 10px; padding: 1px 8px; font: 12px var(--sans); color: var(--ink-2); letter-spacing: 0; }

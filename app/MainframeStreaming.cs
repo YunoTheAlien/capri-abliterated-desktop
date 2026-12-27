@@ -228,9 +228,10 @@ namespace DesktopNeon
                     Rectangle area = Screen.FromRectangle(boxAt).WorkingArea;
                     // The box never so big that it and its options can't both fit the screen it's on.
                     Size most = new Size(Math.Max(least.Width, area.Width - HoleLeft - Z(wide) + Z(14) - Z(8)), Math.Max(least.Height, area.Height - HoleTop - Z(12) - Z(8)));
-                    if (!moving && (boxAt.Width > most.Width || boxAt.Height > most.Height))
+                    if (!moving && CaptureBox.MaximumSize != most)
                     {
-                        CaptureBox.Size = new Size(Math.Min(boxAt.Width, most.Width), Math.Min(boxAt.Height, most.Height));
+                        // Grow() must see the same limit on subsequent frames, not keep requesting a larger surface.
+                        CaptureBox.MaximumSize = most;
                         boxAt = CaptureBox.Bounds;
                     }
                     int offset = HoleLeft + boxAt.Width - Z(14);
@@ -598,15 +599,20 @@ namespace DesktopNeon
                 {
                     using (Graphics paint = Graphics.FromImage(dot)) paint.Clear(Color.FromArgb(255, Neon.Cyan));
                     Rectangle her = new Rectangle(anchor, Size);
+                    // A companion parked at the right edge needs the test overlay on her left. Off-screen
+                    // overlays are deliberately ignored by the real capture.
+                    Rectangle desktop = SystemInformation.VirtualScreen;
+                    bool useLeft = her.Left - desktop.Left > desktop.Right - her.Right;
+                    int freeSide = (useLeft ? her.Left - desktop.Left : desktop.Right - her.Right) - dot.Width;
                     Func<int, Rectangle> took = delegate(int gap)
                     {
                         // No messages between the three, so her own frames don't feed the picture meanwhile.
-                        beside.Present(dot, new Point(her.Right + gap, her.Top));
+                        beside.Present(dot, new Point(useLeft ? her.Left - dot.Width - gap : her.Right + gap, her.Top));
                         streamWindow.Took(frame, her, new Overlay[] { beside }, Rectangle.Empty, Handle);
                         return streamWindow.Holds;
                     };
                     streamWindow.Forget();
-                    Rectangle near = took(10), far = took(400), closer = took(10);
+                    Rectangle near = took(10), far = took(Math.Min(400, freeSide)), closer = took(10);
                     if (far.Width <= near.Width || closer.Width != near.Width) throw new Exception("The stream's picture didn't follow a window with her: near " + near + ", dragged away " + far + ", back " + closer);
                     // A window over a solid point of hers: under her window on the desktop, she shows there in the picture; over
                     // it, the window does.

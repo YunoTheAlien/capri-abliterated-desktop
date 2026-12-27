@@ -46,7 +46,8 @@ public sealed partial class Valley
         if(!Device(kind) && kind!=TripHammer){devices.Remove(at);return;}
         if(!devices.ContainsKey(at) || Block(at)!=kind)devices[at]=new(){Facing=kind==Hopper?4:0};
     }
-    public bool TransportBusy(Cell p)=>DeviceAt(p)?.Left>0 || stops.ContainsKey(p) || destinations.ContainsKey(p) ||
+    public bool TransportBusy(Cell p)=>stopPads.ContainsKey(p) || sockets.Contains(p) && Block(p)==Air ||
+        DeviceAt(p)?.Left>0 || stops.ContainsKey(p) || destinations.ContainsKey(p) ||
         bearing.ContainsKey(p) || signalPorts.ContainsKey(p);
     public bool TransferPort(Cell p)=>Contents(p)!=null || Pulley(p)!=null || Block(p) is PoweredGrinder or TripHammer;
     static bool InRange(Cell p,Cell q,int range){
@@ -71,7 +72,9 @@ public sealed partial class Valley
     }
     static (Tile Item,int Count) GrindResult(Tile t)=>t switch{
         Stone or Cobble=>(LooseGravel,2),Gravel or LooseGravel=>(Sand,1),Pebble=>(Sand,1),
-        RawIron=>(IronGrit,2),RawGold=>(GoldGrit,2),RawCopper=>(CopperGrit,2),Wheat=>(Flour,1),_=>(Air,0)
+        RawIron=>(IronGrit,2),RawGold=>(GoldGrit,2),RawCopper=>(CopperGrit,2),
+        RawTin=>(TinGrit,2),RawZinc=>(ZincGrit,2),RawSilver=>(SilverGrit,2),RawNickel=>(NickelGrit,2),
+        Wheat=>(Flour,1),_=>(Air,0)
     };
     void Grind(DeviceState node,int ms){
         if(node.Work==0 || ms<=0)return;
@@ -92,8 +95,9 @@ public sealed partial class Valley
     }
     bool PutPort(Cell target,FittedPart item){
         Tile t=item.Item;
+        if(!AcceptsStock(target,item.Item))return false;
         if(Contents(target) is {} chest){
-            if(chest.Count>=ChestSlots && !chest.ContainsKey(t) || chest.GetValueOrDefault(t)>=100000000)return false;
+            if(chest.Count>=StorageSlots(target) && !chest.ContainsKey(t) || chest.GetValueOrDefault(t)>=100000000)return false;
             FittedStock.Append(chest,t,[new(item,1)]);chest[t]=chest.GetValueOrDefault(t)+1;
             return true;
         }
@@ -179,16 +183,32 @@ public sealed partial class Valley
     void AdvanceFactory(int ms){
         while(ms>0){
             int dt=Math.Min(ms,PulseMs-pulse);
+            RecallTrains(dt*.001f);
             playTime+=dt;ms-=dt;pulse+=dt;
             if(mills.Count!=0)RunMachines(dt);
             if(pulse!=PulseMs)continue;
             pulse=0;
+            if(freightPulses.HasValue && --freightPulses==0){
+                LoadDepots();freightPulses=FreightPeriod;
+            }
             foreach(var (pos,state) in devices)
                 if(Execute(pos,state))CargoRevision++;
+            if(pendingSignals.Count>0)ActivateSignals();
             foreach(var line in controlled)ReadSignal(line);
             foreach(var lines in stops.Values){
+                if(freightStops.Count!=0)foreach(var train in lines)if(train.Rail)DockService(train);
                 CountWaits(lines);
+                bool restored=false;
+                foreach(var engine in lines){
+                    bool active=engine.OnSchedule;
+                    if(engine.OrdersPending)ApplyPending(engine);
+                    if(engine.OnSchedule)AdvanceSchedule(engine);
+                    if(active && engine.Schedule==null)restored=true;
+                }
+                // A service restored at the berth has already run this pulse.
+                if(restored)continue;
                 if(lines[0].Fleet){AdvanceFleet(lines);continue;}
+                if(driven.Count!=0 && lines.Any(r=>r.Manual!=null))continue;
                 var route=Dispatch(lines);
                 if(route==null){
                     routes[lines[0].From].Mark();
@@ -203,16 +223,26 @@ public sealed partial class Valley
     public sealed record SavedDevice(Cell At,DeviceState State);
     public sealed record FactorySave(int Pulse,SavedDevice[] Devices,RouteSave[] Routes,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        StationSave[]? Stations=null);
+        StationSave[]? Stations=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        int? FreightPulses=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        int TrunkFleet=0,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        FreightStop[]? FreightStops=null);
     internal FactorySave? SaveFactory(){
-        if(devices.Count==0 && routes.Count==0)return null;
+        if(devices.Count==0 && routes.Count==0 && freightStops.Count==0)return null;
         var lines=Routes.ToArray();
         var ids=lines.Select((line,index)=>(line,index)).ToDictionary(p=>p.line,p=>p.index);
-        return new(pulse,devices.Select(p=>new SavedDevice(p.Key,p.Value)).ToArray(),lines.Select(r=>r.Save(ids)).ToArray(),SaveStations());
+        return new(pulse,devices.Select(p=>new SavedDevice(p.Key,p.Value)).ToArray(),lines.Select(r=>r.Save(ids)).ToArray(),SaveStations(),freightPulses,TrunkFleet,freightStops.Count==0?null:freightStops.Values.ToArray());
     }
     internal void RestoreFactory(FactorySave? save){
         if(save==null)return;
         if(save.Pulse is <0 or >=PulseMs || save.Devices==null || save.Routes==null)throw new InvalidDataException("Invalid factory");
+        if(save.FreightPulses is <=0 or >FreightPeriod)throw new InvalidDataException("Invalid freight clock");
+        if(save.TrunkFleet is not (0 or 12 or 30))throw new InvalidDataException("Invalid fleet size");
+        TrunkFleet=save.TrunkFleet;
+        freightPulses=save.FreightPulses;
         pulse=save.Pulse;
         var seen=new HashSet<Cell>();
         foreach(var entry in save.Devices){
@@ -228,11 +258,17 @@ public sealed partial class Valley
                s.Work is <0 or >CycleMs || s.Work>0 && (kind!=PoweredGrinder || s.Left==0) ||
                s.Left<0 || s.Left==0 && s.Output!=Air || s.Left>0 && !(kind==TripHammer && OrderAt(entry.At)==null &&
                  s.Left<=CraftWork.ManualLimit*WorkshopRecipes.PressYield(s.Output) ||
-                 kind==PoweredGrinder && s.Left<=2 && s.Output is IronGrit or CopperGrit or GoldGrit or Sand or LooseGravel or Flour))
+                 kind==PoweredGrinder && s.Left<=2 && s.Output is >=TinGrit and <=NickelGrit or IronGrit or CopperGrit or GoldGrit or Sand or LooseGravel or Flour))
                 throw new InvalidDataException("Invalid device");
             devices[entry.At]=s;
         }
+        RestoreStops(save.FreightStops);
+        if(freightPulses.HasValue || TrunkFleet!=0)UpgradeTrialDocks(save.Routes);
         RestoreStations(save.Stations);
         RestoreTraffic(save.Routes);
+        foreach(var bay in freightStops.Values)
+            if(bay.From!=null && !Routes.Any(r=>r.Rail && r.From==bay.From && r.To==bay.To &&
+                bay.Along>0 && bay.Along<r.Length && Cell.At(r.Along(bay.Along)-System.Numerics.Vector3.UnitY)==bay.At))
+                throw new InvalidDataException("Invalid track platform");
     }
 }

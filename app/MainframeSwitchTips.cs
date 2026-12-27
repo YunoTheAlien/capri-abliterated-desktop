@@ -13,7 +13,8 @@ namespace DesktopNeon
         private static readonly Dictionary<string, string> SwitchWords = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "Typing sound", "A soft typing sound plays while her text replies appear." },
-            { "Listen for Capri", "Wake word: her mic stays open while she runs. Say her name in a sentence and she answers, no key needed." },
+            { "Listen for Capri", "Wake word: listen for her name instead of every line. Push to talk still needs its key." },
+            { "Type / Talk bar", "Show the buttons under her. Hiding them keeps the mic and typing shortcuts working." },
             { "Free voice in games", "With HD voice picked, a full-screen game or video swaps her to the free voice so your graphics card stays free." },
             { "Call mode (beta)", "She hears your call through the app picked on her call panel, and what you ask her in the call uses her tools." },
             { "Her voice in your mic", "Mixes your mic and her voice into a virtual mic, so friends in your call or game hear you both." },
@@ -40,8 +41,9 @@ namespace DesktopNeon
             { "Verbosity", "In Code and Husk mode, shows each tool the coding assistant runs, failed tools and compacting." },
             { "Cloud model lock", "Keeps the NVIDIA model you picked when it gets stuck; she tells you instead of switching models." },
             { "Follow-up messages", "Sometimes she adds a second thought in its own bubble after her answer. Typing or talking drops it." },
-            { "Online fallback", "Free online brain with tools and sight when no key is in use or her brain fails or refuses: Kilo, LLM7, Pollinations, AI Horde last." },
+            { "Online fallback", "If her brain fails, retry online with words, screen and tools. Kilo, LLM7, Pollinations, AI Horde last. Never changes Brain." },
             { "Local fallback", "When the cloud brain fails or gives no answer, the brain picked under Fallback brain answers on this PC instead." },
+            { "Game link", "Lets an AI connected by its link command look at and play Factorio through her game pilot, within her limits." },
             { "Start with Windows", "DesktopNeon starts when you sign in to Windows." },
             { "Show on Discord", "Discord shows you playing DesktopNeon, with the time. No songs or job details are shown." },
             { "Use her cursor", "YouTube searches, Apple Music and Spotify's volume use her visible pointer instead of quick background tools." },

@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Product>BlockPlacer</Product>
     <Description>BlockPlacer world simulation and game rules</Description>
-    <Version>0.10.044</Version>
+    <Version>0.10.045</Version>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -15,6 +15,7 @@
     <Compile Include="Commands.cs" />
     <Compile Include="../../_Shared/Residents/ResidentAssets.cs" Link="ResidentAssets.cs" />
     <Compile Include="world/*.cs" />
+    <EmbeddedResource Include="world/Carvings.txt" LogicalName="Carvings.txt" />
   </ItemGroup>
   <ItemGroup Condition="'$(ResidentStore)' != 'true'">
     <EmbeddedResource Include="world/BoundaryStock.gz" LogicalName="BoundaryStock.gz" />

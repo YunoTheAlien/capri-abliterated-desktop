@@ -86,12 +86,16 @@ public sealed partial class WorkshopWindow
     Contact? mining;
     int worked;
     long? entered;
-    bool FieldActive=>State.Page==Page.Play && State.Focused && (CraftRunning || throwing!=null || toolHand.Active || (TerrainView.External && observer?.Moving==true) || mining!=null || heldAction!=null || down.Count!=0 || mousePending || Walker.MovingVertically() || TerrainView.Streaming || TerrainView.ShowingDrops);
+    bool FieldActive=>State.Page==Page.Play && State.Focused && (Walker.Driving!=null || CraftRunning || throwing!=null || toolHand.Active || (TerrainView.External && observer?.Moving==true) || mining!=null || heldAction!=null || down.Count!=0 || mousePending || Walker.MovingVertically() || TerrainView.Streaming || TerrainView.ShowingDrops);
     void LoadLand(){
         if(journey!=null)return;
         journey=reviewYard || practice?new Expedition(48213):Expedition.Load(saveDirectory);
         if(journey.Recovered)Notice("Recovered Riverside from backup");
-        if(FlatTour && !Land.Edits.Any()){
+        if(Mainline!=0 && !Land.Edits.Any()){
+            journey=Valley.TrunkWorld(Mainline);Changed();
+        }else if(RailTrial && !Land.Edits.Any()){
+            journey=Valley.RailWorld();Changed();
+        }else if(FlatTour && !Land.Edits.Any()){
             journey=new Expedition(48213,flat:true);
             if(KyotoKitchen.Active)KyotoKitchen.Seed(journey);
             else ColonyYard.Seed(journey);
@@ -118,6 +122,8 @@ public sealed partial class WorkshopWindow
         outdoorHud.Children.Add(hurtEdge);
         outdoorHud.Children.Add(outingLabel);
         targetLabel.HorizontalAlignment=HorizontalAlignment.Center;
+        targetLabel.MaxWidth=590;targetLabel.TextWrapping=TextWrapping.Wrap;
+        targetLabel.TextAlignment=TextAlignment.Center;
         targetLabel.Background=Ink("BD1E1409");targetLabel.Padding=new Thickness(6,2,6,2);
         beltPanel.Children.Add(targetLabel);
         beltPanel.Children.Add(new Border{Width=185,Child=strike});
@@ -243,16 +249,11 @@ public sealed partial class WorkshopWindow
     }
     bool OutdoorKey(Key code){
         if(code==keys["talk"])return GreetNeighbour();
-        if(code==keys["collect"]){
-            if(CraftRunning && ActiveWork is {Hot:true} work && work.Accessible()){
-                work.Reheat();RefreshPiece(work);Changed();return true;
-            }
-            if(!Walker.Creative && Walker.AimedDrop(Land) is {} pile){
-                if(!Walker.TakeDrops(Land,pile.At)){Notice("No room");return true;}
-                Changed();DrawBelt();OutdoorAim();return true;
-            }
-            if(Walker.Trace(Land) is Contact h && Valley.Loose(h.Kind))OutdoorPress(MouseButton.Right,true);
-        }else if(code==keys["drop"]){
+        if(code==keys["reheat"] && CraftRunning && ActiveWork is {Hot:true} work && work.Accessible()){
+            work.Reheat();RefreshPiece(work);Changed();return true;
+        }
+        if(code==keys["drop"]){
+            sneak.Modified();
             // One of the held item, or the whole stack with sneak held, onto the ground in front as its spinning drop.
             if(Walker.Creative || Walker.Held()==Tile.Air)return true;
             if(!Walker.DropHeld(Land,down.Contains(keys["sneak"]))){Notice("No room to drop it");return true;}
@@ -260,7 +261,8 @@ public sealed partial class WorkshopWindow
         }else if(code==keys["empty"])OutdoorSlot(9);
         else if(code==keys["previewJump"] || code==keys["run"] || code==keys["sneak"] ||
             code==keys["forward"] || code==keys["back"] || code==keys["right"] || code==keys["left"]){
-            down.Add(code);Animate();
+            if(down.Add(code) && code==keys["sneak"] && !Walker.Flight)sneak.Press();
+            Animate();
         }else{
             int i=Array.FindIndex(rowBindings,k=>keys[k]==code);
             if(i<0)return false;OutdoorSlot(i);
@@ -285,16 +287,24 @@ public sealed partial class WorkshopWindow
         if(field?.DigFace(default,Tile.Air,0)==true)field.Look(Walker);
         ReleaseTool();mining=null;worked=0;if(!CraftRunning)strike.Width=0;heldArt.RenderTransform=Transform.Identity;
     }
-    internal void OutdoorDown(MouseButton button)=>OutdoorPress(button,false,true);
+    internal void OutdoorDown(MouseButton button)=>OutdoorPress(button,true);
     internal void OutdoorUp(MouseButton button){
         if(button==(heldAction?.Button??MouseButton.Left))EndMining();
     }
     internal void OutdoorPress(MouseButton button)=>OutdoorPress(button,false);
-    void OutdoorPress(MouseButton button,bool collect,bool hold=false){
+    void OutdoorPress(MouseButton button,bool hold){
         if(reviewYard)return;
         if(State.Page!=Page.Play || !State.Focused)return;
+        sneak.Modified();
         ReadPointer();
         EndMining();StopStream();
+        if(Walker.Driving!=null){
+            if(button==MouseButton.Right){
+                if(!Walker.LeaveTrain(Land))Notice("No safe footing · drive to a platform");
+                Changed();DrawBelt();OutdoorAim();
+            }
+            return;
+        }
         if(button==MouseButton.Middle && FlatTour && Land.Flat && Walker.Creative && !CraftRunning){
             PickSample();return;
         }
@@ -305,19 +315,26 @@ public sealed partial class WorkshopWindow
             else if(button==MouseButton.Left)BeginStroke(work);
             return;
         }
-        if(!collect && button==MouseButton.Right && HeldPet!=null){AnimalInput(button);return;}
-        if(!collect && button==MouseButton.Right && HoldingBook){
+        if(button==MouseButton.Left && Land.RailTarget(Walker)!=null)return;
+        if(button==MouseButton.Right && HeldPet!=null){AnimalInput(button);return;}
+        if(button==MouseButton.Right && Walker.Held()==Tile.ChestTrolley){
+            if(Walker.PlacementTarget(Land) is not Contact hit)Notice("Out of reach");
+            else if(UseAt(hit,false) is string reason)Notice(reason);
+            else Notice(Walker.CarriedChest==null?"Chest placed":"Chest lifted");
+            return;
+        }
+        if(button==MouseButton.Right && HoldingBook){
             OpenPanel(PanelId.BreedingBook);return;
         }
-        if(!collect && button==MouseButton.Right && !NeonSeat && Partner.Joined && Walker.Held()==Tile.WateringCan &&
+        if(button==MouseButton.Right && !NeonSeat && Partner.Joined && Walker.Held()==Tile.WateringCan &&
             down.Contains(keys["sneak"])){AskGarden();return;}
-        if(!collect && button==MouseButton.Right && Walker.Held()==Tile.Air && !down.Contains(keys["sneak"]) && GreetNeighbour())return;
+        if(button==MouseButton.Right && Walker.Held()==Tile.Air && !down.Contains(keys["sneak"]) && GreetNeighbour())return;
         bool fittingGuide=workingGuide!=null && assignment==null && !down.Contains(keys["sneak"]);
-        if(!collect && button==MouseButton.Right && FactoryPress()){
+        if(button==MouseButton.Right && FactoryPress()){
             if(hold && fittingGuide && workingGuide!=null)Hold(WorkAction.Fit,UseDelay());
             Changed();DrawBelt();OutdoorAim();return;
         }
-        if(!collect && button==MouseButton.Right && Land.AimBelt(Walker) is {} cargo){
+        if(button==MouseButton.Right && Land.AimBelt(Walker) is {} cargo){
             if(cargo.Port!=null && Walker.Held()==Tile.Air && down.Contains(keys["sneak"])){
                 if(Walker.Place(Land,false,journey!.Players[NeonSeat?0:1]) is string message)Notice(message);
                 Changed();DrawBelt();OutdoorAim();
@@ -325,19 +342,19 @@ public sealed partial class WorkshopWindow
             else Navigate(ActionId.Storage);
             return;
         }
-        if(!collect && button==MouseButton.Left && Walker.Held()!=Tile.MatterSpewer && LandView.IsTool(Walker.Held())){
+        if(button==MouseButton.Left && Walker.Held()!=Tile.MatterSpewer && LandView.IsTool(Walker.Held())){
             toolHand.Start();Animate();
         }
-        if(!collect && button==MouseButton.Right && Walker.Held()==Tile.BuilderHammer && Walker.Trace(Land)?.Kind!=Tile.BuildSite && down.Contains(keys["run"])){
+        if(button==MouseButton.Right && Walker.Held()==Tile.BuilderHammer && Walker.Trace(Land)?.Kind!=Tile.BuildSite && down.Contains(keys["run"])){
             pending=null;OpenPanel(PanelId.Build);return;
         }
-        if(!collect && button==MouseButton.Right && Walker.Trace(Land) is Contact target && InteractField(target)){
+        if(button==MouseButton.Right && Walker.Trace(Land) is Contact target && InteractField(target)){
             if(hold && target.Kind==Tile.BuildSite && Walker.Held()==Tile.BuilderHammer && !down.Contains(keys["sneak"]))
                 Hold(WorkAction.Construct,340);
             return;
         }
-        if(!collect && AnimalInput(button,hold))return;
-        if(button==MouseButton.Right && !collect && Walker.Held()==Tile.FishingRod &&
+        if(AnimalInput(button,hold))return;
+        if(button==MouseButton.Right && Walker.Held()==Tile.FishingRod &&
             Walker.Trace(Land,out _,true)?.Kind==Tile.Water){
             int before=Walker.Gathered;
             Notice(Walker.Fish(Land));
@@ -349,12 +366,12 @@ public sealed partial class WorkshopWindow
             if(practice)BackToPractice();else OpenCraft();return;
         }
         // Food in hand still picks up a flower, rock or branch it's aimed at; elsewhere a right-click eats it.
-        if(button==MouseButton.Right && !collect && !(contact is Contact aimed && Valley.Loose(aimed.Kind)) &&
+        if(button==MouseButton.Right && !(contact is Contact aimed && Valley.Loose(aimed.Kind)) &&
             !(Valley.CosmicFood(Walker.Held()) && down.Contains(keys["run"])) && Walker.Eat()){
             DrawBelt();Changed();return;
         }
         if(hold && button==MouseButton.Left)Hold(WorkAction.Break,0);
-        if(contact is null && button==MouseButton.Right && !collect && Walker.AirTarget(Land) is Contact air){
+        if(contact is null && button==MouseButton.Right && Walker.AirTarget(Land) is Contact air){
             if(UseAt(air,false) is string placed)Notice(placed);
             return;
         }
@@ -364,6 +381,11 @@ public sealed partial class WorkshopWindow
         }
         if(button==MouseButton.Right){
             if(h.Kind==Tile.Pedestal){OpenTames(null,h.Target);return;}
+            if(h.Kind==Tile.Chest && CapacityRack.IsRack(Walker.Held())){
+                if(Walker.FitChest(Land,h.Target,Walker.Held()) is string error)Notice(error);
+                else{DrawBelt();Changed();Notice($"Chest · {Land.StorageSlots(h.Target)} slots");}
+                return;
+            }
             if(h.Kind==Tile.Chest || Valley.Cabinet(h.Kind) && !Valley.CanPlace(Walker.Held())){
                 Navigate(ActionId.Storage);return;
             }
@@ -387,7 +409,11 @@ public sealed partial class WorkshopWindow
         var vector=new Vector2(KeyDown("right")-KeyDown("left"),KeyDown("forward")-KeyDown("back"));
         var pos=Walker.Feet;
         jumpHeld=KeyDown("previewJump")==1;
-        Walker.Walk(Land,ms*.001f,vector,jumpHeld,KeyDown("run")==1,KeyDown("sneak")==1,heldAssist,fallAssist,Walker.Flight);
+        bool heldSneak=KeyDown("sneak")==1;
+        bool slow=Walker.Flight?heldSneak:sneak.Moving(heldSneak);
+        int drops=Land.DropRevision;
+        Walker.Walk(Land,ms*.001f,vector,jumpHeld,KeyDown("run")==1,slow,heldAssist,fallAssist,Walker.Flight,collectDrops:true);
+        if(Land.DropRevision!=drops)DrawBelt();
         if(ConditionTick(now))return;
         if(pos!=Walker.Feet){Changed();OutdoorAim();ShowVitals();}
         toolHand.Tick(ms,mining is Contact job && worked+ms<Walker.Milliseconds(Land.Original(job.Target)));
@@ -447,6 +473,9 @@ public sealed partial class WorkshopWindow
         if(workingGuide!=null){
             targetLabel.Text=GuideHint();
             targetLabel.Visibility=Visibility.Visible;
+        }else if(!CraftRunning && mining==null && Walker.Held()==Tile.ChestTrolley){
+            targetLabel.Text=Walker.CarriedChest is {} load?$"Right-click   ·   Set down {load.Name??"chest"}":"Right-click   ·   Lift chest";
+            targetLabel.Visibility=Visibility.Visible;
         }else if(!CraftRunning && mining==null && HoldingBook){
             targetLabel.Text="Right-click   ·   Read breeding book";
             targetLabel.Visibility=Visibility.Visible;
@@ -473,7 +502,7 @@ public sealed partial class WorkshopWindow
         _ when Forest.Crown(t)=>BoundaryParts.Materials[Forest.Material(t)].Name+" leaves",
         Tile.Fence=>"Fence",Tile.Gate=>"Swing gate",
         Tile.TimberBoards=>"Timber planks",Tile.TimberLog=>"Timber log",Tile.LargeBricks=>"Large bricks",
-        Tile.BuildingStairs=>"Material stairs",Tile.StoneWall=>"Stone wall",
+        Tile.BuildingStairs=>"Material stairs",Tile.BuildingSlab=>"Material slab",Tile.StoneWall=>"Stone wall",
         Tile.JoinerBench=>"Joiner's bench",Tile.Stonecutter=>"Stonecutter",
         _ when ColonyBlocks.Decor(t)=>ColonyBlocks.Label(t),
         Tile.Letterbox=>"Building letterbox",Tile.VillageSign=>"Building sign",Tile.Ward=>"Village ward",Tile.AreaFlatten=>"Area flatten",
@@ -483,6 +512,12 @@ public sealed partial class WorkshopWindow
         Tile.CustomBlock=>"Custom block",Tile.Birch=>"Birch log",Tile.Spot=>"Stone crafting spot",Tile.Branch=>"Fallen branch",Tile.Rock=>"Loose rock",
         Tile.Tuft=>"Tall grass",Tile.Litter=>"Leaf litter",Tile.Cobble=>"Cobblestone",Tile.Aspen=>"Aspen leaves",
         Tile.FlintAxeHead=>"Flint axe head",Tile.FlintPickHead=>"Flint pick head",Tile.BuilderHammer=>"Builder hammer",Tile.Air=>"Empty hand",Tile.Hatchet=>"Stone hatchet",Tile.Pick=>"Stone pick",Tile.Table=>"Work table",Tile.Chest=>"Wooden chest",
+        Tile.Charcoal=>"Charcoal",Tile.Coke=>"Coke",Tile.FuelPortion=>"Fuel portion",
+        Tile.Retort=>"Firebrick retort",Tile.SealingPitch=>"Sealing pitch",
+        Tile.Tin=>"Tin ore",Tile.RawTin=>"Raw tin",Tile.TinGrit=>"Tin grit",Tile.TinIngot=>"Tin ingot",
+        Tile.Zinc=>"Zinc ore",Tile.RawZinc=>"Raw zinc",Tile.ZincGrit=>"Zinc grit",Tile.ZincIngot=>"Zinc ingot",
+        Tile.Silver=>"Silver ore",Tile.RawSilver=>"Raw silver",Tile.SilverGrit=>"Silver grit",Tile.SilverIngot=>"Silver ingot",
+        Tile.Nickel=>"Nickel ore",Tile.RawNickel=>"Raw nickel",Tile.NickelGrit=>"Nickel grit",Tile.NickelIngot=>"Nickel ingot",
         Tile.RawCopper=>"Raw copper",Tile.RawIron=>"Raw iron",Tile.RawGold=>"Raw gold",Tile.CoalPiece=>"Coal lump",
         Tile.Gem=>"Diamond gem",Tile.Shard=>"Glass shard",Tile.IceShard=>"Ice shard",Tile.Bone=>"Bone fragments",
         Tile.LooseBrick=>"Loose brick",Tile.LooseGravel=>"Loose gravel",Tile.Flagstone=>"Cut flagstone",
@@ -548,7 +583,8 @@ public sealed partial class WorkshopWindow
         if(InventoryPixels.Items.Contains(t))return InventoryPixels.Icon(t,size);
         if(BoundaryParts.Supports(t))return BlockArt(BoundaryParts.Icon(t),size);
         if(ColonyBlocks.Decor(t))return BlockArt(ColonyBlocks.Shape(t),size);
-        if(t is Tile.JoinerBench or Tile.Stonecutter)return LandView.Cube(t,size);
+        if(t is >=Tile.TinGrit and <=Tile.NickelGrit)return LandView.InventoryModel(t,size);
+        if(t is Tile.JoinerBench or Tile.Stonecutter or >=Tile.Tin and <=Tile.Nickel)return LandView.Cube(t,size);
         if(t is >=Tile.CopperPickHead and <=Tile.RunedAxeHead)
             return LandView.Framed(LandView.MetalEdge(t),size,new(2,2,5));
         if(ItemPictures.TryGetValue(t,out var art)){
@@ -663,16 +699,17 @@ public sealed partial class WorkshopWindow
                     if(soul!=null)DragFrom(choice,new SoulDrag(soul,n));
                     else if(item!=Tile.Air)DragFrom(choice,new SlotItem(item,SlotOrigin.Bar,n));
                     DropOn(choice,value=>BindDrop(value,n));
-                    if(State.Page==Page.Storage)choice.MouseRightButtonUp+=(_,e)=>{MenuSlot(n,Tile.Air);e.Handled=true;};
+                    if(State.Page==Page.Storage)StorageRightClick(choice,()=>MenuSlot(n,Tile.Air));
                 }
                 belt.Children.Add(choice);
             }else belt.Children.Add(slot);
         }
+        if(Walker.Driving!=null){toolHand.Equip(Tile.Air,Tile.Air,default);heldArt.Child=null;return;}
         if(CraftRunning && ActiveWork is {RequiredTool:Tile.Air} w)toolHand.Borrow(w.StationTool);
         else{
             var held=Walker.Held();
             var stats=FirstTool(held);
-            toolHand.Equip(held,stats?.Head??Tile.Air,stats?.Hilt??default);
+            toolHand.Equip(held,held==Tile.ChestTrolley && Walker.CarriedChest!=null?Tile.Chest:stats?.Head??Tile.Air,stats?.Hilt??default);
         }
         heldArt.Child=HeldPet is {} pet?BuildArt(pet.Soul,151):Walker.Held()==Tile.Air || toolHand.Kind!=Tile.Air?null:
             AnimalFood.Infuse.ContainsKey(Walker.Held())?LandView.Cube(Walker.Held(),151):

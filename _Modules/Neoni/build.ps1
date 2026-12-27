@@ -5,27 +5,33 @@ $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $work = Join-Path $root 'appBuildOutput\NeoniNative'
 $artifacts = Join-Path $work 'build'
 $folder = Join-Path $work 'Neoni'
-$files = @('Neoni.Scene.dll')
+$files = @('Neoni.Scene.dll','NeoniHouse.exe','NeoniHouse.dll','NeoniHouse.deps.json','NeoniHouse.runtimeconfig.json')
+function Move-RetiredNeoniLauncher([string]$Package) {
+    # Keep the old launcher with its matching Scene API. Leave all saved days alone.
+    $legacy = @('NeoniTown.exe','NeoniTown.deps.json','NeoniTown.runtimeconfig.json','NeoniTown.dll')
+    $present = @($legacy | Where-Object { Test-Path -LiteralPath (Join-Path $Package $_) -PathType Leaf })
+    if (!$present.Count) { return }
+    if (Get-Process -Name 'NeoniTown' -ErrorAction SilentlyContinue) { throw 'Close the retired Neoni Town before updating.' }
+    $archive = Join-Path $work ('_retired\Town-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $archive | Out-Null
+    $scene = Join-Path $Package 'Neoni.Scene.dll'
+    if (Test-Path -LiteralPath $scene -PathType Leaf) { Copy-Item -LiteralPath $scene -Destination $archive }
+    foreach ($name in $present) {
+        Move-Item -LiteralPath (Join-Path $Package $name) -Destination $archive
+    }
+    Write-Output "Archived the old Town launcher in $archive"
+}
 New-Item -ItemType Directory -Path $folder -Force | Out-Null
-foreach ($name in 'Town','House') {
-    $app = "Neoni$name"
-    $project = Join-Path $PSScriptRoot "$name\$app.csproj"
-    & dotnet build $project --configuration Release --artifacts-path $artifacts -p:NuGetAudit=false -v:q
-    if ($LASTEXITCODE) { throw "$app build failed." }
-    $bin = Join-Path $artifacts "bin\$app\release"
-    $scene = Join-Path $bin 'Neoni.Scene.dll'
-    if ($name -eq 'Town') { Copy-Item -LiteralPath $scene -Destination $folder -Force }
-    elseif ((Get-FileHash -LiteralPath $scene).Hash -ne (Get-FileHash -LiteralPath (Join-Path $folder 'Neoni.Scene.dll')).Hash) {
-        throw 'Scene changed during build. Build both again.'
-    }
-    foreach ($ext in '.exe','.dll','.deps.json','.runtimeconfig.json') {
-        $file = "$app$ext"
-        Copy-Item -LiteralPath (Join-Path $bin $file) -Destination $folder -Force
-        $files += $file
-    }
-    if (Select-String -LiteralPath (Join-Path $folder "$app.deps.json") -Pattern 'BlockPlacer' -Quiet) {
-        throw "$app depends on a game binary."
-    }
+$project = Join-Path $PSScriptRoot 'House\NeoniHouse.csproj'
+& dotnet build $project --configuration Release --artifacts-path $artifacts -p:NuGetAudit=false -v:q
+if ($LASTEXITCODE) { throw 'NeoniHouse build failed.' }
+$bin = Join-Path $artifacts 'bin\NeoniHouse\release'
+Move-RetiredNeoniLauncher $folder
+foreach ($file in $files) {
+    Copy-Item -LiteralPath (Join-Path $bin $file) -Destination $folder -Force
+}
+if (Select-String -LiteralPath (Join-Path $folder 'NeoniHouse.deps.json') -Pattern 'BlockPlacer' -Quiet) {
+    throw 'NeoniHouse depends on a game binary.'
 }
 if ($Verify) {
     & python -I (Join-Path $PSScriptRoot 'verify.py') $folder
@@ -33,10 +39,11 @@ if ($Verify) {
 }
 if ($InstallTest) {
     $target = Join-Path $root 'appTest\Neoni'
-    if (Get-Process -Name 'NeoniTown','NeoniHouse' -ErrorAction SilentlyContinue) {
-        throw 'Close Neoni Town and House before updating.'
+    if (Get-Process -Name 'NeoniHouse' -ErrorAction SilentlyContinue) {
+        throw 'Close Neoni House before updating.'
     }
     New-Item -ItemType Directory -Path $target -Force | Out-Null
+    Move-RetiredNeoniLauncher $target
     foreach ($file in $files) {
         $from = Join-Path $folder $file
         $to = Join-Path $target $file

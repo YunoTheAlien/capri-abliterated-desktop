@@ -1,7 +1,7 @@
 using static BlockPlacer.Gameplay.Tile;
 namespace BlockPlacer.Gameplay;
 
-public enum HomeStage { Arrival,Request,Carried,Stored,Supplies,Building,Sheltering,Finished,Settled,Ready,Closed,Improving }
+public enum HomeStage { Arrival,Request,Carried,Stored,Supplies,Building,Sheltering,Finished,Settled,Ready,Closed,Improving,AwaitingHall }
 public sealed record ConstructionBill(int Design,int Style,int Level,int Wood,int Rock){
     public static ConstructionBill At(VillageLot site){
         var plan=site.Parcel;
@@ -33,6 +33,7 @@ public sealed partial class Valley
             Sheltering(home)?HomeStage.Sheltering:
             parcel.Level==3?HomeStage.Finished:
             !parcel.HomeImprovements?HomeStage.Settled:
+            !HallReady(home)?HomeStage.AwaitingHall:
             wood+rock==0?HomeStage.Ready:
             !home.Receive?HomeStage.Closed:HomeStage.Improving;
         PackCount? Offer(bool timber){
@@ -48,7 +49,8 @@ public sealed partial class Valley
 public sealed record SiteChoice(Cell Front,Guid? Owner,int Design,int Style,int Level);
 public sealed record SiteView(SiteChoice Plan,BuildPhase? Phase,string? Resident,bool MovingIn,
     int PaidWood,int PaidStone,int Fixtures,int StoneNeeded,int Completed,int Grading,Guid? Village,MarketBoard? Market=null,
-    bool Connectable=false);
+    bool Connectable=false,bool TierPlan=false,bool AccessPlan=false,string? VillageName=null,
+    string? Products=null,int Tenants=0,bool Disconnectable=false,bool FinishPlan=false,bool Editable=false,bool Editing=false);
 
 public sealed partial class StockRoom
 {
@@ -63,7 +65,11 @@ public sealed partial class StockRoom
                 site?.StoneNeeded??parcel.Plan.StoneCost,site?.Completed??0,site?.Grade.Count??0,site?.VillageId,
                 site?.Phase==BuildPhase.Open && parcel.Design==Valley.MarketDesign && hit.Target==site.Sign?
                     land.MarketBoardFor(site,player==world.Players[0]?0:1):null,
-                site!=null && land.CanConnect(site,player==world.Players[0]?0:1));
+                site!=null && land.CanConnect(site,player==world.Players[0]?0:1),parcel.TierPlan,parcel.AccessPlan,
+                site==null?null:land.VillageOf(site).Detached?"Unlinked":land.VillageOf(site).Name,
+                site?.Phase==BuildPhase.Open?land.Production(site,Items.Label):null,site?.Staff.Count??0,
+                site!=null && land.CanDisconnect(site,player==world.Players[0]?0:1),parcel.FinishPlan,
+                site!=null && land.CanEditBuilding(site,player==world.Players[0]?0:1),site?.Editing==true);
         }
         if(hit.Kind is Letterbox or VillageSign && land.Lot(hit.Target) is {} lot &&
             (hit.Target==lot.Mail || hit.Target==lot.Sign))return Describe(lot.Front,lot.Parcel,lot);
@@ -77,6 +83,12 @@ public sealed partial class StockRoom
         static PlayResult Fail(string message)=>new(PlayStatus.Blocked,Message:message);
         if(site==null || command.Site is not {} choice || choice.Front!=site.Plan.Front || choice.Owner!=site.Plan.Owner)
             return Fail("Look at the same site and try again.");
+        if(command.Action is PlayAction.EditBuilding or PlayAction.SaveBuilding){
+            if(!site.Editable || choice!=site.Plan || land.Lot(choice.Front) is not {} target ||
+                !land.EditBuilding(target,player==world.Players[0]?0:1,command.Action==PlayAction.EditBuilding))
+                return Fail("Building changed. Check the sign.");
+            return new(PlayStatus.Applied,Message:target.Editing?"Repairs paused":"Edits saved");
+        }
         if(command.Action==PlayAction.Deploy){
             if(site.Phase!=null)return Fail("Point at level ground.");
             string? issue=player.Deploy(land,choice.Front,world.Players,choice.Design,choice.Style,choice.Level,true);

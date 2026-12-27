@@ -39,6 +39,9 @@ namespace DesktopNeon
 
         internal static bool Ready(Service one) { return Allowed(one) && Now() >= one.RestUntil; }
 
+        // During an ask the particular service must see, not just another one in the pool.
+        internal static bool CanSee { get { return using_ != null ? using_.Sees && Ready(using_) : Array.Exists(Services, one => one.Sees && Ready(one)); } }
+
         internal static Service Current
         {
             get

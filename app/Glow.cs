@@ -400,7 +400,7 @@ namespace DesktopNeon
             string keptWas = preferences.KeptSong;
             double keptAtWas = preferences.KeptAt;
             long keptWhenWas = preferences.KeptWhen;
-            bool closedWas = playerClosed, askedWas = playerAsked, pulseWas = preferences.BeatPulse, framedWas = mainframe.Visible, noPlayerWas = preferences.NoPlayer, keepsWas = preferences.PlayerCloseKeepsMusic;
+            bool closedWas = playerClosed, askedWas = playerAsked, pulseWas = preferences.BeatPulse, framedWas = mainframe.Visible, noPlayerWas = preferences.NoPlayer, keepsWas = preferences.PlayerCloseKeepsMusic, motionWas = preferences.Motion;
             double focusWas = focusUntil;
             Func<bool> musicWas = MusicPlaying;
             List<string> wrong = new List<string>();
@@ -409,6 +409,7 @@ namespace DesktopNeon
             {
                 FolderTunes.Loudness = 0;
                 preferences.NoPlayer = false;
+                preferences.Motion = true;
                 preferences.PlayerCloseKeepsMusic = false;
                 playlist = new Playlist(System.IO.Path.Combine(folder, "playlist.json"));
                 playlist.AddFolder(folder);
@@ -551,6 +552,7 @@ namespace DesktopNeon
                 preferences.KeptWhen = keptWhenWas;
                 preferences.BeatPulse = pulseWas;
                 preferences.NoPlayer = noPlayerWas;
+                preferences.Motion = motionWas;
                 preferences.PlayerCloseKeepsMusic = keepsWas;
                 focusUntil = focusWas;
                 playerClosed = closedWas;

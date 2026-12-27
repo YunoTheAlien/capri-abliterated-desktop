@@ -13,7 +13,7 @@ public sealed partial class WorkshopWindow
     static void Housing(HomeReport home,bool employed,HousingScene show,Action social,Action chat,
         Response plans,Action take,Action<PackCount> help){
         var place=VillagePlan.Names[home.Design];
-        string centre=$"{home.Town}   ·   Within 40 blocks of {home.At.X}, {home.At.Z}";
+        string centre=$"{home.Town} · Centre {home.At.X}, {home.At.Z}";
         switch(home.Stage){
             case HomeStage.Request:
                 string shift=employed?"I'd love a place of my own near work.":"I'd like a place of my own here.";
@@ -37,7 +37,8 @@ public sealed partial class WorkshopWindow
             HomeStage.Sheltering=>"I'm waiting until it's safe to work on the house.",
             HomeStage.Finished=>"The last of the work is done. Come round for tea sometime.",
             HomeStage.Settled=>"I'm leaving the house as it is for now.",
-            HomeStage.Ready=>"I've got the materials. I'll build when the space is clear.",
+            HomeStage.AwaitingHall=>$"We need a level {home.Level+1} hall first.",
+            HomeStage.Ready=>"I've got the materials. I'll work on the house over the coming days.",
             HomeStage.Closed=>"I still need supplies, but deliveries are closed.",
             _=>"I'm working on my house. Could you spare some supplies?"
         };

@@ -72,7 +72,9 @@ public sealed partial class ExplorerState
             var cell=new Cell(x,y,z);
             if(!ColonyBlocks.Shaped(t) || land.DesignAt(cell)!.Overlaps(FromCell(pos,cell)+offset,half-new Vector3(.0001f)))return true;
         }
-        return false;
+        float overlap=0;
+        return land.RailSweepHit(pos+offset,half-new Vector3(.0001f),default,ref overlap)!=null ||
+            land.BaySweep(pos+offset,half-new Vector3(.0001f),default,ref overlap)!=null;
     }
     // Only sweep the cells touched by this axis move. A thin rail must stop
     // the player even if a substep would carry them past its surface.
@@ -98,6 +100,10 @@ public sealed partial class ExplorerState
                 float gap=delta>0?-relative[axis]-high[axis]:relative[axis]+low[axis]-1;
                 if(gap<distance){distance=Math.Max(0,gap);custom=false;}
             }
+        }
+        bool bay=land.BaySweep(from+offset,half-new Vector3(.0001f),ray,ref distance)!=null;
+        if(land.RailSweepHit(from+offset,half-new Vector3(.0001f),ray,ref distance)!=null || bay){
+            custom=true;distance=Math.Max(0,distance-.0001f);
         }
         return distance*ray[axis];
     }
@@ -125,9 +131,14 @@ public sealed partial class ExplorerState
             if(ColonyBlocks.Shaped(land.Block(x,a.Y,z)))return true;
         return false;
     }
-    public void Walk(Valley land,float dt,Vector2 input,bool jump=false,bool run=false,bool sneak=false,FlightAssist held=default,FlightAssist falling=default,bool fly=false){
+    public void Walk(Valley land,float dt,Vector2 input,bool jump=false,bool run=false,bool sneak=false,FlightAssist held=default,FlightAssist falling=default,bool fly=false,bool collectDrops=false){
+        if(Driving is {} engine){land.Drive(engine,Math.Clamp(dt,0,.25f),input);Ride();return;}
         if(Creative){Survival.Descent=0;landing=0;}
         var before=Feet;
+        // Only controlled players collect. Check each crossed cell even on a long sprint frame.
+        bool collecting=collectDrops && !Creative && !fly && input!=Vector2.Zero && land.HasDrops;
+        Cell FootCell()=>Cell.At(Feet+Vector3.UnitY*.01f);
+        var lastFoot=collecting?FootCell():default;
         if(input.LengthSquared()>1)input=Vector2.Normalize(input);
         var (sin,cos)=MathF.SinCos(Yaw);
         var dir=new Vector2(input.X*cos+input.Y*sin,input.X*sin-input.Y*cos);
@@ -164,6 +175,11 @@ public sealed partial class ExplorerState
                 if(!free)Landed();
             }
             if(!free)vertical=0;
+            if(collecting && vertical==0 && (grounded || !free)){
+                var foot=FootCell();
+                if(foot!=lastFoot && Open(land,foot))TakeDrops(land,foot);
+                lastFoot=foot;
+            }
         }
         double walked=new Vector2(Feet.X-before.X,Feet.Z-before.Z).Length();
         Distance+=walked;
@@ -232,6 +248,16 @@ public sealed partial class ExplorerState
             found=free;air=true;
         }
         var h=found;
+        if(!spot && Held()==ChestTrolley){
+            if(!Creative && !Bag.ContainsKey(ChestTrolley))return "Need a chest trolley";
+            if(CarriedChest==null)return land.LiftChest(this,h.Target);
+            if(!Valley.Inside(h.Before) || land.Block(h.Before)!=Air || land.Reserved(h.Before) ||
+                land.OnTrack(h.Before) || land.InBelt(h.Before) || land.TransportBusy(h.Before) ||
+                land.Animals.Occupied(h.Before) || Touches(h.Before) || other.Touches(h.Before))
+                return "No room for the chest";
+            land.SetDownChest(this,h.Before,CarriedChest);
+            return null;
+        }
         if(!air && !spot && Held()==Clippers && land.VineAt(h)){
             if(land.Reserved(h.Target))return "Inside a building";
             land.Set(h.Target,JungleTrunk);
@@ -302,7 +328,7 @@ public sealed partial class ExplorerState
         Built++;return null;
     }
     static bool WoodTarget(Tile t)=>Forest.Trunk(t) || t is JoinerBench or Starwood or Log or Birch or Planks or Table or Chest or Shingle or Axle or WoodGear or IronGear or CastGear or Watermill or Wheel3 or Wheel5 or Wheel7 or DoubleBellows;
-    static bool RockTarget(Tile t)=>t is Stonecutter or PrismBase or PrismTip or GrottoStone or Stone or Cobble or Brick or Flagstone or Coal or Copper or Iron or Gold or Diamond or Oven or Forge or MatterForge or Anvil or TripHammer or HandStone or EtchingTank or SolderBench or CopperRoof or Pedestal;
+    static bool RockTarget(Tile t)=>t is >=Tin and <=Nickel or Stonecutter or PrismBase or PrismTip or GrottoStone or Stone or Cobble or Brick or Flagstone or Coal or Copper or Iron or Gold or Diamond or Oven or Forge or MatterForge or Anvil or TripHammer or HandStone or EtchingTank or SolderBench or CopperRoof or Pedestal;
     bool Digging(Tile source)=>Held()==Shovel && (Valley.Soil(source) ||
         source is Mud or BogTurf or DirtPath or Sand or Gravel or Snow or ClayBank or GlowSoil);
     public int Milliseconds(Tile t){
@@ -329,15 +355,16 @@ public sealed partial class ExplorerState
         var recover=Creative?null:land.BoundaryAt(hit.Target);
         var piece=Creative?null:land.VillagePiece(hit.Target);
         var machine=Creative?null:land.DeviceAt(hit.Target)?.Assembly;
-        if(land.Animals.Displayed(hit.Target)!=null || Trace(land)!=hit || Milliseconds(source)==0 || land.Contents(hit.Target)?.Count>0)return false;
+        if(land.Animals.Displayed(hit.Target)!=null || Trace(land)!=hit || Milliseconds(source)==0 || land.ChestRack(hit.Target)!=Air || land.Contents(hit.Target)?.Count>0)return false;
         bool stream=!gathering && Held()==MatterSpewer;
         if(!Creative && stream && Attack(out _)==0)return false;
         if(!Creative && !stream && (WoodTarget(source) || RockTarget(source) || Digging(source)) && !UseEdge())return false;
         void Award(Cell at,FittedPart part,int count){
             // What the player gathers by hand lands on the ground as its spinning drop, to pick up; the matter stream, and
             // gathering done for Neon or a resident, still pull it straight in.
-            var drop=new GroundDrop(gathering && HandToGround?LandingCell(land,at)??at:at,part,count);
-            if(!(stream || gathering && !HandToGround) || !ReceiveDrop(drop))land.Leave(drop);
+            var drop=new GroundDrop(at,part,count);
+            if((stream || gathering && !HandToGround) && ReceiveDrop(drop))return;
+            land.Leave(drop with{At=LandingCell(land,at)??at});
         }
         if(!Creative && land.DriveAt(hit.Target) is {} drive){
             machine=new FittedPart(source){Drive=drive.Save() with {Braked=true}};
@@ -403,7 +430,7 @@ public sealed partial class ExplorerState
         [Ward]=[new(Ward)],[AreaFlatten]=[new(AreaFlatten)],
         [Litter]=[new(Litter)],
         [Mud]=[new(Mud)],[BogTurf]=[new(BogTurf)],[MarshReed]=[new(Fibre,1,2)],[LilyPad]=[new(Litter)],
-        [TimberBoards]=[],[TimberLog]=[],[LargeBricks]=[],[BuildingStairs]=[],[StoneWall]=[],
+        [TimberBoards]=[],[TimberLog]=[],[LargeBricks]=[],[BuildingStairs]=[],[BuildingSlab]=[],[StoneWall]=[],
         [Fence]=[],[Gate]=[], // Only paid assemblies return the original fitted piece.
         [GlowingSeaCucumber]=[new(GlowingSeaCucumber)],
         [Funnel]=[new(Funnel)],[Hopper]=[new(Hopper)],[ItemFilter]=[new(ItemFilter)],[PoweredGrinder]=[new(PoweredGrinder)],
@@ -442,6 +469,8 @@ public sealed partial class ExplorerState
         [Iron]=[new(Pebble,1,2),new(RawIron)], [Copper]=[new(Pebble,1,2),new(RawCopper)],
         [Gold]=[new(Pebble,1,2),new(RawGold)], [Diamond]=[new(Pebble,1,2),new(Gem)],
         [Coal]=[new(Pebble,1,2),new(CoalPiece)],
+        [Tin]=[new(Pebble,1,2),new(RawTin)], [Zinc]=[new(Pebble,1,2),new(RawZinc)],
+        [Silver]=[new(Pebble,1,2),new(RawSilver)], [Nickel]=[new(Pebble,1,2),new(RawNickel)],
         [Sprout]=[new(Seeds)], [GreenWheat]=[new(Seeds)], [RipeWheat]=[new(Wheat,1,2),new(Seeds,1,3)],
         [RipeBush]=[new(Berries,2,4),new(Stick)], [BerryBush]=[new(Stick)],
         [Sapling]=[new(Sapling)], [BirchSapling]=[new(BirchSapling)], [Mushrooms]=[new(Mushroom,1,2)],

@@ -107,13 +107,14 @@ public sealed partial class Wildlife(bool crystal=false)
             if(a==null || !removed.Contains(a.Id) || !ids.Add(a.Id) || !kept.TryAdd(a.Id,a) || !Breeds.ContainsKey(a.Kind) ||
                 !Enum.IsDefined(a.Mode) || !Enum.IsDefined(a.Palette) ||
                 a.SecondPalette is CoatPalette other && (!Enum.IsDefined(other) || other<=a.Palette) ||
-                a.BreedAfter<0 || a.BreedAfter>activeTicks+CycleSeconds*10 || a.Owner is <-1 or >1 || (a.Mode==Behaviour.Wild)!=(a.Owner<0) ||
+                a.BreedAfter<0 || a.BreedAfter>activeTicks+CycleSeconds*10 || a.Owner is <-1 or >1 ||
+                !a.ValidTraining(activeTicks) || (a.Mode==Behaviour.Wild)!=(a.Owner<0 && a.Handler==null) ||
                 (a.Mode==Behaviour.Display)!=a.Stand.HasValue ||
                 a.Stand is Cell stand && (!stands.Add(stand) || land.Block(stand)!=Pedestal) ||
                 a.Name is not {Length:>0 and <=24} || a.Health<1 || a.Health>a.MaxHealth ||
                 (a.Runes & ~(Rune.Vitality|Rune.Stride))!=0 || a.Owner<0 && (a.Runes!=Rune.None || a.Fed || a.HasTreat) ||
                 !float.IsFinite(a.Feet.X+a.Feet.Y+a.Feet.Z+a.Heading) || !Valley.Inside(Cell.At(a.Feet)) ||
-                (a.Owner==-1?a.Soul!=Air:!Crystals.TryGetValue(a.Soul,out var tier) || tier.Power<a.Form.Mass+a.Form.Resistance && !Creatures.Modded(a.Kind,a.Creature)))
+                (a.Mode==Behaviour.Wild?a.Soul!=Air:!Crystals.TryGetValue(a.Soul,out var tier) || tier.Power<a.Form.Mass+a.Form.Resistance && !Creatures.Modded(a.Kind,a.Creature)))
                 throw new InvalidDataException("Invalid animal");
             if(a.Home==default || !Valley.Inside(Cell.At(a.Home)))a.Home=a.Feet;
         }
@@ -291,7 +292,7 @@ public sealed partial class Wildlife(bool crystal=false)
             if(a.Young && activeTicks>=a.BreedAfter && (activeTicks==a.BreedAfter || activeTicks%10==a.Id%10) &&
                 (!a.Out || Vector3.DistanceSquared(p.Feet,a.Feet)<28*28 && !a.Falling && a.Climb==null &&
                  ClearFlight(land,a.Feet,FormOf(a.Kind,a.Mutated,a.Creature),p)))a.Young=false;
-            if(crystal && a.Owner<0 && a.Home.Y>=0){
+            if(crystal && a.Mode==Behaviour.Wild && a.Home.Y>=0){
                 if(a.Route!=null || a.Descending || a.Surfacing){Travel(land,a,Night);continue;}
                 if(!Night || a.Retreat)continue;
             }

@@ -934,7 +934,7 @@ namespace DesktopNeon
                     ScrollPage(PageNow - pageView);
                     foreach (Control control in titleRow)
                         if (control.Top != tops[control]) throw new Exception(Name(control) + " moved with the page at " + size + "%: " + tops[control] + " to " + control.Top);
-                    if (!titleBand.Visible || titleBand.Top != 0 || titleBand.Height != Scaled(TitleTall) || titleBand.Width != ClientSize.Width || (pageScroll > 0) != titleBand.Visible)
+                    if (!titleBand.Visible || titleBand.Top != 0 || titleBand.Height != Scaled(SettingsTop) || titleBand.Width != ClientSize.Width || (pageScroll > 0) != titleBand.Visible)
                         throw new Exception("Her title band isn't across the top at " + size + "%: " + titleBand.Bounds + " in " + ClientSize);
                     foreach (Control control in titleRow)
                         if (control.Visible && (control.Bottom > titleBand.Bottom || Controls.GetChildIndex(control) > Controls.GetChildIndex(titleBand)))

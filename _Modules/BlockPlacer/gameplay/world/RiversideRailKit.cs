@@ -2,7 +2,7 @@ using static BlockPlacer.Gameplay.Tile;
 using static BlockPlacer.Gameplay.Valley;
 namespace BlockPlacer.Gameplay;
 
-public enum RailPlan { Cart,Train,Pylon,Signal,Hold,Stock,Through,Fleet,Return }
+public enum RailPlan { Cart,Train,Pylon,Signal,Hold,Stock,Through,Fleet,Return,Stop }
 
 public sealed record RailFocus(long Token,Cell? From,bool Heavy,Guide[] Guides,bool OnTrack,bool Held,bool Dock,bool Drain,
     RailPlan? Plan,int Step){
@@ -37,8 +37,14 @@ internal sealed class RiversideRailKit
     Aim Target(Valley land,ExplorerState p,Contact? hit,float range,out float along){
         along=0;
         var item=p.Held();
+        if(Material==FreightRail && plan!=RailPlan.Stock)hit=land.StopContact(hit);
         Route? line=null;
-        if(hit is {Kind:Chest} chest && from==null && plan is null or RailPlan.Cart or RailPlan.Train or RailPlan.Fleet or RailPlan.Through)
+        if(FuelDistance(item)>0){
+            if(land.RailTarget(p) is {Train:true} train)line=train.Line;
+            else if(hit is {} target)line=land.Departures(land.StopAt(target.Target)?.At??target.Target)
+                .Where(r=>r.Rail && r.Home && r.Stabled && (r.Fleet || !r.Siding))
+                .OrderBy(r=>r.FuelRange).FirstOrDefault();
+        }else if(hit is {Kind:Chest} chest && from==null && plan is null or RailPlan.Cart or RailPlan.Train or RailPlan.Fleet or RailPlan.Through)
             line=land.Outbound(chest.Target);
         else if(Material==FreightRail && land.AimRail(p.Eye(),p.Direction(),range,from!=null || plan!=null) is {} track){
             line=track.Line;along=track.Along;
@@ -49,10 +55,12 @@ internal sealed class RiversideRailKit
     public RailFocus? Focus(Valley land,ExplorerState p,Contact? hit,float range){
         if(p.Held()!=kit){kit=p.Held();Cancel();}
         if(kit==BuilderHammer && plan==null)return null;
-        if(kit is not (FreightRail or CoveredRun or BuilderHammer))return null;
+        bool refuel=FuelDistance(kit)>0;
+        if(!refuel && kit is not (FreightRail or CoveredRun or BuilderHammer))return null;
         var aim=Target(land,p,hit,range,out _);
+        if(refuel && aim.Line==null){previous=default;return null;}
         if(aim!=previous){token=Interlocked.Increment(ref serial);previous=aim;}
-        bool dock=from==null && hit is {Kind:Chest} && aim.Line!=null;
+        bool dock=from==null && aim.Hit is {Kind:Chest} && aim.Line!=null;
         return new(token,from,heavy,guides.ToArray(),!dock && aim.Line!=null,aim.Hold,dock,aim.Drain,
             plan,readAt!=null?2:origin!=null?1:0);
     }
@@ -108,19 +116,26 @@ internal sealed class RiversideRailKit
         if(mode==RailPlan.Hold)return Done(land.HoldSignal(line,!line.Hold)?null:"Choose a track",
             line.Hold?"Signal held":"Signal released");
         var kind=mode==RailPlan.Pylon?FittingKind.Pylon:mode==RailPlan.Return?FittingKind.Return:FittingKind.Signal;
-        var issue=land.FitRail(line,new(along,kind),remove);
+        var issue=land.SnapPost(line,new(along,kind),remove);
         return issue!=null?No(issue):Ok(remove?"Fitting removed":"Fitting installed");
     }
     public PlayResult Click(Valley land,ExplorerState p,PlayCommand cmd){
         if(cmd.Plan is {} choice){
+            if(choice==RailPlan.Stop)return No("Place the stop in solo play");
             if(p.Held()!=BuilderHammer || cmd.Item!=BuilderHammer || !Enum.IsDefined(choice))return No("Equip the Builder Hammer");
             Cancel();kit=BuilderHammer;plan=choice;
             return Ok("Rail plan selected");
         }
         var hit=p.Trace(land,out var reach);
+        if(Material==FreightRail && plan!=RailPlan.Stock)hit=land.StopContact(hit);
         var aim=Target(land,p,hit,reach,out float along);
-        if(cmd.RailToken!=token || token==0 || p.Held()!=cmd.Item || Material is not (FreightRail or CoveredRun) ||
-            aim!=previous || land.AimBelt(p)!=null)return No("Track or aim changed");
+        if(cmd.RailToken!=token || token==0 || p.Held()!=cmd.Item || aim!=previous || land.AimBelt(p)!=null)
+            return No("Track or aim changed");
+        if(FuelDistance(kit)>0 && aim.Line is {} train){
+            previous=default;
+            return p.RefuelTrain(land,train,kit) is {} failure?No(failure):Ok("Train refuelled");
+        }
+        if(Material is not (FreightRail or CoveredRun))return No("Select a rail kit");
         if(plan is {} mode && from==null)return Hammer(land,mode,aim,along,cmd.Sneak);
         if(from is Cell start){
             if(cmd.Sneak){
@@ -134,6 +149,8 @@ internal sealed class RiversideRailKit
             }
             if(hit is not {} end)return No("Aim at a guide or destination chest");
             if(end.Kind==Chest){
+                if(Material==FreightRail && (!land.RailFoundation(start) || !land.RailFoundation(end.Target)))
+                    return No("Choose a stop or flagstone");
                 int stock=p.Creative?int.MaxValue:p.Bag.GetValueOrDefault(Material);
                 if(land.BuildRoute(start,end.Target,Material==FreightRail,guides.ToArray(),stock,heavy) is string issue)return No(issue);
                 var run=land.Departures(start)[^1];
@@ -163,7 +180,7 @@ internal sealed class RiversideRailKit
             return Ok(line.Hold?"Signal held":"Signal released");
         }
         if(hit is not {Kind:Chest} target)return No("Choose a loading chest");
-        if(land.TransportBusy(target.Target) && !(kit==FreightRail && (aim.Line is {Rail:true} ||
+        if(land.TransportBusy(target.Target) && land.StopAt(target.Target)==null && !(kit==FreightRail && (aim.Line is {Rail:true} ||
             land.Routes.Any(r=>r.To==target.Target && r.Rail))))return No("Choose a loading chest");
         from=target.Target;heavy=kit==FreightRail && (aim.Line?.Heavy??cmd.Run);
         return Ok(heavy?"Train rail started":kit==FreightRail?"Cart rail started":"Covered conveyor started");

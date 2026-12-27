@@ -26,7 +26,6 @@ public sealed partial class WorkshopWindow
             "Call" or "Call all"=>Sprite("tame-actions",0,18),
             "Send back" or "Send all back"=>Glyph("Home"),
             "Place with hammer" or "Pack / remodel"=>ItemArt(Tile.BuilderHammer,18),
-            "Open sign"=>ItemArt(Tile.VillageSign,18),
             "Village" or "Requests & deliveries" or "Hide letterbox" or "Show letterbox" or
                 "Pick up" or "Deploy"=>ItemArt(Tile.Letterbox,18),
             _=>null
@@ -66,15 +65,17 @@ public sealed partial class WorkshopWindow
     }
     int StructureFirst=>structureDesign>=VillagePlan.District?VillagePlan.District:structureDesign>=VillagePlan.Colony?VillagePlan.Colony:0;
     void StructureChoices(WrapPanel items,DockPanel details){
+        structureLevel=Math.Min(structureLevel,VillagePlan.MaxLevel(structureDesign));
         int end=StructureFirst switch{0=>VillagePlan.Colony,VillagePlan.Colony=>VillagePlan.District,_=>VillagePlan.Names.Length};
         for(int i=StructureFirst;i<end;i++){
             int id=i;
             var card=new StackPanel();
             string title=VillagePlan.Names[i];
-            card.Children.Add(LandView.PlanCard(VillagePlan.For(id,structureStyle,structureLevel)));
+            int previewLevel=Math.Min(structureLevel,VillagePlan.MaxLevel(id));
+            card.Children.Add(LandView.PlanCard(VillagePlan.For(id,structureStyle,previewLevel)));
             var text=Compact(title,12,bright,true);text.TextAlignment=TextAlignment.Center;
             text.Margin=new Thickness(0);card.Children.Add(text);
-            var button=OptionButton(card,()=>{structureDesign=id;Blueprints();},id==structureDesign);
+            var button=OptionButton(card,()=>{structureDesign=id;structureLevel=previewLevel;Blueprints();},id==structureDesign);
             string role=VillagePlan.Roles[VillagePlan.Suggested(id)];
             button.Width=111;button.Height=86;button.Padding=new Thickness(1);button.Tag=title+" "+role;
             VillageHelp(button,title+" · Suggested job · "+role);
@@ -94,7 +95,7 @@ public sealed partial class WorkshopWindow
         },false,ItemArt(Tile.Letterbox,18))));
         side.Children.Add(Placement(VillageButton("Place with hammer",()=>StartPlacement(true),true)));
     }
-    void StyleButtons(StackPanel panel,Action refresh)=>StyleButtons(panel,structureStyle,structureLevel,(style,level)=>{
+    void StyleButtons(StackPanel panel,Action refresh)=>StyleButtons(panel,structureDesign,structureStyle,structureLevel,(style,level)=>{
         structureStyle=style;structureLevel=level;refresh();
     });
     static int NextDesign(int design,bool residential){
@@ -102,30 +103,32 @@ public sealed partial class WorkshopWindow
         while(residential && !VillagePlan.Residential(design));
         return design;
     }
-    static void StyleButtons(StackPanel panel,int style,int level,Action<int,int> change){
+    static void StyleButtons(StackPanel panel,int design,int style,int level,Action<int,int> change){
         var row=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
         row.Children.Add(VillageButton(VillagePlan.Styles[style]+"   ▾",()=>change((style+1)%VillagePlan.Styles.Length,level),
             icon:ItemArt(VillagePlan.Beam(style),18)));
-        row.Children.Add(VillageButton("Level "+level+"   ▾",()=>change(style,level%3+1)));
+        row.Children.Add(VillageButton(VillagePlan.Tier(design,level)+"   ▾",()=>change(style,level%VillagePlan.MaxLevel(design)+1)));
         panel.Children.Add(row);
     }
     static void Materials(StackPanel panel,VillagePlan plan,Parcel? paid,int? stone=null)=>
         Materials(panel,plan,paid?.PaidWood??0,paid?.PaidStone??0,stone??plan.StoneCost);
     static void Materials(StackPanel panel,VillagePlan plan,int paidWood,int paidStone,int stone){
-        panel.Children.Add(Text($"{plan.Radius*2+1} × {plan.Depth+1}   ·   {plan.Height} high",13,gold,true));
+        panel.Children.Add(Text($"Plot {plan.Radius*2+1} × {plan.Depth+1}   ·   {plan.Height} high",13,gold,true));
         var row=Line();
         void Cost(Tile t,int n){
             row.Children.Add(ItemArt(t,24));row.Children.Add(Text(n.ToString(),14,bright,true));
         }
         Cost(Tile.Log,Math.Max(0,plan.Timber-paidWood));
         Cost(Tile.Pebble,Math.Max(0,stone-paidStone));
+        row.Children.Add(Text($"  ≈ {Valley.MaterialValue(plan.Timber-paidWood,stone-paidStone)} coins",13,gold));
         panel.Children.Add(row);
     }
     string? VillageHint(Contact hit){
         if(hit.Kind==Tile.Ward)return "Ward · RMB move zone";
         if(hit.Kind==Tile.AreaFlatten)return "Area flatten · RMB zone and store";
         if(hit.Kind is Tile.Letterbox or Tile.VillageSign && Land.Lot(hit.Target) is {} l)
-            return VillagePlan.Names[l.Parcel.Design]+" · "+(l.Phase==BuildPhase.Open?l.Use==""?"Vacant":l.Use:l.Phase)+(Land.Manages(l,Seat)?" · RMB manage":" · RMB visit");
+            return VillagePlan.Names[l.Parcel.Design]+" · "+VillagePlan.Tier(l.Parcel.Design,l.Parcel.Level)+" · "+
+                (l.Phase==BuildPhase.Open?l.Use==""?"Vacant":l.Use:l.Phase)+(Land.Manages(l,Seat)?" · RMB manage":" · RMB visit");
         if(Walker.Held()==Tile.Letterbox)return "RMB ground · Deploy";
         if(Walker.Held()==Tile.BuilderHammer && placeStructure)return VillagePlan.Names[structureDesign]+" · RMB front edge · Extends north";
         return null;
@@ -141,6 +144,9 @@ public sealed partial class WorkshopWindow
         if(hit.Kind is Tile.Letterbox or Tile.VillageSign && Land.Lot(hit.Target) is {} lot){
             signMenu=hit.Kind==Tile.VillageSign;activeLot=lot;hiring=VillagePlan.Suggested(lot.Parcel.Design);
             chosenSite=lot.Front;
+            if(signMenu){
+                StructureOverview(lot);return true;
+            }
             OpenPanel(PanelId.Building);return true;
         }
         if(Land.ConstructionAt(hit.Target)){Notice("Building work in progress");return true;}
@@ -194,6 +200,7 @@ public sealed partial class WorkshopWindow
             }
             Act(right,VillagePlan.Names[design]+"   ▾",()=>{
                 structureDesign=NextDesign(structureDesign,parcel.MoveIn || parcel.HomeOwner!=null);
+                structureLevel=Math.Min(structureLevel,VillagePlan.MaxLevel(structureDesign));
                 siteMessage="";BuildingPanel();
             });
             StyleButtons(right,BuildingPanel);
@@ -223,16 +230,17 @@ public sealed partial class WorkshopWindow
         if(siteMessage!="")body.Children.Add(Text(siteMessage,14,gold,true));
         FitPanel(body,true);
     }
-    const string SmithHelp="Cycle iron, copper, gold, glass and off. Each shift uses one coal plus one raw metal or grit. Glass takes one coal and three sand or glass shards in any mix.";
+    const string SmithHelp="One firing per batch. Supply ore, grit or glass materials. Alloys need ingots and a reusable crucible.";
     static string SupplyLabel(Tile item)=>item switch{
-        Tile.RawIron or Tile.RawCopper or Tile.RawGold=>Label(item)+" or grit",
+        Tile.RawIron or Tile.RawCopper or Tile.RawGold or >=Tile.RawTin and <=Tile.RawNickel=>Label(item)+" or grit",
+        Tile.FuelPortion=>"Forge fuel",
         Tile.Sand=>"Sand or glass shards",
         _=>Label(item)
     };
     static string OrderLabel(int job,int setting)=>job switch{
         1=>setting==(int)Tile.Air?"Field off":"Plant "+Label((Tile)setting),
         2=>((Tile)setting is Tile.Roast or Tile.VegetableSoup or Tile.MeatStew?"Cook ":"Bake ")+Label((Tile)setting),
-        3=>(Tile)setting switch{Tile.Air=>"Forge off",Tile.Glass=>"Make glass",_=>"Smelt "+Label((Tile)setting).ToLowerInvariant()},
+        3=>(Tile)setting switch{Tile.Air=>"Forge off",Tile.Glass=>"Make glass",>=Tile.Bronze and <=Tile.RoseGold=>"Cast "+Label((Tile)setting).ToLowerInvariant(),_=>"Smelt "+Label((Tile)setting).ToLowerInvariant()},
         _=>"Drills   ·   "+(DrillOrder)setting
     };
     const string FishingHelp="Two neighbours can fish on a clear day. Keep two rods in this chest. They use one wheat seed as bait and land one perch per village day.";
@@ -281,7 +289,7 @@ public sealed partial class WorkshopWindow
                 list.Children.Add(progress);
             }
             Cycle(2,OrderLabel(2,(int)home.Bake),
-                "Choose bread, a tart, a pie or a roast. Pastries use flour and two fillings. A roast uses one raw meat. Both need a plank or coal.");
+                "Choose bread, a tart, a pie or a roast. Pastries use flour and two fillings. A roast uses one raw meat. Both need fuel.");
             Cycle(3,OrderLabel(3,(int)home.Smelt),SmithHelp);
             if(home.Parcel.Design==VillagePlan.TrainingGround){
                 Cycle(12,OrderLabel(12,(int)home.Training),

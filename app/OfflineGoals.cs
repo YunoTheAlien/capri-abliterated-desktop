@@ -92,7 +92,12 @@ namespace DesktopNeon
 
         // Things she can name from a tooltip, for taking stock.
         private static readonly string[] Stock = { "iron plate", "iron ore", "copper plate", "copper ore", "coal", "stone", "wood",
-            "stone furnace", "burner mining drill", "iron gear wheel", "pistol", "firearm magazine" };
+            "stone furnace", "burner mining drill", "iron gear wheel", "pistol", "firearm magazine", "copper cable", "electronic circuit",
+            "automation science pack", "transport belt", "pipe", "boiler", "steam engine", "offshore pump", "small electric pole", "lab" };
+
+        // What she can find placed around her by hovering: a placed one's tooltip shows its status or health, an item's never.
+        private static readonly string[] Buildings = { "stone furnace", "burner mining drill", "boiler", "steam engine", "offshore pump",
+            "lab", "small electric pole", "burner inserter", "wooden chest", "iron chest" };
 
         private GameGoal[] goals;
         private Dictionary<string, string> goalsDone;
@@ -149,23 +154,44 @@ namespace DesktopNeon
         private void TakeStock(Size size)
         {
             stockTaken = true;
+            unfuelled.Clear();
             // Whatever is in her hand goes back first, so the inventory read shows everything.
-            MapKey("q", 100, "Take stock: empty her hand");
+            EmptyHand("Take stock: empty her hand");
             // An ore tooltip names its miner ("Mined by"), so those reads never count as a placed drill.
             var placed = new Dictionary<string, int>();
+            // The same building is hovered from several spots, so each is told apart by its finished count; without one it counts once.
+            var told = new Dictionary<string, HashSet<string>>();
+            int swept = 0;
+            // Spots her eyes read as grass or known ground hold no building, so the mouse
+            // only stops where something stands; a ring spot is never swept blind.
+            using (Bitmap ground = Frame())
             for (int r = 1; r <= 2; r++)
                 foreach (var d in new[] { new Point(1, 0), new Point(0, 1), new Point(-1, 0), new Point(0, -1), new Point(1, 1), new Point(-1, -1), new Point(1, -1), new Point(-1, 1) })
                 {
                     bool ignore;
-                    var hint = Hover(new Point(size.Width / 2 + d.X * r * size.Height / 7, size.Height / 2 + d.Y * r * size.Height / 7), 380, out ignore);
-                    foreach (string thing in new[] { "stone furnace", "burner mining drill" })
-                        if (!Has(hint, @"\b(amount|mined by)\b") && hint.Items.Any(i => Label(i) == thing) && Has(hint, @"\b(working|no fuel|no ingredients|last user|products finished|status)\b")) placed[thing] = (placed.ContainsKey(thing) ? placed[thing] : 0) + 1;
+                    var spot = new Point(size.Width / 2 + d.X * r * size.Height / 7, size.Height / 2 + d.Y * r * size.Height / 7);
+                    if (ground.Size == size && LooksBare(ground, spot)) continue;
+                    swept++;
+                    var hint = Hover(spot, 380, out ignore);
+                    foreach (string thing in Buildings)
+                        if (!Has(hint, @"\b(amount|mined by|stack size)\b") && hint.Items.Any(i => Label(i) == thing) && Has(hint, @"\b(working|no fuel|no ingredients|no power|no input|last user|products finished|status|health)\b"))
+                        {
+                            Match finished = Regex.Match(hint.Text, @"(?i)products finished[ \t]*[:.]?[ \t]*(\d+)");
+                            if (!told.ContainsKey(thing)) { told[thing] = new HashSet<string>(); placedAt[thing] = spot; Labelled(spot, thing); }
+                            told[thing].Add(finished.Success ? finished.Groups[1].Value : "?");
+                            // One of hers standing idle for want of fuel is fuelled before anything new is built.
+                            if (Burners.Contains(thing) && Has(hint, @"\bno fuel\b") && !unfuelled.ContainsKey(thing)) unfuelled[thing] = spot;
+                        }
                 }
+            foreach (var t in told) placed[t.Key] = t.Value.Count(v => v != "?") + (t.Value.All(v => v == "?") ? 1 : 0);
+            foreach (var b in Built()) placed[b.Key] = Math.Max(placed.ContainsKey(b.Key) ? placed[b.Key] : 0, b.Value);
             var held = new HashSet<string>();
             int empty = 0;
             if (!ConfirmMap(false)) throw new InvalidOperationException("No world before taking stock");
             MapKey("e", 100, "Take stock: open the inventory");
             Screen bag = ReadNow();
+            // The panel can take a moment to draw, so it is read again before being taken as closed.
+            for (int wait = 0; wait < 3 && !Character(bag); wait++) { System.Threading.Thread.Sleep(350); bag = ReadNow(); }
             if (Character(bag))
             {
                 var left = bag.Items.First(i => Label(i) == "character");
@@ -191,7 +217,7 @@ namespace DesktopNeon
                             foreach (string thing in Stock) if (hint.Items.Any(i => Label(i) == thing)) held.Add(thing);
                         }
                 Log("slots", new { empty, filled = 20 - empty });
-                inventory = ReadManifest(bag, held);
+                inventory = ReadManifest(bag, held, pitch >= 20 && pitch <= 120 ? 20 - empty : 0);
                 if (recipes == null) LearnRecipes(right, pitch);
                 MapKey("e", 100, "Take stock: close the inventory");
             }
@@ -203,26 +229,28 @@ namespace DesktopNeon
                 Screen tree = ReadNow();
                 researched = tree.Text.ToLowerInvariant();
                 MapKey("t", 100, "Take stock: close the technologies");
+                if (!ConfirmMap(false)) MapKey("t", 100, "Take stock: close the technologies again");
                 if (!ConfirmMap(false)) throw new InvalidOperationException("Technologies did not close after taking stock");
             }
-            Log("stock", new { held, placed });
+            Log("stock", new { held, placed, swept });
             stockNote = "She holds: " + (inventory.Count > 0 ? string.Join(", ", inventory.Select(i => i.Key + " x" + i.Value)) : held.Count > 0 ? string.Join(", ", held) : "nothing read") + ". Placed near her: " +
                 (placed.Count > 0 ? string.Join(", ", placed.Select(p => p.Key + " x" + p.Value)) : "nothing") + ".";
-            // Each goal still open is checked against what was seen; hovering finds a building
-            // more than once from nearby spots, so counts are only a lower bound.
+            // Each goal still open is checked against what was seen; buildings without a finished count
+            // are counted once, so counts are only a lower bound.
             foreach (var g in goals.Where(g => !goalsDone.ContainsKey(g.id) && !string.IsNullOrEmpty(g.check)))
             {
                 Match c = Regex.Match(g.check, @"^(held|placed|researched):(.+?)(?: x(\d+))?$");
                 if (!c.Success) continue;
                 string thing = c.Groups[2].Value;
                 int need = c.Groups[3].Success ? int.Parse(c.Groups[3].Value) : 1;
-                bool shown = c.Groups[1].Value == "held" ? held.Contains(thing) :
+                // A count of more than one is taken from her inventory manifest, the name from a hover.
+                bool shown = c.Groups[1].Value == "held" ? (held.Contains(thing) || inventory.ContainsKey(thing)) && (need == 1 || inventory.ContainsKey(thing) && inventory[thing] >= need) :
                     c.Groups[1].Value == "placed" ? placed.ContainsKey(thing) && placed[thing] >= need :
                     Regex.IsMatch(researched, Regex.Escape(thing) + @"[^\n]{0,40}\bresearched\b");
                 if (shown) GoalDone(g.id, "Stock showed " + g.check);
             }
             NeedsFor();
-            stockNote += Shortfall();
+            stockNote += Shortfall() + ResearchNote() + " A ghost (the see-through outline of a building she does not hold) does nothing: never place one; press Q to clear it from her hand.";
             if (Goal != null && places.ContainsKey(Goal.id)) stockNote += " This goal is done " + places[Goal.id] + ".";
             Progress();
             Quests();
@@ -233,7 +261,7 @@ namespace DesktopNeon
 
         // Her inventory manifest: the model reads the open inventory picture and lists each item
         // with its count; names confirmed by hovering are marked, and the list is kept on disk.
-        private Dictionary<string, int> ReadManifest(Screen bag, HashSet<string> hovered)
+        private Dictionary<string, int> ReadManifest(Screen bag, HashSet<string> hovered, int filled)
         {
             var found = new Dictionary<string, int>();
             try
@@ -248,6 +276,12 @@ namespace DesktopNeon
                     if (row != null && !string.IsNullOrWhiteSpace(row.name) && row.count > 0) found[row.name.Trim().ToLowerInvariant()] = (found.ContainsKey(row.name.Trim().ToLowerInvariant()) ? found[row.name.Trim().ToLowerInvariant()] : 0) + row.count;
             }
             catch (Exception e) { longAnswer = false; if (e is InvalidOperationException && e.Message.StartsWith("Stopped")) throw; Log("issue", "Inventory manifest not read: " + Short(e.Message, 120)); }
+            // The reader can list items she does not hold: a name the game's data does not know is dropped,
+            // and a list longer than her filled slots keeps only what a hover confirmed.
+            var refused = found.Keys.Where(name => !KnownItem(name)).ToList();
+            if (filled > 0 && found.Count - refused.Count > filled) refused = found.Keys.Where(name => !hovered.Contains(name)).ToList();
+            foreach (string name in refused) found.Remove(name);
+            if (refused.Count > 0) Log("issue", new { manifest = "refused", filled, refused });
             foreach (string name in hovered) if (!found.ContainsKey(name)) found[name] = 1;
             var text = new System.Text.StringBuilder("# " + game + " inventory\n\nTaken " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ", run " + run + ", turn " + turn + ".\n\n");
             foreach (var i in found.OrderBy(i => i.Key)) text.Append("1. " + i.Key + ": " + i.Value + (hovered.Contains(i.Key) ? " (hover confirmed)" : "") + "\n");
@@ -267,6 +301,8 @@ namespace DesktopNeon
             foreach (var g in goals.Where(g => !goalsDone.ContainsKey(g.id) && !needs.ContainsKey(g.id)))
                 try
                 {
+                    var known = DataNeeds(g);
+                    if (known != null) { needs[g.id] = known; added = true; Log("needs", new { goal = g.id, list = known, from = "game data" }); continue; }
                     if (FreeNeeds(g)) { added = true; continue; }
                     var item = new { type = "object", properties = new { name = new { type = "string" }, count = new { type = "integer", minimum = 1, maximum = 1000 } }, required = new[] { "name", "count" } };
                     var schema = new { type = "object", properties = new { items = new { type = "array", items = item, maxItems = 12 }, place = new { type = "string" } }, required = new[] { "items", "place" } };
@@ -301,6 +337,51 @@ namespace DesktopNeon
                     text.Append("   1. needs: " + (needs[g.id].Count == 0 ? "nothing in hand" : string.Join(", ", needs[g.id].Select(n => n.Key + " " + (inventory.ContainsKey(n.Key) ? inventory[n.Key] : 0) + "/" + n.Value))) + "\n");
             }
             File.WriteAllText(FileAt("quests.md"), text.ToString(), Utf8);
+        }
+
+        private static readonly string[] Raw = { "stone", "coal", "iron ore", "copper ore" };
+        private string gatherFor;
+
+        // A later goal short of raw ore or fuel gets its own gather route from the shortfall, at most
+        // 8 of each per pass, so mining continues past the first plate.
+        private bool GoalGather()
+        {
+            if (Goal == null || Goal.id == "first-plate" || needs == null || !needs.ContainsKey(Goal.id)) return false;
+            if (gatherFor == Goal.id)
+            {
+                // One resource done, the next on the route is taken up, rather than the route ending with the first.
+                if (resource == null && route != null && route.Any(s => Total(s.resource) < s.quantity)) NextResource(new Dictionary<string, Point>());
+                return resource != null;
+            }
+            // A building already held needs nothing crafted: only the ore it stands on, mined just before so the
+            // tile under the mouse is known to be that ore.
+            Match held = Regex.Match(Goal.check ?? "", @"^placed:(.+?)(?: x\d+)?$");
+            string ore = DrillOre(Goal);
+            var lacking = held.Success && inventory.ContainsKey(held.Groups[1].Value)
+                ? new List<KeyValuePair<string, int>>()
+                : needs[Goal.id].Where(n => Raw.Contains(n.Key) && palette.ContainsKey(n.Key) && (inventory.ContainsKey(n.Key) ? inventory[n.Key] : 0) < n.Value).Take(3).ToList();
+            // Plates the building waits on are smelted from ore she mines: the shortfall becomes ore to gather.
+            var plates = GoalPlates();
+            if (plates != null)
+            {
+                string plateOre = OreFor[plates.Value.Key];
+                int want = plates.Value.Value - (inventory.ContainsKey(plateOre) ? inventory[plateOre] : 0);
+                if (want > 0 && palette.ContainsKey(plateOre) && !lacking.Any(n => n.Key == plateOre)) lacking.Insert(0, new KeyValuePair<string, int>(plateOre, plates.Value.Value));
+            }
+            if (ore != null && palette.ContainsKey(ore) && !oreAt.ContainsKey(ore) && !lacking.Any(n => n.Key == ore))
+                lacking.Insert(0, new KeyValuePair<string, int>(ore, (inventory.ContainsKey(ore) ? inventory[ore] : 0) + 2));
+            gatherFor = Goal.id;
+            if (lacking.Count == 0) return false;
+            if (route == null) NextResource(new Dictionary<string, Point>());
+            route = lacking.Select(n => new Gather { resource = n.Key, quantity = Total(n.Key) + Math.Min(8, n.Value - (inventory.ContainsKey(n.Key) ? inventory[n.Key] : 0)), purpose = "for " + Goal.id }).ToArray();
+            resource = null;
+            lastDistance = walks = blocked = 0;
+            // A new route surveys the map again; the last route's finished check is
+            // not carried over, so the next ore is walked to instead of guessed at.
+            triedMap = auditInventory = false;
+            Log("gather-for", new { goal = Goal.id, route });
+            NextResource(new Dictionary<string, Point>());
+            return resource != null;
         }
 
         private string Shortfall()
@@ -384,7 +465,7 @@ namespace DesktopNeon
             if (tried == null) tried = File.Exists(file) ? new HashSet<string>(json.Deserialize<string[]>(File.ReadAllText(file)) ?? new string[0]) : new HashSet<string>();
             Look(view);
             var next = lookRows.FirstOrDefault(r => (r.kind == "button" || r.kind == "tab" || r.kind == "icon") && !tried.Contains(r.label.Trim().ToLowerInvariant()) &&
-                !Regex.IsMatch(r.label, @"\b(quit|exit|save|load|delete|remove|settings|options|controls|chat|multiplayer|mods?|log ?out|reset|restart|close game|main menu|cancel research)\b", RegexOptions.IgnoreCase));
+                !Regex.IsMatch(r.label, @"\b(quit|exit|save|load|delete|remove|settings|options|controls|chat|multiplayer|mods?|log ?out|reset|restart|close game|main menu|cancel research|start research|minimi[sz]e)\b", RegexOptions.IgnoreCase));
             if (next == null || lookSize.Width <= 0) return false;
             tried.Add(next.label.Trim().ToLowerInvariant());
             File.WriteAllText(file, json.Serialize(tried.ToArray()), Utf8);
@@ -439,8 +520,7 @@ namespace DesktopNeon
             if (reply == null) return false;
             try
             {
-                Match body = Regex.Match(reply, @"\{[\s\S]*\}");
-                var got = json.Deserialize<Dictionary<string, object>>(body.Success ? body.Value : reply);
+                var got = json.Deserialize<Dictionary<string, object>>(FirstObject(reply));
                 var list = new Dictionary<string, int>();
                 foreach (var row in json.Deserialize<Holding[]>(json.Serialize(got["items"])) ?? new Holding[0])
                     if (row != null && !string.IsNullOrWhiteSpace(row.name) && row.count > 0 && row.count <= 1000) list[row.name.Trim().ToLowerInvariant()] = row.count;
@@ -470,12 +550,35 @@ namespace DesktopNeon
             return string.IsNullOrWhiteSpace(reply) ? "" : "\nAdvice for this goal from " + who + ", follow in order: " + Short(Regex.Replace(reply, @"\s+", " "), 400);
         }
 
+        // A crafting panel's tabs sit in a row between its title and its grid, across the grid's
+        // ten columns; hovering one shows a short tooltip naming it (Logistics, Production).
+        private List<Point> RecipeTabs(ReadWord crafting, double pitch)
+        {
+            var found = new List<Point>();
+            double width = 10 * pitch;
+            for (double down = 0.6; down < 2.3 && found.Count == 0; down += 0.35)
+            {
+                int y = crafting.Box.Top + (int)(down * pitch);
+                for (int k = 0; k < 4; k++)
+                {
+                    bool ignore;
+                    var spot = new Point(crafting.Box.Left + (int)(width * (2 * k + 1) / 8), y);
+                    var hint = Hover(spot, 420, out ignore);
+                    var lines = hint.Text.Split('\n').Select(l => Regex.Replace(l, @"^\d+\s+", "").Trim()).Where(l => l.Length > 2 && !Regex.IsMatch(l, @"^(press t|character|crafting)\b", RegexOptions.IgnoreCase)).ToList();
+                    if (lines.Any(l => Regex.IsMatch(l, @"^(logistics|production|intermediate products?|combat|space|fluids?|signals?)$", RegexOptions.IgnoreCase))) found.Add(spot);
+                }
+            }
+            return found;
+        }
+
         private sealed class Holding { public string name; public int count; }
         private sealed class CraftTip { public string item; public Holding[] ingredients; }
         private Dictionary<string, Dictionary<string, int>> recipes;
 
-        // Her recipe book: each crafting slot is hovered once, the tooltips are read, and the
-        // model turns them into item and ingredient counts, kept in recipes.json for later runs.
+        // The recipe grid starts below the row of tabs: at 2.3 slots down her hovers read the tabs' tooltips instead.
+        private const double GridTop = 3.4;
+
+        // Her recipe book: each crafting slot hovered once, its tooltip turned into counts, kept in recipes.json.
         private void LearnRecipes(ReadWord crafting, double pitch)
         {
             string file = FileAt("recipes.json");
@@ -485,23 +588,27 @@ namespace DesktopNeon
             var cells = new List<Point>();
             for (int row = 0; row < 6; row++)
                 for (int index = 0; index < 10; index++)
-                    cells.Add(new Point(crafting.Box.Left + (int)((0.5 + index) * pitch), crafting.Box.Top + (int)((2.3 + row) * pitch)));
+                    cells.Add(new Point(crafting.Box.Left + (int)((0.5 + index) * pitch), crafting.Box.Top + (int)((GridTop + row) * pitch)));
             bool[] full = Filled(cells, pitch);
             for (int row = 0; row < 6; row++)
                 for (int index = 0; index < 10; index++)
                 {
                     bool ignore;
-                    var cell = new Point(crafting.Box.Left + (int)((0.5 + index) * pitch), crafting.Box.Top + (int)((2.3 + row) * pitch));
+                    var cell = new Point(crafting.Box.Left + (int)((0.5 + index) * pitch), crafting.Box.Top + (int)((GridTop + row) * pitch));
                     if (!full[row * 10 + index]) continue;
                     var hint = Hover(cell, 520, out ignore);
                     string tip = string.Join(" | ", hint.Text.Split('\n').Select(l => Regex.Replace(l, @"^\d+\s+", "").Trim()).Where(l => l.Length > 1 && !Regex.IsMatch(l, @"^(press t|character|crafting)\b", RegexOptions.IgnoreCase) && !LooksLikeName(l.TrimStart((char)8226, (char)32), PrivateNames())));
                     if (Regex.IsMatch(tip, @"ingredient|x\s*\w|\d+\s*x\b", RegexOptions.IgnoreCase) && !tips.Contains(tip)) tips.Add(Short(tip, 300));
                 }
-            // Each recipe tab is pressed in turn and its page read the same way.
+            // Each recipe tab is pressed in turn and its page read the same way. The tabs are the
+            // ones the picture shows, else found by their tooltips along the strip above the grid.
             Look(ReadNow());
-            foreach (var tab in lookRows.Where(r => r.kind == "tab").Take(6).ToList())
+            var tabs = lookRows.Where(r => r.kind == "tab").Take(6).Select(r => new Point(lookSize.Width * r.x / 1000, lookSize.Height * r.y / 1000)).ToList();
+            if (tabs.Count == 0) tabs = RecipeTabs(crafting, pitch);
+            Log("recipe-tabs", new { found = tabs.Count });
+            foreach (var tab in tabs)
             {
-                ClickAt(new Point(lookSize.Width * tab.x / 1000, lookSize.Height * tab.y / 1000), "recipe tab " + Short(tab.label, 30), false);
+                ClickAt(tab, "recipe tab", false);
                 full = Filled(cells, pitch);
                 for (int k = 0; k < cells.Count; k++)
                 {

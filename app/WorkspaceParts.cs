@@ -652,18 +652,25 @@ namespace DesktopNeon
         // What the last folder picker said its options were once they were set, so the smoke test can see them.
         internal static uint Opened;
 
+        // One folder in the same Explorer window, for a setting's folder; null when they cancel.
+        internal static string Folder(IWin32Window owner, string title, string start)
+        {
+            string[] picked = Folders(owner, title, start, false, "Select folder");
+            return picked.Length > 0 ? picked[0] : null;
+        }
+
         // Empty when they cancel.
-        internal static string[] Folders(IWin32Window owner, string title, string start)
+        internal static string[] Folders(IWin32Window owner, string title, string start, bool several = true, string ok = "Add")
         {
             IFileOpenDialog dialog = (IFileOpenDialog)new FileOpenDialogClass();
             try
             {
                 uint options;
                 dialog.GetOptions(out options);
-                dialog.SetOptions(options | PickFolders | ForceFileSystem | AllowMultiSelect | PathMustExist | NoChangeDir);
+                dialog.SetOptions(options | PickFolders | ForceFileSystem | (several ? AllowMultiSelect : 0) | PathMustExist | NoChangeDir);
                 dialog.GetOptions(out Opened);
                 dialog.SetTitle(title);
-                dialog.SetOkButtonLabel("Add");
+                dialog.SetOkButtonLabel(ok);
                 if (!string.IsNullOrEmpty(start) && Directory.Exists(start))
                 {
                     try

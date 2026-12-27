@@ -36,8 +36,6 @@ public sealed partial class WorkshopWindow
             var m=new Matrix(z,0,0,z,x-at.Left*z-offset.X,y-at.Top*z-offset.Y);
             if(transform.Matrix!=m)transform.Matrix=m;
         }
-        shell.SizeChanged+=(_,_)=>Layout();
-        if(content is FrameworkElement element)element.SizeChanged+=(_,_)=>Layout();
         var grip=new TextBlock{Text="◢",FontSize=15,Foreground=gold,Cursor=Cursors.SizeNWSE,
             HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,
             Width=20,Height=20,Opacity=0,ToolTip="Resize"};
@@ -46,6 +44,8 @@ public sealed partial class WorkshopWindow
             Layout();
             if(!box.IsEmpty)grip.RenderTransform=new TranslateTransform(box.Right-19,box.Bottom-21);
         }
+        shell.SizeChanged+=(_,_)=>Position();
+        if(content is FrameworkElement element)element.SizeChanged+=(_,_)=>Position();
         shell.Loaded+=(_,_)=>Position();
         shell.Tag=(Action)Position;
         shell.MouseEnter+=(_,_)=>{Position();grip.Opacity=.85;};

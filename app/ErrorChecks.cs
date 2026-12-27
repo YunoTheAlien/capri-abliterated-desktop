@@ -166,9 +166,9 @@ namespace DesktopNeon
                 // An install's error is kept whole up to 120 characters, so the download lines reach these notes with their fix.
                 string wake = Engine.Stalled("her wake word"), wakeLine = WakeLine(Voice.Short(wake, 120), 30);
                 if (Voice.Short(Engine.Stalled("her ears"), 120) != Engine.Stalled("her ears") || Voice.Short(new string('x', 200), 120).Length != 120
-                    || wakeLine != "\"Hey Capri\" didn't download: The download of her wake word keeps stopping. Check your connection. I'll try again in 30 seconds.")
+                    || wakeLine != "\"Hey " + Brain.HerName + "\" didn't download: The download of her wake word keeps stopping. Check your connection. I'll try again in 30 seconds.")
                     throw new Exception("A download line lost its fix: " + wakeLine);
-                checks.Add("PASS her ears' and Hey Capri's download lines keep the reason and its fix whole, said once");
+                checks.Add("PASS the hearing and wake word download lines keep the reason and its fix whole, said once");
                 if (HearingStatus.Reason("Your mic stopped sending sound partway through a sentence, so the rest went missing completely") != "Your mic stopped sending sound partway through a..." || HearingStatus.Reason("") != "No words came back")
                     throw new Exception("A long hearing reason was cut mid-word or without \"...\": " + HearingStatus.Reason("Your mic stopped sending sound partway through a sentence, so the rest went missing completely"));
                 if (Dictation.Explain(new IOException("The text associated with this error code could not be found.")) != Dictation.NotStarted || !Dictation.Logged(new IOException("The text associated with this error code could not be found.")).Contains("could not be found"))
@@ -750,6 +750,7 @@ namespace DesktopNeon
             Func<System.Collections.Generic.List<OpenWindow>> windowsWas = Hands.Windows;
             Action<string> runWas = Hands.Run;
             Func<string, string> openedWas = Hands.Opened;
+            Func<OpenWindow, string, bool> steerWas = Hands.Steer;
             try
             {
                 if (Directory.Exists(root)) Directory.Delete(root, true);
@@ -785,8 +786,21 @@ namespace DesktopNeon
                 if (!Hands.Direct("open cs", out tool, out heard) || tool != "open_app") throw new Exception("\"open cs\" didn't go straight to Counter-Strike 2: " + tool);
                 string cs = Hands.Do(tool, heard);
                 if (cs != "Opened Counter-Strike 2." || ran[ran.Count - 1] != "steam://rungameid/730") throw new Exception("Steam's Counter-Strike 2 didn't open after a slow Start menu list: " + cs);
+                // Open already: no second launch (Opened brings its window forward); a browser tab named like it still launches it.
+                System.Collections.Generic.List<string> steered = new System.Collections.Generic.List<string>();
+                Hands.Steer = delegate(OpenWindow window, string action) { steered.Add(action + " " + window.Program); return true; };
+                Hands.Windows = delegate { return new System.Collections.Generic.List<OpenWindow> { new OpenWindow(new IntPtr(7), "Counter-Strike 2 guide - Brave", "brave") }; };
+                int tabRuns = ran.Count;
+                string tab = Hands.Do("open_app", new ToolArguments { Name = "Counter-Strike 2" });
+                if (tab != "Opened Counter-Strike 2." || ran.Count != tabRuns + 1) throw new Exception("A browser tab named like the game stopped it launching: " + tab);
+                Hands.Windows = delegate { return new System.Collections.Generic.List<OpenWindow> { new OpenWindow(new IntPtr(8), "Counter-Strike 2", "cs2") }; };
+                int openRuns = ran.Count;
+                string again = Hands.Do("open_app", new ToolArguments { Name = "Counter-Strike 2" });
+                if (ran.Count != openRuns || again != "Opened Counter-Strike 2.")
+                    throw new Exception("An open game was launched again instead of brought to the front: " + again + " / " + string.Join(" | ", steered.ToArray()));
+                Hands.Windows = delegate { return new System.Collections.Generic.List<OpenWindow>(); };
                 if (!Hands.Direct("play fortnight", out tool, out heard) || tool != "play_music") throw new Exception("\"play fortnight\" stopped being the song: " + tool);
-                checks.Add("PASS launcher games: when the Start menu's list fails or takes too long, Epic's and Steam's games still open through their launchers; \"open fortnight\", \"fort nite\" and \"open fn\" open Fortnite while \"play fortnight\" is still the song (Lachu)");
+                checks.Add("PASS launcher games: an open game comes to the front instead of launching again; when the Start menu's list fails or takes too long, Epic's and Steam's games still open through their launchers; \"open fortnight\", \"fort nite\" and \"open fn\" open Fortnite while \"play fortnight\" is still the song (Lachu)");
             }
             finally
             {
@@ -796,6 +810,7 @@ namespace DesktopNeon
                 Hands.Windows = windowsWas;
                 Hands.Run = runWas;
                 Hands.Opened = openedWas;
+                Hands.Steer = steerWas;
                 Hands.Forget();
                 try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch (IOException) { }
             }

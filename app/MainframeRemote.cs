@@ -257,10 +257,12 @@ namespace DesktopNeon
                 Controls.Add(power);
                 status = Words("", 28, 110, 544, 18, Type(9.5f * zoom, true), Faint);
                 Font band = Type(10f * zoom, true);
-                Heading(this, "QR CODE >", new Point(Z(28), Z(146)), band, White, 278);
-                Heading(this, "PHONES >", new Point(Z(316), Z(146)), band, White, 270);
-                Heading(this, "RELAY >", new Point(Z(28), Z(488)), band, White, 558);
-                pair = Make("Pair a phone", 186, 145, 106, 18, delegate { if (this.live) Frame.neonApp.RemoteNewCode(); });
+                // Each band's plate starts on its column's left edge, where the boxes and keys under it start.
+                Heading(this, "QR CODE >", new Point(Z(42), Z(146)), band, White, 264);
+                Heading(this, "PHONES >", new Point(Z(330), Z(146)), band, White, 256);
+                Heading(this, "RELAY >", new Point(Z(42), Z(488)), band, White, 544);
+                // On the title line beside close, as every window's keys are.
+                pair = Make("Pair a phone", 200, 17, 110, 24, delegate { if (this.live) Frame.neonApp.RemoteNewCode(); });
                 pair.Accent = Cyan;
                 pair.Loud = true;
                 qr = new RemoteQrBox();

@@ -21,7 +21,7 @@ public sealed partial class WorkshopWindow
             hintUntil=0;siteView=site;Building(site.Plan);
         }
         void UpdateSite(PlayCommand cmd,PlayReply reply){
-            if(cmd.Action is PlayAction.Deploy or PlayAction.Deposit or PlayAction.Market){
+            if(cmd.Action is PlayAction.Deploy or PlayAction.Deposit or PlayAction.Market or PlayAction.EditBuilding or PlayAction.SaveBuilding){
                 sitePending=false;shade.IsHitTestVisible=true;
                 if(reply.Result.Status==PlayStatus.Applied && cmd.Action==PlayAction.Deploy){
                     // As solo: a new building that another village can take opens All villages to pick one.
@@ -37,7 +37,7 @@ public sealed partial class WorkshopWindow
                 actions.Clear();Menu("The site has changed. Look at it again to continue.");return;
             }
             siteView=current;
-            if(cmd.Action is PlayAction.Deploy or PlayAction.Deposit or PlayAction.Market)
+            if(cmd.Action is PlayAction.Deploy or PlayAction.Deposit or PlayAction.Market or PlayAction.EditBuilding or PlayAction.SaveBuilding)
                 Building(cmd.Site??current.Plan,reply.Result.Message);
             else if(current.Phase!=null && old!=current){
                 if(progress!=null && (old with{Completed=current.Completed,Grading=current.Grading,StoneNeeded=current.StoneNeeded})==current)
@@ -47,13 +47,13 @@ public sealed partial class WorkshopWindow
         }
         static string ProgressText(SiteView site){
             var pick=site.Plan;
-            var plan=VillagePlan.For(pick.Design,pick.Style,pick.Level);
+            var plan=VillagePlan.For(pick.Design,pick.Style,pick.Level,site.TierPlan,site.AccessPlan,site.FinishPlan);
             return $"{site.Completed} / {plan.Steps.Length} blocks";
         }
         void Building(SiteChoice pick,string? message=null){
             if(siteView is not {} site)return;
             bool placing=site.Phase==null;
-            var plan=VillagePlan.For(pick.Design,pick.Style,pick.Level);
+            var plan=VillagePlan.For(pick.Design,pick.Style,pick.Level,placing || site.TierPlan,placing || site.AccessPlan,placing || site.FinishPlan);
             var body=new StackPanel{Width=668};
             var head=new DockPanel();
             var back=ButtonFor("Back to game",Resume);
@@ -80,16 +80,31 @@ public sealed partial class WorkshopWindow
             }
             progress=null;
             if(placing){
-                right.Children.Add(VillageButton(VillagePlan.Names[pick.Design]+"   ▾",()=>
-                    Building(pick with{Design=NextDesign(pick.Design,pick.Owner!=null)})));
-                StyleButtons(right,pick.Style,pick.Level,(style,level)=>Building(pick with{Style=style,Level=level}));
+                right.Children.Add(VillageButton(VillagePlan.Names[pick.Design]+"   ▾",()=>{
+                    int design=NextDesign(pick.Design,pick.Owner!=null);
+                    Building(pick with{Design=design,Level=Math.Min(pick.Level,VillagePlan.MaxLevel(design))});
+                }));
+                StyleButtons(right,pick.Design,pick.Style,pick.Level,(style,level)=>Building(pick with{Style=style,Level=level}));
                 right.Children.Add(SectionBand("ADDITIONAL MATERIALS"));
                 Materials(right,plan,site.PaidWood,site.PaidStone,plan.StoneCost);
                 right.Children.Add(Text("Extends north   ·   Fixtures   "+site.Fixtures,13,muted));
                 right.Children.Add(VillageButton("Deploy",()=>SendSite(PlayAction.Deploy),true));
             }else{
                 right.Children.Add(BuildingStyle(pick.Style,$"{VillagePlan.Styles[pick.Style]}   ·   Level {pick.Level}"));
-                if(site.Connectable)right.Children.Add(VillageButton("All villages",()=>OpenDirectory(connect:site.Plan.Front)));
+                if(site.VillageName is {} name)left.Children.Add(SectionBand("VILLAGE",name));
+                if(site.Products is {} products){
+                    left.Children.Add(SectionBand("PRODUCTION","Next cycle"));
+                    var summary=Compact(products,13,bright);summary.ToolTip=products;left.Children.Add(summary);
+                }
+                var links=Line();
+                if(site.Disconnectable && site.Village is {} current)
+                    links.Children.Add(ConfirmAction("Disconnect","Confirm",()=>{
+                        ClearSite();ClearRoster();RequestRoster(new(current,Action:RosterAction.Disconnect,Post:pick.Front));
+                    }));
+                else if(site.Connectable)links.Children.Add(VillageButton("Connect",()=>OpenDirectory(connect:site.Plan.Front)));
+                if(site.Editable)links.Children.Add(VillageButton(site.Editing?"Save":"Edit",
+                    ()=>SendSite(site.Editing?PlayAction.SaveBuilding:PlayAction.EditBuilding),site.Editing));
+                if(links.Children.Count>0)left.Children.Add(links);
                 if(site.Phase==BuildPhase.Supplies){
                     right.Children.Add(SectionBand("MATERIALS NEEDED"));
                     Materials(right,plan,site.PaidWood,site.PaidStone,site.StoneNeeded);
@@ -102,7 +117,7 @@ public sealed partial class WorkshopWindow
                     if(site.Phase==BuildPhase.Building){
                         progress=Text(ProgressText(site));right.Children.Add(progress);
                     }else if(site.Phase==BuildPhase.Open && site.Village is {} village){
-                        right.Children.Add(VillageButton("Residents",()=>OpenDirectory(village)));
+                        right.Children.Add(VillageButton("Tenants",()=>OpenDirectory(village,tenants:site.Plan.Front)));
                         right.Children.Add(VillageButton("Delivery routes",()=>OpenDirectory(village,new(site.Plan.Front))));
                         if(site.Market is {} market){
                             void Send(MarketAction action,int slot=-1){

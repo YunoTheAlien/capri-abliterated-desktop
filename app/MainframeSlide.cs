@@ -846,19 +846,26 @@ namespace DesktopNeon
                 // At rest at every scroll a notch apart, her title's own parts show only her band behind them: a section's band
                 // scrolled up under it never shows through MAINFRAME (it drew there, a dark strip and a rule, before).
                 Control title = titleRow.Find(one => one.Text == "MAINFRAME");
+                if (title == null) throw new Exception("MAINFRAME is missing from the title row.");
+                // The metal plate varies across its width. Compare each spot with itself before any section scrolls under it.
+                ScrollPage(0);
+                Settle();
+                int[] rows = { 1, title.Height / 2, title.Height - 2 };
+                Color[] baseline = Array.ConvertAll(rows, down => Grab(new Point(title.Left + 1, title.Top + down)));
                 List<string> through = new List<string>();
-                for (int at = 0; title != null && at <= 360; at += 12)
+                for (int at = 12; at <= 360; at += 12)
                 {
                     ScrollPage(at);
                     Settle();
-                    if (!titleBand.Visible) continue;
-                    foreach (int down in new[] { 1, title.Height / 2, title.Height - 2 })
+                    if (!titleBand.Visible) throw new Exception("The title band disappeared at scroll " + at + ".");
+                    for (int i = 0; i < rows.Length; i++)
                     {
-                        Color behind = Grab(new Point(title.Left + 1, title.Top + down)), beside = Grab(new Point(more.Left - Scaled(3), title.Top + down));
-                        if (Math.Abs(behind.R - beside.R) + Math.Abs(behind.G - beside.G) + Math.Abs(behind.B - beside.B) > 24) through.Add("scrolled " + at + ", " + down + " px down: " + behind + " for " + beside);
+                        Color behind = Grab(new Point(title.Left + 1, title.Top + rows[i])), expected = baseline[i];
+                        if (behind.IsEmpty || expected.IsEmpty || Math.Abs(behind.R - expected.R) + Math.Abs(behind.G - expected.G) + Math.Abs(behind.B - expected.B) > 24)
+                            through.Add("scrolled " + at + ", " + rows[i] + " px down: " + behind + " for " + expected);
                     }
                 }
-                if (title == null || through.Count > 0) throw new Exception("A section's band showed through MAINFRAME on her title band: " + (title == null ? "no MAINFRAME" : string.Join("; ", through.ToArray())));
+                if (through.Count > 0) throw new Exception("A section's band showed through MAINFRAME on her title band: " + string.Join("; ", through.ToArray()));
                 checks.Add("PASS her title band at rest, scrolled a notch at a time to 360: behind MAINFRAME only her band, never a section's band scrolled up under it");
 
                 // Pressed with settings scrolled under it, her band moves her window, never the setting under it.

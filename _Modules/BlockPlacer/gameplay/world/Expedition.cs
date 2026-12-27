@@ -33,7 +33,9 @@ public sealed class Expedition
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         WaterwheelDrive.State? Drive=null,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-        bool ShaftX=false);
+        bool ShaftX=false,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        FittedPart? Rack=null);
     record Snapshot(int Version,int Seed,ExplorerState[] Players,Edit[] Changes,
         Plant[]? Crops=null,double GrowingTime=0,GrowthRules? Growth=null,Wildlife.Archive? Animals=null,DesignPart[][]? Designs=null,
         Dictionary<Tile,PartRun[]>?[]? Packs=null,Valley.Belt[]? Belts=null,Valley.BeltLoad[]? Cargo=null,Valley.FactorySave? Factory=null,
@@ -80,12 +82,13 @@ public sealed class Expedition
         Players=s.Players;Generation=s.Generation;
         if(s.Version is not (1 or 2) || Players is not {Length:2} || s.Changes==null)throw new InvalidDataException();
         foreach(var p in Players){
+            p?.CarriedChest?.Validate();
             if(p==null || !float.IsFinite(p.Yaw+p.Pitch) || Math.Abs(p.Pitch)>1.57 ||
                !Valley.Inside(Cell.At(p.Feet)) || p.Selected is <0 or >9 || p.Food is not (>=0 and <=ExplorerState.Full) || p.Bag==null ||
                p.Survival?.Valid()!=true || p.HorizontalRegions is <1 or >ExplorerState.MaxHorizontal || p.VerticalRegions is <1 or >ExplorerState.MaxVertical ||
                p.FestivalCoins is <0 or >FestivalBoard.MaxCoins ||
                p.Outing is {} plan && (plan.Who==Guid.Empty || plan.Day<1 || !Enum.IsDefined(plan.Kind)) ||
-               !p.ValidPrints() || !p.ValidHotbars() || !Valley.ValidLabel(p.InventoryName) || p.Yard?.Valid!=true ||
+               !p.ValidPrints() || !p.ValidPockets() || !p.ValidHotbars() || !Valley.ValidLabel(p.InventoryName) || p.Yard?.Valid!=true ||
                p.Bag.Any(b=>b.Key<=Air || !Items.Known(b.Key) || b.Key==Floor || b.Value is <=0 or >100000000))throw new InvalidDataException();
         }
         if(Players.Any(p=>p.Construction is {} guide && guide.Resolve(Players)==null))throw new InvalidDataException("Invalid construction guide");
@@ -96,6 +99,7 @@ public sealed class Expedition
         var designs=(s.Designs??[]).Select(parts=>new BlockDesign(parts)).ToArray();
         foreach(var edit in s.Changes.OrderBy(e=>e!=null && Valley.WheelRadius(e.Site?.Plan??e.Value)>0)){
             if(edit==null || !Valley.Inside(edit.At) || !Valley.WorldTile(edit.Value) || BoundaryParts.Supports(edit.Value))throw new InvalidDataException();
+            if(edit.Rack!=null && edit.Value!=Chest)throw new InvalidDataException("Invalid storage rack");
             if(edit.ShaftX && edit.Value!=Axle && Valley.WheelRadius(edit.Site?.Plan??edit.Value)==0)
                 throw new InvalidDataException("Invalid shaft orientation");
             if(Valley.Wheel(edit.Value)!=(edit.Drive!=null) || edit.Value!=BuildSite && edit.Site!=null || edit.Order==null && edit.Loaded!=null ||
@@ -127,9 +131,10 @@ public sealed class Expedition
                 if(edit.Part!=null)throw new InvalidDataException("Conflicting station work");
                 Land.SetOrder(edit.At,job);FittedStock.Load(job.Stock,edit.Loaded);
             }
+            if(edit.Rack!=null)Land.RestoreRack(edit.At,edit.Rack);
             if(edit.Name!=null && !Land.NameChest(edit.At,edit.Name))throw new InvalidDataException("Invalid chest label");
             if(edit.Items is { } items){
-                if(Land.Contents(edit.At) is not { } store || items.Count>Valley.ChestSlots ||
+                if(Land.Contents(edit.At) is not { } store || items.Count>Land.StorageSlots(edit.At) ||
                     items.Any(k=>!Items.Known(k.Key) || k.Key is Air or Floor || k.Value is <=0 or >100000000))
                     throw new InvalidDataException("Invalid chest");
                 foreach(var (t,n) in items)store[t]=n;
@@ -207,7 +212,7 @@ public sealed class Expedition
         new Edit(at,value,Land.Original(at)==value?Air:Land.Original(at),Land.Contents(at),Land.ChestName(at),
             Land.RestingPart(at)?.SavePart(Players),index(at),FittedStock.Save(Land.Contents(at)),
             Land.SiteAt(at),Land.OrderAt(at),FittedStock.Save(Land.OrderAt(at)?.Stock),Land.ForgeHeat(at),
-            Land.DriveAt(at)?.Save(),Land.ShaftAlongX(at));
+            Land.DriveAt(at)?.Save(),Land.ShaftAlongX(at),Land.StoredRack(at));
     // A whole save: every region, then the world file. A timed save spreads the same steps over frames (BeginSave).
     public void Save(string folder){
         var plan=BeginSave(folder);

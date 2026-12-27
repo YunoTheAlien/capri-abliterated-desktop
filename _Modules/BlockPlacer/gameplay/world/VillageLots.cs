@@ -47,6 +47,12 @@ public sealed partial class Valley
             }else if(!parcel.Previous.Any(t=>t.Identity==owner))return "Recall the owner from their packed workplace first";
         }
         var lot=new VillageLot{Front=at,Parcel=parcel};
+        if(!free && parcel.Level>1 && !parcel.Relocating){
+            var target=Destination(at,parent,builder,homeTown);
+            int limit=target==null?1:HallLevel(target.Id);
+            if(parcel.Level>limit)return VillagePlan.Hall(parcel.Design)?
+                "Start at hall level 1":$"Hall level {parcel.Level} required";
+        }
         if(SurveyGround(at,parcel,players,lot.Grade,autonomous) is string issue)return issue;
         var plan=parcel.Plan;
         if(MoveInBlocked(lot))return "Protected home site";
@@ -95,20 +101,23 @@ public sealed partial class Valley
     public string? Pack(VillageLot lot){
         if(lot.Phase==BuildPhase.Supplies){lot.Phase=BuildPhase.Packed;return null;}
         if(lot.Phase!=BuildPhase.Open)return "Wait for construction";
+        if(lot.Editing)return "Save edits on the sign first";
         var bundle=lot.Parcel;var plan=bundle.Plan;
-        if(lot.Staff.Concat(bundle.Previous).DistinctBy(t=>t.Identity).Skip(2).Any(t=>t.Named))
+        if(lot.Staff.Concat(bundle.Previous).DistinctBy(t=>t.Identity).Skip(bundle.Capacity).Any(t=>t.Named))
             return "Reassign a worker before packing so the previous resident keeps their place";
         var contents=new List<PackedBlock>();
         foreach(var foot in Ground(lot.Front,plan))for(int y=0;y<plan.Height;y++){
             if(bundle.Design==VillagePlan.Mine && foot.Z<lot.Front.Z-6)continue;
             var at=foot+new Cell(0,y,0);var offset=Relative(at,lot.Front);
+            if(ChestRack(at)!=Air)return "Remove the chest rack before packing";
             if(InBelt(at) || OnTrack(at) || TransportBusy(at))return "Disconnect transport first";
             if(plan.Blocks.GetValueOrDefault(offset)==TripHammer && OrderAt(at)!=null)
                 return "Collect or cancel the hammer order first";
+            if(OrderAt(at)!=null || RestingPart(at)!=null)return "Collect or cancel the work first";
             if(plan.Blocks.ContainsKey(offset) || plan.Sweep.Contains(offset) || at==lot.Sign || at==lot.Mail)continue;
             var kind=Block(at);
             if(kind==Air)continue;
-            if(!VillagePlan.Portable(kind) || OrderAt(at)!=null || RestingPart(at)!=null || ForgeHeat(at)>0)
+            if(!VillagePlan.Portable(kind) || ForgeHeat(at)>0)
                 return "Remove active equipment and unsupported fixtures first";
             if(Contents(at)?.ContainsKey(Letterbox)==true)return "Take out stored letterboxes first";
             if(contents.Count>=512 || !Fits(plan,offset))return "Clear the doorway or reduce furniture";
@@ -124,7 +133,7 @@ public sealed partial class Valley
             else if(now!=step.Value)return "Take your blocks out of the building first";
         }
         bundle.PaidWood=Math.Max(0,bundle.PaidWood-woodGaps);bundle.PaidStone=Math.Max(0,bundle.PaidStone-stoneGaps);
-        lot.Damage.Clear();
+        lot.Damage.Clear();lot.Openings.Clear();
         // Detach every chest before teardown. Its contents have exactly one owner
         // during the transition, even if saved between two construction ticks.
         bundle.Contents=contents;
@@ -132,7 +141,7 @@ public sealed partial class Valley
         if(village.Visit is {} v && (Lot(v.Table)==lot || Lot(v.Left[0])==lot || Lot(v.Right[0])==lot))EndVisit(village);
         if(village.Lantern?.Front==lot.Front)ClearMarket(village);
         foreach(var resident in lot.Staff)resident.Call=null;
-        if(lot.Staff.Count!=0)bundle.Previous=lot.Staff.Concat(bundle.Previous).DistinctBy(t=>t.Identity).Take(2).ToArray();
+        if(lot.Staff.Count!=0)bundle.Previous=lot.Staff.Concat(bundle.Previous).DistinctBy(t=>t.Identity).Take(bundle.Capacity).ToArray();
         lot.Staff.Clear();lot.Grow=false;lot.Progress=0;lot.FlourMisses=0;
         lot.Deliveries=null;lot.From=lot.To=null;lot.LegacyRun=null;lot.ShopChest=false;
         ShowMail(lot,true);Set(lot.Sign,Air);
@@ -194,6 +203,13 @@ public sealed partial class Valley
         scheduled=true;
         try{
             bool changed=AdvanceOutings(ms,players,second==null?player:null);
+            bool Enter(ExplorerState visitor){
+                int seat=Array.IndexOf(players,visitor);
+                if(seat is <0 or >1 || Lot(Cell.At(visitor.Feet)) is not {} plot || (plot.SeenBy & (1<<seat))!=0)return false;
+                plot.SeenBy|=1<<seat;return true;
+            }
+            changed|=Enter(player);
+            if(second!=null)changed|=Enter(second);
             interval+=Math.Min(ms,1000);
             if(interval>=1000){
                 interval-=1000;VillagePulse++;
@@ -311,19 +327,22 @@ public sealed partial class Valley
     internal void RestoreLots(VillageLot[]? saved){
         foreach(var lot in saved??[]){
             if(lot?.Parcel==null || !lot.Parcel.Valid() || !Inside(lot.Front) || !Enum.IsDefined(lot.Phase) ||
-               !ValidGrade(lot) || lot.RaidClock is <0 or >=300000 || lot.Recovery is <0 or >30000 ||
+               lot.Openings==null || lot.Phase!=BuildPhase.Open && (lot.Editing || lot.Openings.Count!=0) ||
+               lot.Openings.Any(c=>!lot.Parcel.Plan.Blocks.ContainsKey(c)) ||
+               lot.SeenBy is <0 or >3 || !ValidGrade(lot) || lot.RaidClock is <0 or >=300000 || lot.Recovery is <0 or >30000 ||
                !FieldChoices.Contains(lot.FieldSeed) || !KitchenChoices.Contains(lot.Bake) || !SmithChoices.Contains(lot.Smelt) ||
                lot.Bed is <0 or >=6 || lot.FishingBreaks && !lot.CanFish ||
                lot.WorkTime is <0 or >=6000 || lot.FlourMisses is <0 or >VillageLot.FlourThreshold ||
                !Enum.IsDefined(lot.Training) || lot.Training!=DrillOrder.Mixed && lot.Parcel.Design!=VillagePlan.TrainingGround ||
                lot.NextStop<0 || lot.Progress is <0 or >=60000 || lot.HomeTime is <0 or >=30000 ||
+               lot.UpgradeTicks<0 || lot.UpgradeTicks>lot.UpgradeDuration || lot.UpgradeSample is <0 or >long.MaxValue/2 ||
                lot.Epoch<0 || lot.Owed is <0 or >maxCatch || lot.Installed<0 || lot.Installed>lot.Parcel.Contents.Count ||
                lot.From is Cell a && !Inside(a) || lot.To is Cell bEnd && !Inside(bEnd) ||
-               lot.Deliveries is {} runs && (runs.Count>2 || runs.Any(pair=>pair.Key==Guid.Empty ||
+               lot.Deliveries is {} runs && (runs.Count>lot.Parcel.Capacity || runs.Any(pair=>pair.Key==Guid.Empty ||
                    pair.Value is not {Count:>=1 and <=8} run || !CourierItem(run.Item) ||
                    run.From==run.To || !Inside(run.From) || !Inside(run.To) ||
                    run.Legs is {} legs && (legs.Length!=3 || legs.Any(ms=>ms is <2000 or >600000)) || run.Done<0 || run.Done>=run.Cycles)) ||
-               lot.Staff==null || lot.Staff.Count>2 || lot.Staff.Any(t=>!VillagePlan.ValidTenant(t)) ||
+               lot.Staff==null || lot.Staff.Count>lot.Parcel.Capacity || lot.Staff.Any(t=>!VillagePlan.ValidTenant(t)) ||
                lot.ShopChest && (!lot.HasShop || lot.Phase!=BuildPhase.Open) ||
                lot.Hidden && lot.Phase!=BuildPhase.Open || lot.Completed<0 || lot.Completed>lot.Parcel.Plan.Steps.Length ||
                Block(lot.Mail)!=(lot.Hidden?Air:Letterbox) || lot.Phase==BuildPhase.Open!=(Block(lot.Sign)==VillageSign) ||
@@ -343,11 +362,14 @@ public sealed partial class Valley
 public sealed partial class ExplorerState
 {
     public string? Deploy(Valley land,Cell front,ExplorerState[] players,int design,int style,int level,bool packed){
-        if(design<0 || design>=VillagePlan.Names.Length || style is <0 or >2 || level is <1 or >3)return "Choose a design";
+        if(design<0 || design>=VillagePlan.Names.Length || style is <0 or >2 || level<1 || level>VillagePlan.MaxLevel(design))return "Choose a design";
         var original=packed?Fitted(Letterbox)?.Building:null;
         if(packed && (original==null || Bag.GetValueOrDefault(Letterbox)<1))return "Select the packed letterbox";
         if(!packed && Held()!=BuilderHammer)return "Hold the builder hammer";
-        var next=new Parcel{Design=design,Style=style,Level=level,PaidWood=original?.PaidWood??0,PaidStone=original?.PaidStone??0,
+        var next=new Parcel{Design=design,Style=style,Level=level,Account=original?.Account??new(),
+            PackedTreasury=original?.PackedTreasury??0,PaidWood=original?.PaidWood??0,PaidStone=original?.PaidStone??0,
+            Relocating=original!=null && original.Design==design && original.Level>=level &&
+                original.PaidWood>=original.Plan.Timber && original.PaidStone>=original.Plan.StoneCost,
             HomeImprovements=original?.HomeImprovements??false,HomeOwner=original?.HomeOwner,
             Furnished=original?.Furnished??false,Contents=original?.Contents??[],Previous=original?.Previous??[],Spoil=original?.Spoil??[],MoveIn=original?.MoveIn??false};
         if(land.StartLot(front,next,players,Creative,builder:Array.IndexOf(players,this)) is string error)return error;

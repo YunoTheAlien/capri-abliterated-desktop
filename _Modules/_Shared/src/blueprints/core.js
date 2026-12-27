@@ -165,7 +165,7 @@ export function makeBrain(graph, host, self) {
   const b = {
     graph, self, time: 0, vars: new Map(), state: null, stateAt: 0, stateTimer: 0, threads: [], seen: new Map(), lastOut: new Map(),
     paused: false, steps: 0, home: (host.pos(self) || [0, 0, 0]).slice(), edges: new Map(), timers: new Map(), started: false, said: null, seed: 1 + (self * 7919 || 1),
-    running: new Set(), looped: new Set(), log: [],
+    running: new Set(), looped: new Set(), log: [], brokenInto: [],
   };
   for (const v of graph.vars || []) b.vars.set(v.name, v.value != null ? JSON.parse(JSON.stringify(v.value)) : blankOf(v.type));
   const pages = () => graph.pages || [];
@@ -286,11 +286,12 @@ export function makeBrain(graph, host, self) {
     return follow(t, '');
   }
 
-  // States: a higher one (earlier in the list) or the same takes over; back to the normal (last) one when its timer
-  // runs out or its flag clears.
+  // States: a higher one (earlier in the list) or the same takes over; when its timer runs out or its flag clears,
+  // the state it broke into goes on, else the normal (last) one.
   b.enter = (name, timer) => {
     const list = states(), i = list.findIndex(p => p.name === name), cur = list.findIndex(p => p.name === b.state);
     if (i < 0 || (cur >= 0 && i > cur)) return false;
+    if (cur >= 0 && i < cur) { b.brokenInto = b.brokenInto.filter(s => s !== b.state); b.brokenInto.push(b.state); }
     switchTo(list[i], timer);
     return true;
   };
@@ -311,12 +312,21 @@ export function makeBrain(graph, host, self) {
     if (head) { b.lastOut.set(head.id, { 'time in': b.time - b.stateAt }); see(head, 'time in', b.time - b.stateAt); }
     if (page !== normal) {
       const flag = head && head.set.flag;
-      if ((b.stateTimer > 0 && b.time - b.stateAt >= b.stateTimer) || (flag && !truthy(b.vars.get(flag)))) { switchTo(normal); return; }
+      if ((b.stateTimer > 0 && b.time - b.stateAt >= b.stateTimer) || (flag && !truthy(b.vars.get(flag)))) { switchTo(handBack(list, page) || normal); return; }
     }
     // A loop starts again once its run has ended, at most once a tick.
     if (!b.threads.some(t => t.state === page.name) && head && head.set.loop !== false && b.restarted !== b.time) {
       const t = start(page, head.id, '', [], page.name); t.cur = head.id; b.restarted = b.time;
     }
+  }
+  // The state an ending interrupt broke into, when it is still below the one ending; else none.
+  function handBack(list, ending) {
+    const from = list.indexOf(ending);
+    while (b.brokenInto.length) {
+      const back = list.find(p => p.name === b.brokenInto.pop());
+      if (back && list.indexOf(back) > from) return back;
+    }
+    return null;
   }
   const truthy = v => !(v == null || v === false || v === 0 || v === '' || (Array.isArray(v) && !v.length));
 

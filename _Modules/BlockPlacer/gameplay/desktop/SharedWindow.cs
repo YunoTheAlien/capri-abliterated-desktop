@@ -140,6 +140,7 @@ public sealed partial class WorkshopWindow
                     AutomationProperties.SetName(button,title);tiles.Children.Add(button);
                 }
                 foreach(var choice in group){
+                    if(choice.Plan==RailPlan.Stop)continue;
                     Add(choice.Plan,choice.Title);
                     if(choice.Plan==RailPlan.Signal)Add(RailPlan.Return,"Return signal");
                 }
@@ -194,7 +195,7 @@ public sealed partial class WorkshopWindow
                     Hint("One guest controls Neon. Both packs and positions save in your world. Local invitations work on this Windows account.");
                     body.Children.Add(ButtonFor("Save world",()=>SaveShared(true)));
                 }
-                Hint("Hold left to mine. Right-click to place or open a chest. Use "+controls["collect"]+" to collect and "+controls["inventory"]+" for inventory.");
+                Hint("Hold left to mine. Right-click to place or open a chest. Walk over drops. Use "+controls["inventory"]+" for inventory.");
             }else if(!busy){
                 body.Children.Add(ButtonFor("Reconnect",()=>_=Connect(),true));
                 if(server==null)body.Children.Add(ButtonFor("Use another invitation",ResetJoin));

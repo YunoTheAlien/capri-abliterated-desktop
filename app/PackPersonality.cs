@@ -42,6 +42,7 @@ namespace DesktopNeon
                         Directory.CreateDirectory(Path.GetDirectoryName(kept));
                         File.WriteAllText(kept, DesktopNeon.Notes.Marked(DesktopNeon.Notes.ReadAll(stock)), new UTF8Encoding(false));
                     }
+                    else Renamed(pack, kept, stock);
                     use = kept;
                 }
                 else if (pack != null) use = PlainPersonality(pack);
@@ -74,6 +75,7 @@ namespace DesktopNeon
                     Directory.CreateDirectory(Path.GetDirectoryName(kept));
                     File.WriteAllText(kept, DesktopNeon.Notes.Marked(DesktopNeon.Notes.ReadAll(stock)), new UTF8Encoding(false));
                 }
+                else Renamed(pack, kept, stock);
                 Lore.Wear(kept, false);
             }
             catch (IOException error) { Brain.Log("files", -1, "The model pack's stories couldn't be kept, so she tells none: " + error.Message); Lore.Wear(null, true); }
@@ -112,6 +114,39 @@ namespace DesktopNeon
 
         private string KeptLore(string pack) { return Path.Combine(Path.GetDirectoryName(KeptPersonality(pack)), Lore.FileName); }
 
+        // Packs that shipped under another model's name: pack id, the old name, its own.
+        private static readonly string[][] NamedBefore = { new[] { "yuno", "Seeker", "Yuno" } };
+
+        // A kept copy of a renamed pack: each line still as the old stock had it becomes the stock's line, so their own stay.
+        private static void Renamed(string pack, string kept, string stock)
+        {
+            string id = Path.GetFileName(pack.TrimEnd('\\', '/'));
+            if (id.EndsWith("-skin", StringComparison.Ordinal)) id = id.Substring(0, id.Length - "-skin".Length);
+            foreach (string[] one in NamedBefore)
+                if (string.Equals(one[0], id, StringComparison.OrdinalIgnoreCase) && Renamed(kept, stock, one[1], one[2]))
+                    Brain.Log("personality", -1, "The model pack's kept " + Path.GetFileName(kept) + " takes its own name: " + one[2] + ".");
+        }
+
+        // True when a line changed. A line they wrote or edited is never in the stock, so it is left as it is.
+        internal static bool Renamed(string kept, string stock, string was, string now)
+        {
+            string copy = DesktopNeon.Notes.ReadAll(kept);
+            System.Text.RegularExpressions.Regex old = new System.Text.RegularExpressions.Regex(@"\b" + System.Text.RegularExpressions.Regex.Escape(was) + @"\b");
+            if (!old.IsMatch(copy)) return false;
+            HashSet<string> shipped = new HashSet<string>(DesktopNeon.Notes.ReadAll(stock).Replace("\r", "").Split('\n'), StringComparer.Ordinal);
+            string[] rows = copy.Split('\n');
+            bool changed = false;
+            for (int at = 0; at < rows.Length; at++)
+            {
+                string row = rows[at].TrimEnd('\r'), made = old.Replace(row, now);
+                if (made == row || !shipped.Contains(made)) continue;
+                rows[at] = made + rows[at].Substring(row.Length);
+                changed = true;
+            }
+            if (changed) DesktopNeon.Notes.Put(kept, string.Join("\n", rows));
+            return changed;
+        }
+
         // Reset to stock on a pack's stories: the worn pack's own lore.md, with the reset line back at 0.
         private bool StockPackLore(string path)
         {
@@ -148,9 +183,26 @@ namespace DesktopNeon
         {
             string skinWas = SkinFolder, pathWas = Brain.PersonalityPath;
             string pack = Path.Combine(output, "check-wolf-skin"), plain = Path.Combine(output, "check-plain-skin");
-            string kept = null;
+            string kept = null, renamed = Path.Combine(output, "check-renamed");
             try
             {
+                // A pack that took its own name: kept lines still as shipped take it, CRLF and all; theirs and the reset line stay.
+                Directory.CreateDirectory(renamed);
+                string oldCopy = Path.Combine(renamed, Brain.PersonalityName), newStock = Path.Combine(renamed, "stock.md");
+                Func<string, string> stockCopy = name => string.Join("\r\n", "<!--", "name=" + name, "heard as=" + name, "-->", "",
+                    "## How " + name + " got here", "", "[proud] So now " + name + " follows. " + name + "'s hoard too.", "");
+                File.WriteAllText(oldCopy, DesktopNeon.Notes.Marked(stockCopy("Seeker")) + "[softly] Seeker wrote this one herself.\r\n");
+                File.WriteAllText(newStock, stockCopy("Yuno"));
+                bool took = Renamed(oldCopy, newStock, "Seeker", "Yuno"), again = Renamed(oldCopy, newStock, "Seeker", "Yuno");
+                string nowCopy = File.ReadAllText(oldCopy), newName;
+                string[] newHeard;
+                Brain.Named(nowCopy, out newName, out newHeard);
+                Func<string, bool> keptLine = line => ("\r\n" + nowCopy).IndexOf("\r\n" + line + "\r\n", StringComparison.Ordinal) >= 0;
+                if (!took || again || newName != "Yuno" || Array.IndexOf(newHeard, "Seeker") >= 0 || !keptLine("## How Yuno got here")
+                    || !keptLine("[proud] So now Yuno follows. Yuno's hoard too.") || !keptLine("[softly] Seeker wrote this one herself.")
+                    || !keptLine(DesktopNeon.Notes.ResetKey + ": 0") || nowCopy.Replace("\r\n", "").IndexOf('\n') >= 0)
+                    throw new Exception("A renamed pack's kept copy: took " + took + ", again " + again + ", name " + newName + ", read \"" + nowCopy + "\"");
+                checks.Add("PASS a model pack that took its own name: its kept copy's lines still as shipped take the new name and heard as, line ends kept; a line they wrote and the reset line stay; a second pass changes nothing");
                 Directory.CreateDirectory(pack);
                 Directory.CreateDirectory(plain);
                 File.WriteAllText(Path.Combine(pack, Brain.PersonalityName), "# Wolf\r\n\r\nShe is a wolf from the north.\r\n");
@@ -179,29 +231,40 @@ namespace DesktopNeon
                 // Through her mods: a pack file carrying personality.md is taken, worn, and taken off again.
                 SkinFolder = skinWas;
                 Brain.PersonalityPath = pathWas;
-                string file = Path.Combine(output, "check-fox" + Mods.SkinExtension);
-                if (File.Exists(file)) File.Delete(file);
-                using (System.IO.Compression.ZipArchive zip = System.IO.Compression.ZipFile.Open(file, System.IO.Compression.ZipArchiveMode.Create))
+                // With no bundled model, the worn fox needs a real second pack to hand back to.
+                bool needPlain = !ModList.All.Exists(one => one.Skin && !one.File.Accessory);
+                Func<string, string> makePack = delegate(string id)
                 {
-                    Action<string, byte[]> put = delegate(string name, byte[] bytes) { using (Stream into = zip.CreateEntry(name).Open()) into.Write(bytes, 0, bytes.Length); };
-                    put("skin.json", Encoding.UTF8.GetBytes("{\"format\":1,\"id\":\"check-fox\",\"name\":\"check-fox\"}"));
-                    using (System.Drawing.Bitmap flat = new System.Drawing.Bitmap(idle.Strip.Width, idle.Strip.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
-                    using (MemoryStream png = new MemoryStream())
+                    string file = Path.Combine(output, id + Mods.SkinExtension);
+                    using (System.IO.Compression.ZipArchive zip = System.IO.Compression.ZipFile.Open(file, System.IO.Compression.ZipArchiveMode.Create))
                     {
-                        using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(flat)) g.Clear(System.Drawing.Color.Orange);
-                        flat.Save(png, System.Drawing.Imaging.ImageFormat.Png);
-                        put("idle.png", png.ToArray());
+                        Action<string, byte[]> put = delegate(string name, byte[] bytes) { using (Stream into = zip.CreateEntry(name).Open()) into.Write(bytes, 0, bytes.Length); };
+                        put("skin.json", Encoding.UTF8.GetBytes("{\"format\":1,\"id\":\"" + id + "\",\"name\":\"" + id + "\"}"));
+                        using (System.Drawing.Bitmap flat = new System.Drawing.Bitmap(idle.Strip.Width, idle.Strip.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                        using (MemoryStream png = new MemoryStream())
+                        {
+                            using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(flat)) g.Clear(System.Drawing.Color.Orange);
+                            flat.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+                            put("idle.png", png.ToArray());
+                        }
+                        if (id == "check-fox") put(Brain.PersonalityName, Encoding.UTF8.GetBytes("# Fox\r\n\r\nShe is a quick fox.\r\n"));
                     }
-                    put(Brain.PersonalityName, Encoding.UTF8.GetBytes("# Fox\r\n\r\nShe is a quick fox.\r\n"));
+                    return file;
+                };
+                if (needPlain)
+                {
+                    Mod plainPack = ModList.Import(makePack("check-second"), null);
+                    ModList.Wear(plainPack.File.Id);
                 }
+                string previousPersonality = Brain.PersonalityPath;
                 Mod fox = null;
                 try
                 {
-                    fox = ModList.Import(file, null);
+                    fox = ModList.Import(makePack("check-fox"), null);
                     if (fox != null) ModList.Wear(fox.File.Id);
                     bool foxWorn = fox != null && Brain.Personality.IndexOf("She is a quick fox.", StringComparison.Ordinal) >= 0;
                     if (fox != null) { ModList.Remove(fox); fox = null; }
-                    bool hersBack = Brain.PersonalityPath == ownPersonality;
+                    bool hersBack = Brain.PersonalityPath == previousPersonality && !Brain.Personality.Contains("She is a quick fox.");
                     if (!foxWorn || !hersBack) throw new Exception("A model pack file with personality.md: worn with it " + foxWorn + ", hers back once it was removed " + hersBack + " (" + Brain.PersonalityPath + ")");
                 }
                 finally { if (fox != null) ModList.Remove(fox); }
@@ -213,6 +276,7 @@ namespace DesktopNeon
                 Brain.PersonalityPath = pathWas;
                 try { if (kept != null && Directory.Exists(Path.GetDirectoryName(kept))) Directory.Delete(Path.GetDirectoryName(kept), true); } catch (IOException) { }
                 try { Directory.Delete(pack, true); Directory.Delete(plain, true); } catch (IOException) { }
+                try { if (Directory.Exists(renamed)) Directory.Delete(renamed, true); } catch (IOException) { }
             }
         }
 #endif

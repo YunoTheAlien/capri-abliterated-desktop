@@ -162,7 +162,7 @@ public sealed partial class WorkshopWindow
             "Needs vegetables"=>item==Tile.Carrot?"Could you bring me some carrots for the pot?":"I could use a few potatoes. Have you got any?",
             "Needs oven fuel"=>"The oven's gone cold. I could use some fuel.",
             "Forge off"=>"The hearth is cold. I'm waiting for a smelting order.",
-            "Needs coal"=>"I'm out of coal. A lump will fire the next batch.",
+            "Needs fuel"=>"The forge needs fuel. Charcoal, coal or coke will do.",
             "Needs ore"=>$"I can use {goods} or the same metal ground into grit. Have you got any?",
             "Needs glass materials"=>"Three measures make a batch. I can mix sand with broken glass.",
             "Making glass"=>"I'm melting the glass batch. See how the edges are starting to soften?",
@@ -234,13 +234,17 @@ public sealed partial class WorkshopWindow
         if(shift.Service is not {} offer || offer.Recipe() is not {} recipe)return null;
         var product=offer.Product;
         string title=product switch{
-            Tile.IronIngot or Tile.CopperIngot or Tile.GoldIngot=>"Smelt an ingot",Tile.Glass=>"Make glass",
+            Tile.IronIngot or Tile.CopperIngot or Tile.GoldIngot or >=Tile.TinIngot and <=Tile.NickelIngot=>"Smelt an ingot",Tile.Glass=>"Make glass",
+            >=Tile.Bronze and <=Tile.RoseGold=>"Cast "+Label(product).ToLowerInvariant(),
             Tile.Planks=>"Cut planks",Tile.Flour=>"Mill flour",Tile.Cobble=>"Shape cobble",_=>"Cook a meal"
         };
         string cost=string.Join("   ·   ",recipe.Parts.Select(p=>$"{p.Count}\u00a0×\u00a0{Label(p.Choices[0])}"));
+        if(recipe.Parts.FirstOrDefault(p=>p.Heat) is {} firing && Fuel.Value(firing.Choices[0])>1)
+            cost+=$"   ·   {Fuel.Value(firing.Choices[0])-1} fuel portions back";
         string question=product switch{
-            Tile.IronIngot or Tile.CopperIngot or Tile.GoldIngot=>
+            Tile.IronIngot or Tile.CopperIngot or Tile.GoldIngot or >=Tile.TinIngot and <=Tile.NickelIngot=>
                 $"Shall I smelt your {Label(offer.Material).ToLowerInvariant()}? You'll get one {Label(product).ToLowerInvariant()}.",
+            >=Tile.Bronze and <=Tile.RoseGold=>$"Shall I cast {recipe.Output} bars of {Label(product).ToLowerInvariant()}? You'll keep your clay crucible.",
             Tile.Glass=>"I can melt that down into a block of glass. Shall I fire up the forge?",
             Tile.Planks=>"Shall I cut that log into two planks for you?",
             Tile.Flour=>"That'll give you two bags of flour. Shall I grind the wheat?",
@@ -251,13 +255,15 @@ public sealed partial class WorkshopWindow
             Tile.ApplePie=>"Shall I bake you an apple pie?",
             _=>$"Shall I bake you a {Label(product).ToLowerInvariant()}?"
         };
+        string tools=recipe.Tools.Length==0?"":" Bring your "+string.Join(" and ",recipe.Tools.Select(t=>Label(t).ToLowerInvariant()))+" to use again.";
         void Quote()=>present("From your pack   /   "+cost,
-            offer.Ready?question:$"For {recipe.Output} × {Label(product)}, bring these supplies and leave room in your pack.",
+            offer.Ready?question:$"For {recipe.Output} × {Label(product)}, bring these supplies and leave room in your pack.{tools}",
             offer.Ready?[new("Yes, please",()=>order(offer)),new("Another time",back)]:[new("Back",back)]);
         return new(null,Service:new(title,Quote));
     }
     static string ServiceReply(Tile product)=>product switch{
-        Tile.IronIngot or Tile.CopperIngot or Tile.GoldIngot=>"That came out nicely. It's cool enough to carry now.",
+        Tile.IronIngot or Tile.CopperIngot or Tile.GoldIngot or >=Tile.TinIngot and <=Tile.NickelIngot=>"That came out nicely. It's cool enough to carry now.",
+        >=Tile.Bronze and <=Tile.RoseGold=>"Here are your bars. I've put the crucible back in your pack.",
         Tile.Glass=>"Hold it up to the light. Clear all the way through.",
         Tile.Planks=>"Here you go. Watch that rough edge on the last board.",
         Tile.Flour=>"Fresh from the mill. Keep it dry until you're ready to bake.",
@@ -564,6 +570,11 @@ public sealed partial class WorkshopWindow
             }
             if(shift.Tea!=null)service=(service??new SocialKeys(null)) with{Special=new("Garden brew",Tea)};
             if(shift.Special is {} offer)service=(service??new SocialKeys(null)) with{Special=new(SpecialLabel(offer),Special)};
+            if(shift.Pets is {} pets)service=(service??new SocialKeys(null)) with{Special=new("Trained creatures",()=>
+                ShowPets(pets,Work,quote=>{
+                    if(!Land.BuyPet(lot,person,Walker,Seat,quote)){Work();return;}
+                    Changed();End("Take good care of "+quote.Name+".","Added to Tames",place);
+                },(line,cue,rows)=>ResidentScene(person,place,line,Work,null,false,cue,rows)))};
             if(shift.Joinery is {} news)service=(service??new SocialKeys(null)) with{
                 Topic=new("How’s the market shelf coming along?",()=>ResidentScene(person,place,news.Words,Work,null,false,
                     news.Title,new Response("Back to work",Work,Item:news.Cargo)))};

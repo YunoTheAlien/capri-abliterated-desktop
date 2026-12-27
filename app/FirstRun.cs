@@ -714,7 +714,7 @@ namespace DesktopNeon
             {
                 Caption("", 28, 74, Wide - 56, 26, Body(19), Faint);
                 string[] names = { "Watch my screen", "Comment on my games", "Clip my games", "Listen for Capri" };
-                string[] notes = { "I glance at your screen and comment. Costs a little on a paid brain.", "I talk about your game as you play. Costs a little on a paid brain.", "I keep your last two minutes of game. Say \"clip that\" to save it.", "I keep listening. Say my name, then just talk." };
+                string[] notes = { "I glance at your screen and comment. Costs a little on a paid brain.", "I talk about your game as you play. Costs a little on a paid brain.", "I keep a short game replay. Say \"clip that\" to save it.", "I keep listening. Say my name, then just talk." };
                 extras = new Toggle[4];
                 for (int i = 0; i < 4; i++)
                 {
@@ -725,7 +725,7 @@ namespace DesktopNeon
                     box.Switch = 108;
                     box.Bounds = Box(28, y, Wide - 56, 28);
                     box.Checked = neonApp.FirstRunExtraOn(i);
-                    box.AccessibleName = names[i] + ". " + notes[i];
+                    box.AccessibleName = box.Text + ". " + notes[i];
                     box.CheckedChanged += Live(delegate { if (box.Checked != neonApp.FirstRunExtraOn(row)) neonApp.FirstRunExtra(row); });
                     Controls.Add(box);
                     extras[i] = box;

@@ -309,8 +309,13 @@ namespace DesktopNeon
         // A press moving: only while its button is still down on the front page.
         private void SwipeDragged(Point screen)
         {
+            SwipeDragged(screen, (MouseButtons & MouseButtons.Left) != 0);
+        }
+
+        private void SwipeDragged(Point screen, bool leftDown)
+        {
             if (!swipePressed) return;
-            if ((MouseButtons & MouseButtons.Left) == 0 || !ToolsFront) SwipeCancel();
+            if (!leftDown || !ToolsFront) SwipeCancel();
             else SwipeMove(screen, Environment.TickCount);
         }
 

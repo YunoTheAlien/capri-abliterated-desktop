@@ -200,9 +200,10 @@ namespace DesktopNeon
                 parts[0] = Make("Personality", 260, 17, 110, 24, delegate { ShowPart(false); });
                 parts[1] = Make("Topics", 376, 17, 110, 24, delegate { ShowPart(true); });
                 parts[1].AccessibleName = "Her topics: what each personality of hers is into";
-                pageKeys.Add(Make("Hear her", Edge - 220, 78, 100, 22, delegate { HearPicked(); }));
-                pageKeys.Add(Make("Defaults", Edge - 100, 78, 100, 22, delegate { owner.neonApp.ResetYourOwn(picked); Fill(); }));
-                // Its band from the list's box at the left to the end of Default all, the box's right edge.
+                // Hear her, Defaults and Default all end on the box's right edge, one gap apart, as Topics' line does.
+                pageKeys.Add(Make("Hear her", Edge - 88 - 8 - 100 - 8 - 100, 78, 100, 22, delegate { HearPicked(); }));
+                pageKeys.Add(Make("Defaults", Edge - 88 - 8 - 100, 78, 100, 22, delegate { owner.neonApp.ResetYourOwn(picked); Fill(); }));
+                // Its band from the list's box at the left to the box's right edge.
                 capriHead = Heading(this, "HER >", new Point(Z(38), Z(84)), Type(10f * zoom, true), White, Picks + 6);
                 // Topics' own line, at the right edge: a personality and a mood to roll by, then Reroll Capri.
                 rollKey = Make("Reroll " + Brain.HerName, Edge - 160, 78, 160, 22, delegate { Reroll(); });
@@ -218,8 +219,7 @@ namespace DesktopNeon
                 rollKeys.AddRange(new[] { whoKey, moodKey, rollKey });
                 Disposed += delegate { whoMenu.Dispose(); moodMenu.Dispose(); };
                 FillRollMenus();
-                // Ends on the column's frame.
-                pageKeys.Add(Make("Default all", LeftColumn.Rim - 88, 78, 88, 22, delegate { owner.neonApp.ResetYourOwn(null); Fill(); }));
+                pageKeys.Add(Make("Default all", Edge - 88, 78, 88, 22, delegate { owner.neonApp.ResetYourOwn(null); Fill(); }));
                 ShowPart(false);
                 Boxed(whoBox, whoBar, Box(28, Top, Picks, Tall - Top - 28));
                 Boxed(setBox, setBar, Box(Right + 4, Top, Panel, Tall - Top - 28));
@@ -301,6 +301,20 @@ namespace DesktopNeon
             internal void RerollRandom() { rollWho = RandomPick; FillRollMenus(); Reroll(); }
             private readonly Key[] parts = new Key[2];
             private readonly List<Key> pageKeys = new List<Key>();
+#if CHECKS
+            // Null when Hear her, Defaults and Default all run in that order to the box's right edge, one gap apart.
+            internal string PageKeysRight()
+            {
+                if (pageKeys.Count != 3) return pageKeys.Count + " page keys";
+                List<Key> keys = new List<Key>(pageKeys);
+                keys.Sort(delegate(Key a, Key b) { return a.Left.CompareTo(b.Left); });
+                if (keys[0].Text != "Hear her" || keys[1].Text != "Defaults" || keys[2].Text != "Default all") return "page keys in the order " + keys[0].Text + ", " + keys[1].Text + ", " + keys[2].Text;
+                if (Math.Abs(keys[2].Right - Z(Edge)) > 1) return "Default all ends at " + keys[2].Right + ", the box's edge at " + Z(Edge);
+                int gap = keys[1].Left - keys[0].Right;
+                if (Math.Abs(keys[2].Left - keys[1].Right - gap) > 1) return "page keys " + gap + " and " + (keys[2].Left - keys[1].Right) + " apart";
+                return null;
+            }
+#endif
 
             internal bool TopicsShown { get { return topicsShown; } }
 
@@ -1573,6 +1587,7 @@ namespace DesktopNeon
             protected override void OnLoad(EventArgs e)
             {
                 base.OnLoad(e);
+                KeysByClose(this, Zoom);
                 int down = (int)(48 * ScaleOf(this));
                 WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }

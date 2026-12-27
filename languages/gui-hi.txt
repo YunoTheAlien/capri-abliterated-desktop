@@ -314,6 +314,9 @@ Local fallback	स्थानीय फॉलबैक
 Fallback list	फॉलबैक लिस्ट
 Refresh · {n} found	रीफ्रेश · {n} पाए गए
 Fallback brain	फॉलबैक मस्तिष्क
+MCP LINK	MCP लिंक
+Game link	गेम लिंक
+Copy link command	लिंक कमांड कॉपी करें
 Brains in use	उपयोग में मस्तिष्क
 No cloud	कोई क्लाउड नहीं
 No local	कोई स्थानीय नहीं
@@ -610,3 +613,5 @@ Lying	लेटी
 Moves	हरकतें
 Push to talk	पुश टू टॉक
 Voice activation	वॉइस एक्टिवेशन
+On demand	माँग पर
+Type / Talk bar	टाइप / बोलने की पट्टी

@@ -10,9 +10,10 @@ public sealed partial class WorkshopWindow
         var player=Walker;
         bool crafting=bench!=Tile.Air,wood=bench==Tile.JoinerBench;
         var current=player.Yard.For(item);
+        if(BoundaryParts.Hidden(BoundaryParts.Materials[current.Material]))current=current with{Material="siltstone"};
         if(crafting && BoundaryParts.Materials[current.Material].Wood!=wood)
             current=current with{Material=wood?"oak":"siltstone"};
-        var materials=BoundaryParts.Materials.Values.Where(m=>BoundaryParts.Allows(item,m) && (!crafting || m.Wood==wood))
+        var materials=BoundaryParts.Materials.Values.Where(m=>!BoundaryParts.Hidden(m) && BoundaryParts.Allows(item,m) && (!crafting || m.Wood==wood))
             .OrderByDescending(m=>m.Wood).ThenBy(m=>m.Name).ToArray();
         var preview=new ContentControl();
         var bill=new StackPanel();
@@ -23,7 +24,7 @@ public sealed partial class WorkshopWindow
             detail.Children.Add(head);
         }
         var metals=BoundaryParts.Metals.Keys.ToArray();
-        bool canTrim=item is Tile.StoneWall or Tile.BuildingStairs or Tile.LargeBricks;
+        bool canTrim=item is Tile.StoneWall or Tile.BuildingStairs or Tile.BuildingSlab or Tile.LargeBricks;
         ComboBox Menu(string name,string[] rows,int selected){
             var menu=new ComboBox{Style=(Style)Resources["BoundaryPicker"],ItemsSource=rows,SelectedIndex=selected,ToolTip=name,MaxDropDownHeight=260,
                 FontSize=13,Margin=new Thickness(0,3,0,0),IsTextSearchEnabled=true};
@@ -77,6 +78,7 @@ public sealed partial class WorkshopWindow
         var guide=Text(item switch{
             Tile.Gate=>"Place the left post. Use the gate to swing it.",
             Tile.BuildingStairs=>"Face uphill. Place underneath a block for inverted stairs.",
+            Tile.BuildingSlab=>"Place underneath a block for an upper slab.",
             Tile.Fence or Tile.StoneWall=>"Joins adjacent posts and solid blocks.",
             Tile.TimberLog=>"Vertical log with exposed end grain.",
             Tile.TimberBoards=>"Choose a wood for the planks.",

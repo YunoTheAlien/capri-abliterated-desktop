@@ -74,7 +74,7 @@ public sealed partial class Valley
     internal static bool ValidBoundary(Boundary item)=>BoundaryParts.Supports(item.Kind) && item.Choice?.Valid==true &&
         item.Choice.For(item.Kind)==item.Choice && item.Turns is >=0 and <=3 &&
         (item.Kind is Gate or BuildingStairs || item.Turns==0) && (!item.Open || item.Kind==Gate) &&
-        (!item.Inverted || item.Kind==BuildingStairs) && Inside(item.At);
+        (!item.Inverted || item.Kind is BuildingStairs or BuildingSlab) && Inside(item.At);
     string? Install(Boundary item,Assembly? old,ExplorerState? player,ExplorerState? other){
         if(!ValidBoundary(item))return "Invalid building part";
         var next=Shape(item);
@@ -103,8 +103,9 @@ public sealed partial class Valley
         var choice=player.Creative?player.Yard:player.Fitted(kind)?.Finish;
         if(choice==null || !player.Creative && player.Bag.GetValueOrDefault(kind)<1)return "Out of building parts";
         if(!choice.Valid)return "Invalid building material";
+        if(BoundaryParts.Hidden(BoundaryParts.Materials[choice.Material]))return "Choose a building material without ore";
         var error=Install(new(at,kind,choice.For(kind),kind is Gate or BuildingStairs?turns:0,
-            Inverted:kind==BuildingStairs && underside,Crafted:!player.Creative),null,player,other);
+            Inverted:kind is BuildingStairs or BuildingSlab && underside,Crafted:!player.Creative),null,player,other);
         if(error==null && !player.Creative)player.Spend(kind);
         return error;
     }

@@ -5,26 +5,37 @@ namespace BlockPlacer.Gameplay;
 // apart block by block. A block broken out of an open building comes back whole
 // and counts as damage; residents put it back once every player has walked away,
 // paying the village's own stores (todo 146).
-// Later, with the building sign's window: an Edit mode that stops repairs while
-// the player changes the building, Save as to keep the edited building as a
-// structure, and a switch that stops rebuilding for good. Until that window
-// exists every open building repairs itself.
+// The sign pauses repairs on one plot. Only blocks removed while editing
+// become intentional openings. Prior damage still needs materials after Save.
 public sealed partial class Valley
 {
     public const int RepairGap=8,RepairWait=10000;
+    public bool CanEditBuilding(VillageLot lot,int seat)=>seat is 0 or 1 && Lot(lot.Front)==lot &&
+        lot.Phase==BuildPhase.Open && Joinable(VillageOf(lot),seat);
+    public bool EditBuilding(VillageLot lot,int seat,bool edit){
+        if(!CanEditBuilding(lot,seat) || lot.Editing==edit)return false;
+        lot.Editing=edit;lot.Calm=0;
+        if(!edit)lot.Openings.RemoveWhere(c=>Block(lot.Front+c)!=Air);
+        return true;
+    }
     // The piece a player gets back from an open building's cell, or null when the
     // cell is not one of its blocks. A shaped piece returns its finish block.
     public Tile? VillagePiece(Cell at){
         if(Lot(at) is not {Phase:BuildPhase.Open} lot || Block(at) is Air or Water)return null;
         var plan=lot.Parcel.Plan;var local=Relative(at,lot.Front);
-        if(!plan.Blocks.TryGetValue(local,out var kind))return null;
+        if(!plan.Blocks.TryGetValue(local,out var kind) || kind!=Block(at))return null;
         if(kind!=CustomBlock && !plan.Shapes.ContainsKey(local))return kind;
+        if(designs.TryGetValue(at,out var edge) && WorkplaceStone.Finished(edge))return DecorMasonry;
+        if(edge!=null && WorkplaceStone.Marked(edge))return DecorOakPennant;
         return designs.TryGetValue(at,out var shape) && Enum.GetValues<Tile>().FirstOrDefault(t=>ColonyBlocks.Matches(t,shape)) is var finish && finish!=Air?finish:null;
     }
     public void Damaged(Cell at){
         if(Lot(at) is not {Phase:BuildPhase.Open} lot)return;
         var local=Relative(at,lot.Front);
-        if(lot.Parcel.Plan.Blocks.ContainsKey(local)){lot.Damage.Add(local);lot.Calm=0;}
+        if(!lot.Parcel.Plan.Blocks.ContainsKey(local))return;
+        if(lot.Editing){lot.Openings.Add(local);lot.Damage.Remove(local);}
+        else{lot.Openings.Remove(local);lot.Damage.Add(local);}
+        lot.Calm=0;
     }
     public int DamageOf(VillageLot lot){FindDamage(lot);return lot.Damage.Count;}
     // Saves keep the blocks, not the damage list: an open building finds its gaps
@@ -32,7 +43,7 @@ public sealed partial class Valley
     void FindDamage(VillageLot lot){
         if(lot.DamageChecked)return;
         lot.DamageChecked=true;
-        foreach(var step in lot.Parcel.Plan.Steps)if(Block(lot.Front+step.Key)==Air)lot.Damage.Add(step.Key);
+        foreach(var step in lot.Parcel.Plan.Steps)if(!lot.Openings.Contains(step.Key) && Block(lot.Front+step.Key)==Air)lot.Damage.Add(step.Key);
     }
     bool PlayerNear(VillageLot lot,ExplorerState[] players){
         var plan=lot.Parcel.Plan;
@@ -42,6 +53,7 @@ public sealed partial class Valley
         });
     }
     bool Repair(VillageLot lot,ExplorerState[] players,ref int budget){
+        if(lot.Editing)return false;
         FindDamage(lot);
         if(lot.Damage.Count==0)return false;
         if(PlayerNear(lot,players)){lot.Calm=0;return false;}

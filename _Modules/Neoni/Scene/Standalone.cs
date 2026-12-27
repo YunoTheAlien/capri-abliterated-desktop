@@ -3,17 +3,17 @@ using BlockPlacer.Workshop;
 
 namespace Neoni;
 
-// Both entry points own their runtime. Dive can supply a save over its existing pipe.
+// House starts inside the home on either save path.
 public static class Standalone
 {
-    public static int Run(bool house)
+    public static int RunHouse()
     {
         string[] args = Environment.GetCommandLineArgs();
         bool linked = args.Contains("--dive-link");
         bool verify = args.Contains("--verify-neoni");
         bool isolated = Guid.TryParseExact(Environment.GetEnvironmentVariable("DESKTOPNEON_STORE_CHECK"), "N", out var test);
         if (verify && !isolated) return 2;
-        string name = house ? "Neoni House" : "Neoni Town";
+        const string name = "Neoni House";
         string profile = isolated ? "Check-" + test.ToString("N") : "TimberRoad01";
         // Settled 999 A: DesktopNeon's data folder, never %LOCALAPPDATA%.
         string home = isolated ? Path.Combine(Path.GetTempPath(), "DesktopNeon") : BlockPlacer.DataHome.Folder;
@@ -39,14 +39,11 @@ public static class Standalone
                 }
             }
             var window = linked ? ForestWalk.OpenTown() : new ForestWalk(new ForestDistrict(), save);
-            if (house)
-            {
-                window.BeginAtHouse();
-                window.Title = name;
-            }
+            window.BeginAtHouse();
+            window.Title = name;
             if (verify)
             {
-                window.VerifyStandalone(house, linked);
+                window.VerifyStandalone(true, linked);
                 return 0;
             }
             return app.Run(window);

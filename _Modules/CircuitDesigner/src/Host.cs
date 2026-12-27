@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: circuit-designer
 // name: Circuit designer
-// version: 0.2.0
+// version: 0.2.2
 // author: Yuno
 // description: Design circuits, route PCBs, measure traces and simulate beginner Uno and ESP32 sketches on Windows.
 // requires: api 12
@@ -27,6 +27,8 @@ namespace CircuitLab
 {
     internal class Ink
     {
+        public Color Faint, Brim, Glow, Hot, Cyan, Rose;
+        public Color Tone(int r,int g,int b) { return Color.FromArgb(r,g,b); }
         public Color Ground, Panel, Well, Rule, Text, Dim, Active, Live, Warn, Blue;
         public Ink(Func<string,Color,Color> tint)
         {
@@ -40,6 +42,12 @@ namespace CircuitLab
             Live=tint("Current",Color.FromArgb(96,231,168));
             Warn=tint("Warnings",Color.FromArgb(255,128,104));
             Blue=tint("Bottom copper",Color.FromArgb(131,167,255));
+            Faint=tint("Frame icons",Color.FromArgb(146,130,140));
+            Brim=tint("Frame edge",Color.FromArgb(120,30,44));
+            Glow=tint("Frame title",Color.FromArgb(54,14,26));
+            Hot=tint("Frame accent",Color.FromArgb(232,66,70));
+            Cyan=tint("Frame lights",Color.FromArgb(94,240,246));
+            Rose=tint("Title text",Color.FromArgb(255,93,102));
         }
     }
 #if STANDALONE
@@ -63,12 +71,21 @@ namespace CircuitLab
             host=h;
             Colours();
             h.Ui.ColoursChanged+=Colours;
-            h.Mainframe.AddTile("Circuit designer","chip",delegate {
-                if(window==null||window.IsDisposed) window=new Bench(palette,h.Folder);
-                window.Show();
-                if(window.WindowState==FormWindowState.Minimized) window.WindowState=FormWindowState.Normal;
-                window.Activate();
-            });
+            h.Mainframe.AddTile("Circuit designer","chip",OpenBench);
+            h.Mods.Received+=FromHouse;
+        }
+        void FromHouse(string from,string topic,string data)
+        {
+            if(from!="neoni"||topic!="house computer open"||data!="") return;
+            OpenBench();
+            host.Mods.SendTo(from,"house computer opened","");
+        }
+        void OpenBench()
+        {
+            if(window==null||window.IsDisposed) window=new Bench(palette,host.Folder);
+            window.Show();
+            if(window.WindowState==FormWindowState.Minimized) window.WindowState=FormWindowState.Normal;
+            window.Activate();
         }
         void Colours()
         {
@@ -78,6 +95,7 @@ namespace CircuitLab
         public bool Heard(string words) { return false; }
         public void Stop()
         {
+            host.Mods.Received-=FromHouse;
             host.Ui.ColoursChanged-=Colours;
             if(window!=null&&!window.IsDisposed) window.Shutdown();
         }

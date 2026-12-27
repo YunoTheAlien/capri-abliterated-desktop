@@ -75,7 +75,7 @@ public sealed partial class Valley
             player.FestivalCoins+=bundle.Price;
         }else{
             Debit(festival.Goods,bundle.Item,bundle.Count);
-            festival.Till+=bundle.Price;
+            Sale(lot,bundle.Price,stall:festival);
             player.FestivalCoins-=bundle.Price;
             night.Sold|=1<<order.Slot;
             Collect(player,WorkerAt(lot,worker).Centre,bundle.Item,bundle.Count);

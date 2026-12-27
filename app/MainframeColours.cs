@@ -743,7 +743,7 @@ namespace DesktopNeon
         {
             // The parts in the one left column her windows share (LeftColumn); the picker on the right, the window no wider than it needs.
             internal const int Wide = 720, Tall = 580, ListWide = LeftColumn.Wide, ListTall = 408, Right = LeftColumn.Side;
-            private readonly Key presetKey, plusKey, tuckKey, setHex, hersKey;
+            private readonly Key presetKey, plusKey, setHex, hersKey;
             private readonly Entry hexBox = new Entry();
             private readonly Label pickedName, alsoNote, notice;
             private readonly ScrollPanel zones;
@@ -764,7 +764,6 @@ namespace DesktopNeon
             internal ColourSheet(Mainframe owner, float zoom) : base(owner, zoom, "Custom colours", "CUSTOM COLOURS >", Wide, Tall)
             {
                 // Tucked away until Custom colours is pressed again, as it was; a pick in hand ends first.
-                tuckKey = Tucks(DropperCancel);
                 Parts(new[] { "Colours", "Wearables", "Anchors" }, 0, delegate(int part) { DropperCancel(); Frame.ShowColourPart(part, this); }, null, null);
 Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 // The preset row spans the list's frame below it: the dropdown from its left edge, + to its right edge.
@@ -1424,11 +1423,6 @@ Words("", 28, 52, Wide - 56, 18, Small(), Faint);
                 string tintBack = Off(tint, null);
                 if (tintSet != null || tintBack != null) return "Reset selected colour on an add-on's colour went wrong: " + (tintSet ?? tintBack);
                 picker.Recent.Clear();
-                // Its minimise key puts it away as it is, and showing it again brings back the same window.
-                tuckKey.PerformClick();
-                bool tucked = !Visible && !IsDisposed;
-                Show(Frame);
-                if (!tucked || !Visible) return "Its minimise key didn't put it away to come back as it was: hidden " + tucked + ", back " + Visible;
                 titleRow.TakeSwatch();
                 titleRow.TakeSwatch();
                 Color titleShown = Neon.Shown("bubble title");

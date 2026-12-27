@@ -59,8 +59,8 @@ namespace CircuitLab
         {
             CloseTools();
             var box=customize=new Panel{BackColor=ink.Panel,Width=455,Height=454};
-            Controls.Add(box);box.BringToFront();
-            box.Location=new Point(ClientSize.Width-box.Width-10,62);
+            workspace.Controls.Add(box);box.BringToFront();
+            box.Location=new Point(workspace.ClientSize.Width-box.Width-10,62);
             int index=strips.IndexOf(target);
             LabelAt(box,new Label(),index==0?"PCB TOOLBAR":"QUICK TOOLS   "+index,16,10,190,30).Font=bold;
             var plus=TextKey(box,"+  Panel",211,8,88,()=>{
@@ -164,7 +164,7 @@ namespace CircuitLab
             foreach(var t in strips.Skip(1))
                 t.Panel.Location=new Point(Math.Max(0,Math.Min(t.Location.X,boardSheet.Width-t.Panel.Width)),
                     Math.Max(0,Math.Min(t.Location.Y,boardSheet.Height-t.Panel.Height)));
-            if(customize!=null)customize.Left=ClientSize.Width-customize.Width-10;
+            if(customize!=null)customize.Left=workspace.ClientSize.Width-customize.Width-10;
         }
         void RefreshTools()
         {

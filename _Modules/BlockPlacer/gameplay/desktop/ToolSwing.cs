@@ -96,7 +96,13 @@ internal sealed class ToolSwing
         Grip=new(Inward(side,unit*.52f)+unit*(.06f-.29f*narrow)*lift,-edge-unit*(.036f-.025f*lift),-1);
         float scale=unit*1.38f;
         var turn=Tilt(Inward(-.80f,-1.04f),Inward(-.17f,-.48f)+.17f*lift,Inward(.31f,.50f)-.11f*lift);
-        if(Kind==Tile.MatterSpewer){
+        if(Kind==Tile.ChestTrolley){
+            // Look over the two grips along the direction of travel. Anchor the
+            // upper crossbar in camera space so both hands lead in from below.
+            scale=unit*1.30f;
+            turn=Tilt(0,.76f,0);
+            Grip=new Vector3(0,-edge*.34f,-1)-Vector3.Transform(new Vector3(0,1.28f,0)*scale,turn);
+        }else if(Kind==Tile.MatterSpewer){
             // Sight along the chamber. Its rear stays low at the shoulder
             // and the bore converges on the centre of the view.
             scale=unit*1.22f;

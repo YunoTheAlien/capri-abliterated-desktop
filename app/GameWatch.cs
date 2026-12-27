@@ -101,7 +101,8 @@ namespace DesktopNeon
                         {
                             checkedFront = watch.Elapsed.TotalSeconds;
                             Commentary.Pace = GamePace;
-                            Sight front = Commentary.Pace != Commentary.Off || job != null ? (GameAhead() != null ? Computer.Glimpse() : null) : null;
+                            Sight front = Commentary.Pace != Commentary.Off || job != null ? Computer.Glimpse() : null;
+                            if (GameAhead(front) == null) front = null;
                             // A skills job's window is watched whether or not it's a game.
                             if (front == null && skills && SkillsJobs.EyesFor(Native.GetForegroundWindow()) != null) front = Computer.Glimpse();
                             Computer.NoteGame(front);
@@ -155,9 +156,7 @@ namespace DesktopNeon
                         if (seen != null)
                             using (Bitmap frame = seen)
                             {
-                                // Her own feed never reaches her eyes, her senses or a banner read.
-                                ReactionFeed shown = feed;
-                                if (shown != null) PaintOut(frame, covers, shown.Area);
+                                PaintOut(frame, covers, ReactionBubble);
                                 current = frame;
                                 try
                                 {

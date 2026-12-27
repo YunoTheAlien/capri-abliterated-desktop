@@ -51,7 +51,7 @@ public sealed partial class Wildlife
     }
     void SetHabitats(Valley land,bool transition=false){
         foreach(var a in active){
-            if(a.Owner>=0 || a.Home.Y<0 || a.Route!=null || a.Descending || a.Surfacing)continue;
+            if(a.Mode!=Behaviour.Wild || a.Home.Y<0 || a.Route!=null || a.Descending || a.Surfacing)continue;
             if(transition){
                 if(Night && !a.Retreat)continue;
                 if(Night && a.Hidden){

@@ -314,6 +314,9 @@ Local fallback	Respaldo local
 Fallback list	Lista de respaldo
 Refresh · {n} found	Actualizar · {n} encontrados
 Fallback brain	Cerebro de respaldo
+MCP LINK	ENLACE MCP
+Game link	Enlace de juego
+Copy link command	Copiar comando de enlace
 Brains in use	Cerebros en uso
 No cloud	Sin nube
 No local	Sin local
@@ -612,3 +615,5 @@ Lying	Tumbada
 Moves	Movimientos
 Push to talk	Pulsar para hablar
 Voice activation	Activación por voz
+On demand	A petición
+Type / Talk bar	Barra de texto y voz

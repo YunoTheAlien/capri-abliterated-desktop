@@ -21,6 +21,8 @@ public sealed partial class Valley
     public sealed partial class Route
     {
         internal readonly List<Mount> Extras=[];
+        internal readonly List<Mount> Pending=[];
+        public IReadOnlyList<Mount> PendingPosts=>Pending;
         public IReadOnlyList<Mount> Fittings=>Extras;
         public int FittingRevision {get;internal set;}
         public float HalfGauge=>RailOffset(Heavy);
@@ -52,6 +54,8 @@ public sealed partial class Valley
             var part=mount.Part;
             bool back=LeftPost(part.Kind);
             if(part.Kind is FittingKind.Signal or FittingKind.Return){
+                if(!back && Blocks.FirstOrDefault(b=>b.Start==part.Along) is {} block && block.Claim!=null)
+                    return block.Aspect(false);
                 if(Services==null)return null;
                 float end=back?0:Length;
                 foreach(var other in Extras)
@@ -89,17 +93,30 @@ public sealed partial class Valley
         foreach(var cell in mount.Cells)Ref(reservedTrack,cell,delta);
     }
 
-    public string? FitRail(Route line,RailFitting part,bool remove=false){
+    public string? FitRail(Route line,RailFitting part,bool remove=false)=>MountRail(line,part,remove,false);
+    readonly HashSet<Route> pendingSignals=[];
+    void ActivateSignals(){
+        foreach(var line in pendingSignals.Where(r=>!r.Scheduled).ToArray()){
+            line.Extras.AddRange(line.Pending);
+            line.Pending.Clear();pendingSignals.Remove(line);
+            line.SetCircuitBlocks();line.FittingRevision++;
+            fixturesDirty=true;TrackChanged();CargoRevision++;
+        }
+    }
+    string? MountRail(Route line,RailFitting part,bool remove,bool preview,bool defer=false){
         float at=part.Along;
         if(!line.Rail || !HasRoute(line) || !float.IsFinite(at) || !Enum.IsDefined(part.Kind) ||
            at<0 || at>line.Length)return "Select track";
+        if(!preview && !defer && line.Circuit && part.Kind!=FittingKind.Pylon && line.Scheduled)return "Wait for trains to clear the line";
         if(remove){
             var old=line.Extras.Where(m=>m.Part.Kind==part.Kind).MinBy(m=>Math.Abs(m.Part.Along-at));
             if(old==null || Math.Abs(old.Part.Along-at)>1.2f)return "No matching fitting";
+            if(part.Kind is FittingKind.Follower or FittingKind.FollowerReturn && (line.Scheduled || !line.Home))
+                return "Wait for trains to clear the line";
             ReserveFitting(old,-1);
             line.Extras.Remove(old);
         }else{
-            if(line.Extras.Count>=MaxFittings)return "Too many fittings";
+            if(line.Extras.Count+line.Pending.Count>=MaxFittings)return "Too many fittings";
             if(at<1 || at>line.Length-1)return "Move away from the stop";
             if(line.Extras.Any(m=>m.Part.Kind==part.Kind && Math.Abs(m.Part.Along-at)<1.25f))
                 return "Fitting too close";
@@ -121,11 +138,21 @@ public sealed partial class Valley
                     cells.Add(cell);
                 }
             }
+            if(preview)return null;
             var mount=new Mount(part,floor,cells.ToArray());
+            // Keep the current reservation boundaries intact until the last
+            // scheduled train releases the line. Reserve the mast footprint now.
+            if(defer){
+                line.Pending.Add(mount);ReserveFitting(mount,1);
+                pendingSignals.Add(line);CargoRevision++;return null;
+            }
             line.Extras.Add(mount);
             ReserveFitting(mount,1);
         }
-        line.FittingRevision++;
+        if(part.Kind!=FittingKind.Pylon){
+            line.SetCircuitBlocks();
+        }
+        fixturesDirty=true;TrackChanged();line.FittingRevision++;
         CargoRevision++;
         return null;
     }

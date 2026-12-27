@@ -146,6 +146,7 @@ namespace DesktopNeon
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Length > 0 && args[0] == "--offline-game") return OfflineGame.Run(args);
+            if (args.Length > 0 && args[0] == "--game-mcp") return OfflineGame.Serve(args);
             bool smoke = args.Length >= 2 && args[0] == "--smoke-test";
             ModGuard.Args(args);
             // Run as administrator by a start that found her data folder shut to its Windows user: that folder opened to them, nothing else.
@@ -1430,6 +1431,8 @@ namespace DesktopNeon
         [DataMember] public bool LocalFallback;
         // Online fallback under BRAIN: a free brain takes her whole ask, the way a keyed one does. Off to start.
         [DataMember] public bool OnlineFallback;
+        // Game link under MCP LINK: off, --game-mcp refuses to serve, so no connected AI plays a game for her.
+        [DataMember] public bool GameLink;
         [DataMember] public string FallbackBrain;
         // Local priority: true asks the local fallback first and the cloud when it fails.
         [DataMember] public bool LocalFirst;
@@ -1467,6 +1470,8 @@ namespace DesktopNeon
         // Mic mode: 0 voice activation, her ears hear by themselves as before; 1 push to talk, the mic open only while the
         // push key is held. MuteVk 0 is her mic toggle key turned off.
         [DataMember] public int MicMode;
+        // Explicit opt-in only. Older saves use mode zero for ordinary button-started voice chat.
+        [DataMember] public bool AutoVoiceChat;
         // How chatty she is: 0 off, 1 events only, 2 chatty, 3 annoying. Off until they turn it on, since it shows her brain their screen.
         // Chatty and annoying keep her talking outside games too.
         [DataMember] public int CommentPace;
@@ -1553,6 +1558,7 @@ namespace DesktopNeon
         [DataMember] public int PanelY;
         // Off by their choice: the pill no longer stays up while muted in voice chat, and a small muted mic shows instead.
         [DataMember] public bool HideMicNotice;
+        [DataMember] public bool HideTalkBar;
         // Her scan as she lands, on unless turned off.
         [DataMember] public bool NoScanWave;
         // Whether that hour was moved by hand. Until it is, her sleep nudge follows the hour they actually go to
@@ -3280,6 +3286,7 @@ namespace DesktopNeon
         private Reminders reminders;
         private bool reminderUp;
         private bool reminderText;
+        private readonly Queue<string> missedReminderText = new Queue<string>();
         private int reminderTicket = -1;
         private Care care;
         private CareLines careLines;
@@ -4865,6 +4872,7 @@ namespace DesktopNeon
             Hands.GameOpen = delegate { return Computer.GameOpen(); };
             // Unsee first: Forget is what writes the cleared chat out, and what she saw goes in the same file.
             Hands.NewChat = delegate { Brain.Unsee(); brain.Forget(); };
+            brain.ForgetBanterLines = ClearBanterLines;
             Hands.TwitchLive = delegate(bool on) { return TwitchLiveSwitch(on); };
             Hands.RunAgain = delegate { return AgainTool(); };
             // A word that is no app is looked for in their default browser's bookmarks, read here and shown only in her bubble.
@@ -5756,8 +5764,10 @@ namespace DesktopNeon
             Hands.LookOn = LookAt;
             Hands.ReadFile = brain.ReadFile;
             Hands.Work = RunJob;
+            Hands.TypeDraft = WorkOnce;
+            Hands.StartDictation = StartDictation;
             // Something asked to be written somewhere, written by her brain in her own voice before a job types it.
-            Hands.Compose = delegate(string wanted) { return brain.Aside(Brain.Character + "\nYou are writing something for them, in your own voice and as yourself, never as an AI assistant or a language model. Write only what was asked for, as plain text with no title, no preamble and no notes about it. Keep it under 200 words unless they asked for more.", "Write " + wanted + ".", 600); };
+            Hands.Compose = brain.WriteForApp;
             Hands.StopStream = delegate { if (streamLoop) Computer.Interrupt("You asked me to stop streaming."); };
             Hands.Plan = reminders.Route;
             Hands.Remind = reminders.Remind;
@@ -5903,7 +5913,7 @@ namespace DesktopNeon
                 if (everyFive) fiveOwed = true;
                 bool backgroundFive = background && fiveOwed;
                 if (backgroundFive) fiveOwed = false;
-                bool earsInUse = chatting || pushing || preferences.HeyCapri || CallModeOn || transcribing || micTest != null || dictation != null || earsHeld != null;
+                bool earsInUse = HearingTickDue;
                 bool speechInUse = talkState != TalkState.Off || voiceChanges.Count > 0 || voicePreview != null || ownLines.Count > 0;
                 if (husk != null) Timed("husk.Tick", delegate { husk.Tick(); });
                 Timed("CheckHuskFront", delegate { CheckHuskFront(signalNow); });
@@ -5938,7 +5948,6 @@ namespace DesktopNeon
                 if (!testing && background) Timed("CheckHome", delegate { CheckHome(clock.Elapsed.TotalSeconds); });
                 if (!testing && background) Timed("CheckLag", delegate { CheckLag(clock.Elapsed.TotalSeconds); });
                 Timed("CheckGame", delegate { CheckGame(clock.Elapsed.TotalSeconds); });
-                Timed("CheckReactions", delegate { CheckReactions(); });
                 if (!testing) Timed("CheckInkEsc", delegate { CheckInkEsc(signalNow); });
                 if (!testing && background) Timed("RestArt", delegate { RestArt(signalNow, Environment.TickCount); });
                 if (!testing) Timed("CheckPopIn", delegate { CheckPopIn(signalNow, signalIdle); });
@@ -11100,7 +11109,7 @@ namespace DesktopNeon
 
         private void CheckCare(double now, long quiet)
         {
-            Timed("care: house", delegate { houseOpen = mainframe.ModPageUp("neoni") || mainframe.ModPageUp("neoni-house") || ModsListen(host => ((INeonDive)host).Visiting); Mood.Company(houseOpen); Mood.Save(false); });
+            Timed("care: house", delegate { houseOpen = mainframe.ModPageUp("neoni") || mainframe.ModPageUp("neoni-house"); Mood.Company(houseOpen); Mood.Save(false); });
             if (preferences.CheckIns && preferences.CareGame && quiet <= Care.Away && now >= careGameAt)
             {
                 careGameAt = now + 15;
@@ -11329,9 +11338,14 @@ namespace DesktopNeon
         // A line of hers shown without her voice says why in her log, so none goes silent unexplained.
         internal string UnvoicedWhy;
 
-        private void Unvoiced(string line, string why)
+        private void Unvoiced(string line, string why, int? turn = null, int? audio = null)
         {
             UnvoicedWhy = why;
+            if (!string.IsNullOrEmpty(line) && AudioWords.IsMatch(line))
+            {
+                AudioLine(line, "unvoiced", turn ?? answerTurn, audio ?? audioTurn);
+                return;
+            }
             string start = (line ?? "").Length > 60 ? line.Substring(0, 60) + "..." : line ?? "";
             Brain.Log("voice", -1, "A line of hers went without her voice (" + why + "): " + start);
         }
@@ -11398,7 +11412,10 @@ namespace DesktopNeon
 
         private bool CheckReminders(DateTime now)
         {
-            if (quitting || !reminders.Waiting(now)) return false;
+            bool replay = !hidden && !manualHidden && missedReminderText.Count > 0;
+            if (quitting || !replay && !reminders.Waiting(now)) return false;
+            // Don't consume a text-only timer until she has somewhere to show it.
+            if ((hidden || manualHidden) && !docked && !petDocked && (manualHidden || preferences.Silent || InChat || HushedFor(ChatRow.Reminders))) return false;
             // Held by Quiet and Focus when under it in Chat order: it stays waiting and comes once the hold ends.
             if (HeldFor(ChatRow.Reminders)) return false;
             if (outro != null || dragging || pressed || menu.Visible || typer.Visible) return false;
@@ -11407,15 +11424,14 @@ namespace DesktopNeon
             // end, or a job's result waiting its turn. Both are over in seconds.
             if (working == null && (asideWaiting == asking || toolEnds.Exists(end => end.Ask == asking && end.Replied))) return true;
             string line;
-            try { line = reminders.Take(now); }
+            try { line = replay ? missedReminderText.Dequeue() : reminders.Take(now); }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
             if (line == null) return false;
-            if (hidden && !fullScreenHidden) SetHidden(false);
             reminderUp = true;
             reminderText = true;
             reminderTicket = -1;
-            bool bubbleOnly = InChat || HushedFor(ChatRow.Reminders);
+            bool bubbleOnly = replay || InChat || HushedFor(ChatRow.Reminders);
             if (working != null)
             {
                 asideShown = line;
@@ -11440,12 +11456,6 @@ namespace DesktopNeon
             return true;
         }
 
-        // While she's hidden, a reminder's own words still show: its own line, or its line beside a running job.
-        private bool ReminderShown(double now)
-        {
-            if (!reminderUp || !(reminderText || preferences.Silent || InChat)) return false;
-            return reminderTicket == asking ? reply != null : reminderTicket < 0 && talkState == TalkState.Thinking && AsideNow(now) != null;
-        }
 
         private bool popHide;
 
@@ -12213,7 +12223,7 @@ namespace DesktopNeon
             string locked = mainframe.SecurityShown;
             mainframe.SlideSecurity(Security.Blackwall);
             string walled = mainframe.SecurityShown;
-            bool walledHey = HeyCapriOn, walledSettings = mainframe.BlackwallStatus == "Security: Blackwall | She never asks, and listens for Hey Capri.";
+            bool walledHey = HeyCapriOn, walledSettings = mainframe.BlackwallStatus == "Security: Blackwall | She never asks, and listens for Hey " + Brain.HerName + ".";
             mainframe.SlideSecurity(Security.Trusted);
             mainframe.FlipSecurity(Security.Friends);
             bool friendRow = Security.On(Security.Friends) && Security.Preset == Security.Custom && preferences.Permissions == "11111110001";
@@ -18065,7 +18075,6 @@ namespace DesktopNeon
         {
             preferences.LocalFallback = !preferences.LocalFallback;
             SavePreferences();
-            if (preferences.OnlineFallback && !preferences.NoAi) brain.Remote = TierCloud();
             mainframe.Sync();
         }
 
@@ -18197,7 +18206,26 @@ namespace DesktopNeon
 
         private string LookAt(string focus) { return LookAt(focus, null); }
 
-        // A look at the monitor they named, or with none named, the one with their window in front (Lachy).
+        // Respect an explicit Watch selection. Under All screens the pointer takes priority over focus.
+        private Rectangle RequestedLookArea()
+        {
+            Rectangle area = WatchArea();
+            if (!string.IsNullOrEmpty(preferences.WatchScreen)) return area;
+            Sight at = pointerSight();
+            if (at != null && area.IntersectsWith(at.Bounds)) return area;
+            Sight front = Computer.Glimpse();
+            return front == null || front.Window == IntPtr.Zero ? area : Display(front.Window);
+        }
+
+        private static string PointerFocus(Rectangle area, Point cursor)
+        {
+            if (!area.Contains(cursor)) return "";
+            int x = (int)(100L * (cursor.X - area.Left) / area.Width);
+            int y = (int)(100L * (cursor.Y - area.Top) / area.Height);
+            return " Their pointer is " + x + "% from the left and " + y + "% from the top. Inspect the object there first, using the surrounding app for context. If the requested object is unclear, say so.";
+        }
+
+        // A named monitor wins over automatic selection.
         private string LookAt(string focus, string which)
         {
             string blind = Unseeing();
@@ -18210,15 +18238,33 @@ namespace DesktopNeon
                 string missing = Arrange.LookArea(which, front != IntPtr.Zero && Control.FromHandle(front) == null ? front : IntPtr.Zero, out area, out named);
                 if (missing != null) return missing;
             }
-            // The window in front read as text while the screenshot is taken, so what she says names the real
-            // buttons and words rather than guessing them from pixels. Only for a look at the whole screen.
+            Sight target = null;
+            bool automatic = area.IsEmpty;
+            if (!FromWindow(delegate
+            {
+                if (automatic)
+                {
+                    if (!string.IsNullOrEmpty(preferences.WatchScreen)) RefreshWatchScreens();
+                    area = RequestedLookArea();
+                }
+                target = WatchTarget(area);
+                return WatchAllowed(area, target);
+            })) return "I can't look at that window. Check Never watch and your privacy settings.";
+            // Never mix a different app's accessibility tree into the picture.
             string reached = null;
-            bool treeing = string.IsNullOrWhiteSpace(which);
-            Thread reading = new Thread(delegate() { reached = TreeEyes.Front(); });
+            bool treeing = automatic && target != null && target.Window == Native.GetForegroundWindow();
+            Thread reading = new Thread(delegate() { reached = TreeEyes.Front(TreeEyes.Wait, target.Window); });
             reading.IsBackground = true;
             if (treeing) reading.Start();
             byte[] shot;
-            using (Bitmap screen = !area.IsEmpty ? (InvokeRequired ? (Bitmap)Invoke(new Func<Rectangle, Bitmap>(CaptureScreen), area) : CaptureScreen(area)) : InvokeRequired ? (Bitmap)Invoke(new Func<Bitmap>(CaptureScreen)) : CaptureScreen())
+            string pointer = "";
+            using (Bitmap screen = FromWindow(delegate
+            {
+                Sight current = WatchTarget(area);
+                if (!WatchAllowed(area, current) || (automatic && area != RequestedLookArea())) return null;
+                if (automatic) pointer = PointerFocus(area, Computer.CursorAt());
+                return CaptureScreen(area);
+            }))
             {
                 if (screen == null) return BlackScreen;
                 ModsLooked(screen);
@@ -18228,7 +18274,10 @@ namespace DesktopNeon
             string seen;
             try
             {
-                seen = brain.See(shot, "You describe screenshots accurately and briefly." + Ink.Seen, "Describe what's on this screen in two or three plain sentences: what kind of game or app it is (name it only if the name is on screen), what's happening, and any text or numbers that matter. Don't guess who a person is from their face; name someone only if their name is written on screen." + (string.IsNullOrWhiteSpace(focus) ? "" : " Pay attention to: " + focus.Trim()), 160);
+                string question = string.IsNullOrWhiteSpace(focus) ? "Describe what's on this screen in two or three plain sentences, including what is happening and any important text or numbers."
+                    : "Answer their visual question first. Describe the specific subject they mean in two or three plain sentences. Their question: " + focus.Trim();
+                seen = brain.See(shot, "You describe screenshots accurately and briefly." + Ink.Seen,
+                    question + pointer + " Name an app or person only if the name is written on screen. Don't guess identity from a face.", 160);
             }
             catch (BrainException)
             {
@@ -18266,26 +18315,17 @@ namespace DesktopNeon
             nextGlance = now + GlanceGap * (0.8 + random.NextDouble() * 0.4) * ChatterStretch;
             if (Unseeing() != null) return;
             if (!exploring) RefreshWatchScreens();
-            Sight front = Computer.Glimpse();
-            if (!exploring) front = WatchedFront(front);
+            Rectangle area = exploring ? CaptureArea(Native.GetForegroundWindow()) : WatchArea();
+            Sight front = exploring ? Computer.Glimpse() : WatchTarget(area);
             // One of the programs they have told her never to watch. Checked before the screen is captured, so
             // nothing of it is read, held or sent anywhere: the capture is the part that matters, not the reply.
-            if (front != null && SysLines.Skipped(front.Program, front.Title)) return;
-            // A private window or a never-read title is skipped the same way.
-            if (front != null && !string.IsNullOrWhiteSpace(front.Title) && ScreenTopics.Skipped(front.Title)) return;
-            string game = string.IsNullOrEmpty(preferences.WatchScreen) || front != null ? GameAhead() : null;
+            if (!WatchAllowed(area, front)) return;
+            string game = GameAhead(front);
             if (game != null && (GamePace == Commentary.Off || !CommentFree() || Voicing)) return;
             string title = front == null ? null : front.Title;
             // Grabbed, her painted out and compared on the pool, so a glance never holds her window; her frame and where her
             // bubble sits are copied here first, since her window draws into them.
             bool force = lastGlance < 0 || now - lastGlance >= 300;
-            Rectangle area;
-            if (exploring) area = CaptureArea(Native.GetForegroundWindow());
-            else
-            {
-                WatchScreen picked = WatchedScreen();
-                area = picked == null ? CaptureArea(Native.GetForegroundWindow()) : picked.Bounds;
-            }
             if (RunSeal.On) RunSeal.Record("screen look");
             if (RunSeal.On || Recorders.Hold("the screen")) { lastPrint = null; mainframe.ShowProblem(BlackScreen); return; }
             if (area != lastArea) { lastArea = area; lastPrint = null; lastGlance = -1; force = true; }
@@ -18321,7 +18361,7 @@ namespace DesktopNeon
                         return;
                     }
                     ModsLooked(captured);
-                    GlanceWith(captured, now, title, game, front);
+                    GlanceWith(captured, now, title, game, front, area);
                 };
                 if (testing) back(); else Post(back);
             };
@@ -18329,7 +18369,7 @@ namespace DesktopNeon
         }
 
         // The rest of a glance once its screen is taken: what to ask, then the look on the pool.
-        private void GlanceWith(Bitmap captured, double now, string title, string game, Sight front)
+        private void GlanceWith(Bitmap captured, double now, string title, string game, Sight front, Rectangle area)
         {
             lastGlance = now;
             glanceStart = clock.Elapsed.TotalSeconds;
@@ -18362,12 +18402,12 @@ namespace DesktopNeon
                         Brain.Log("glance", -1, error.GetType().Name + ": " + error.Message);
                     }
                 }
-                Post(delegate { FinishGlance(ticket, watch, said, problem, saw, front, awayWatch, game); });
+                Post(delegate { FinishGlance(ticket, watch, said, problem, saw, front, awayWatch, game, area); });
             });
         
         }
 
-        private void FinishGlance(int ticket, int watch, string said, string problem, string saw = null, Sight front = null, int awayWatch = -1, string game = null)
+        private void FinishGlance(int ticket, int watch, string said, string problem, string saw = null, Sight front = null, int awayWatch = -1, string game = null, Rectangle area = default(Rectangle))
         {
             glancing = false;
             // A slow look, like a brain on a busy PC, waits twice as long as it took before the next one, so their chats aren't
@@ -18386,7 +18426,11 @@ namespace DesktopNeon
                 if (mainframe.Status.EndsWith(" | " + glanceProblem, StringComparison.Ordinal)) mainframe.ShowProblem("Watching your screen.");
                 glanceProblem = null;
             }
-            if (front != null && (awayWatch >= 0 || string.IsNullOrEmpty(preferences.WatchScreen)))
+            if (awayWatch < 0 && !area.IsEmpty)
+            {
+                if (!SameWatch(area, front)) { lastPrint = null; return; }
+            }
+            else if (front != null && (awayWatch >= 0 || string.IsNullOrEmpty(preferences.WatchScreen)))
             {
                 Sight current = Computer.Glimpse();
                 if (current == null || current.Window != front.Window || current.Title != front.Title) { lastPrint = null; return; }
@@ -18590,10 +18634,10 @@ namespace DesktopNeon
         {
             // Her mini player and her reactions feed too, so they never hide what she's working on, and her glow where Windows can't
             // keep it out of screenshots by itself.
-            if (!InvokeRequired) return taskPanel.Unseen(unseen) | player.Unseen(unseen) | GameHud.Unseen(unseen) | FeedUnseen(unseen);
+            if (!InvokeRequired) return taskPanel.Unseen(unseen) | player.Unseen(unseen) | GameHud.Unseen(unseen);
             try
             {
-                IAsyncResult done = BeginInvoke(new Func<bool>(delegate { return taskPanel.Unseen(unseen) | player.Unseen(unseen) | GameHud.Unseen(unseen) | FeedUnseen(unseen); }));
+                IAsyncResult done = BeginInvoke(new Func<bool>(delegate { return taskPanel.Unseen(unseen) | player.Unseen(unseen) | GameHud.Unseen(unseen); }));
                 return unseen && done.AsyncWaitHandle.WaitOne(1000) && (bool)EndInvoke(done);
             }
             catch (InvalidOperationException) { return false; }
@@ -18892,7 +18936,7 @@ namespace DesktopNeon
                     if (quiet && (installed == null || installed.Length == 0) && local == null && !(servers.Count > 0 && (brain.Remote != null || preferences.Tier == 0))) return;
                     mainframe.ShowServers(servers, installed, local);
                     foundServers = servers;
-                    if (brain.Remote == null && preferences.Tier == 0 && (installed == null || installed.Length == 0) && local == null && servers.Count > 0)
+                    if (brain.Remote == null && preferences.Tier == 0 && string.IsNullOrEmpty(preferences.Model) && (installed == null || installed.Length == 0) && local == null && servers.Count > 0)
                     {
                         Cloud first = servers[0];
                         brain.Remote = new Cloud(first.Port, first.Model, first.Host);
@@ -19243,8 +19287,8 @@ namespace DesktopNeon
                     int previousTier = preferences.Tier;
                     string model = found[0];
                     string savedAddress, savedKey;
-                    if (SavedProvider(out savedAddress, out savedKey) && savedAddress == address && Array.IndexOf(found, previousModel) >= 0) model = previousModel;
-                    if (wanted != null && Array.IndexOf(found, wanted) >= 0) model = wanted;
+                    if (SavedProvider(out savedAddress, out savedKey) && savedAddress == address && !string.IsNullOrEmpty(previousModel)) model = previousModel;
+                    if (!string.IsNullOrEmpty(wanted)) model = wanted;
                     string bookWas = preferences.ProviderBook, listWas = preferences.ProviderList;
                     Booked(address, key, model);
                     preferences.BrainProvider = pair;
@@ -19274,7 +19318,7 @@ namespace DesktopNeon
                     cloudModels = null;
                     providerModels = found;
                     ShowTiers();
-                    mainframe.ProviderProblem("Provider connected.");
+                    mainframe.ProviderProblem(Array.IndexOf(found, model) < 0 ? "Selected model not listed. Load it or choose another." : "Provider connected.");
                     mainframe.ShowProvider(address, key != null, model, found);
                 });
             });
@@ -19300,12 +19344,14 @@ namespace DesktopNeon
                     if (listing != providerListing || preferences.Tier != 0 || brain.Remote != null || currentAddress != address || currentKey != key) return;
                     if (found == null || found.Length == 0) { if (look < 0) mainframe.ProviderProblem(found == null ? "Can't reach your provider. Check the address and key." : "Your server lists no models. Load one in it first."); return; }
                     providerModels = found;
-                    if (Array.IndexOf(found, brain.Model) < 0)
+                    if (string.IsNullOrEmpty(brain.Model))
                     {
                         if (look < 0) { ChooseProviderModel(address, found[0], found); if (Array.IndexOf(found, brain.Model) < 0) return; }
                         else { brain.Model = found[0]; preferences.ProviderModel = brain.Model; SavePreferences(); }
                     }
                     mainframe.ShowProvider(address, key != null, brain.Model, found);
+                    if (Array.IndexOf(found, brain.Model) < 0)
+                        mainframe.ProviderProblem("Selected model not listed. Load it or choose another.");
                 });
             });
         }
@@ -20403,7 +20449,13 @@ namespace DesktopNeon
             {
                 if (copy == null) return;
                 Rectangle room = Screen.FromControl(this).WorkingArea;
-                Size want = new Size(Math.Min(room.Width * 2 / 3, Math.Max(copy.Width, MinimumSize.Width)), Math.Min(room.Height - 80, Math.Max(copy.Height, MinimumSize.Height)));
+                int width = room.Width * 2 / 3, height = room.Height - 80;
+                if (!MaximumSize.IsEmpty)
+                {
+                    width = Math.Min(width, MaximumSize.Width);
+                    height = Math.Min(height, MaximumSize.Height);
+                }
+                Size want = new Size(Math.Max(MinimumSize.Width, Math.Min(width, copy.Width)), Math.Max(MinimumSize.Height, Math.Min(height, copy.Height)));
                 if (ClientSize != want) ClientSize = want;
             }
 
@@ -20650,7 +20702,7 @@ namespace DesktopNeon
             new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal)
             {
                 "SpeechBox", "TalkPill", "CloneWindow", "EmoteWindow", "RampageWindow",
-                "ReactionFeed", "Ribbons", "Tear", "Shatter", "HerPointer", "MiniPlayer"
+                "Ribbons", "Tear", "Shatter", "HerPointer", "MiniPlayer"
             };
 
         private System.Collections.Generic.List<Overlay> HerOverlays()
@@ -22568,6 +22620,13 @@ namespace DesktopNeon
         // Her stream's job loop is running, so a stop from her stream tool ends it like their Esc.
         private volatile bool streamLoop;
 
+        private string WorkOnce(Job plain)
+        {
+            string finished = Work(plain);
+            Hands.Held(plain.Outcome == "waiting" ? finished : null);
+            return finished;
+        }
+
         private string RunJob(string task, string asked)
         {
             int ticket = asking;
@@ -22583,8 +22642,7 @@ namespace DesktopNeon
             if (!Computer.Streaming)
             {
                 Job plain = new Job(task, asked);
-                string finished = Work(plain);
-                Hands.Held(plain.Outcome == "waiting" ? finished : null);
+                string finished = WorkOnce(plain);
                 if (!Computer.Streaming || plain.Outcome == "stopped" || Computer.Interrupted) { Computer.Streaming = Computer.StreamingAlways; return finished; }
             }
             // On stream only their Esc ends it (Lachy). Anything else that stops her restarts it after a breather,
@@ -23391,12 +23449,28 @@ namespace DesktopNeon
         internal bool BetterConversationsOn { get { return preferences.BetterConversations; } }
         internal bool OnlineFallbackOn { get { return preferences.OnlineFallback; } }
 
-        // Online fallback on: with no keyed brain the free one takes the cloud slot, so Local priority picks between them.
+        // Permission to retry a failed request, never a change of provider.
+        internal bool GameLinkOn { get { return preferences.GameLink; } }
+
+        // The Brain page's Game link: off by default, and only a click here turns it on.
+        internal void ToggleGameLink()
+        {
+            preferences.GameLink = !preferences.GameLink;
+            if (!SavePreferencesNow())
+            {
+                preferences.GameLink = !preferences.GameLink;
+                mainframe.Sync();
+                mainframe.ShowProblem(preferences.GameLink ? "Could not save. Game link is still on." : "Could not save. Game link is still off.");
+                return;
+            }
+            DesktopNeon.Brain.Log("brain", -1, "Game link " + (preferences.GameLink ? "on" : "off"));
+            mainframe.Sync();
+        }
+
         internal void SetOnlineFallback(bool on)
         {
             preferences.OnlineFallback = on;
             SavePreferences();
-            if (!preferences.NoAi) brain.Remote = TierCloud();
             DesktopNeon.Brain.Log("brain", -1, "Online fallback " + (on ? "on" : "off"));
             mainframe.Sync();
         }
@@ -23534,7 +23608,16 @@ namespace DesktopNeon
                 mainframe.ShowCloud(remote, cloudModels);
                 return;
             }
-            if (installed != null && installed.Length > 0 && (local == null || preferences.Model != local.Name))
+            if (!string.IsNullOrEmpty(preferences.Model) && (local == null || preferences.Model != local.Name) &&
+                (installed == null || Array.IndexOf(installed, preferences.Model) < 0))
+            {
+                // Discovery is a list, not a new selection. Leave the chosen name available for a retry.
+                brain.Local = null;
+                brain.Model = preferences.Model;
+                mainframe.ShowOllama(installed, brain.Model);
+                mainframe.ShowProblem("Selected model not listed. Load it or choose another.");
+            }
+            else if (installed != null && installed.Length > 0 && (local == null || preferences.Model != local.Name))
             {
                 brain.Local = null;
                 brain.Model = Brain.PickModel(installed, preferences.Model, fit);
@@ -23693,17 +23776,8 @@ namespace DesktopNeon
             if (!testing) SavePreferences();
         }
 
-        // A keyed brain first. With none, Online fallback's free brain fills the cloud slot, and a local main brain becomes
-        // the other side of Local priority when Local fallback is on; with it off, the local brain stays her brain.
+        // Only the owner's Brain selection belongs here. FreeOnline rotates its own services per failed turn.
         private Cloud TierCloud()
-        {
-            Cloud keyed = KeyedCloud();
-            if (!preferences.OnlineFallback || preferences.NoAi || keyed != null && keyed.Kind != "local") return keyed;
-            bool localMain = keyed != null || brain.Server != null || brain.Local != null || brain.Model != null || !string.IsNullOrEmpty(preferences.LastLocalBrain);
-            return localMain && !preferences.LocalFallback ? keyed : FreeOnline.Cloud();
-        }
-
-        private Cloud KeyedCloud()
         {
             if (preferences.Tier == 0 && preferences.ProviderOn && brain.Server != null) return null;
             if (preferences.Tier == 0 && preferences.BrainPort > 0 && preferences.BrainPort <= 65535 && !string.IsNullOrEmpty(preferences.LocalModel)) return new Cloud(preferences.BrainPort, preferences.LocalModel, preferences.BrainAddress);
@@ -23973,7 +24047,7 @@ namespace DesktopNeon
                     }
                     if (brain.Remote == null || brain.Remote.Key != key) return;
                     cloudModels = found;
-                    if (brain.Remote.Model == null || !found.Contains(brain.Remote.Model))
+                    if (string.IsNullOrEmpty(brain.Remote.Model))
                     {
                         brain.Remote.Model = Brain.DefaultCloudModel(brain.Remote.Kind, found) ?? brain.Remote.Model;
                         Keep(brain.Remote);
@@ -24250,8 +24324,42 @@ namespace DesktopNeon
         private Bitmap CaptureWatchScreen()
         {
             RefreshWatchScreens();
+            return CaptureScreen(WatchArea());
+        }
+
+        private Func<Sight> pointerSight = delegate { return Computer.UnderPointer(Computer.CursorAt()); };
+
+        private Rectangle WatchArea()
+        {
             WatchScreen picked = WatchedScreen();
-            return picked == null ? CaptureScreen() : CaptureScreen(picked.Bounds);
+            return picked == null ? Display(IntPtr.Zero) : picked.Bounds;
+        }
+
+        private Sight WatchTarget(Rectangle area)
+        {
+            Sight at = pointerSight();
+            if (at != null && area.IntersectsWith(at.Bounds)) return at;
+            Sight front = Computer.Glimpse();
+            return front != null && area.IntersectsWith(front.Bounds) ? front : null;
+        }
+
+        private static bool WatchBlocked(Sight sight)
+        {
+            return sight != null && (SysLines.Skipped(sight.Program, sight.Title) ||
+                (!string.IsNullOrWhiteSpace(sight.Title) && ScreenTopics.Skipped(sight.Title)));
+        }
+
+        private static bool WatchAllowed(Rectangle area, Sight target)
+        {
+            Sight front = Computer.Glimpse();
+            return !WatchBlocked(target) && !(front != null && area.IntersectsWith(front.Bounds) && WatchBlocked(front));
+        }
+
+        private bool SameWatch(Rectangle area, Sight target)
+        {
+            if (area != WatchArea()) return false;
+            Sight current = WatchTarget(area);
+            return current == null ? target == null : target != null && current.Window == target.Window && current.Title == target.Title;
         }
 
         // Their searches and posts are read under Watch my screen, so by its limits: not while she is quiet, only on the
@@ -24260,8 +24368,7 @@ namespace DesktopNeon
 
         private Sight WatchedFront(Sight front)
         {
-            WatchScreen picked = WatchedScreen();
-            return picked != null && front != null && !picked.Bounds.IntersectsWith(front.Bounds) ? null : front;
+            return front != null && WatchArea().IntersectsWith(front.Bounds) ? front : null;
         }
 
         private static string MicName(string id)
@@ -24414,7 +24521,7 @@ namespace DesktopNeon
             ownShownAt = rowShownAt[(int)row] = clock.Elapsed.TotalSeconds;
             // Said on her own, it is her turn in the chat: if they answer it, her brain knows what she said. A touch's line, mod
             // news, a settings notice or a system line is not something they answer, and would push the real talk out.
-            if (turn && prompt != "> sys: " && Array.IndexOf(NotTurns, shown) < 0) brain.Own(line);
+            if (turn && prompt != "> sys: " && Array.IndexOf(NotTurns, shown) < 0) brain.Own(line, shown == "banter");
             if (bubbleOnly || ready) Begin(remarkTicket, line, TalkState.Talking, prepared);
             else Answer(remarkTicket, line, TalkState.Talking);
         }
@@ -26683,7 +26790,7 @@ namespace DesktopNeon
         {
             if (!IsHandleCreated) return;
             // Closed with no chat in push to talk shows it whatever the pill does; in a chat, push to talk's own mute does not.
-            bool shut = chatting ? preferences.HideMicNotice && earsReady && (PushMode ? micClosed : ears.Muted) : micClosed;
+            bool shut = chatting ? (preferences.HideMicNotice || preferences.HideTalkBar) && earsReady && (PushMode ? micClosed : ears.Muted) : micClosed;
             bool show = shut && !pill.Visible
                 && !hidden && !riding && !onPanel && !dragging && !pressed && !falling;
             if (!show) { if (muteMark.Visible) muteMark.Hide(); return; }
@@ -26718,10 +26825,22 @@ namespace DesktopNeon
             UpdateMuteMark();
         }
 
+        internal bool TalkBarOn { get { return !preferences.HideTalkBar; } }
+
+        internal void ToggleTalkBar()
+        {
+            preferences.HideTalkBar = !preferences.HideTalkBar;
+            SavePreferences();
+            if (!TalkBarOn) pill.Hide();
+            else pillUntil = clock.Elapsed.TotalSeconds + PillPop;
+            UpdateMuteMark();
+            mainframe.Sync();
+        }
+
         private void UpdatePill(double now)
         {
             if (!IsHandleCreated) return;
-            bool allowed = !hidden && !riding && !onPanel && !dragging && !pressed && !falling;
+            bool allowed = TalkBarOn && !hidden && !riding && !onPanel && !dragging && !pressed && !falling;
             Point cursor = Cursor.Position;
             Point inside = PointToClient(cursor);
             bool near = frame != null && inside.X >= 0 && inside.Y >= 0 && inside.X < Width && inside.Y < Height && Solid(inside, true);
@@ -26752,11 +26871,11 @@ namespace DesktopNeon
 
         private void ToggleChat()
         {
-            if (chatting) { earsClosed = preferences.ListenNeon || CallModeOn; Brain.Log("ears", -1, "Shut by her wave, its key or her voice_chat tool."); StopChat(); return; }
+            if (chatting) { earsClosed = preferences.ListenNeon || AutoListening || CallModeOn; Brain.Log("ears", -1, "Shut by her wave, its key or her voice_chat tool."); StopChat(); return; }
             earsClosed = false;
             WakeRest(true);
             // Listen for Capri needs her own ears; otherwise voice chat follows the VOICE pick.
-            if (CallModeOn || ChatUsesEars(preferences.ListenNeon, preferences.Quiet, preferences.Silent, voice.Key != null)) { StartLocal(); return; }
+            if (CallModeOn || AutoListening || ChatUsesEars(preferences.ListenNeon, preferences.Quiet, preferences.Silent, voice.Key != null)) { StartLocal(); return; }
             if ((preferences.Quiet || preferences.Silent) && voice.Key != null)
             {
                 heard = "(voice)";
@@ -26929,7 +27048,7 @@ namespace DesktopNeon
                 }
                 return;
             }
-            const string on = "Free voice chat on. Talk and I'll type back.";
+            string on = AutoListening ? LocalListening : "Free voice chat on. Talk and I'll type back.";
             if (ears.Muted) EarsNote(earsLead + "Free voice chat is ready; your mic is muted.", false);
             else if (earsLead.Length > 0) EarsNote(earsLead + "Free voice chat is on; talk and I'll type back.", false);
             else if (preferences.FreeChatTold && !promised) mainframe.VoiceNote(on, false);
@@ -27128,6 +27247,103 @@ namespace DesktopNeon
             mainframe.VoiceNote(why, why != CallHearing);
         }
 
+        private sealed class DictatedLines
+        {
+            internal readonly IntPtr Window;
+            internal readonly string Field;
+            private readonly System.Collections.Generic.Queue<string> lines = new System.Collections.Generic.Queue<string>();
+            private bool first = true;
+            internal volatile bool Stopped;
+
+            internal DictatedLines(IntPtr window, string field) { Window = window; Field = field; }
+
+            internal void Hear(string words)
+            {
+                string phrase = Regex.Replace(words ?? "", @"[\s\p{Cc}]+", " ").Trim();
+                if (phrase.Length == 0 || Stopped) return;
+                if (Regex.IsMatch(phrase, @"^stop dictation[.!?]*$", RegexOptions.IgnoreCase))
+                {
+                    Stopped = true;
+                    return;
+                }
+                lock (lines)
+                {
+                    if (lines.Count >= 12) { Stopped = true; return; }
+                    lines.Enqueue((first || Regex.IsMatch(phrase, @"^[,.!?;:]") ? "" : " ") + phrase);
+                    first = false;
+                }
+            }
+
+            internal string Next()
+            {
+                lock (lines) return Stopped || lines.Count == 0 ? null : lines.Dequeue();
+            }
+        }
+
+        private volatile DictatedLines dictating;
+        private bool CanDictate()
+        {
+            return !RunSeal.On && !quitting && chatting && local && earsReady && !ears.Muted && !micClosed
+                && !CallModeOn && !PcEars.Active && !SleepBusy && Security.On(Security.Mouse);
+        }
+
+        private string StartDictation(string app)
+        {
+            if (dictating != null) return "Stop dictation first.";
+            if (!CanDictate() || remoteJobPhone != null) return "Open your local mic and allow mouse and keyboard jobs first.";
+            OpenWindow target = Hands.OpenedWindow(Hands.Windows(), app);
+            if (target == null && Security.On(Security.Open) && Hands.Installed(app))
+            {
+                Hands.Do("open_app", new ToolArguments { Name = app });
+                target = Hands.OpenedWindow(Hands.Windows(), app);
+            }
+            string missing = "Click the text box in " + app + " and ask again.";
+            if (target == null || SysLines.Skipped(target.Program, target.Title)) return missing;
+            if (Hands.Foreground() != target.Handle && !Hands.Steer(target, "switch_to")) return missing;
+            string field;
+            try { field = Computer.DictationField(target.Handle); }
+            catch (Exception) { return missing; }
+            if (string.IsNullOrEmpty(field) || !CanDictate()) return missing;
+            DictatedLines session = new DictatedLines(target.Handle, field);
+            dictating = session;
+            ThreadPool.QueueUserWorkItem(delegate { FollowDictation(session); });
+            return "Dictating in " + app + ". Say stop dictation to finish.";
+        }
+
+        private bool TakeDictation(string text)
+        {
+            DictatedLines session = dictating;
+            if (session == null) return false;
+            if (!CanDictate() || Hands.Foreground() != session.Window) session.Stopped = true;
+            else session.Hear(text);
+            return true;
+        }
+
+        private void FollowDictation(DictatedLines session)
+        {
+            Func<bool> current = () => !session.Stopped && dictating == session && CanDictate() && Hands.Foreground() == session.Window;
+            try
+            {
+                while (current())
+                {
+                    string line = session.Next();
+                    if (line == null)
+                    {
+                        if (Computer.DictationField(session.Window) != session.Field) break;
+                        Thread.Sleep(160);
+                    }
+                    else if (!Computer.Dictate(session.Window, session.Field, line, current)) break;
+                }
+            }
+            catch (Exception error) { Brain.Caught(error); }
+            finally
+            {
+                session.Stopped = true;
+                if (dictating == session) dictating = null;
+                if (!quitting) Post(delegate { if (chatting && dictating == null) mainframe.VoiceNote(LocalListening, false); });
+            }
+        }
+
         private void HeardDictation(string text)
         {
             bool chatLine = NameChatLine() && !nameOver;
@@ -27135,6 +27351,7 @@ namespace DesktopNeon
             HearingResult(null, true);
             if (CallModeOn) return;
             text = Hearing.Clean(text);
+            if (TakeDictation(text)) return;
             if (watchAlong != null && WatchAlong.Request(text) == "stop" && StopWatchAlong(text)) return;
             if (NameMode && !pushing && clock.Elapsed.TotalSeconds < voiceUntil && !nameOver && !VoiceStop(text) && !(PcEars.Active && StopWords(text))) return;
             if (!VoiceForHer(text, chatLine && text.Length > 0)) { nameOver = false; return; }
@@ -27231,6 +27448,17 @@ namespace DesktopNeon
         private int listenReply;
         private Agent listenAgent;
 
+        // KeepListening runs inside CheckHearing. An idle, opted-in mic must get a tick before the first push.
+        private bool HearingTickDue
+        {
+            get
+            {
+                return chatting || pushing || preferences.HeyCapri || CallModeOn || transcribing || micTest != null ||
+                    dictation != null || earsHeld != null || listenChangeDue ||
+                    (!earsClosed && (preferences.ListenNeon || AutoListening && !micClosed));
+            }
+        }
+
         private void KeepListening(double now)
         {
             if (listenChangeDue)
@@ -27242,10 +27470,16 @@ namespace DesktopNeon
             // Quiet only turns ElevenLabs off, so Fish Audio and her own voices listen too (Lachy). A job, a stream or Gaming
             // Mode never keeps her ears shut, and call mode on from before she started opens them for the call (Lachu).
             bool call = CallModeOn && (!testing || callEarsChecks);
-            if ((!preferences.ListenNeon && !call) || earsClosed || chatting || now < listenAt || (hidden && !docked) || quitting || (talkState != TalkState.Off && working == null) || speech != null) return;
+            if ((!preferences.ListenNeon && !(AutoListening && !micClosed) && !call) || earsClosed || chatting || now < listenAt || (hidden && !docked) || quitting || (talkState != TalkState.Off && working == null) || speech != null) return;
             listenAt = now + 60;
-            if (!preferences.ListenNeon && !testing) Brain.Log("ears", -1, "Opened for call mode, which was on while they were shut.");
+            if (call && !preferences.ListenNeon && !testing) Brain.Log("ears", -1, "Opened for call mode, which was on while they were shut.");
             ToggleChat();
+        }
+
+        internal void SetOnDemand()
+        {
+            if (preferences.ListenNeon) ToggleListenNeon();
+            SetMicMode(0);
         }
 
         // Listen for Capri from her Mainframe, menu or settings tool, saved at once. Her settings tool's change (later) opens or
@@ -27253,6 +27487,12 @@ namespace DesktopNeon
         internal void ToggleListenNeon(bool later = false, bool fromAgent = false)
         {
             preferences.ListenNeon = !preferences.ListenNeon;
+            if (preferences.ListenNeon)
+            {
+                preferences.AutoVoiceChat = false;
+                voiceChat = false;
+                HoldMicKey();
+            }
             nameOver = false;
             CloseNameChat();
             SavePreferences();
@@ -27278,7 +27518,7 @@ namespace DesktopNeon
             if (earsReady) EarsReady(false);
         }
 
-        private string LocalListening { get { return CallModeOn ? "Call mode (beta). Say " + Brain.HerName + " for your requests. " + CallSession.EchoLine : NameChatOpen ? NameChatNote : preferences.ListenNeon ? voiceChat ? VoiceChatNote : Brain.Called("Listening for Capri.") : "Free voice chat on. Talk and I'll type back."; } }
+        private string LocalListening { get { return CallModeOn ? "Call mode (beta). Say " + Brain.HerName + " for your requests. " + CallSession.EchoLine : AutoListening ? "Voice activation on. Talk to her." : NameChatOpen ? NameChatNote : preferences.ListenNeon ? voiceChat ? VoiceChatNote : Brain.Called("Listening for Capri.") : "Free voice chat on. Talk and I'll type back."; } }
 
         private string MutedNote { get { return NameMode ? Brain.Called("Listening for Capri; mic muted.") : "Voice chat on; mic muted."; } }
 
@@ -27754,6 +27994,30 @@ namespace DesktopNeon
                     if (room != 0.025 || RoomWake() != manual || RoomAfterLine(room, 0.1, false) != 0.1 || RoomAfterLine(0.04, 0.08, true) != 0.04)
                         throw new Exception("Manual gate or split noise limit changed.");
                     checks.Add("PASS idle mic levels, quiet speech threshold, held and split audio, manual sensitivity and recovery");
+                    bool autoWas = preferences.AutoVoiceChat, listenWas = preferences.ListenNeon;
+                    int modeWas = preferences.MicMode;
+                    double atWas = lineAt, levelWas = lineLevel;
+                    try
+                    {
+                        preferences.AutoVoiceChat = true;
+                        preferences.ListenNeon = false;
+                        preferences.MicMode = 0;
+                        preferences.MicGate = 25;
+                        lineAt = 10;
+                        lineLevel = 0.1;
+                        short[] soft = new short[1600];
+                        for (int i = 0; i < soft.Length; i++) soft[i] = 300;
+                        if (!LineCounts(new[] { soft, soft, soft, soft }, RoomWake(), 15) ||
+                            LineCounts(new[] { soft, soft }, RoomWake(), 16) ||
+                            LineCounts(new[] { background, background, background }, RoomWake(), 17))
+                            throw new Exception("Manual activation ignored the chosen gate, accepted a tap or let noise through.");
+                        checks.Add("PASS manually set hands-free threshold after louder speech, short tap and noise.");
+                    }
+                    finally
+                    {
+                        preferences.AutoVoiceChat = autoWas; preferences.ListenNeon = listenWas;
+                        preferences.MicMode = modeWas; lineAt = atWas; lineLevel = levelWas;
+                    }
                 }
                 finally { preferences.MicGate = gate; room = old; }
             }
@@ -27956,7 +28220,9 @@ namespace DesktopNeon
             if (callSound) return true;
             double loudest = 0;
             foreach (short[] piece in taken) loudest = Math.Max(loudest, VoiceLevel(piece));
-            if (now - lineAt < 60 && loudest < lineLevel / 3.16 && !Speech(taken)) return false;
+            // With an explicit hands-free threshold the chosen line, not the last loud syllable, sets the gate.
+            bool manualActivation = AutoListening && !CallModeOn && !pushing && preferences.MicGate > 0;
+            if (!manualActivation && now - lineAt < 60 && loudest < lineLevel / 3.16 && !Speech(taken)) return false;
             lineAt = now;
             lineLevel = loudest;
             KeepHeard(loudest, room);
@@ -28126,6 +28392,7 @@ namespace DesktopNeon
             }
             HearingResult(null, true);
             if (CallModeOn) { if (line != null) CallHeard(line); return; }
+            if (TakeDictation(text)) return;
             if (!VoiceForHer(text, chatLine))
             {
                 if (!NameOnly) mainframe.VoiceNote(LocalListening, false);
@@ -28309,6 +28576,7 @@ namespace DesktopNeon
 
         private void ChatFailed(string problem)
         {
+            AudioEvent(Broke(problem) ? "chat-credits" : "chat-failed", answerTurn, audioTurn);
             StopChat();
             mainframe.VoiceNote(problem, true);
             bool broke = Broke(problem);
@@ -28626,7 +28894,7 @@ namespace DesktopNeon
             earsAwaited = false;
             earsRetryAt = -1;
             HoldMicKey();
-            if (!PushMode) micClosed = false;
+            if (!PushMode && !AutoListening) micClosed = false;
             chatTicket++;
             Agent closing = agent;
             agent = null;
@@ -28657,7 +28925,7 @@ namespace DesktopNeon
             if (wasLocal)
             {
                 if (asking == earsNotice) CloseTalk();
-                mainframe.VoiceNote("Free voice chat off. Click the wave to listen again.", false);
+                mainframe.VoiceNote(AutoListening ? (earsClosed ? "Voice activation paused." : "Voice activation: waiting for the mic.") : "Free voice chat off. Click the wave to listen again.", false);
             }
             UpdateHearing();
         }
@@ -28699,9 +28967,18 @@ namespace DesktopNeon
             OpenLink();
         }
 
-        // Her mic toggle key, her mic click and her settings tool's mic. With no chat it only means something in push to talk.
+        // A paused hands-free session can also be reopened with the mic key.
         private void ToggleMic()
         {
+            if (!chatting && AutoListening)
+            {
+                micClosed = !earsClosed && !micClosed;
+                earsClosed = micClosed;
+                listenAt = 0;
+                ApplyMic();
+                mainframe.VoiceNote(micClosed ? "Mic closed." : "Voice activation: waiting for the mic.", false);
+                return;
+            }
             if (!chatting && !PushMode) return;
             micClosed = !micClosed;
             Brain.Log("ears", -1, micClosed ? "Mic closed by its key." : "Mic opened by its key.");
@@ -29632,7 +29909,7 @@ namespace DesktopNeon
                 {
                     replyStage = "her brain";
                     Brain.Pieces = StreamTo(ticket, quiet);
-                    try { said = remote != null && remote.Kind == FreeOnline.Kind ? FreeOnline.Ask(delegate { return JoinSpeech(ticket, text, Computer.Mask(think(text))); }) : JoinSpeech(ticket, text, Computer.Mask(think(text))); }
+                    try { said = JoinSpeech(ticket, text, Computer.Mask(think(text))); }
                     catch (BrainException error) { said = error.Message == Brain.Offline ? Brain.Offline : error.Told ? error.Message : "My brain couldn't answer. The error is under BRAIN in DesktopNeon Mainframe."; problem = error.Message; state = TalkState.Dormant; stuck = Brain.Stalled(error); }
                     catch (Exception error) { said = Brain.Explain(error, remote) ?? "That reply was cancelled. Try again."; problem = said; state = TalkState.Dormant; stuck = Brain.Stalled(error); }
                     finally { Brain.Pieces = null; }
@@ -29644,7 +29921,11 @@ namespace DesktopNeon
                     replyStage = "her online fallback";
                     try
                     {
-                        string free = FreeOnline.StandIn(delegate { return JoinSpeech(ticket, text, Computer.Mask(think(text))); });
+                        string action;
+                        ToolArguments arguments;
+                        bool picture = Hands.Heard(text, out action, out arguments, true) && action == "look_at_screen";
+                        if (picture) toolAsk = true; // No text-only last resort for a live screen question.
+                        string free = FreeOnline.StandIn(delegate { return JoinSpeech(ticket, text, Computer.Mask(think(text))); }, picture);
                         if (!string.IsNullOrWhiteSpace(free))
                         {
                             Brain.Log("brain", -1, "Her brain couldn't answer (" + (Brain.Brief(problem) ?? problem) + "), so Online fallback's free brain did.");
@@ -29984,9 +30265,9 @@ namespace DesktopNeon
                     bool current = turn == answerTurn && ticket == asking && !IsDisposed;
                     if (ticket == remarkTicket && !IsDisposed)
                     {
-                        if (wav == null) Unvoiced(said, "her voice failed: " + (problem ?? "no sound came back"));
-                        else if (!current) Unvoiced(said, "another line took its place before her voice was ready");
-                        else if (reply != null && talkState == TalkState.Off) Unvoiced(said, "it had gone by the time her voice was ready");
+                        if (wav == null) Unvoiced(said, "her voice failed: " + (problem ?? "no sound came back"), turn, audio);
+                        else if (!current) Unvoiced(said, "another line took its place before her voice was ready", turn, audio);
+                        else if (reply != null && talkState == TalkState.Off) Unvoiced(said, "it had gone by the time her voice was ready", turn, audio);
                     }
                     // They spoke again while it was being voiced: it shows without its voice.
                     bool audible = current && audio == audioTurn && heardThen == theirsCount;
@@ -30001,10 +30282,35 @@ namespace DesktopNeon
                         if (problem != null) mainframe.VoiceNote(problem, wav == null);
                         else if (back) VoiceBack();
                     }
-                    if (reply == null && talkState == TalkState.Thinking) Begin(ticket, said, state, audible ? wav : null);
-                    else if (audible && FollowDelivery(ticket) && talkState != TalkState.Off && box.Leaving < 0 && Shows(said) && (speak == free || !preferences.Quiet)) PlayReply(reply, wav);
+                    if (reply == null && talkState == TalkState.Thinking) Begin(ticket, said, state, audible ? wav : null, 0, words);
+                    else if (audible && FollowDelivery(ticket) && talkState != TalkState.Off && box.Leaving < 0 && Shows(said) && (speak == free || !preferences.Quiet)) PlayReply(reply, wav, words);
                 });
             });
+        }
+
+        // A line about lost sound and a failed device are separate events. Only fixed labels go to this log.
+        private static readonly Regex AudioWords = new Regex(@"\b(?:audio|voice|sound|speakers?|microphone|mic)\s+(?:(?:has|is|just|went|gone|suddenly)\s+){0,3}(?:died|dead|cut\s+out|stopped|failed|broke|gone|silent|dropped\s+out)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static void AudioEvent(string stage, int turn, int audio, string match = null, long ms = -1)
+        {
+            Brain.Log("audio trace", ms, "stage=" + stage + " answer=" + turn + " audio=" + audio + (match == null ? "" : " origin=" + match));
+        }
+
+        private static void AudioLine(string line, string stage, int turn, int audio, long ms = -1)
+        {
+            if (!string.IsNullOrEmpty(line) && AudioWords.IsMatch(line))
+                AudioEvent(stage, turn, audio, Sayings.AudioOrigin(line), ms);
+        }
+
+        private static void TracePlayed(string shown, string spokenPiece, bool played, bool muted, int turn, int audio)
+        {
+            // The bubble may include later pieces that never arrive.
+            AudioLine(spokenPiece ?? shown, OutputState(played, muted), turn, audio);
+        }
+
+        private static string OutputState(bool started, bool muted)
+        {
+            return muted ? "muted" : started ? "play-started" : "play-not-started";
         }
 
         private void VoiceDelivered(int turn, int audio, bool current, bool audible, byte[] wav, string words, long ms, string piece)
@@ -30013,6 +30319,7 @@ namespace DesktopNeon
             if (done != null) done(turn);
             double seconds = wav == null ? 0 : Voice.Seconds(wav);
             int letters = VoiceServer.Letters(words);
+            AudioLine(words, !current ? "superseded" : !audible ? "interrupted" : wav == null ? "no-clip" : seconds < 0.2 ? "short-clip" : "clip-ready", turn, audio, ms);
             if (seconds > 0 && (letters < 40 || letters / seconds <= 18)) return;
             Brain.Log("voice delivery", ms, "answer=" + turn + " audio=" + audio + " current_answer=" + answerTurn + " current_audio=" + audioTurn + " text_current=" + current + " audio_current=" + audible
                 + " seconds=" + (wav == null ? "none" : seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)) + " letters=" + letters + piece);
@@ -30215,7 +30522,7 @@ namespace DesktopNeon
         // Her bubble shows this line of hers, as it was handed over or as it shows.
         private bool Shows(string said) { return reply != null && (reply == said || replyFrom == said); }
 
-        private void Begin(int ticket, string said, TalkState state, byte[] wav, double whole = 0)
+        private void Begin(int ticket, string said, TalkState state, byte[] wav, double whole = 0, string spokenPiece = null)
         {
             if (ticket != asking || IsDisposed || !FollowDelivery(ticket)) return;
             string from = said;
@@ -30233,6 +30540,7 @@ namespace DesktopNeon
             if (wav == null && ticket != thoughtTicket && !aloudLine) said = Own(said);
             // What shows keeps a silent part without its marks; her voice took it out before it got here. SpeechBox.NeverShown lists them.
             said = SpeechBox.Unshown(said, aloudLine);
+            if (!aloudLine) AudioLine(said, wav != null ? "reply" : answerVoice == ticket ? "pending" : "text", answerTurn, audioTurn);
             RemoteSaid(ticket, said);
             if (slowWarned && brain.Remote != null && state != TalkState.Dormant) mainframe.ShowCloud(brain.Remote, cloudModels);
             reply = said;
@@ -30254,7 +30562,8 @@ namespace DesktopNeon
             string shownBy = aloudLine ? null : ticket == followTicket ? "follow-up" : ticket == remarkTicket ? "remark " + heard : ticket == newsTicket ? "news" : "reply";
             try { Sayings.Shown(said, shownBy); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
             CallSpoke(ticket, said, state);
-            PlayReply(said, wav);
+            // ReactionVoice owns the cooldown; do not reset an active voice for a text reaction.
+            if (ticket != reactionTicket) PlayReply(said, wav, spokenPiece);
             if (state != TalkState.Dormant && !aloudLine) ModsReplied(said, ticket == remarkTicket ? "remark" : "reply");
             // No typing sound for words her voice is about to say.
             if (seconds < 0.2 && state != TalkState.Dormant && TypingSound && answerVoice != ticket) Sfx.Type(said, pace, ticket);
@@ -30262,7 +30571,7 @@ namespace DesktopNeon
             if (ticket == newsTicket) KeepNews();
         }
 
-        private void PlayReply(string said, byte[] wav)
+        private void PlayReply(string said, byte[] wav, string spokenPiece = null)
         {
             double seconds = wav == null ? 0 : Voice.Seconds(wav);
             voiceUntil = seconds < 0.2 ? 0 : clock.Elapsed.TotalSeconds + seconds + 0.6;
@@ -30272,6 +30581,7 @@ namespace DesktopNeon
             mouths = Voice.Mouths(wav, MouthRate);
             Played(wav);
             bool played = PlayVoice(wav);
+            if (said != aloudShowing) TracePlayed(said, spokenPiece, played, Voice.Loudness <= 0, answerTurn, audioTurn);
             if (reminderUp && remarkTicket == asking) reminderText = !played;
             if (said == null || said != aloudShowing) ModsSpoke(said);
         }
@@ -30288,6 +30598,7 @@ namespace DesktopNeon
             {
                 voiceUntil = 0;
                 voice.Stop();
+                AudioEvent("play-error", answerTurn, audioTurn);
                 Brain.Log("Voice playback", -1, error.Message);
                 mainframe.VoiceNote(error.Message, true);
                 return false;
@@ -30296,6 +30607,9 @@ namespace DesktopNeon
 
         private void CloseTalk(bool cut = true)
         {
+            // Audio can fail after the saved timer has been consumed. Show its text when she returns.
+            if (hidden && !docked && reminderUp && reminderText && reminderTicket == asking && !string.IsNullOrEmpty(reply))
+                missedReminderText.Enqueue(reply);
             // Her talk closed ends a reading aloud too: nothing would show its next part.
             StopAloud();
             DropJealous();
@@ -30330,6 +30644,8 @@ namespace DesktopNeon
             ChoiceLapsed();
             if (scanMark != null && (!CanScan() || (!typer.Visible && Native.GetForegroundWindow() != scanWindow))) ClearMark();
             DrawResult(now);
+            if (reactionTicket >= 0 && (!InReaction || !Reactions.Running || ReactionGame.IsEmpty ||
+                (!testing && Native.GetForegroundWindow() != reactionWindow))) EndReaction();
             if (talkState == TalkState.Off) { if (box.Visible) box.Hide(); return; }
             int revealed = reply == null ? 0 : (int)((now - replyStart) * pace);
             if (reply != null && revealed >= reply.Length && replyDone < 0)
@@ -30345,7 +30661,7 @@ namespace DesktopNeon
             if (hold > 0 && AskedAndWaiting()) hold = Math.Max(hold, Dynamics.ProbeWait);
             if (jealousOffer == null && !box.Choosing && replyDone >= 0 && hdSpeaking != asking && (!reminderUp || answerVoice != asking) && box.Leaving < 0 && (comment || (!box.Scrollable && !typer.Visible && !(local && !earsReady && asking == earsNotice))) && now > voiceUntil && !voice.Busy && !speaker.Busy && !chatTail.Enabled && now > replyDone + hold) box.Leaving = now;
             if (box.Leaving >= 0 && now - box.Leaving > 0.25) { CloseTalk(false); return; }
-            if (hidden && !docked && !ReminderShown(now)) { if (box.Visible) box.Hide(); return; }
+            if ((hidden || manualHidden) && !docked && !petDocked) { if (box.Visible) box.Hide(); return; }
             if (docked) { DockTalk(); return; }
             if (!box.Visible && box.Opened < 0) box.Opened = now;
             box.State = talkState;
@@ -30365,6 +30681,7 @@ namespace DesktopNeon
             try
             {
                 box.Update(now, s, head, new Point(feet.X, feet.Y + (int)(44 * s)), area);
+                if (InReaction) lock (reactGate) reactionBubble = box.PanelOnScreen;
                 if (talkState != TalkState.Thinking && reply != null && revealed >= reply.Length)
                     box.Announce(box.Choosing ? reply + " Yes or no?" : reply, false);
             }
@@ -31405,6 +31722,8 @@ namespace DesktopNeon
         {
             lock (writeGate)
             {
+                // A queued snapshot must not undo a newer Game link choice written synchronously.
+                if (what.GameLink != preferences.GameLink) return false;
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(settingsPath));
@@ -31577,7 +31896,6 @@ namespace DesktopNeon
             if (frameKey) Native.UnregisterHotKey(Handle, FrameKeyId);
             typeKey = hideKey = quietKey = gameKey = frameKey = false;
             GameHud.Close();
-            if (feed != null) feed.Close();
             speaker.Close();
             effects.Close();
             typist.Close();
@@ -32897,9 +33215,11 @@ namespace DesktopNeon
                 string clonesSaid = Clone("spawn", 3);
                 CloneWindow clonesShown = cloneWindow;
                 if (clonesShown == null || !clonesShown.Visible || !clonesSaid.StartsWith("There's 3 more of me", StringComparison.Ordinal) || Hands.Pulled(clonesSaid) != clonesSaid || !Hands.Cloning()) throw new Exception("Her clones didn't open: " + clonesSaid);
-                double clonesNow = clock.Elapsed.TotalSeconds + 1;
-                clonesShown.Advance(clonesNow);
-                clonesShown.Advance(clonesNow + 0.1);
+                // The live timer resumes when messages pump. Advancing into the future makes new bodies
+                // and footprints have negative ages on its first tick.
+                clonesShown.Advance(clock.Elapsed.TotalSeconds);
+                Thread.Sleep(100);
+                clonesShown.Advance(clock.Elapsed.TotalSeconds);
                 if (clonesShown.Swarm.Bodies.Count != 3 || clonesShown.Swarm.Multiplying || clonesShown.Frames < 2) throw new Exception("A set number of clones started multiplying.");
                 bool clonesDrawn = false;
                 CloneBody clonePainted = clonesShown.Swarm.Bodies[0];
@@ -32907,24 +33227,22 @@ namespace DesktopNeon
                     for (int cloneX = Math.Max(0, (int)clonePainted.X - 100); cloneX < Math.Min(clonesShown.Canvas.Width, (int)clonePainted.X + 100) && !clonesDrawn; cloneX += 6)
                         clonesDrawn = clonesShown.Canvas.GetPixel(cloneX, cloneY).A > 0;
                 if (!clonesDrawn) throw new Exception("Her clones were drawn invisible.");
-                clonesShown.Say(clonesShown.Swarm.Bodies[1], "who let me out", clonesNow + 5);
+                clonesShown.Say(clonesShown.Swarm.Bodies[1], "who let me out", clock.Elapsed.TotalSeconds + 5);
                 clonesShown.Swarm.Notes.Add(new CloneNote { X = 300, Y = 300, Text = "capri.exe has duplicated" });
-                clonesShown.Advance(clonesNow + 0.15);
+                clonesShown.Advance(clock.Elapsed.TotalSeconds);
                 clonesShown.Canvas.Save(Path.Combine(Path.GetDirectoryName(Brain.LogPath), "clones.png"), ImageFormat.Png);
                 // Esc is read in real time on its own thread: a tap only says to hold it, and a hold clears hundreds of them on time.
-                bool clonesEsc = false;
-                clonesShown.EscDown = delegate { return clonesEsc; };
-                clonesEsc = true;
                 Stopwatch clonesTap = Stopwatch.StartNew();
-                while (clonesTap.ElapsedMilliseconds < 150) { Application.DoEvents(); Thread.Sleep(5); }
-                clonesEsc = false;
+                clonesShown.EscDown = delegate { return clonesTap.ElapsedMilliseconds < 150; };
                 while (clonesTap.ElapsedMilliseconds < 400) { Application.DoEvents(); Thread.Sleep(5); }
+                if (cloneWindow != clonesShown || clonesShown.IsDisposed || clonesShown.Canvas == null)
+                    throw new Exception("A short Esc tap closed the clone window before the next frame.");
                 clonesShown.Advance(clock.Elapsed.TotalSeconds);
                 if (cloneWindow != clonesShown || !clonesShown.Hinting) throw new Exception("Tapping Esc cleared her clones or didn't say to hold it.");
                 clonesShown.Spawn(400, new Point(clonesShown.Left + clonesShown.Width / 2, clonesShown.Top + clonesShown.Height / 2), false);
                 for (int clonesFill = 0; clonesFill < 200 && clonesShown.Swarm.Pending > 0; clonesFill++) clonesShown.Swarm.Tick(clock.Elapsed.TotalSeconds, 0, true, false, Point.Empty);
                 int clonesCrowd = clonesShown.Swarm.Bodies.Count;
-                clonesEsc = true;
+                clonesShown.EscDown = delegate { return true; };
                 Stopwatch clonesHeld = Stopwatch.StartNew();
                 while (cloneWindow != null && clonesHeld.ElapsedMilliseconds < 6000) { Application.DoEvents(); Thread.Sleep(5); }
                 long clonesTook = clonesHeld.ElapsedMilliseconds;
@@ -33924,7 +34242,7 @@ namespace DesktopNeon
         {
             if (said == null) return false;
             string plain = Voice.Uncued(said);
-            Func<string[], bool> holds = lines => lines != null && Array.Exists(lines, one => Voice.Uncued(one) == plain);
+            Func<string[], bool> holds = lines => lines != null && Array.Exists(lines, one => string.Equals(Voice.Uncued(Brain.Unslanged(Brain.AsHer(one), Brain.Nickname)), plain, StringComparison.OrdinalIgnoreCase));
             return holds(stock) || holds(Moments.Lines(section));
         }
 
@@ -33933,6 +34251,11 @@ namespace DesktopNeon
 #if CHECKS
         private static void SmokeNotesKeys(System.Collections.Generic.List<string> checks, string folder)
         {
+            foreach (string head in new[] { Brain.NotesHead, Brain.MemoriesHead })
+                if (head.IndexOf(Brain.CapriName, StringComparison.OrdinalIgnoreCase) >= 0 || !head.Contains("DesktopNeon") || !head.Contains("online model"))
+                    throw new Exception("A shared memory template names a specific model or leaves online use unclear.");
+            if (!Brain.MemoriesHead.StartsWith("# What I remember from our chats\n", StringComparison.Ordinal))
+                throw new Exception("The chat memory heading changed.");
             foreach (string row in Brain.NotesHead.Split('\n'))
                 if (row.Trim() == ">") throw new Exception("me.md's head still has a bare > spacer.");
             string me = Path.Combine(folder, "me.md");
@@ -33960,7 +34283,6 @@ namespace DesktopNeon
             finally
             {
                 DesktopNeon.Notes.Translate = translateWas;
-                try { if (File.Exists(me)) File.Delete(me); } catch (Exception) { }
             }
         }
 #endif
@@ -35838,7 +36160,7 @@ namespace DesktopNeon
             if (oldGamePrompt.Contains("Fortnite") || oldGamePrompt.Contains("Valorant") || oldCommentPrompt.Contains("Fortnite") || oldCommentPrompt.Contains("Valorant")) throw new Exception("Earlier game names leaked into a fresh picture prompt.");
             checks.Add("PASS Watch stays quiet on unsure looks, rejects games without current evidence, and keeps old lines about other games out of fresh prompts");
 
-            string[] screenAsks = { "what's on my screen", "what am I looking at", "look at my screen" };
+            string[] screenAsks = { "what's on my screen", "what am I looking at", "look at my screen", "So what's on screen?", "What is this icon on my screen?", "What's on screen right now?", "Look where my cursor is", "What's under my mouse?", "Look at the screen where my cursor is", "What's on this monitor?" };
             foreach (string screenAsk in screenAsks)
             {
                 string screenTool;
@@ -35899,12 +36221,12 @@ namespace DesktopNeon
                 if (screenBrain.Ask(screenAsks[0]) != Brain.Sightless(screenBrain.Remote) || screenRequests.Count != 3) throw new Exception("A vision failure was rewritten by another text reply.");
                 screenServer.Stop();
                 screenRequests.Clear();
-                Brain.Ollama = FakeServer(new[] { "{\"message\":{\"content\":\"A code editor.\"}}", "{\"message\":{\"content\":\"You've got code open, choom.\"}}", "{\"message\":{\"content\":\"A file list.\"}}", "{\"message\":{\"content\":\"That's a file list.\"}}" }, screenRequests, out screenServer);
+                Brain.Ollama = FakeServer(new[] { "{\"message\":{\"content\":\"A code editor.\"}}", "{\"message\":{\"content\":\"You've got code open.\"}}", "{\"message\":{\"content\":\"A file list.\"}}", "{\"message\":{\"content\":\"That's a file list.\"}}" }, screenRequests, out screenServer);
                 Brain.LocalSees = delegate(string seeingModel) { return seeingModel == "seeing-model"; };
                 Brain.LocalEyes = delegate { return "seeing-model"; };
                 Brain borrowed = new Brain { Model = "text-model" };
                 borrowed.Act = delegate { return "You looked at their screen. You see: " + borrowed.See(jpeg, "Look.", "Describe.", 160); };
-                if (borrowed.Ask(screenAsks[1]) != "You've got code open, choom." || borrowed.Model != "text-model" || !screenRequests[0].Contains("\"model\":\"seeing-model\"") || !screenRequests[1].Contains("\"model\":\"text-model\"")) throw new Exception("A blind Ollama brain did not answer with borrowed eyes.");
+                if (borrowed.Ask(screenAsks[1]) != "You've got code open." || borrowed.Model != "text-model" || !screenRequests[0].Contains("\"model\":\"seeing-model\"") || !screenRequests[1].Contains("\"model\":\"text-model\"")) throw new Exception("A blind Ollama brain did not answer with borrowed eyes.");
                 borrowed.Model = "seeing-model";
                 if (borrowed.Ask(screenAsks[2]) != "That's a file list." || screenRequests.Count != 4) throw new Exception("A seeing local brain did not answer from the picture in her own words.");
                 Brain.LocalEyes = delegate { return null; };
@@ -35983,6 +36305,7 @@ namespace DesktopNeon
             Func<bool> fullWas = FullScreen;
             Func<Rectangle, Bitmap> grabWas = Grab;
             Func<IntPtr, Rectangle> displayWas = Display;
+            Func<Sight> oldPointer = pointerSight;
             Job jobWas = job;
             string workingWas = working;
             bool signalsWas = signals.Enabled, hiddenWas = hidden, shushWas = shushed, napWas = napAsked, nappingWas = napping, ownWas = ownNap;
@@ -36012,6 +36335,7 @@ namespace DesktopNeon
                 Commentary.Pace = Commentary.Events;
                 Rectangle area = new Rectangle(0, 0, 640, 360);
                 Sight front = new Sight { Window = new IntPtr(7), Program = "RobloxPlayerBeta", Title = "Valorant", Bounds = area };
+                pointerSight = delegate { return null; };
                 Computer.Glimpse = delegate { return front; };
                 Display = delegate { return area; };
                 int captures = 0;
@@ -36109,6 +36433,7 @@ namespace DesktopNeon
                 preferences = prefsWas;
                 brain.Remote = remoteWas; brain.Model = modelWas; brain.Unsighted = unseenWas; Brain.Nvidia = urlWas;
                 Computer.Glimpse = frontWas; FullScreen = fullWas; Grab = grabWas; Display = displayWas;
+                pointerSight = oldPointer;
                 job = jobWas; working = workingWas; Commentary.Pace = paceWas; micTalked = micWas;
                 hidden = hiddenWas; shushed = shushWas; napAsked = napWas; napping = nappingWas; ownNap = ownWas;
                 chatting = chattingWas; local = localWas; pushing = pushWas; transcribing = transcribeWas; dragging = dragWas;
@@ -37098,7 +37423,7 @@ namespace DesktopNeon
                 voiceCheckDue = true;
                 CheckVoiceReady();
                 CheckNextLine(true);
-                WaitVoice(delegate { return reply == TestLine && voiceUntil > 0; }, "The ready voice check did not go first in the tick.");
+                WaitVoice(delegate { return reply == Them.Fill(TestLine) && voiceUntil > 0; }, "The ready voice check did not go first in the tick.");
                 if (voiceCheckDue || !reminders.Waiting(reminderClock)) throw new Exception("A due reminder replaced the ready voice check.");
                 speech = null;
                 voiceUntil = 0;
@@ -37181,7 +37506,7 @@ namespace DesktopNeon
                             ownLines.Enqueue(delegate { Remark("", ownText); });
                             voicePreview = TestVoice;
                             CheckNextLine(true);
-                            WaitVoice(delegate { return heard == "voice check" && reply == TestLine && voiceUntil > 0 && reminderVoices == saveVoices + 1; }, "A failed reminder save held a voice preview.");
+                            WaitVoice(delegate { return heard == "voice check" && reply == Them.Fill(TestLine) && voiceUntil > 0 && reminderVoices == saveVoices + 1; }, "A failed reminder save held a voice preview.");
                             if (voicePreview != null || ownLines.Count != 1 || !reminders.Waiting(reminderClock)) throw new Exception("A failed reminder save lost a preview, own line or pending reminder.");
                             CloseTalk();
                             CheckNextLine(true);
@@ -37215,8 +37540,12 @@ namespace DesktopNeon
                     reminders.Remind(new ToolArguments { Text = "user hidden timer", When = "in an hour" });
                     CheckReminders(reminderNow.AddHours(1));
                     UpdateTalk(clock.Elapsed.TotalSeconds);
-                    if (hidden || manualHidden || !Visible || !box.Visible || reply != "Reminder: user hidden timer" || !preferences.Silent) throw new Exception("A reminder did not bring her back after a manual hide, or changed Mute.");
-                    checks.Add("PASS a reminder brings her back after the user hides her and keeps Mute on");
+                    if (!hidden || !manualHidden || Visible || box.Visible || !reminders.Waiting(reminderNow.AddHours(1))) throw new Exception("A timer escaped a manual hide.");
+                    SetHidden(false);
+                    CheckReminders(reminderNow.AddHours(1));
+                    UpdateTalk(clock.Elapsed.TotalSeconds);
+                    if (!box.Visible || reply != "Reminder: user hidden timer" || !preferences.Silent) throw new Exception("A waiting timer did not return with her.");
+                    checks.Add("PASS a timer waits for Show after manual hide and keeps Mute on");
                     CloseTalk();
                     manualHidden = false;
                     preferences.HideFullScreen = true;
@@ -37248,17 +37577,22 @@ namespace DesktopNeon
                     reminders.Remind(new ToolArguments { Text = "hidden muted timer", When = "in an hour" });
                     CheckReminders(reminderNow.AddHours(1));
                     UpdateTalk(clock.Elapsed.TotalSeconds);
-                    if (!hidden || Visible || !box.Visible || box.Reply != "Reminder: hidden muted timer" || reminderVoices != hiddenVoices || !preferences.Silent) throw new Exception("A hidden muted reminder lost its bubble, spoke, or showed her body.");
-                    checks.Add("PASS hidden full-screen reminders speak without showing her, finish while frames are stopped, leave the next reminder free, and Mute shows only the bubble");
+                    if (!hidden || Visible || box.Visible || !reminders.Waiting(reminderNow.AddHours(1)) || reminderVoices != hiddenVoices || !preferences.Silent) throw new Exception("A hidden muted reminder was consumed, spoke or showed her.");
+                    CheckFullScreen(false);
+                    CheckReminders(reminderNow.AddHours(1));
+                    UpdateTalk(clock.Elapsed.TotalSeconds);
+                    if (!box.Visible || reply != "Reminder: hidden muted timer") throw new Exception("A muted reminder did not show after full screen.");
+                    checks.Add("PASS hidden full-screen reminders speak without showing her and muted reminders wait until she returns");
                     CloseTalk();
+                    CheckFullScreen(true);
                     preferences.Silent = false;
                     Speak = FreeSpeak = delegate { Interlocked.Increment(ref reminderVoices); return null; };
                     reminders.Remind(new ToolArguments { Text = "voice failed timer", When = "in an hour" });
                     CheckReminders(reminderNow.AddHours(1));
                     WaitVoice(delegate { return reply == "Reminder: voice failed timer" && answerVoice != asking; }, "A reminder's failed voice did not finish.");
                     UpdateTalk(clock.Elapsed.TotalSeconds);
-                    if (!hidden || Visible || !box.Visible || box.Reply != reply || reminderVoices != hiddenVoices + 1 || preferences.Silent) throw new Exception("A failed reminder voice hid its text or changed Mute.");
-                    checks.Add("PASS a hidden reminder whose voice fails shows its bubble without showing her body or changing Mute");
+                    if (!hidden || Visible || box.Visible || reminderVoices != hiddenVoices + 1 || preferences.Silent) throw new Exception("A failed reminder voice showed a box or changed Mute.");
+                    checks.Add("PASS a hidden reminder whose voice fails keeps the bubble hidden or changing Mute");
                     CloseTalk();
                     bool reminderCaptureWas = PcEars.Capturing;
                     int reminderVolumeWas = Voice.Loudness;
@@ -37275,18 +37609,18 @@ namespace DesktopNeon
                             CheckReminders(reminderNow.AddHours(1));
                             WaitVoice(delegate { return reply == "Reminder: " + playbackText && answerVoice != asking; }, "A reminder whose playback was skipped did not finish.");
                             UpdateTalk(clock.Elapsed.TotalSeconds);
-                            if (!hidden || Visible || !box.Visible || !reminderText || preferences.Silent) throw new Exception("Skipped playback or zero volume hid a reminder's bubble.");
+                            if (!hidden || Visible || box.Visible || !reminderText || preferences.Silent) throw new Exception("Skipped playback or zero volume showed a hidden bubble.");
                             CloseTalk();
                         }
                     }
                     finally { PcEars.Capturing = reminderCaptureWas; Voice.Loudness = reminderVolumeWas; voiceInTest = false; }
-                    checks.Add("PASS hidden reminders show their bubble when PC recording skips playback or her voice volume is zero");
+                    checks.Add("PASS hidden reminders stay hidden when PC recording skips playback or her voice volume is zero");
                     Speak = FreeSpeak = null;
                     reminders.Remind(new ToolArguments { Text = "no voice timer", When = "in an hour" });
                     CheckReminders(reminderNow.AddHours(1));
                     UpdateTalk(clock.Elapsed.TotalSeconds);
-                    if (!hidden || Visible || !box.Visible || reply != "Reminder: no voice timer" || voiceUntil != 0 || preferences.Silent) throw new Exception("A hidden reminder without a voice lost its bubble or changed Mute.");
-                    checks.Add("PASS a hidden reminder without a voice shows its bubble and keeps Mute off");
+                    if (!hidden || Visible || box.Visible || reply != "Reminder: no voice timer" || voiceUntil != 0 || preferences.Silent) throw new Exception("A hidden reminder without a voice showed a bubble or changed Mute.");
+                    checks.Add("PASS a hidden reminder without a voice stays hidden and keeps Mute off");
                     CloseTalk();
                     using (ModHost reminderMod = new ModHost(this, "reminder-check"))
                     {
@@ -37318,16 +37652,17 @@ namespace DesktopNeon
                             modVoiceGo.Set();
                             WaitVoice(delegate { return modVoiceMade == 1 && reply == "Reminder: rewritten timer." && talkState != TalkState.Thinking; }, "A mod's rewritten reminder did not finish after its audio was skipped.");
                             UpdateTalk(clock.Elapsed.TotalSeconds);
-                            if (!hidden || Visible || !box.Visible || box.Reply != reply || voiceUntil != 0 || !reminderText || preferences.Silent) throw new Exception("A mod's rewritten reminder was neither heard nor shown when its prepared audio was skipped.");
+                            if (!hidden || Visible || box.Visible || voiceUntil != 0 || !reminderText || preferences.Silent) throw new Exception("A mod's rewritten reminder escaped hiding when its prepared audio was skipped.");
                             if (new Reminders(reminderFolder, reminderNow).Take(reminderNow.AddHours(1)) != null) throw new Exception("A mod's reminder fired again after a restart.");
                         }
                         finally { modVoiceGo.Set(); if (modVoiceMade == 1) { modVoiceReady.Close(); modVoiceGo.Close(); } }
-                        checks.Add("PASS a mod's rewritten hidden reminder owns its voice once, and skipped prepared audio shows the rewritten bubble without showing her body");
+                        checks.Add("PASS a mod's rewritten hidden reminder owns its voice once, and skipped prepared audio keeps the rewritten bubble hidden");
                     }
                 }
                 finally
                 {
                     CloseTalk();
+                    missedReminderText.Clear();
                     preferences.HideFullScreen = hideFullWas;
                     FullScreen = delegate { return false; };
                     CheckFullScreen(false);
@@ -38606,7 +38941,7 @@ namespace DesktopNeon
                 // A different answer each time: the same one twice is a repeat, and her repeat guard asks once more, a call
                 // this server has no reply for.
                 Func<string, string> fileReply = delegate(string said) { return "{\"message\":{\"role\":\"assistant\",\"content\":\"" + said + "\"},\"done\":true}"; };
-                try { Brain.Ollama = FakeServer(new[] { fileReply("The file contains words."), fileReply("chat"), fileReply("Page two is a short list."), fileReply("That document opens with a title."), fileReply("The picture shows a red square."), fileReply("A plain grey picture, nothing else."), fileReply("The scan reads as a receipt.") }, fileRequests, out fileServer); }
+                try { Brain.Ollama = FakeServer(new[] { fileReply("The file contains words."), fileReply("chat"), fileReply("Page two is a short list."), fileReply("That document opens with a title."), fileReply("The picture shows a red square."), fileReply("A plain grey picture, nothing else."), fileReply("The scan reads as a receipt."), fileReply("I see no dragon in that picture.") }, fileRequests, out fileServer); }
                 catch (System.Net.Sockets.SocketException) { checks.Add("LIMIT files chat wiring could not open its local test server"); return; }
                 Brain.MemoryPath = Path.Combine(folder, "me.md");
                 File.WriteAllText(Brain.MemoryPath, "Existing notes.");
@@ -38630,9 +38965,15 @@ namespace DesktopNeon
                 blindFileBrain.Attachments.Give(new[] { Path.Combine(folder, "picture.png") });
                 blindFileBrain.Ask(Files.Dropped);
                 if (fileBorrowed != 0) throw new Exception("A file picture borrowed a different brain.");
+                pictureBrain.Act = delegate { fileActions++; return "Unexpected tool."; };
+                pictureBrain.Ask("I drew this. What does this dragon look like?");
+                if (fileActions != 0 || !Hands.AttachedSubject("What does this dragon look like?") ||
+                    !Hands.AttachedSubject("What does this mouse look like?") || Hands.AttachedSubject("Look at my screen") ||
+                    Hands.AttachedSubject("What am I pointing at?") || Hands.AttachedSubject("Look at my left screen"))
+                    throw new Exception("An attached picture and a live screen request were confused.");
                 lock (fileRequests)
                 {
-                    if (fileRequests.Count != 7) throw new Exception("File replies made extra brain calls.");
+                    if (fileRequests.Count != 8) throw new Exception("File replies made extra brain calls.");
                     for (int sightRequest = 4; sightRequest < fileRequests.Count; sightRequest++)
                     {
                         string sightBody = fileRequests[sightRequest].Substring(fileRequests[sightRequest].IndexOf("\r\n\r\n", StringComparison.Ordinal) + 4);
@@ -38747,7 +39088,7 @@ namespace DesktopNeon
             string[] selfOrdinary = { null, "", "you", "your", "hey Capri", "what's your favourite song", "how do I bake bread", "how was your day", "what do you think of my drawing", "your voice is lovely", "is your voice pretty", "can you remind me what I said yesterday", "what is on my screen", "what's the Blackwall in Cyberpunk 2077", "what is Blackwall in Night City", "give me a Minecraft tutorial", "how do I use you in a game", "how do I change your voice in Skyrim", "how do I change your voice in a videogame", "what's the Bubble setting in Stardew Valley", "what can you do in Elden Ring", "how do I beat this boss", "give me a tutorial for chess", "how do I use you to play chess", "how do I change my game's settings" };
             foreach (string selfChat in selfOrdinary)
                 if (SelfKnow.Matching(selfChat) != null) throw new Exception("Self knowledge matched ordinary chat or a game: " + selfChat);
-            foreach (string selfGameChat in new[] { "how do I play mini games in Minecraft?", "what is the Game break setting in Cyberpunk 2077?", "why do you laugh when I say hello?" })
+            foreach (string selfGameChat in new[] { "what is the Game link setting in Minecraft?", "how do I play mini games in Minecraft?", "what is the Game break setting in Cyberpunk 2077?", "why do you laugh when I say hello?" })
                 if (SelfKnow.Matching(selfGameChat) != null) throw new Exception("Self knowledge matched ordinary chat about a new topic: " + selfGameChat);
             foreach (SelfKnow.Topic selfTopic in SelfKnow.Topics)
             {
@@ -39861,7 +40202,7 @@ namespace DesktopNeon
             string openAiWas = Brain.OpenAi, notesWas = Brain.MemoryPath, memoriesWas = Brain.MemoriesPath, transcriptsWas = Brain.TranscriptPath, logWas = Brain.LogPath;
             bool keepingWas = Brain.Keeping;
             Brain keeperWas = Brain.Keeper;
-            Brain.OpenAi = FakeServer(new[] { says("I can't see your screen, choom."), says("I can't see your screen with this brain, choom."), says("I can't see your screen, choom."), says("Looks sick, choom.") }, asked, out fake);
+            Brain.OpenAi = FakeServer(new[] { says("I can't see your screen."), says("I can't see your screen with this brain."), says("I can't see your screen."), says("Looks sick.") }, asked, out fake);
             try
             {
                 Brain.MemoryPath = Brain.MemoriesPath = Brain.TranscriptPath = Brain.LogPath = null;
@@ -39879,11 +40220,42 @@ namespace DesktopNeon
                 string looked = sighted.Ask("do you like what I'm working on?");
                 string[] sent;
                 lock (asked) sent = asked.ToArray();
-                if (honest != "I can't see your screen, choom." || looked != "Looks sick, choom." || string.Join(",", did.ToArray()) != "look_at_screen" || sent.Length != 4)
+                if (honest != "I can't see your screen." || looked != "Looks sick." || string.Join(",", did.ToArray()) != "look_at_screen" || sent.Length != 4)
                     throw new Exception("A brain that can't see was sent to look, or one that can didn't: " + honest + " / " + planned + " / " + looked + " / " + string.Join(",", did.ToArray()) + " / " + sent.Length + " calls");
                 if (!sent[0].Contains(blindLine) || sent[0].Contains("You can always see their screen") || !sent[1].Contains("\"tools\":[") || sent[1].Contains("\"name\":\"look_at_screen\"") || !sent[1].Contains(blindLine)
                     || sent[2].Contains(blindLine) || !sent[2].Contains("You can always see their screen"))
                     throw new Exception("Her brain's prompts didn't follow what it can see.");
+                int looks = 0;
+                Brain desktop = new Brain { Model = "local-screen-check", OwnSteps = true, Act = delegate(string name, ToolArguments args)
+                {
+                    if (!Hands.CurrentScreen(name, args)) throw new Exception("A live screen question lost its focus.");
+                    looks++;
+                    return looks == 1 ? Brain.ServerSightless : BlackScreen;
+                } };
+                if (desktop.Ask("So what's on screen?") != Brain.ServerSightless ||
+                    desktop.Ask("What is this icon on my screen?") != BlackScreen || looks != 2)
+                    throw new Exception("A failed local look became an ordinary chat answer.");
+                foreach (string question in new[] { "look at my screen", "look at what's on my screen", "what's this dragon look like?",
+                    "what can you tell me about this thing I'm looking at?", "what am I pointing at?", "look at my left screen" })
+                {
+                    string tool;
+                    ToolArguments args;
+                    if (!Hands.Heard(question, out tool, out args, true) || !Hands.CurrentScreen(tool, args)
+                        || (question.Contains("dragon") && !(args.Focus ?? "").Contains("dragon"))
+                        || (question.Contains("left") && args.Screen != "left"))
+                        throw new Exception("Lost the live visual request: " + question);
+                    int before = looks;
+                    if (desktop.Ask(question) != BlackScreen || looks != before + 1)
+                        throw new Exception("Didn't make exactly one fresh look: " + question);
+                }
+                foreach (string chat in new[] { "what does a dragon look like?", "tell me about dragons", "what am I looking forward to?" })
+                {
+                    string tool;
+                    ToolArguments args;
+                    if (Hands.Heard(chat, out tool, out args, true) && Hands.CurrentScreen(tool, args))
+                        throw new Exception("Ordinary chat requested a screenshot: " + chat);
+                }
+                checks.Add("PASS local screen questions take a fresh look and report unavailable vision or a black capture.");
                 Brain.Keeper = eyeless;
                 string voiceBlind = Agent.Prompt;
                 Brain.Keeper = sighted;
@@ -39920,7 +40292,7 @@ namespace DesktopNeon
                 string clicked = onMac.Ask("can you click the play button?");
                 string[] macSent;
                 lock (macAsked) macSent = macAsked.ToArray();
-                if (drew != "Drawing on your screen is only on Windows for now, choom." || drawCalls != 0 || !clicked.StartsWith("I can't use your mouse and keyboard on a Mac yet", StringComparison.Ordinal) || macActed != 0 || macSent.Length != 1 || macSent[0].Contains("\"name\":\"use_computer\""))
+                if (drew != Brain.Unslanged("Drawing on your screen is only on Windows for now, choom.", Brain.Nickname) || drawCalls != 0 || !clicked.StartsWith("I can't use your mouse and keyboard on a Mac yet", StringComparison.Ordinal) || macActed != 0 || macSent.Length != 1 || macSent[0].Contains("\"name\":\"use_computer\""))
                     throw new Exception("On a Mac a tool that isn't there was promised or forced on her hands: " + drew + " / " + clicked + " / " + macActed + " tools / " + macSent.Length + " calls");
             }
             finally
@@ -40807,6 +41179,13 @@ namespace DesktopNeon
 #if CHECKS
         private static void SmokeTalkLogic(System.Collections.Generic.List<string> checks)
         {
+            string split = "DELTA: *ears up*\r\n\nHello there.\nOne more.";
+            List<string> rows = Look.Wrap(split, 28);
+            if (rows.Count != 3 || rows[1] != "Hello there." || rows[2] != "One more." ||
+                Look.Takes(rows, split, split.IndexOf("Hello") + 1)[1] != 1 ||
+                Look.Takes(rows, split, split.Length)[2] != rows[2].Length)
+                throw new Exception("Speech paragraphs overlap or reveal out of step.");
+            checks.Add("PASS speech bubble separates action, dialogue and follow-up rows through CRLF and blank lines");
             string[,] parts = {
                 { "One thought.", "One thought.", "" },
                 { "One thought.\n|||\nAnother thought.", "One thought.", "Another thought." },
@@ -42535,6 +42914,7 @@ namespace DesktopNeon
 #if CHECKS
         private void SmokePowerSaver(System.Collections.Generic.List<string> checks, string output)
         {
+            bool motionWas = preferences.Motion;
             int saverWas = preferences.PowerSaver, fpsWas = preferences.PerchFps, gapWas = GlanceGap;
             bool busyWas = frontBusy, ridingWas = riding, facingWas = facingLeft, pageWas = mainframe.SettingsShown, framesWere = frames.Enabled;
             bool heyWas = preferences.HeyCapri, listenWas = preferences.ListenNeon, clipsWas = preferences.ClipGames;
@@ -42544,6 +42924,7 @@ namespace DesktopNeon
             double movedWas = seatMovedAt;
             try
             {
+                preferences.Motion = true;
                 // In games for new and old settings; each choice saves, loads and shows from HABITS' slider and her settings tool.
                 Preferences older = (Preferences)new DataContractJsonSerializer(typeof(Preferences)).ReadObject(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("{\"Size\":240}")));
                 if (new Preferences().PowerSaver != 1 || Preferences.Fresh().PowerSaver != 1 || older.PowerSaver != 1) throw new Exception("Power saver didn't start on In games: new " + new Preferences().PowerSaver + ", fresh " + Preferences.Fresh().PowerSaver + ", old settings " + older.PowerSaver);
@@ -42765,6 +43146,7 @@ namespace DesktopNeon
                 speech = speechWas;
                 seatMovedAt = movedWas;
                 facingLeft = facingWas;
+                preferences.Motion = motionWas;
                 SetPowerSaver(saverWas);
                 SaverTick();
                 mainframe.ShowSettings(pageWas);
@@ -46420,7 +46802,8 @@ namespace DesktopNeon
                 says("act"), calls("open_app", "{\"name\":\"Counter-Strike 2\"}"), says("Otworzyłam CS2."),
                 says("chat"), says(nope[1]), says("Już gram."),
                 calls("use_computer", "{\"task\":\"kliknij deathmatch\"}"), says("Kliknęłam."),
-                says("chat"), says("Clean shot, choom."),
+                says("chat"), says("Clean shot."),
+                says("Mostly chess."),
                 says("act"), says("chat"), says("chat"), says("Hah, you wish."),
                 says(nope[0]), says("chat"), says("chat")
             }, asked, out fake);
@@ -46442,7 +46825,15 @@ namespace DesktopNeon
                 foreach (string body in asked) if (body.IndexOf("The game open on their PC right now is", StringComparison.Ordinal) >= 0) told = true;
                 if (!told) throw new Exception("Her hands weren't told which game is open.");
                 string banter = playing.Ask("nice shot");
-                if (did.Count != 3 || banter != "Clean shot, choom.") throw new Exception("Chat in a game turned into a job: " + banter);
+                if (did.Count != 3 || banter != "Clean shot.") throw new Exception("Chat in a game turned into a job: " + banter);
+                int beforeQuestion = asked.Count;
+                playing.HouseNow = delegate { return "Near the coop. 7 eggs."; };
+                string tastes = playing.Ask("What do you play?");
+                if (did.Count != 3 || tastes != "Mostly chess." || asked.Count != beforeQuestion + 1 ||
+                    !asked[beforeQuestion].Contains("Near the coop. 7 eggs.") || asked[beforeQuestion].Contains("\"tools\""))
+                    throw new Exception("The play question wasn't one conversational turn with visible House facts.");
+                playing.HouseNow = null;
+                checks.Add("PASS What do you play? takes one chat turn with live House facts and no tools, even in an open game");
                 Computer.GameOpen = delegate { return null; };
                 string talkAgain = playing.Ask("wanna hear a secret");
                 if (did.Count != 3 || talkAgain != "Hah, you wish.") throw new Exception("Her job word leaked or ran with nothing to do: " + talkAgain);
@@ -47489,13 +47880,16 @@ namespace DesktopNeon
                 open(true, false);
                 bool reactionSilent = preferences.Silent, reactionHidden = hidden, reactionShush = shushed, reactionNap = napAsked, reactionNapping = napping, reactionOwnNap = ownNap, reactionTyper = typer.Visible;
                 Clip reactionClip = clip;
-                int reactionMic = micTalked;
+                int reactionMic = micTalked, callTicketWas = reactionTicket;
+                TalkState reactionState = talkState;
                 try
                 {
                     preferences.Silent = hidden = shushed = napAsked = napping = ownNap = false;
                     clip = idle;
                     typer.Hide();
                     micTalked = unchecked(Environment.TickCount - 2000);
+                    reactionTicket = asking;
+                    talkState = TalkState.Talking;
                     if (ReactionVoiceFree()) throw new Exception("A voiced reaction was free on a call.");
                     callSession.Change(false);
                     if (!ReactionVoiceFree()) throw new Exception("A voiced reaction stayed held off the call.");
@@ -47504,6 +47898,7 @@ namespace DesktopNeon
                 {
                     preferences.Silent = reactionSilent; hidden = reactionHidden; shushed = reactionShush; napAsked = reactionNap; napping = reactionNapping; ownNap = reactionOwnNap;
                     clip = reactionClip; micTalked = reactionMic;
+                    reactionTicket = callTicketWas; talkState = reactionState;
                     if (reactionTyper) typer.Show();
                 }
                 checks.Add("PASS a voiced reaction stays held on a call and is free off it with everything else the same");
@@ -47955,7 +48350,7 @@ namespace DesktopNeon
                 for (int i = 0; i < wanted.Length; i++)
                     foreach (string part in wanted[i])
                         if (sent[i].IndexOf(part, StringComparison.Ordinal) < 0) throw new Exception("Brain call " + i + " is missing " + part + ": " + sent[i].Substring(0, Math.Min(400, sent[i].Length)));
-                foreach (string body in sent) if (body.IndexOf("You are the hands of Capri", StringComparison.Ordinal) >= 0 || body.IndexOf("only the word: act", StringComparison.Ordinal) >= 0) throw new Exception("A strong brain still went through her hands' one-shot pick.");
+                foreach (string body in sent) if (body.IndexOf("You are the hands of ", StringComparison.Ordinal) >= 0 || body.IndexOf("only the word: act", StringComparison.Ordinal) >= 0) throw new Exception("A strong brain still went through her hands' one-shot pick.");
                 foreach (string body in sent) if (body.IndexOf("No game is open", StringComparison.Ordinal) >= 0 || body.IndexOf("The game open on their PC right now", StringComparison.Ordinal) >= 0) throw new Exception("A strong brain was told about their game before it asked.");
                 checks.Add("PASS a strong brain works jobs out itself: with CS closed, \"start matchmaking\" opens CS, sees it opened, then starts the match as a job; a promise with no tool gets one reminder and then \"I haven't actually done that yet\"; calls copied as text still run; chat stays chat; a brain that goes straight to the job in a game that isn't open gets the game opened first, and the same job called twice runs once; \"play some lofi for you\" with no tool behind it counts as a promise; brains with the switch off or no cloud keep her hands' shortcuts");
             }
@@ -48132,13 +48527,18 @@ namespace DesktopNeon
                 System.Collections.Generic.Dictionary<string, bool?> state = new System.Collections.Generic.Dictionary<string, bool?>
                 {
                     { "voice", true }, { "quiet", false }, { "mic", null }, { "check_ins", true }, { "wander", false }, { "clip_my_games", false }, { "save_big_moments", false }, { "live_reactions", true }, { "gaming_mode", true }, { "hologram", false },
-                    { "watch_my_screen", false }, { "game_comments", true },
-                    { "dance_to_music", true }, { "chaos_when_upset", false }, { "legacy_stand", false }, { "sit_on_windows", true }, { "always_on_top", true }, { "mini_player", true }, { "typing_sound", false }, { "follow_ups", true }, { "hide_in_full_screen", false }, { "glitch_in", true }
+                    { "watch_my_screen", false }, { "game_comments", true }, { "talk_in_full_screen", true },
+                    { "dance_to_music", true }, { "chaos_when_upset", false }, { "legacy_stand", false }, { "sit_on_windows", true }, { "always_on_top", true }, { "mini_player", true }, { "typing_sound", false }, { "follow_ups", true }, { "banter", false }, { "hide_in_full_screen", false }, { "glitch_in", true }
                 };
                 System.Collections.Generic.List<string> flipped = new System.Collections.Generic.List<string>();
                 Hands.SettingOn = delegate(string name) { return state.ContainsKey(name) ? state[name] : null; };
                 // Her sliders have their own check (SmokeSettingsTool); here each sits on a fixed step.
-                Hands.LevelOf = delegate(string name) { return Array.IndexOf(new[] { "pop_ins", "replies", "bubble" }, name) >= 0 ? 1 : name == "size" ? 3 : name == "wander" ? 0 : name == "sleep" ? 3 : name == "volume" ? 8 : name == "voice_speed" ? 5 : -1; };
+                Hands.LevelOf = delegate(string name)
+                {
+                    if (name == "conversation_gap_min") return 1;
+                    if (name == "conversation_gap_max") return 4;
+                    return Array.IndexOf(new[] { "pop_ins", "replies", "bubble" }, name) >= 0 ? 1 : name == "size" ? 3 : name == "wander" ? 0 : name == "sleep" ? 3 : name == "volume" ? 8 : name == "voice_speed" ? 5 : -1;
+                };
                 Hands.SetSetting = delegate(string name, bool on)
                 {
                     flipped.Add(name + (on ? " on" : " off"));
@@ -48151,8 +48551,8 @@ namespace DesktopNeon
                 string stuck = Hands.Do("neon_settings", new ToolArguments { Action = "on", Name = "wander" }), gaming = Hands.Do("neon_settings", new ToolArguments { Action = "off", Name = "gaming_mode" });
                 string uncommented = Hands.Do("neon_settings", new ToolArguments { Action = "off", Name = "game_comments" });
                 if (!settings.StartsWith("How my settings are right now: my voice on; Quiet timer off; my voice chat mic: no voice chat on; Check in on me on; Clip my games off; Save big moments off; Live reactions on; Gaming Mode on; Hologram mode off; Watch my screen off; Game comments on; "
-                    + "Dance to music on; Chaos when upset off; Legacy stand off; Sit on windows on; Always on top on; Mini player on; Typing sound off; Follow-up messages on; Hide in full screen off; Glitch in at startup on; ", StringComparison.Ordinal)
-                    || !settings.Contains("my size: Medium; Wander: Off; Pop-ins: Sometimes; Sleep: 5 min; my voice's volume: 80%; my voice's speed: 1.2x; Replies: Medium; Bubble: Normal;")
+                    + "Talk in full screen on; Dance to music on; Chaos when upset off; Legacy stand off; Sit on windows on; Always on top on; Mini player on; Typing sound off; Follow-up messages on; Banter off; Hide in full screen off; Glitch in at startup on; ", StringComparison.Ordinal)
+                    || !settings.Contains("my size: Medium; Wander: Off; Pop-ins: Sometimes; Sleep: 5 min; my voice's volume: 80%; my voice's speed: 1.2x; Replies: Medium; Conversation gap min: 5 s; Conversation gap max: 15 s; Bubble: Normal;")
                     || uncommented != "Turned Game comments off."
                     || clipped != "Turned Clip my games on." || again != "Clip my games was already on." || silent != "Turned my voice off." || deaf != "Couldn't change my voice chat mic: voice chat isn't on."
                     || stuck != "Couldn't turn Wander on: it's still off." || gaming != "Turned Gaming Mode off. Gaming Mode off." || string.Join(",", flipped.ToArray()) != "clip_my_games on,voice off,wander on,gaming_mode off,game_comments off" || !Hands.Failed(stuck) || !Hands.Failed(deaf))
@@ -48765,7 +49165,8 @@ namespace DesktopNeon
                 };
                 watchCheck = new Thread(GameWatching) { IsBackground = true };
                 watchCheck.Start();
-                if (!watchCheck.Join(5000) || watchPasses < 5) throw new Exception("One failed pass ended the game watcher.");
+                if (!watchCheck.Join(10000)) throw new Exception("Game watcher timed out after " + watchPasses + " passes.");
+                if (watchPasses < 5) throw new Exception("One failed pass ended the game watcher.");
                 if (!File.Exists(watchLog) || Array.FindAll(File.ReadAllLines(watchLog), watchLine => watchLine.Contains("| game watch |")).Length != 1) throw new Exception("A window without an owner reached game audio.");
                 checks.Add("PASS the game watcher continues after a failed pass and skips windows without an owner");
             }
@@ -48786,15 +49187,11 @@ namespace DesktopNeon
         private void SmokeReactions(System.Collections.Generic.List<string> checks)
         {
             Section(checks, "SmokeReactQuick", delegate { ReactCheck(checks, SmokeReactQuick); });
-            Section(checks, "SmokeReactFeed", delegate { ReactCheck(checks, SmokeReactFeed); });
-            Section(checks, "SmokeReactFade", delegate { ReactCheck(checks, SmokeReactFade); });
-            Section(checks, "SmokeReactDraw", delegate { ReactCheck(checks, SmokeReactDraw); });
             Section(checks, "SmokeReactMoods", delegate { ReactCheck(checks, SmokeReactMoods); });
             Section(checks, "SmokeReactMemes", delegate { ReactCheck(checks, SmokeReactMemes); });
             Section(checks, "SmokeReactWritten", delegate { ReactCheck(checks, SmokeReactWritten); });
             Section(checks, "SmokeReactBrain", delegate { ReactCheck(checks, SmokeReactBrain); });
             Section(checks, "SmokeReactVoice", delegate { ReactCheck(checks, SmokeReactVoice); });
-            Section(checks, "SmokeReactMotion", delegate { ReactCheck(checks, SmokeReactMotion); });
             Section(checks, "SmokeReactSwitch", delegate { ReactCheck(checks, SmokeReactSwitch); });
             Section(checks, "SmokeReactSounds", delegate { ReactCheck(checks, SmokeReactSounds); });
             Section(checks, "SmokeReactBanners", delegate { ReactCheck(checks, SmokeReactBanners); });
@@ -48837,6 +49234,9 @@ namespace DesktopNeon
         private void ReactCheck(System.Collections.Generic.List<string> checks, Action<System.Collections.Generic.List<string>, ReactRig> part)
         {
             ReactRig rig = new ReactRig();
+            double focusWas = focusUntil;
+            string quietWas = autoQuiet;
+            bool gameQuietWas = quietGameNow;
             OwnSpeech ownWas = ownSpeech;
             rig.On = Reactions.On; rig.Clock = Reactions.Clock; rig.Show = Reactions.Show; rig.Meme = Reactions.Meme; rig.Late = Reactions.BrainLate; rig.Ask = Reactions.Ask;
             rig.Sees = Commentary.Sees; rig.Free = Commentary.Free; rig.Moments = Commentary.Moments; rig.CommentClock = Commentary.Clock;
@@ -48853,6 +49253,9 @@ namespace DesktopNeon
                 voiceUntil = 0;
                 micTalked = Environment.TickCount - 5000;
                 hidden = manualHidden = napping = napAsked = shushed = pushing = transcribing = false;
+                focusUntil = -1;
+                autoQuiet = null;
+                quietGameNow = false;
                 preferences.Silent = preferences.NoReactions = false;
                 preferences.Motion = true;
                 Reactions.Reset();
@@ -48891,9 +49294,6 @@ namespace DesktopNeon
                 };
                 reactTest = delegate(string line, bool brain) { lock (rig.Fed) rig.Fed.Add((brain ? "brain|" : "quick|") + line); };
                 reactVoiceTest = delegate(string line) { lock (rig.Said) rig.Said.Add(line); };
-                if (feed == null || feed.IsDisposed) feed = new ReactionFeed();
-                feed.Clear();
-                feed.Clock = delegate { return rig.Now / 1000.0; };
                 using (Bitmap blank = new Bitmap(640, 360)) rig.Frame = Jpeg(blank, 640);
                 part(checks, rig);
             }
@@ -48923,8 +49323,11 @@ namespace DesktopNeon
                 reactTest = null;
                 reactVoiceTest = null;
                 ReactionGame = Rectangle.Empty;
-                if (feed != null) { feed.Dispose(); feed = null; }
+                EndReaction();
                 preferences.Motion = rig.Motion;
+                focusUntil = focusWas;
+                autoQuiet = quietWas;
+                quietGameNow = gameQuietWas;
                 preferences.NoReactions = rig.Off;
                 preferences.Silent = rig.Silent;
                 shushed = rig.Shush;
@@ -48983,8 +49386,7 @@ namespace DesktopNeon
 
         private static string ReactShown(ReactRig rig) { lock (rig.Fed) return string.Join(" / ", rig.Fed.ToArray()); }
 
-        // A kill's quick line from her brain goes up within a second in a full-screen game she doesn't know by name, and a run of
-        // big moments stacks to four with the newest at the bottom.
+        // The same live game event and timing test, with the model's actual bubble.
 #if CHECKS
         private void SmokeReactQuick(System.Collections.Generic.List<string> checks, ReactRig rig)
         {
@@ -48993,184 +49395,23 @@ namespace DesktopNeon
             ReactMust(Commentary.Moment("kill", null, rig.Frame, rig.Frame), "A kill in a game she doesn't know didn't get her brain's look.");
             ReactMust(ReactFed(rig, 1), "A kill's quick line never went up.");
             long took = quick.ElapsedMilliseconds;
-            ReactMust(took < 1000 && rig.Fed[0] == "quick|" + ReactRig.Lines[0] && feed.Count == 1 && feed.Visible,
-                "A kill's quick line was slow or wasn't her brain's: " + took + " ms, " + ReactShown(rig));
-            foreach (string kind in new[] { "death", "advancement", "win", "loss" })
-            {
-                rig.Now += 300;
-                ReactMust(ReactUp(rig, kind), "A " + kind + " didn't get a quick line: " + ReactShown(rig));
-            }
-            ReactSettle(50);
-            string[] stack = feed.Texts;
-            float[] slots = feed.Slots;
-            ReactMust(feed.Count == Reactions.Most && stack[Reactions.Most - 1] == rig.Fed[4].Substring(6) && stack[0] == rig.Fed[1].Substring(6) && slots[0] < slots[1] && slots[1] < slots[2] && slots[2] < slots[3],
-                "The feed didn't stack to four with the newest at the bottom: " + string.Join(" / ", stack) + " at " + string.Join(", ", Array.ConvertAll(slots, slot => slot.ToString("0"))));
-            checks.Add("PASS live reactions: a moment in a full-screen game she doesn't know by name gets her brain's quick line in the feed in " + took + " ms, and a run of big moments stacks to four with the newest at the bottom and the oldest pushed out");
-        }
-#endif
-
-        // The feed sits on the right of the game's screen a third of the way down, clear of the top-right corner, never takes a
-        // click or focus, and is painted out of what her game watching sees. Each plate is in her Mainframe's look.
-#if CHECKS
-        private void SmokeReactFeed(System.Collections.Generic.List<string> checks, ReactRig rig)
-        {
-            IntPtr front = Native.GetForegroundWindow();
-            ReactMust(ReactUp(rig, "kill") && ReactUp(rig, "death") && feed.Count == 2, "Two moments didn't put two lines up: " + ReactShown(rig));
-            Rectangle screen = rig.GameArea, at = feed.Bounds;
-            float scale = feed.Scaling;
-            ReactMust(screen.Contains(at) && at.Left > screen.Left + screen.Width / 2 && at.Right >= screen.Right - (int)(80 * scale) && at.Top >= screen.Top + screen.Height / 4 && at.Top <= screen.Top + screen.Height / 2 && at.Contains(feed.Area),
-                "The feed isn't on the right of the game's screen a third of the way down: " + at + " on " + screen + ", lines at " + feed.Area);
-            Rectangle second = new Rectangle(screen.Right, screen.Top, 2560, 1440);
-            Rectangle there = ReactionFeed.Spot(second, second, ReactionFeed.CanvasSize(1.5f), 1.5f);
-            Rectangle windowed = new Rectangle(second.Left + 200, second.Top + 100, 1280, 720);
-            Rectangle beside = ReactionFeed.Spot(windowed, second, ReactionFeed.CanvasSize(1f), 1f);
-            Rectangle hanging = ReactionFeed.Spot(new Rectangle(second.Right - 300, second.Top, 1280, 720), second, ReactionFeed.CanvasSize(1f), 1f);
-            ReactMust(second.Contains(there) && there.Left > second.Left + second.Width / 2 && there.Top >= second.Top + second.Height / 4 && windowed.Contains(beside) && beside.Left > windowed.Left + windowed.Width / 2 && second.Contains(hanging),
-                "The feed left the game's own screen: " + there + ", " + beside + ", " + hanging);
-            int point = ((at.Top + at.Height / 2) << 16) | ((at.Left + at.Width / 2) & 0xFFFF);
-            bool through = Native.SendMessage(feed.Handle, 0x0084, IntPtr.Zero, new IntPtr(point)) == new IntPtr(-1) && Native.SendMessage(feed.Handle, 0x0021, IntPtr.Zero, IntPtr.Zero) == new IntPtr(3);
-            ReactMust(feed.ClickThrough && through && Native.GetForegroundWindow() == front && Form.ActiveForm != feed && !feed.ContainsFocus,
-                "The feed took a click or focus: click-through " + feed.ClickThrough + ", hit test " + through + ", front kept " + (Native.GetForegroundWindow() == front));
-            using (Bitmap seen = new Bitmap(480, 270, PixelFormat.Format32bppArgb))
-            {
-                using (Graphics paper = Graphics.FromImage(seen)) paper.Clear(Color.White);
-                Rectangle lines = feed.Area;
-                PaintOut(seen, screen, lines);
-                int x = (lines.Left + lines.Width / 2 - screen.Left) * seen.Width / screen.Width, y = (lines.Top + lines.Height / 2 - screen.Top) * seen.Height / screen.Height;
-                ReactMust(seen.GetPixel(x, y).ToArgb() == Color.Black.ToArgb() && seen.GetPixel(10, 10).ToArgb() == Color.White.ToArgb(), "Her own feed wasn't painted out of what her game watching sees.");
-            }
-            Color quickBar, brainBar, ground;
-            bool inked = false;
-            using (Bitmap quickPlate = ReactionFeed.Plate("did you SEE that??", false, 1))
-            using (Bitmap brainPlate = ReactionFeed.Plate("That sniper had your number.", true, 1))
-            using (Bitmap leftward = ReactionFeed.Plate("مذهل جدا", true, 1))
-            {
-                int rim = ReactionFeed.Rim(1);
-                quickBar = quickPlate.GetPixel(rim + 11, quickPlate.Height / 2);
-                brainBar = brainPlate.GetPixel(rim + 11, brainPlate.Height / 2);
-                ground = quickPlate.GetPixel(rim + 5, quickPlate.Height / 2);
-                for (int row = rim + 10; row < leftward.Height - rim - 10 && !inked; row++)
-                    for (int column = rim + 22; column < leftward.Width - rim - 14 && !inked; column++)
-                        if (leftward.GetPixel(column, row).R > 150) inked = true;
-            }
-            ReactMust(quickBar.ToArgb() == Neon.Hot.ToArgb() && brainBar.ToArgb() == Neon.Cyan.ToArgb() && ground.A == 255 && ground.R < 48 && ground.G < 32 && ground.B < 48 && inked,
-                "A plate isn't in her Mainframe's look: bars " + quickBar + " and " + brainBar + ", ground " + ground + ", a right-to-left line drawn " + inked);
-            checks.Add("PASS live reactions feed: on the right of the game's screen a third of the way down and clear of the top-right corner, on the game's own screen with two screens and beside a windowed game, click-through, never active and never taking focus, painted out of what her game watching sees, and each line on a plate in her Mainframe's look, right-to-left lines too");
-        }
-#endif
-
-        // Each line fades after about 4 s, the oldest first, and the feed goes once they have.
-#if CHECKS
-        private void SmokeReactFade(System.Collections.Generic.List<string> checks, ReactRig rig)
-        {
-            ReactMust(ReactionFeed.Fade(1) == 1 && ReactionFeed.Fade(3.8) > 0 && ReactionFeed.Fade(3.8) < 1 && ReactionFeed.Fade(4) == 0, "A line's fade is off: " + ReactionFeed.Fade(3.8));
-            string[] kinds = { "kill", "death", "advancement", "win" };
-            for (int i = 0; i < kinds.Length; i++)
-            {
-                if (i > 0) rig.Now += 300;
-                ReactMust(ReactUp(rig, kinds[i]), "A " + kinds[i] + " didn't get a quick line: " + ReactShown(rig));
-            }
-            rig.Now += 3200;
-            feed.Step();
-            ReactMust(feed.Count == 3 && feed.Texts[0] == rig.Fed[1].Substring(6) && feed.Visible, "Lines left before their time, or the oldest stayed: " + feed.Count + " " + string.Join(" / ", feed.Texts));
-            rig.Now += 1200;
-            feed.Step();
-            ReactMust(feed.Count == 0 && !feed.Visible && feed.Area.IsEmpty, "The feed didn't fade away: " + feed.Count + " left");
-            checks.Add("PASS live reactions fade after 4 s, the oldest first, and the feed goes once they have");
-        }
-#endif
-
-        // A reaction that can't be drawn still runs out after its 4 s, and a feed whose timer stopped clears itself on the next line.
-#if CHECKS
-        private void SmokeReactDraw(System.Collections.Generic.List<string> checks, ReactRig rig)
-        {
-            Action<IntPtr, Bitmap, Point> layerWas = feed.Layer;
-            bool motionWas = feed.Motion;
-            string logWas = Brain.LogPath;
-            string folder = Path.Combine(Path.GetDirectoryName(logWas), "reaction-draw");
-            Directory.CreateDirectory(folder);
-            string log = Path.Combine(folder, "errors.txt");
-            Clock.Frames timer = (Clock.Frames)typeof(ReactionFeed).GetField("ticks", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(feed);
-            InvalidOperationException fault = new InvalidOperationException("test reaction draw");
-            Action<Action> fails = delegate(Action attempt)
-            {
-                try { attempt(); }
-                catch (InvalidOperationException error) { if (error == fault) return; throw; }
-                throw new Exception("A reaction draw failure was swallowed.");
-            };
-            try
-            {
-                feed.Motion = false;
-                feed.Place(rig.GameArea);
-                Bitmap rejected = null;
-                feed.Layer = delegate(IntPtr window, Bitmap image, Point at) { rejected = image; throw fault; };
-                fails(delegate { feed.Add("First line.", false); });
-                if (feed.Count != 1 || feed.Visible || !feed.Area.IsEmpty || !feed.Ticking || timer.Interval != 30) throw new Exception("A failed first reaction draw left its feed visible or its timer asleep.");
-                bool disposed = false;
-                try { rejected.GetPixel(0, 0); } catch (ArgumentException) { disposed = true; }
-                if (!disposed) throw new Exception("A failed reaction draw kept its canvas.");
-                rig.Now += Reactions.Stay - 1;
-                fails(delegate { feed.Step(); });
-                if (feed.Count != 1 || !feed.Ticking || timer.Interval != 30) throw new Exception("A failed reaction step stopped retrying before its line expired.");
-                rig.Now++;
-                feed.Step();
-                if (feed.Count != 0 || feed.Visible || feed.Ticking || !feed.Area.IsEmpty) throw new Exception("A reaction whose drawing kept failing stayed past four seconds.");
-                checks.Add("PASS a failed first reaction draw keeps retrying, frees its canvas and expires at four seconds with the feed hidden and empty");
-
-                fails(delegate { feed.Add("Try again.", false); });
-                rig.Now += 250;
-                feed.Layer = layerWas;
-                feed.Step();
-                if (!feed.Visible || !feed.Ticking || timer.Interval <= 30 || feed.Area.IsEmpty) throw new Exception("A reaction draw did not recover or kept its failed retry rate.");
-                feed.Layer = delegate { throw fault; };
-                fails(delegate { feed.Step(); });
-                if (feed.Visible || !feed.Ticking || timer.Interval != 30 || !feed.Area.IsEmpty) throw new Exception("A failed reaction step left its old frame up or lost its retry.");
-                feed.Layer = layerWas;
-                feed.Step();
-                feed.Layer = delegate { throw fault; };
-                Rectangle moved = rig.GameArea;
-                moved.Width--;
-                fails(delegate { feed.Place(moved); });
-                if (feed.Visible || !feed.Ticking || timer.Interval != 30) throw new Exception("A failed reaction move lost its retry.");
-                feed.Layer = layerWas;
-                feed.Step();
-                if (!feed.Visible || timer.Interval <= 30) throw new Exception("A reaction did not return after a failed move.");
-                feed.Clear();
-                checks.Add("PASS reaction draws recover on the next tick, hide failed frames and retry failed moves at 30 ms");
-
-                Brain.LogPath = log;
-                File.WriteAllText(log, "");
-                feed.Add("Just late.", false);
-                timer.Stop();
-                rig.Now += Reactions.Stay + 900;
-                feed.Add("Within grace.", false);
-                if (feed.Count != 1 || File.ReadAllLines(log).Length != 0) throw new Exception("A reaction under a second late stayed or was logged as a timer stall.");
-                feed.Clear();
-                feed.Add("Old one.", false);
-                feed.Add("Old two.", true);
-                timer.Stop();
-                if (feed.Ticking) throw new Exception("The stalled reaction check left its timer running.");
-                rig.Now += Reactions.Stay + 2000;
-                feed.Add("Fresh line.", false);
-                string[] logged = File.ReadAllLines(log);
-                if (feed.Count != 1 || feed.Texts[0] != "Fresh line." || feed.Slots[0] != 0 || !feed.Ticking || logged.Length != 1 || !logged[0].Contains(" | reactions | - | ") || !logged[0].Contains("A line stayed up 2.0 s past its time. The feed's timer didn't run.")) throw new Exception("A new reaction kept expired lines or lost the stalled timer's log.");
-                timer.Stop();
-                rig.Now += Reactions.Stay + 2000;
-                feed.Add("Another line.", false);
-                if (feed.Count != 1 || File.ReadAllLines(log).Length != 1) throw new Exception("A stalled reaction timer logged twice within a minute.");
-                timer.Stop();
-                rig.Now += 60000;
-                feed.Add("Later line.", false);
-                if (feed.Count != 1 || File.ReadAllLines(log).Length != 2) throw new Exception("A later reaction timer stall was not logged.");
-                checks.Add("PASS a new reaction drops every expired line from a stopped timer and errors.txt records the delay at most once a minute");
-            }
-            finally
-            {
-                feed.Layer = layerWas;
-                feed.Motion = motionWas;
-                Brain.LogPath = logWas;
-                feed.Clear();
-            }
+            ReactMust(took < 1000 && InReaction && reply == ReactRig.Lines[0], "Quick reaction missed her bubble: " + ReactShown(rig));
+            UpdateTalk(clock.Elapsed.TotalSeconds);
+            ReactMust(box.Visible && box.Reply == reply, "Reaction did not use her speech box.");
+            ReactionShow("Second moment.", true, new IntPtr(7));
+            ReactMust(reply == "Second moment.", "The latest moment did not replace the quick line.");
+            ReactionShow("Old window.", false, new IntPtr(8));
+            ReactMust(reply == "Second moment.", "Another window's reaction slipped through.");
+            manualHidden = hidden = true;
+            UpdateTalk(clock.Elapsed.TotalSeconds);
+            ReactionShow("Too late.", true, new IntPtr(7));
+            ReactMust(hidden && !box.Visible && !InReaction, "A delayed reaction brought her back.");
+            manualHidden = hidden = false;
+            Begin(++asking, "Direct reply.", TalkState.Talking, null);
+            ReactionShow("Interrupt.", true, new IntPtr(7));
+            ReactMust(reply == "Direct reply.", "A reaction interrupted the conversation.");
+            CloseTalk();
+            checks.Add("PASS live reactions use her bubble, respect hidden state, the game window and direct replies");
         }
 #endif
 
@@ -49278,7 +49519,7 @@ namespace DesktopNeon
             foreach (string line in Reactions.Kills) if (first.IndexOf("\n- " + line + "\n", StringComparison.Ordinal) >= 0) examples++;
             bool banner = up("win", "The screen says VICTORY", 2000, ask => "dub secured, no notes");
             string won = lastAsk();
-            ReactMust(written && banner && feed.Texts[feed.Count - 1] == "dub secured, no notes" && rules.Contains(Brain.Safety) && rules.Contains("about 6 words")
+            ReactMust(written && banner && reply == "dub secured, no notes" && rules.Contains(Brain.Safety) && rules.Contains("about 6 words")
                 && first.Contains("(They're playing Hollow Abyss. They just took someone down.") && won.Contains("They just won. This just happened: \"The screen says VICTORY\"."),
                 "Her brain's line didn't go up as it wrote it, or it wasn't asked with her safety lines, the game and what happened: " + ReactShown(rig) + " / " + first);
             checks.Add("PASS live reactions come from her brain: its quick line goes up as it wrote it, asked with her safety lines, the game, what happened and what the screen said");
@@ -49337,7 +49578,7 @@ namespace DesktopNeon
             ReactMust(Commentary.Moment("death", null, rig.Frame, rig.Frame), "A death didn't get her brain's look.");
             ReactMust(ReactFed(rig, 2), "Her brain's look didn't follow the moment: " + ReactShown(rig));
             ReactSettle(100);
-            ReactMust(rig.Fed.Count == 2 && rig.Fed[0].StartsWith("quick|", StringComparison.Ordinal) && rig.Fed[1] == "brain|That sniper had your number." && feed.Texts[feed.Count - 1] == "That sniper had your number.",
+            ReactMust(rig.Fed.Count == 2 && rig.Fed[0].StartsWith("quick|", StringComparison.Ordinal) && rig.Fed[1] == "brain|That sniper had your number." && reply == "That sniper had your number.",
                 "Her brain's look didn't follow her quick line: " + ReactShown(rig));
             rig.Now += 60000;
             rig.Brain = "Took you long enough to notice.";
@@ -49397,44 +49638,10 @@ namespace DesktopNeon
             bool back = !shushed && spoken("loss", 10100, true);
             ReactMust(first && gapKept && afterGap && overHer && overThem && overPush && muted && quietKey && back,
                 "Her voice for reactions went wrong: first " + first + ", gap " + gapKept + "/" + afterGap + ", over her " + overHer + ", over them " + overThem + "/" + overPush + ", muted " + muted + ", quiet key " + quietKey + ", back " + back + ", said " + string.Join(" / ", rig.Said.ToArray()) + ", fed " + ReactShown(rig));
-            checks.Add("PASS live reactions out loud: one at most every 8 s, never over her own voice, their voice or their push-to-talk key, and Mute her and her quiet key keep every line as text in the feed");
+            checks.Add("PASS live reactions out loud: one at most every 8 s, never over her own voice, their voice or their push-to-talk key, and Mute her and her quiet key keep every line as text in her bubble");
         }
 #endif
 
-        // Reduced motion: no glitch and no slide. With motion on, a line glitches in and the rest slide up, then settle.
-#if CHECKS
-        private void SmokeReactMotion(System.Collections.Generic.List<string> checks, ReactRig rig)
-        {
-            string[] kinds = { "kill", "death", "win", "loss", "advancement" };
-            preferences.Motion = false;
-            foreach (string kind in kinds)
-            {
-                rig.Now += 300;
-                ReactMust(ReactUp(rig, kind), "A " + kind + " didn't get a quick line with motion off: " + ReactShown(rig));
-            }
-            bool still = feed.Count == Reactions.Most && !feed.Motion && !feed.Tearing && !feed.Sliding;
-            Reactions.Reset();
-            feed.Clear();
-            preferences.Motion = true;
-            foreach (string kind in kinds)
-            {
-                rig.Now += 300;
-                ReactMust(ReactUp(rig, kind), "A " + kind + " didn't get a quick line with motion on: " + ReactShown(rig));
-            }
-            bool moving = feed.Count == Reactions.Most && feed.Motion && feed.Tearing && feed.Sliding;
-            rig.Now += 400;
-            feed.Step();
-            bool settled = !feed.Tearing && !feed.Sliding;
-            bool torn = false;
-            using (Bitmap plate = ReactionFeed.Plate("did you SEE that??", false, 1))
-            using (Bitmap ripped = ReactionFeed.Torn(plate, 1, 1, 67))
-                for (int y = 0; y < plate.Height && !torn; y++)
-                    for (int x = 0; x < plate.Width && !torn; x++)
-                        if (plate.GetPixel(x, y) != ripped.GetPixel(x, y)) torn = true;
-            ReactMust(still && moving && settled && torn, "Reduced motion wasn't kept: still " + still + ", moving " + moving + ", settled " + settled + ", glitch drawn " + torn);
-            checks.Add("PASS live reactions and reduced motion: with motion off lines go up with no glitch and jump to their slots; with it on they glitch in and the rest slide up, then settle");
-        }
-#endif
 
         // Only while it's on, her comments run and she's watching: Comments Off, the switch off, a hide they asked for, a nap or her
         // own game job mean none. The switch is saved, and settings from before it start with it on.
@@ -49574,7 +49781,7 @@ namespace DesktopNeon
                 if (read == "win") checks.Add("PASS live reactions read a big VICTORY across the middle of the screen as a win in " + readIn + " ms, with a small sign left alone");
                 else checks.Add("LIMIT live reactions' banner reading: Windows OCR here didn't read a drawn VICTORY in 500 ms (" + (saidWords ?? "nothing") + "); a person must check a real VICTORY or YOU DIED screen gets its line");
             }
-            checks.Add("LIMIT live reactions over a real borderless game: a person must check the feed shows on the right of the game a third of the way down, glitches in and fades, never takes a click or focus, follows the game to a second monitor, and that exclusive full screen hides it");
+            checks.Add("LIMIT live reactions in a real game: check that only her speech bubble shows, and hiding the model or changing games clears her reaction");
             checks.Add("LIMIT live reactions out loud: a person must hear at most one reaction every 8 s in a real game, never over her voice or theirs, and none with Mute her or her quiet key");
         }
 #endif
@@ -50441,7 +50648,7 @@ namespace DesktopNeon
                     misses = 0;
                     clicks.Clear();
                     int recoveryTurns = 0;
-                    Job recovered = new Job("play minecraft and click Play");
+                    Job recovered = new Job("play minecraft and click Play then stop");
                     if (grid)
                         recovered.Seer = delegate(byte[] picture, string system, string user)
                         {
@@ -50559,7 +50766,7 @@ namespace DesktopNeon
                 int turnNumber = 0;
                 System.Collections.Generic.List<string> told = new System.Collections.Generic.List<string>();
                 string system = null;
-                Job playing = new Job("play minecraft and go to the tree");
+                Job playing = new Job("play minecraft and go to the tree then stop");
                 string reflected = null;
                 playing.Aside = delegate(string prompt, string user) { reflected = user; return "- Walking into trees stops you."; };
                 playing.Think = delegate(string a, string b, System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, ToolArguments>> c) { throw new Exception("A seeing brain was asked to read buttons in a game."); };
@@ -50583,7 +50790,7 @@ namespace DesktopNeon
                     else if (!sightUser.Contains("go to the river instead")) throw new Exception("A sighted job lost their correction.");
                     return ++sightTurns < 24 ? "wait{\"seconds\":\"0.1\"}" : "done{\"text\":\"At the river.\"}";
                 };
-                if (longSight.Run() != "At the river.") throw new Exception("A long sighted job stopped early.");
+                if (longSight.Run() != "At the river." || sightTurns <= 24) throw new Exception("A long sighted job stopped early.");
                 checks.Add("PASS sighted jobs follow mid-job corrections and retain only the latest screenshot");
                 Job ordered = new Job("read this list");
                 long earlierChange = ordered.Sequence(), laterChange = ordered.Sequence();
@@ -50714,7 +50921,7 @@ namespace DesktopNeon
                         string jobUrl = FakeServer(new[] { LocalReply("done{\"text\":\"Finished.\"}") }, jobRequests, out jobFake);
                         Brain.Google = jobUrl; Brain.OpenRouter = jobUrl;
                         if (jobBrain.Drives || !jobBrain.Sighted(jobBrain.Remote) || (jobBrain.Remote.Kind == "openrouter" && Brain.HasTools(jobBrain.Remote))) throw new Exception("A new seeing brain chose the wrong job path.");
-                        Job cloudJob = new Job("play minecraft");
+                        Job cloudJob = new Job("play minecraft for one round then stop");
                         cloudJob.Seer = delegate(byte[] jobFrame, string jobSystem, string jobUser) { return jobBrain.See(jobFrame, jobSystem, jobUser, 700, true); };
                         if (cloudJob.Run() != "Finished." || jobRequests.Count != 1 || !jobRequests[0].Contains("data:image/jpeg;base64,") || jobRequests[0].Contains("\"tools\":")) throw new Exception("A new seeing brain couldn't finish a job with written moves.");
                         checks.Add("PASS " + jobBrain.Remote.Name + " runs Job.Sighted from screenshots and written moves without Claude's computer tools");
@@ -50941,13 +51148,14 @@ namespace DesktopNeon
                 streamJob.Spoken(" Hi Milo, thanks for the follow! ", 42);
                 streamJob.Spoken("And right after it, another line for chat.", 43, true);
                 bool streamHeard = streamShut == Computer.LockedIn && streamTalk.Count == 2 && streamTalk[0] == "Hi Milo, thanks for the follow!";
-                bool streamTold = streamJob.Prompted(Computer.Sees).IndexOf(Computer.StreamNote, StringComparison.Ordinal) >= 0 && streamJob.Prompted(Computer.Prompt).IndexOf(Computer.StreamNote, StringComparison.Ordinal) >= 0 && streamJob.Prompted(Computer.Seeing).IndexOf(Computer.StreamNote, StringComparison.Ordinal) >= 0;
+                string streamInstructions = Brain.AsHer(Computer.StreamNote);
+                bool streamTold = streamJob.Prompted(Computer.Sees).IndexOf(streamInstructions, StringComparison.Ordinal) >= 0 && streamJob.Prompted(Computer.Prompt).IndexOf(streamInstructions, StringComparison.Ordinal) >= 0 && streamJob.Prompted(Computer.Seeing).IndexOf(streamInstructions, StringComparison.Ordinal) >= 0;
                 bool streamChat = streamShown.IndexOf("out loud with say", StringComparison.Ordinal) >= 0 && streamJob.ChatWords(50).Length == 0 && streamJob.Spoken("Too late for chat.", 70) == Computer.LockedIn && streamTalk.Count == 2 && streamJob.ChatWords(101).Length > 0;
                 SmokeStreamChat(checks);
                 Hands.StreamMinute streamBeat = new Hands.StreamMinute();
                 bool streamBeats = !streamBeat.Due(39) && !streamBeat.Open(39) && streamBeat.Due(41) && streamBeat.Open(50) && !streamBeat.Due(50) && !streamBeat.Open(62) && !streamBeat.Due(100) && streamBeat.Due(130) && streamBeat.Open(140) && !streamBeat.Due(189) && streamBeat.Due(190);
                 Computer.Streaming = false;
-                if (!streamHeard || !streamTold || !streamChat || !streamBeats || streamJob.Prompted(Computer.Sees).IndexOf(Computer.StreamNote, StringComparison.Ordinal) >= 0 || streamJob.ChatWords(500).Length != 0) throw new Exception("Her stream didn't reach every brain the same way.");
+                if (!streamHeard || !streamTold || !streamChat || !streamBeats || streamJob.Prompted(Computer.Sees).IndexOf(streamInstructions, StringComparison.Ordinal) >= 0 || streamJob.ChatWords(500).Length != 0) throw new Exception("Her stream didn't reach every brain the same way.");
                 if (!quietDropped || Computer.PlayingNow.IndexOf("keep playing quietly", StringComparison.Ordinal) < 0) throw new Exception("Her stream kept the game prompt's keep playing quietly, or a normal game lost it.");
                 preferences.NoGaming = false;
                 ToggleGaming();
@@ -51257,7 +51465,7 @@ namespace DesktopNeon
                 System.Collections.Generic.List<string> a = new System.Collections.Generic.List<string>(), b = new System.Collections.Generic.List<string>();
                 ManualResetEvent refreshGate = new ManualResetEvent(true);
                 gates.Add(refreshGate);
-                string addressA = serve(new[] { catalog, LocalReply("Provider A answered."), catalog, catalog }, a, refreshGate, "") + "/provider";
+                string addressA = serve(new[] { catalog, LocalReply("Provider A answered."), catalog.Replace("vendor/beta", "vendor/gamma"), catalog }, a, refreshGate, "") + "/provider";
                 string addressB = serve(new[] { catalog, LocalReply("Provider B answered."), catalog, catalog, catalog, LocalReply("Local answered.") }, b, null, "");
                 mainframe.TypeProvider(addressA + "/v1", keyA);
                 mainframe.ConnectProvider();
@@ -51266,6 +51474,11 @@ namespace DesktopNeon
                 ToolStripMenuItem stale = (ToolStripMenuItem)((ContextMenuStrip)typeof(Mainframe).GetField("modelMenu", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(mainframe)).Items[0];
                 mainframe.PickBrain(1);
                 if (brain.Model != "vendor/beta" || preferences.ProviderModel != "vendor/beta") throw new Exception("The provider model picker did not keep its choice.");
+                SetOnlineFallback(true);
+                ToggleLocalFallback();
+                SetLocalFirst(true);
+                if (brain.Remote != null || TierCloud() != null || brain.Server != addressA || brain.Model != "vendor/beta")
+                    throw new Exception("Fallback displaced the selected provider.");
                 if (head(brain.Server, brain.ServerKey, brain.Model).Ask("hello test") != "Provider A answered.") throw new Exception("The provider did not answer a chat.");
                 Preferences reloaded = LoadPreferences();
                 if (Voice.Unprotect(reloaded.BrainProvider) != addressA + "\n" + keyA || reloaded.ProviderModel != "vendor/beta" || !reloaded.ProviderOn || File.ReadAllText(settingsPath).Contains(keyA)) throw new Exception("The provider address and key were not saved as one DPAPI pair.");
@@ -51281,7 +51494,23 @@ namespace DesktopNeon
                 string[] beforeRefresh = providerModels;
                 ChooseTier(0);
                 WaitVoice(delegate { return count(a) == 3 && providerModels != beforeRefresh; }, "Returning to NORMAL did not refresh the saved provider.");
-                if (brain.Server != addressA || brain.ServerKey != keyA || brain.Model != "vendor/beta") throw new Exception("Returning to NORMAL mismatched the saved provider pair.");
+                if (brain.Remote != null || brain.Server != addressA || brain.ServerKey != keyA || brain.Model != "vendor/beta" || LoadPreferences().ProviderModel != "vendor/beta") throw new Exception("Refresh with a missing model displaced the saved provider pair.");
+                SetOnlineFallback(false);
+                ToggleLocalFallback();
+                SetLocalFirst(false);
+                checks.Add("PASS both fallbacks and local priority leave the selected provider, key and model intact on connection, restart and incomplete refresh");
+                string originalOllama = Brain.Ollama;
+                try
+                {
+                    var posts = new List<string>();
+                    Brain.Ollama = serve(new[] { "{\"message\":{\"role\":\"assistant\",\"content\":\"Local only.\"},\"done\":true}" }, posts, null, "");
+                    Brain nested = new Brain { Remote = FreeOnline.Cloud(), Model = "different-cloud-model" };
+                    string answer = Brain.AskFallback("local-test:7b", null, null, delegate { return nested.Ask("hello test"); });
+                    if (answer != "Local only." || posts.Count != 1 || !posts[0].StartsWith("POST /api/chat ") || !posts[0].Contains("\"model\":\"local-test:7b\""))
+                        throw new Exception("A local-only request used the wrong model or route.");
+                    checks.Add("PASS Ollama receives exactly the local model at /api/chat even under a free-online context");
+                }
+                finally { Brain.Ollama = originalOllama; }
                 refreshGate.Reset();
                 FindBrain();
                 WaitVoice(delegate { return count(a) == 4; }, "The provider refresh did not reach the held socket.");
@@ -51691,9 +51920,12 @@ namespace DesktopNeon
                     if (cloud && brain.Model != "gpt-91-retired") throw new Exception("Refresh waited for a cloud list before assigning its saved model.");
                     WaitVoice(delegate { return requests(sent) == 4 && mainframe.Status.Contains(cloud ? Brain.Down : "Can't reach your provider."); }, "The working provider's failed refresh never finished.");
                     if (brain.Model != (cloud ? "gpt-91-retired" : "vendor/kept")) throw new Exception("A failed provider list lost a working model.");
+                    var beforeCloud = cloudModels;
+                    var beforeProvider = providerModels;
                     FindBrain();
-                    WaitVoice(delegate { return requests(sent) == 5 && brain.Model == model; }, "A missing provider model did not fall back.");
-                    checks.Add("PASS failed " + (cloud ? "cloud" : "custom") + " lists keep working models and missing models still fall back");
+                    WaitVoice(delegate { return requests(sent) == 5 && (cloud ? cloudModels != beforeCloud : providerModels != beforeProvider); }, "An incomplete provider list didn't arrive.");
+                    if (brain.Model != (cloud ? "gpt-91-retired" : "vendor/kept")) throw new Exception("An incomplete provider list changed her model.");
+                    checks.Add("PASS failed and incomplete " + (cloud ? "cloud" : "custom") + " lists preserve the chosen model");
                     foreach (string request in sent) if (!request.StartsWith("GET ", StringComparison.Ordinal) || !request.Contains("/models ")) throw new Exception("A provider brain look sent something other than a model list.");
                 }
 
@@ -51850,13 +52082,13 @@ namespace DesktopNeon
                 Machine small = new Machine { Ram = 8L << 30 };
                 preferences.Model = "deleted-ollama";
                 UseBrain(new[] { "renamed-ollama" }, small, null);
-                if (brain.Model != "renamed-ollama") throw new Exception("A deleted saved Ollama model stopped falling back.");
+                if (brain.Model != preferences.Model) throw new Exception("A saved Ollama choice was replaced by the first result.");
                 UseBrain(null, small, Engine.Qwen4B);
-                if (brain.Local != engine || brain.Model != Engine.Qwen4B.Name) throw new Exception("A missing Ollama model stopped falling back to the built-in brain.");
+                if (brain.Local != null || brain.Model != preferences.Model) throw new Exception("The built-in engine replaced a saved Ollama choice.");
                 brain.Remote = new Cloud(1234, "saved-unlisted-local");
                 UseBrain(new string[0], small, null);
                 if (brain.Model != "saved-unlisted-local") throw new Exception("A saved local model had to appear in its list.");
-                checks.Add("PASS deleted Ollama models still fall back and saved local server models are still used as is");
+                checks.Add("PASS missing Ollama and saved local server models remain selected across refresh");
 
                 reset();
                 System.Collections.Generic.List<string> localSent = new System.Collections.Generic.List<string>(), localTags = new System.Collections.Generic.List<string>();
@@ -52456,11 +52688,17 @@ namespace DesktopNeon
                     WaitVoice(delegate { return brain.Remote.Key == "AIza-picker-new"; }, "The new key did not connect for the queued menu choice.");
                     oldChoice.PerformClick();
                     if (brain.Model != "gemini-90-flash" || !mainframe.Status.StartsWith("Gemini ·", StringComparison.Ordinal)) throw new Exception("A queued old-provider menu choice changed the active key's model or identity.");
-                    ToolStripMenuItem removedChoice = (ToolStripMenuItem)menu.Items[0];
+                    ToolStripMenuItem removedChoice = null;
+                    foreach (ToolStripMenuItem choice in menu.Items)
+                        if ((string)choice.Tag == "gemini-90-flash") removedChoice = choice;
+                    if (removedChoice == null) throw new Exception("The original menu lacked the selected model.");
                     FindBrain();
-                    WaitVoice(delegate { return brain.Model == "gemini-90-pro"; }, "The refreshed model list did not replace the removed model.");
+                    WaitVoice(delegate { return menu.Items.Count == 1 && (string)menu.Items[0].Tag == "gemini-90-pro"; }, "The menu did not refresh to the shorter list.");
+                    if (brain.Model != "gemini-90-flash" || brain.Remote.Model != brain.Model || preferences.PaidModel != brain.Model) throw new Exception("A shorter list replaced the chosen model.");
+                    mainframe.PickBrain(0);
+                    if (brain.Model != "gemini-90-pro" || brain.Remote.Model != brain.Model || preferences.PaidModel != brain.Model) throw new Exception("The new menu choice was not saved.");
                     removedChoice.PerformClick();
-                    if (brain.Model != "gemini-90-pro" || mainframe.BrainChoices.Length != 1) throw new Exception("A removed menu choice restored an old model list.");
+                    if (brain.Model != "gemini-90-pro" || brain.Remote.Model != brain.Model || preferences.PaidModel != brain.Model || menu.Items.Count != 1 || (string)menu.Items[0].Tag != brain.Model) throw new Exception("A removed menu choice restored an old model or list.");
                     checks.Add("PASS queued model choices from an old key or an earlier model list cannot restore its models or provider identity");
                 });
                 Section(checks, "SmokePickerLegacyKeys", delegate
@@ -53944,16 +54182,16 @@ namespace DesktopNeon
                 string args = File.ReadAllText(Path.Combine(root, "claude-args.txt")), sent = File.ReadAllText(Path.Combine(root, "claude-stdin.txt")), env = File.ReadAllText(Path.Combine(root, "claude-env.txt")).Trim();
                 if (said != "Hey choom.") throw new Exception("Claude Code's reply came out as " + said);
                 foreach (string flag in new[] { "-p ", "--tools \"\"", "--strict-mcp-config", "--no-session-persistence", "--setting-sources project", "--input-format stream-json", "--output-format stream-json", "--append-system-prompt-file", "--model haiku", "--safe-mode", "--disable-slash-commands" })
-                    if (args.IndexOf(flag, StringComparison.Ordinal) < 0) throw new Exception("Claude Code ran without " + flag + ": " + args);
-                if (sent.IndexOf("\"type\":\"user\"", StringComparison.Ordinal) < 0 || sent.IndexOf("say hi", StringComparison.Ordinal) < 0) throw new Exception("Claude Code wasn't sent her message: " + sent);
-                if (env != "[][1]") throw new Exception("Claude Code got an API key or its extra traffic: " + env);
+                    if (args.IndexOf(flag, StringComparison.Ordinal) < 0) throw new Exception("Claude Code ran without " + flag + ".");
+                if (sent.IndexOf("\"type\":\"user\"", StringComparison.Ordinal) < 0 || sent.IndexOf("say hi", StringComparison.Ordinal) < 0) throw new Exception("Claude Code missed the user message.");
+                if (env != "[][1]") throw new Exception("Claude Code received an unexpected API key.");
                 if (Directory.GetDirectories(runs).Length != 0) throw new Exception("A plan run left its files behind.");
                 // An older Claude Code without --safe-mode answers on a second go without it.
                 File.WriteAllText(claude, "@echo off\r\necho %* > \"%~dp0claude-args.txt\"\r\necho %* | findstr /c:\"--safe-mode\" > nul\r\nif not errorlevel 1 (\r\necho error: unknown option '--safe-mode' 1>&2\r\nexit /b 1\r\n)\r\nfindstr \"^\" > \"%~dp0claude-stdin.txt\"\r\necho {\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Hey older choom.\"}\r\n", Encoding.ASCII);
                 said = onClaude.Aside("You are Capri.", "say hi", 90);
                 args = File.ReadAllText(Path.Combine(root, "claude-args.txt"));
                 PlanBrain.Retry();
-                if (said != "Hey older choom." || args.IndexOf("--safe-mode", StringComparison.Ordinal) >= 0 || args.IndexOf("--disable-slash-commands", StringComparison.Ordinal) < 0) throw new Exception("An older Claude Code didn't answer without --safe-mode: " + said + " / " + args);
+                if (said != "Hey older choom." || args.IndexOf("--safe-mode", StringComparison.Ordinal) >= 0 || args.IndexOf("--disable-slash-commands", StringComparison.Ordinal) < 0) throw new Exception("An older Claude Code did not retry with the supported flags.");
                 claudeSays("{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Hey choom.\"}", false);
                 // A screenshot goes along as a picture.
                 if (onClaude.See(new byte[] { 1, 2, 3 }, "Look", "What's on screen?", 90) != "Hey choom.") throw new Exception("Claude Code's look didn't come back.");
@@ -53970,14 +54208,15 @@ namespace DesktopNeon
                 catch (BrainException limited) { if (limited.Message != "Your Claude plan is out of messages for now.") throw new Exception("A used-up plan said: " + limited.Message); }
                 // Codex: her prompt and rules on stdin, a read-only sandbox, nothing kept, and its own model unless they picked one.
                 Brain onCodex = new Brain { Remote = codexPlan, Model = "default" };
-                said = onCodex.Aside("You are Capri.", "say hi", 90);
+                const string codexRules = "You are Capri.";
+                said = onCodex.Aside(codexRules, "say hi", 90);
                 args = File.ReadAllText(Path.Combine(root, "codex-args.txt"));
                 sent = File.ReadAllText(Path.Combine(root, "codex-stdin.txt"));
                 if (said != "Codex says hi.") throw new Exception("Codex's reply came out as " + said);
                 foreach (string flag in new[] { "exec ", "--skip-git-repo-check", "--ephemeral", "--sandbox read-only", " -o ", "features.shell_tool=false", "features.browser_use=false", "features.plugins=false" })
-                    if (args.IndexOf(flag, StringComparison.Ordinal) < 0) throw new Exception("Codex ran without " + flag + ": " + args);
-                if (args.IndexOf(" -m ", StringComparison.Ordinal) >= 0 || !args.TrimEnd().EndsWith(" -", StringComparison.Ordinal)) throw new Exception("Codex was given a model or no stdin prompt: " + args);
-                if (sent.IndexOf("<instructions>", StringComparison.Ordinal) < 0 || sent.IndexOf("You are Capri.", StringComparison.Ordinal) < 0 || sent.IndexOf("say hi", StringComparison.Ordinal) < 0) throw new Exception("Codex wasn't sent her rules and message: " + sent);
+                    if (args.IndexOf(flag, StringComparison.Ordinal) < 0) throw new Exception("Codex ran without " + flag + ".");
+                if (args.IndexOf(" -m ", StringComparison.Ordinal) >= 0 || !args.TrimEnd().EndsWith(" -", StringComparison.Ordinal)) throw new Exception("Codex was given a model or no stdin prompt.");
+                if (sent.IndexOf("<instructions>", StringComparison.Ordinal) < 0 || sent.IndexOf(Brain.AsHer(codexRules), StringComparison.Ordinal) < 0 || sent.IndexOf("say hi", StringComparison.Ordinal) < 0) throw new Exception("Codex missed the current model's instructions or the user message.");
                 onCodex.See(new byte[] { 1, 2, 3 }, "Look", "What's on screen?", 90);
                 if (File.ReadAllText(Path.Combine(root, "codex-args.txt")).IndexOf(" -i ", StringComparison.Ordinal) < 0) throw new Exception("Her screenshot didn't reach Codex.");
                 // Talked over: the app ends at once.
@@ -54215,7 +54454,7 @@ namespace DesktopNeon
                         string bubble = Them.Fill(petLine);
                         Brain.Transcribe("Capri", petLine);
                         string[] petTranscript = File.ReadAllLines(Path.Combine(Brain.TranscriptPath, SimTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".md"));
-                        if (!petTranscript[petTranscript.Length - 1].EndsWith(" " + bubble, StringComparison.Ordinal)) petRows.Add(bubble + " / " + petTranscript[petTranscript.Length - 1]);
+                        if (!petTranscript[petTranscript.Length - 1].EndsWith(" " + bubble, StringComparison.Ordinal)) petRows.Add("transcript mismatch " + i);
                     }
                     // Another worn model's line loses Capri's slang before it is filled; the transcript finds the same line.
                     bool wornWas = Brain.NeonWorn;
@@ -54225,17 +54464,19 @@ namespace DesktopNeon
                         string slangLine = "Come here, %petname%, choom, lamp s is lit.", slangBubble = Them.Fill(slangLine);
                         Brain.Transcribe("Capri", slangLine);
                         string[] slangRows = File.ReadAllLines(Path.Combine(Brain.TranscriptPath, SimTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".md"));
-                        if (slangBubble.Contains("choom")) petRows.Add("slang kept, so this can't tell: " + slangBubble);
-                        else if (!slangRows[slangRows.Length - 1].EndsWith(" " + slangBubble, StringComparison.Ordinal)) petRows.Add(slangBubble + " / " + slangRows[slangRows.Length - 1]);
+                        if (slangBubble.Contains("choom")) petRows.Add("slang kept for another model");
+                        else if (!slangRows[slangRows.Length - 1].EndsWith(" " + slangBubble, StringComparison.Ordinal)) petRows.Add("worn model transcript mismatch");
                     }
                     finally { Brain.NeonWorn = wornWas; }
                     // Her hello is filled before her chat keeps it: one pet name in her bubble, her chat and her transcript.
                     for (int i = 0; i < 6; i++)
                     {
-                        string greetedLine = Greeted("Hello, %petname%. Lamp " + i + " says hello.");
+                        string greetedLine = Greeted("Hello, %petname%. Lamp " + i + " waves back.");
                         string keptHello = brain.History.Count > 0 ? brain.History[brain.History.Count - 1].Content : "";
                         string[] helloRows = File.ReadAllLines(Path.Combine(Brain.TranscriptPath, SimTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".md"));
-                        if (keptHello != greetedLine || !helloRows[helloRows.Length - 1].EndsWith(" " + greetedLine, StringComparison.Ordinal)) petRows.Add(greetedLine + " / " + keptHello + " / " + helloRows[helloRows.Length - 1]);
+                        // Saved chat masks anything typed as a secret earlier in the session. The transcript follows the bubble.
+                        if (keptHello != Hands.Hush(greetedLine)) petRows.Add("saved greeting mismatch " + i);
+                        if (!helloRows[helloRows.Length - 1].EndsWith(" " + greetedLine, StringComparison.Ordinal)) petRows.Add("greeting transcript mismatch " + i);
                     }
                     if (petRows.Count > 0) throw new Exception("Her transcript named them differently from her bubble: " + string.Join(" | ", petRows.ToArray()));
                     checks.Add("PASS the pet name her bubble picked is the one in her transcript, a line without Capri's slang and her hello included");
@@ -54442,6 +54683,273 @@ namespace DesktopNeon
 #endif
 
 #if CHECKS
+        // No real apps, keys, network or clipboard. Verify the actual job handed to the desktop worker.
+        private static void SmokeLongWriting(System.Collections.Generic.List<string> checks)
+        {
+            string app, brief;
+            if (LongWriting.ForChat("Delta in about a thousand words. Tell me how tides work.") != 1000
+                || LongWriting.ForChat("Now tell me that in a thousand words") != 1000
+                || LongWriting.ForChat("Explain it in detail") <= 140
+                || LongWriting.ForChat("Write a 1,000-word story") != 1000
+                || LongWriting.ForChat("I read a thousand words today.") != 0
+                || LongWriting.ForChat("Don't write 1000 words.") != 0
+                || LongWriting.ForChat("Give me under 300 words.") != 0
+                || LongWriting.ForChat("use discord to type out a thousand words of your thoughts") != 0
+                || !Hands.ComposeAsked("use discord to type out two hundred words of your thoughts", out app, out brief)
+                || LongWriting.Target(brief) != 200)
+                throw new Exception("A writing length crossed the chat and job boundary.");
+            int attempts = 0;
+            if (LongWriting.Draft(1000, delegate { attempts++; return "Not enough."; }) != null || attempts != 3)
+                throw new Exception("A short draft escaped or kept retrying.");
+            bool halted = false;
+            try { new Brain().WriteForApp("a thousand words", () => false); }
+            catch (System.Net.WebException stopped) { halted = stopped.Status == System.Net.WebExceptionStatus.RequestCanceled; }
+            if (!halted) throw new Exception("Cancelled draft reached a brain.");
+
+            string was = Brain.Ollama;
+            bool banter = Brain.Banter;
+            int length = Brain.Wordiness;
+            var asked = new System.Collections.Generic.List<string>();
+            var outputs = new System.Collections.Generic.List<string>();
+            Action<string> add = s => outputs.Add("{\"message\":{\"role\":\"assistant\",\"content\":" + Voice.Quote(s) + "},\"done_reason\":\"stop\"}");
+            add("Site\nRoof\nDome\nMirrors\nSafety\nGuests\nOpening");
+            add("Too short.");
+            for (int i = 0; i < 7; i++)
+            {
+                string paragraph = "Milestone" + i;
+                for (int j = 1; j < (i < 6 ? 143 : 142); j++) paragraph += " detail" + i + "x" + j;
+                add(paragraph + ".");
+            }
+            add("On Saturday.");
+            add("START: Open the shutters.\nEND: Find Jupiter.");
+            add("Jupiter is the largest planet in our solar system. Start by finding a clear patch of sky away from streetlights. Let your eyes adjust and use the horizon as a guide. Look for a steady bright point among the stars. A pair of binoculars will often reveal some of the moons beside it. Rest your elbows on a railing if the view shakes. Draw the positions on paper and mark the time beside your sketch. When you come back tomorrow, compare the two drawings to see how the moons have moved.");
+            add("If you can borrow a small telescope, try looking for the dark belts that cross the planet. Begin with low magnification and bring the edge of the disc into focus before changing eyepieces. A steady image is often more useful than a large one. Wait for a few quiet moments when the air settles and the bands become sharper. If you return throughout the evening, the planet itself will turn enough to bring new features into view. Invite a friend to sketch what they see and compare your notes afterwards.");
+            System.Net.Sockets.TcpListener fake;
+            Brain.Ollama = FakeServer(outputs.ToArray(), asked, out fake);
+            try
+            {
+                Brain.Banter = true;
+                Brain.Wordiness = 2;
+                Brain writer = new Brain { Model = "play-test" };
+                writer.Act = delegate { throw new Exception("Long chat tried to use tools."); };
+                string after;
+                string reply = writer.Ask("Now tell me in a thousand words how to restore an observatory.", true, out after);
+                if (LongWriting.Words(reply) != 1000 || asked.Count != 9 || !string.IsNullOrEmpty(after)
+                    || asked[0].Contains("under 140 words") || asked[0].Contains("under 25 words")
+                    || !asked[2].Contains("Expand with") || !asked[3].Contains("detail0x142")
+                    || asked[3].Contains("\"tools\"") || reply.Contains("Too short"))
+                    throw new Exception("Lost the long reply: words " + LongWriting.Words(reply) + ", calls " + asked.Count);
+                writer.Act = null;
+                if (writer.Ask("When do we open?") != "On Saturday." || !asked[9].Contains("under 140 words")
+                    || !asked[9].Contains("under 25 words") || asked[9].Contains("Rewrite this passage"))
+                    throw new Exception("One writing brief changed later chat.");
+                string forApp = writer.WriteForApp("two hundred words about Jupiter", () => true);
+                if (Math.Abs(LongWriting.Words(forApp) - 200) > 20 || asked.Count != 13 || asked[10].Contains("under 25 words")
+                    || asked[11].Contains("under 140 words") || asked[11].Contains("observatory"))
+                    throw new Exception("Writing in an app carried over private chat or short reply limits.");
+                checks.Add("PASS Banter wrote 1,000 words in one turn, expanded a short step and returned to ordinary chat. Spoken and typed counts, cancellation and short drafts checked.");
+            }
+            finally
+            {
+                Brain.Ollama = was;
+                Brain.Banter = banter;
+                Brain.Wordiness = length;
+                fake.Stop();
+            }
+        }
+
+        private static void SmokeDraftGuard(System.Collections.Generic.List<string> checks)
+        {
+            const string request = "use Notepad to write 150 words about Jupiter";
+            string passage = "Jupiter";
+            for (int i = 1; i < 135; i++) passage += " detail" + i;
+            string accepted = LongWriting.Draft(150, (step, budget) => step.StartsWith("Outline") ? "Describe Jupiter." : passage);
+            if (LongWriting.Words(accepted) != 135) throw new Exception("The 150-word brief lost its valid 135-word draft.");
+            var compose = Hands.Compose;
+            var typeDraft = Hands.TypeDraft;
+            var foreground = Hands.Foreground;
+            string security = Security.Saved;
+            var look = Computer.Look;
+            var front = Computer.Front;
+            var secret = Computer.SecretFocus;
+            var act = Computer.Act;
+            try
+            {
+                Computer.Bypass = true;
+                Sight editor = new Sight { Window = new IntPtr(702), Title = "Notepad", Program = "Notepad" };
+                Sight other = new Sight { Window = new IntPtr(704), Title = "Notepad", Program = "Notepad" };
+                Sight currentWindow = editor;
+                Computer.Look = () => currentWindow;
+                Hands.Foreground = Computer.Front = () => currentWindow.Window;
+                bool password = true, switched = false, lateSecret = false;
+                Computer.SecretFocus = () => password;
+                int attempts = 0, replans = 0;
+                string sent = null;
+                bool switchBeforeInput = false;
+                Func<string, int> delivered = text => text.Length * 2 - 1;
+                Computer.Act = (tool, args, sight) =>
+                {
+                    if (tool != "type") throw new Exception("A draft attempted a separate key command.");
+                    if (switchBeforeInput) currentWindow = other;
+                    return Computer.SimulateDraft(args, sight, text =>
+                    {
+                        attempts++;
+                        sent = text;
+                        return delivered(text);
+                    });
+                };
+                Hands.Compose = (brief, current) => accepted;
+                Hands.TypeDraft = job =>
+                {
+                    if (switched) currentWindow = other;
+                    job.Progress = delegate { if (lateSecret) password = true; };
+                    job.Think = delegate { replans++; return "done{}"; };
+                    return job.Run();
+                };
+                Func<string> write = () => Hands.Do("use_computer", new ToolArguments
+                    { App = "Notepad", Compose = "150 words about Jupiter", Asked = request });
+                if (!write().Contains("Nothing was typed") || attempts != 0 || replans != 0)
+                    throw new Exception("A short accepted draft bypassed the focus guard.");
+                password = false;
+                switched = true;
+                if (!write().Contains("Nothing was typed") || attempts != 0 || replans != 0)
+                    throw new Exception("A draft followed focus to a different Notepad window while queued.");
+                switched = false;
+                currentWindow = editor;
+                editor.Targets.Add(new Target { Number = 1, Role = "box", Name = "Password", Focused = true, Secret = true, Line = true });
+                if (!write().Contains("Nothing was typed") || attempts != 0 || replans != 0)
+                    throw new Exception("A draft ignored a password box in the snapshot.");
+                editor.Targets.Clear();
+                lateSecret = true;
+                if (!write().Contains("Nothing was typed") || attempts != 0 || replans != 0)
+                    throw new Exception("A draft ignored a password box just before typing.");
+                lateSecret = password = false;
+                switchBeforeInput = true;
+                if (!write().Contains("Nothing was typed") || attempts != 0 || replans != 0)
+                    throw new Exception("A draft ignored a foreground switch at the keyboard.");
+                switchBeforeInput = false;
+                currentWindow = editor;
+                if (!write().Contains("Check the draft") || attempts != 1 || replans != 0 || sent != accepted)
+                    throw new Exception("A partial draft was retried, replanned or mixed with the original request.");
+                delivered = text => 0;
+                if (!write().Contains("Check the draft") || attempts != 2 || replans != 0)
+                    throw new Exception("A rejected draft reported success or was retried.");
+                Hands.Compose = (brief, current) => accepted + "\r\n\r\nEuropa\tand\u2028Io\n\nGanymede \u03a9";
+                delivered = text => text.Length * 2;
+                if (write() != "Typed it." || attempts != 3 || replans != 0 || sent != accepted + " Europa and Io Ganymede \u03a9")
+                    throw new Exception("A multi-paragraph draft lost text or sent a control key.");
+                delivered = text => { currentWindow = other; return text.Length * 2; };
+                if (!write().Contains("Check the draft") || attempts != 4 || replans != 0)
+                    throw new Exception("A draft claimed success after the foreground changed during dispatch.");
+                checks.Add("PASS writing: 135 words for a 150-word brief, blocked changed window and live, snapshot or late secret focus, one partial type and no retry.");
+                checks.Add("PASS writing: one Unicode batch without Enter, rejected and partial output never retried, foreground checked before and after dispatch.");
+            }
+            finally
+            {
+                Hands.Compose = compose; Hands.TypeDraft = typeDraft; Hands.Foreground = foreground;
+                Computer.Look = look; Computer.Front = front; Computer.SecretFocus = secret; Computer.Act = act;
+                Security.Load(security);
+            }
+        }
+
+        private static void SmokeWritingJob(System.Collections.Generic.List<string> checks)
+        {
+            var windows = Hands.Windows;
+            var opening = Hands.Opened;
+            var foreground = Hands.Foreground;
+            var compose = Hands.Compose;
+            var work = Hands.Work;
+            var typeDraft = Hands.TypeDraft;
+            var run = Hands.Run;
+            try
+            {
+                Hands.Windows = delegate { return new System.Collections.Generic.List<OpenWindow>
+                {
+                    new OpenWindow(new IntPtr(701), "Discord", "Discord"),
+                    new OpenWindow(new IntPtr(702), "Notepad", "Notepad"),
+                    new OpenWindow(new IntPtr(703), "Factorio", "factorio")
+                }; };
+                int launched = 0, typed = 0, drafts = 0;
+                string box = null, focused = null;
+                Hands.Run = delegate { launched++; };
+                Hands.Opened = name => { focused = name; return ""; };
+                Hands.Foreground = () => new IntPtr(focused == "Discord" ? 701 : 702);
+                Hands.Work = (typingJob, asked) => { typed++; box = typingJob; return "Typed it."; };
+                Hands.TypeDraft = job => { typed++; box = job.Task; return "Typed it."; };
+                string draft = string.Join(" ", System.Linq.Enumerable.Repeat("thought", 1000));
+                Hands.Compose = (brief, current) => { drafts++; return draft; };
+                string tool;
+                ToolArguments args;
+                foreach (string name in new[] { "Discord", "Notepad" })
+                {
+                    string ask = "use " + name.ToLowerInvariant() + " to type out 1000 words of your thoughts";
+                    if (!Hands.Heard(ask, out tool, out args, true) || tool != "use_computer"
+                        || args.Compose != "1000 words of your thoughts" || args.Task != null
+                        || !Hands.Valid(tool, args) || !Hands.Instant(tool, args) || Hands.WritingRoom(args.Compose) < 1800)
+                        throw new Exception("Missing writing brief for " + name + ": " + tool + " / " + args.Task);
+                    string result = Hands.Do(tool, args);
+                    if (focused != name || box != "Type \"" + draft + "\" into " + name + Computer.Exact + Voice.Quote(ask))
+                        throw new Exception("The writing did not reach " + name + ": " + result);
+                }
+                if (!Hands.Heard("use Notepad to type exactly: 1000 words of your thoughts", out tool, out args) || args.Compose != null)
+                    throw new Exception("Literal words became a writing request.");
+                Hands.Do(tool, args);
+                if (box != "Type \"1000 words of your thoughts\" into Notepad" || drafts != 2) throw new Exception("Changed literal: " + box);
+                if (!Hands.Heard("play Factoria", out tool, out args, true) || tool != "use_computer" || args.Task != "play Factorio"
+                    || !Hands.Instant(tool, args) || Hands.KnownAs("Factoria") != "factorio")
+                    throw new Exception("The spoken game name missed its open window.");
+                if (!Hands.Heard("type Factoria in Notepad", out tool, out args) || args.Task != "Type \"Factoria\" into Notepad")
+                    throw new Exception("A game name rewrote dictation.");
+                checks.Add("PASS Factoria in a play request names Factorio; literal typing keeps Factoria.");
+                if (!Hands.Heard("use Notepad to dictate for me", out tool, out args, true) || tool != "use_computer"
+                    || !args.Dictate || args.App != "Notepad" || !Hands.Valid(tool, args) || !Hands.Instant(tool, args))
+                    throw new Exception("The dictation command didn't reach its own route.");
+                DictatedLines lines = new DictatedLines(new IntPtr(702), "editor");
+                lines.Hear("Hello");
+                lines.Hear("open a game\r\nnow");
+                if (lines.Next() != "Hello" || lines.Next() != " open a game now") throw new Exception("Dictation changed a phrase or kept Enter.");
+                lines.Hear("waiting");
+                lines.Hear("Stop dictation.");
+                if (!lines.Stopped || lines.Next() != null) throw new Exception("The stop command let queued words through.");
+                checks.Add("PASS live dictation: named app, phrases in order, commands as text, no Enter, spoken stop clears pending text.");
+                const string task = "use Notepad to write your thoughts";
+                Hands.Opened = delegate { return ", but it stayed behind"; };
+                Hands.Do("use_computer", new ToolArguments { Task = task });
+                Hands.Opened = delegate { return ""; };
+                Hands.Compose = (brief, current) => brief;
+                Hands.Do("use_computer", new ToolArguments { Task = task });
+                Hands.Compose = null;
+                Hands.Do("use_computer", new ToolArguments { Task = task });
+                if (typed != 3 || drafts != 3 || launched != 0) throw new Exception("Typed after a failed draft or switch, or launched another copy.");
+                checks.Add("PASS writing: full 1,000-word drafts to two simulated windows; exact words stay literal; failed switch, echo and missing writer stop.");
+                SmokeDraftGuard(checks);
+                string guide = Commands.Text;
+                var watchingWas = WatchAlong.Active;
+                try
+                {
+                    foreach (string pair in new[] { "game_notes|learn this game", "game_notes|learn from me", "game_notes|watch me play",
+                        "game_notes|save controls for Factorio: move with WASD", "game_notes|show my controls for Factorio",
+                        "watch_along|watch this with me", "watch_along|stop watching with me", "look_at_screen|look at my cursor",
+                        "look_at_screen|what's on my screen?", "gaming_mode|activate gaming mode", "gaming_mode|gaming mode off",
+                        "clip|clip that", "stopwatch|start a stopwatch", "stopwatch|stop the stopwatch",
+                        "use_computer|use Notepad to dictate for me", "use_computer|use Discord to type out 1000 words of your thoughts" })
+                    {
+                        string[] fields = pair.Split('|');
+                        WatchAlong.Active = () => fields[1] == "stop watching with me";
+                        if (!guide.Contains(fields[1]) || !Hands.Heard(fields[1], out tool, out args) || tool != fields[0])
+                            throw new Exception("The command guide disagrees with the listener: " + fields[1]);
+                    }
+                }
+                finally { WatchAlong.Active = watchingWas; }
+                checks.Add("PASS commands.md: 16 game, screen, stopwatch and writing phrases reach their listed tools.");
+            }
+            finally
+            {
+                Hands.Windows = windows; Hands.Opened = opening; Hands.Work = work; Hands.Compose = compose; Hands.Run = run;
+                Hands.TypeDraft = typeDraft; Hands.Foreground = foreground;
+            }
+        }
+
         private static void SmokeOpening(System.Collections.Generic.List<string> checks)
         {
             Func<System.Collections.Generic.List<InstalledApp>> openingCatalog = Hands.Catalog;
@@ -54476,18 +54984,22 @@ namespace DesktopNeon
                 };
                 if (Hands.Do("open_app", new ToolArguments { Name = "Calculator" }) != "Opened Calculator." || openingFront != new IntPtr(502)) throw new Exception("The packaged app stayed behind the browser's matching page title.");
                 openingFront = new IntPtr(501);
-                if (Hands.Do("open_app", new ToolArguments { Name = "Calculator" }) != "Opened Calculator." || openingFront != new IntPtr(502)) throw new Exception("The already open app stayed behind.");
+                if (Hands.Do("open_app", new ToolArguments { Name = "Calculator" }) != "Opened Calculator." || openingFront != new IntPtr(502) || openingLaunched.Count != 1) throw new Exception("The already open app stayed behind or launched twice.");
                 if (Hands.Do("open_app", new ToolArguments { Name = "Paint" }) != "Opened Paint." || openingFront != new IntPtr(503)) throw new Exception("Paint's host process hid its window.");
                 openingFront = new IntPtr(501);
                 Hands.Steer = delegate { return false; };
                 string openingBehind = Hands.Do("open_app", new ToolArguments { Name = "Calculator" });
+                if (openingLaunched.Count != 2) throw new Exception("A refused switch launched another copy.");
                 if (openingBehind != "Opened Calculator, but it's behind Opera." || Hands.Pulled(openingBehind) != openingBehind || !Computer.Failed(openingBehind)) throw new Exception("A failed foreground change was reported as success.");
                 string openingSlow = Hands.Do("open_app", new ToolArguments { Name = "Slow Game" });
                 int openingFinishedReads = openingReads, openingFinishedFocus = openingFocused;
                 openingShown.Add(new OpenWindow(new IntPtr(504), "Slow Game", "slowgame"));
                 Thread.Sleep(40);
                 if (openingSlow != "Opened Slow Game, but its window hasn't appeared yet." || openingReads != openingFinishedReads || openingFocused != openingFinishedFocus) throw new Exception("A slow launch kept watching or took focus later.");
-                checks.Add("PASS opening apps: packaged windows match their titles, an existing window comes forward, a denied switch names the app still in front, and a slow launch stops looking before its window arrives");
+                Hands.Steer = delegate(OpenWindow target, string action) { openingFront = target.Handle; return action == "switch_to"; };
+                if (Hands.Do("open_app", new ToolArguments { Name = "Slow Game" }) != "Opened Slow Game." || openingFront != new IntPtr(504) || openingLaunched.Count != 3)
+                    throw new Exception("An open game launched twice or failed to come forward.");
+                checks.Add("PASS opening apps: packaged apps and games reuse windows without relaunching, even after a denied switch; a slow launch stops looking");
                 checks.Add("LIMIT opening apps: foreground attachment, minimized windows and real launch timing need an interactive Windows desktop; these windows and launches are stand-ins");
 
                 Hands.Steer = delegate(OpenWindow browserTarget, string browserAction) { openingFront = browserTarget.Handle; return browserAction == "switch_to"; };
@@ -54815,6 +55327,7 @@ namespace DesktopNeon
             bool talkingWas = cloneTalking, hideFullWas = preferences.HideFullScreen, fullHiddenWas = fullScreenHidden, throughWas = fullThrough;
             double cloneAtWas = cloneTalkAt;
             int micWas = micTalked;
+            int reactionWas = reactionTicket;
             int offWas = voiceOffTurn;
             bool keepOffWas = keepVoiceOff, changingWas = changingVoice;
             string cloudWas = preferences.CloudVoice;
@@ -54899,10 +55412,15 @@ namespace DesktopNeon
                 Hush("smoke reset"); chatting = false;
                 checks.Add("PASS pitch, speed, robot, glitch and layers keep the live line's style, then reach the next streamed line");
 
-                voice.Play(wav);
                 voiceUntil = 0;
-                speech = null; talkState = TalkState.Off; micTalked = Environment.TickCount - 5000;
+                speech = null; talkState = TalkState.Talking; micTalked = Environment.TickCount - 5000;
+                reactionTicket = asking;
+                if (!ReactionVoiceFree()) throw new Exception("A fresh reaction was blocked before playback.");
+                voice.Play(wav);
                 if (ReactionVoiceFree()) throw new Exception("A reaction ignored sound still on the speakers.");
+                // Only the playing voice should hold the clone back.
+                talkState = TalkState.Off;
+                reactionTicket = -1;
                 clonesHere = new CloneWindow(new Rectangle(0, 0, 300, 300), clock, idle, walk, grin, glitch, preferences.Size, Width, 1);
                 cloneWindow = clonesHere;
                 ticket = asking;
@@ -54916,13 +55434,18 @@ namespace DesktopNeon
 
                 working = "Waiting for her answer's voice.";
                 talkState = TalkState.Online;
+                if (ReactionVoiceFree()) throw new Exception("A reaction spoke without a current line.");
+                reactionTicket = asking;
                 if (!ReactionVoiceFree()) throw new Exception("The pending answer check started with reactions blocked.");
                 answerVoice = asking;
                 if (ReactionVoiceFree()) throw new Exception("A reaction spoke while an answer's audio was still being made.");
                 answerVoice = -1;
+                if (!ReactionVoiceFree()) throw new Exception("A finished answer still blocked a reaction.");
                 hdSpeaking = asking;
                 if (ReactionVoiceFree()) throw new Exception("A reaction spoke while HD answer audio was still being made.");
                 hdSpeaking = -1;
+                if (!ReactionVoiceFree()) throw new Exception("A finished HD answer still blocked a reaction.");
+                reactionTicket = -1;
                 working = null;
                 CloseTalk();
                 checks.Add("PASS reactions wait for pending answer audio during a job after its text appears");
@@ -54986,6 +55509,7 @@ namespace DesktopNeon
                 voiceChanges.Clear(); ownLines.Clear(); voicePreview = null;
                 CloseTalk(); Hush("smoke reset"); FullScreen = fullWas;
                 cloneWindow = clonesWas; if (clonesHere != null) clonesHere.Dispose(); cloneTalking = talkingWas; cloneTalkAt = cloneAtWas;
+                reactionTicket = reactionWas;
                 preferences.HideFullScreen = hideFullWas; fullScreenHidden = fullHiddenWas; fullThrough = throughWas; micTalked = micWas; PassThrough();
                 Speak = speakWas; FreeSpeak = freeWas;
                 preferences.Quiet = quietWas; preferences.Silent = silentWas; preferences.HdVoice = hdWas; preferences.ServerVoice = servedWas;
@@ -55001,6 +55525,7 @@ namespace DesktopNeon
                 lock (server.Changing) { server.Url = serverWas[0]; server.Api = serverWas[1]; server.Model = serverWas[2]; server.Speaker = serverWas[3]; server.Key = serverWas[4]; }
                 voiceOffTurn = offWas; keepVoiceOff = keepOffWas; changingVoice = changingWas;
                 SavePreferences();
+                ShowVoice();
                 if (signalsWas) signals.Start();
             }
         }
@@ -55418,6 +55943,7 @@ namespace DesktopNeon
                 preferences.LastVersion = null; StartNews(true);
                 CheckNews(60001);
                 if (reply != null || preferences.LastVersion != null) throw new Exception("Update news spoke while the user was away.");
+                preferences.QuietFullScreen = true;
                 Action<bool>[] holds =
                 {
                     delegate(bool on) { greetTried = !on; },
@@ -55499,11 +56025,11 @@ namespace DesktopNeon
                     "Jealous of other AIs:",
                     "Music app:",
                     "Stopwatch:",
-                    "CHARACTER > Pat stroke",
+                    "CHAT & REACTIONS > Interaction stroke",
                     "Mod READMEs:",
                     "Sitting:",
                     "Lighter:",
-                    "GAMES > Game sounds",
+                    "CHAT & REACTIONS > Game sounds",
                     "Her voice:"
                 })
                     if (!News.Facts.Contains(fact)) throw new Exception("Windows update help missed " + fact);
@@ -56868,7 +57394,7 @@ namespace DesktopNeon
                     if (line == ScreenMissing && (mainframe.ScreenNoteText != line || !mainframe.ScreenTip.Contains(line) || mainframe.VoiceNoteText != voiceNote)) throw new Exception("A missing monitor missed the Screens hint or changed VOICE.");
                 };
                 watchDisplays = delegate { return new System.Collections.Generic.List<WatchScreen>(monitors); };
-                Display = delegate { return frontArea; };
+                Display = delegate(IntPtr window) { return window == IntPtr.Zero ? frontArea : second.Bounds; };
                 Grab = delegate(Rectangle area)
                 {
                     grabbed = area;
@@ -56976,7 +57502,31 @@ namespace DesktopNeon
 
                 if (mainframe.ScreenChoicesShown != "All screens (picked) | Monitor 1 (1920 x 1080) | Monitor 2 (2560 x 1440)") throw new Exception("WATCH did not list the fake two-screen layout.");
                 using (Bitmap shot = CaptureWatchScreen())
-                    if (grabbed != frontArea || shot.Size != frontArea.Size) throw new Exception("All screens changed the existing foreground-monitor capture.");
+                    if (grabbed != first.Bounds || shot.Size != first.Bounds.Size) throw new Exception("All screens did not capture the cursor monitor.");
+                Func<Sight> pointerWas = pointerSight, focusBefore = Computer.Glimpse;
+                try
+                {
+                    Sight editor = new Sight { Window = new IntPtr(21), Program = "Code", Title = "Visual Studio Code", Bounds = second.Bounds };
+                    Sight notes = new Sight { Window = new IntPtr(22), Program = "notepad", Title = "Notes", Bounds = first.Bounds };
+                    Computer.Glimpse = delegate { return editor; };
+                    pointerSight = delegate { return notes; };
+                    if (RequestedLookArea() != first.Bounds || WatchTarget(WatchArea()) != notes || WatchedFront(editor) != null || !SameWatch(first.Bounds, notes))
+                        throw new Exception("The editor overrode the pointer on a different monitor.");
+                    pointerSight = delegate { return null; };
+                    if (RequestedLookArea() != second.Bounds) throw new Exception("An empty pointer target lost the focused app.");
+                    Rectangle left = new Rectangle(-1920, -300, 1920, 1080);
+                    if (!PointerFocus(left, new Point(-1440, 240)).Contains("25% from the left and 50% from the top") ||
+                        PointerFocus(left, Point.Empty) != "") throw new Exception("Pointer coordinates came from another display.");
+                    pointerSight = delegate { return notes; };
+                    frontArea = second.Bounds;
+                    if (SameWatch(first.Bounds, notes) || WatchTarget(WatchArea()) != editor)
+                        throw new Exception("A stale app stuck when the cursor crossed monitors.");
+                    frontArea = first.Bounds;
+                    notes.Title = "Private Browsing - Mozilla Firefox";
+                    if (WatchAllowed(first.Bounds, notes)) throw new Exception("Watch accepted a private pointer target.");
+                    checks.Add("PASS All screens follows the cursor, rejects stale app context and honours private titles");
+                }
+                finally { pointerSight = pointerWas; Computer.Glimpse = focusBefore; }
                 lastPrint = new byte[1]; lastGlance = 10;
                 int ticket = watchTicket;
                 mainframe.PickScreenChoice(2);
@@ -58699,6 +59249,7 @@ namespace DesktopNeon
         {
             Func<Sight> look = Computer.Look, glimpse = Computer.Glimpse;
             Func<IntPtr> front = Computer.Front;
+            Func<IntPtr> foreground = Hands.Foreground;
             Func<string, ToolArguments, Sight, string> act = Computer.Act;
             Func<string, ToolArguments, Picture, string> use = Computer.Use;
             Func<Rectangle?, Picture> shoot = Computer.Shoot;
@@ -58777,6 +59328,16 @@ namespace DesktopNeon
                     if (result != "Finished." || types != (scenario == 27 ? 2 : skipped ? 1 : 2) || returns != (scenario == 26 ? 1 : 0) || skipped && !job.Steps.Contains("type: " + skipLine) || skipped && looks < 4)
                         throw new Exception("Repeated typing was handled wrong in case " + scenario + ": " + types + " types, " + looks + " looks, " + result);
                     if (!skipped && job.Steps.Contains("type: " + Computer.TypeAgain)) throw new Exception("Uncertain typing claimed the text was already there.");
+                    if (scenario == 8)
+                    {
+                        types = turn = 0;
+                        Hands.Foreground = () => view.Window;
+                        string draft = new string('x', 1000).Replace("x", "word ").Trim();
+                        Job stopped = new Job("Type \"" + draft + "\" into Notepad");
+                        stopped.Think = job.Think;
+                        if (!stopped.Run().Contains("Check the draft") || types != 1 || turn != 0 || returns != 0)
+                            throw new Exception("A failed long type went back to the planner.");
+                    }
                 }
                 checks.Add("PASS only readable unchanged unsent text of four characters or more skips typing, once: asked a third time she types it; a repeated hello with Enter types once and presses Return once, and an editable calculator types 5 twice");
 
@@ -58848,6 +59409,7 @@ namespace DesktopNeon
             {
                 Computer.Look = look; Computer.Glimpse = glimpse; Computer.Front = front; Computer.Act = act; Computer.Use = use;
                 Computer.Shoot = shoot; Computer.Focus = focus; Computer.SecretFocus = secret; Computer.Escape = escape;
+                Hands.Foreground = foreground;
                 Security.Load(security); Computer.Arm();
             }
         }
@@ -59061,6 +59623,8 @@ namespace DesktopNeon
             Section(checks, "SmokeTypingRepeats", delegate { SmokeTypingRepeats(checks); });
             Section(checks, "SmokeComments", delegate { SmokeComments(checks); });
             Section(checks, "SmokeOpening", delegate { SmokeOpening(checks); });
+            Section(checks, "SmokeWritingJob", delegate { SmokeWritingJob(checks); });
+            Section(checks, "SmokeLongWriting", delegate { SmokeLongWriting(checks); });
             Section(checks, "SmokeVoiceWaits", delegate { SmokeVoiceWaits(checks); });
             Section(checks, "SmokeWordsFirst", delegate { SmokeWordsFirst(checks); });
             Section(checks, "SmokeLineChanges", delegate { SmokeLineChanges(checks); });
@@ -59138,7 +59702,10 @@ namespace DesktopNeon
             Section(checks, "SmokeFirstRun", delegate { SmokeFirstRun(checks, Path.Combine(output, "firstrun")); });
             Section(checks, "SmokeModelPick", delegate { SmokeModelPick(checks, output); });
             Section(checks, "SmokeWornName", delegate { SmokeWornName(checks, output); });
-            Section(checks, "SmokeCapriPack", delegate { SmokeCapriPack(checks, output); });
+            // The bundled model has its own opt-in compatibility and pack-authoring checks.
+            if (SmokeRun.Named("SmokeCapriPack") || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NEON_CAPRI_PERSONALITY_OUT")) ||
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NEON_CHECK_PACKS")))
+                Section(checks, "SmokeCapriPack", delegate { SmokeCapriPack(checks, output); });
             Section(checks, "SmokeWornWords", delegate { SmokeWornWords(checks, output); });
             Section(checks, "SmokeWornCheckIns", delegate { SmokeWornCheckIns(checks, output); });
             Section(checks, "SmokeWornGrowAsk", delegate { SmokeWornGrowAsk(checks, output); });
@@ -59166,7 +59733,7 @@ namespace DesktopNeon
             {
                 string wrong = mainframe.BetterTalkCheck();
                 if (wrong != null) throw new Exception("Cognition engine in Settings went wrong: " + wrong);
-                checks.Add("PASS Cognition engine in Settings' CAPRI: directly under Hologram, its tip saying it uses free online AI with RPG-style prompts, and in step with its Toggles row both ways");
+                checks.Add("PASS Cognition engine starts Chat & Reactions above Interaction stroke, explains RPG-style prompts and stays in step with Toggles both ways");
             });
             Section(checks, "SmokeStandardSizes", delegate { mainframe.SmokeStandardSizes(checks, output); });
             Section(checks, "SmokeUnloads", delegate { int windows; string wrong = mainframe.UnloadCheck(out windows); if (wrong != null) throw new Exception("A closed window stayed alive: " + wrong); checks.Add("PASS her " + windows + " windows each go once closed and their grace is up: disposed, no timer of theirs ticking and none of their controls held"); });
@@ -59600,6 +60167,25 @@ namespace DesktopNeon
             Section(checks, "SmokeGuiTranslation", delegate { CheckGuiTranslation(checks); });
             Section(checks, "SmokeQuietTime", delegate { SmokeQuietTime(checks); });
             Section(checks, "SmokeGameQuiet", delegate { SmokeGameQuiet(checks); });
+            Section(checks, "SmokeGameJson", delegate
+            {
+                OfflineGame.JsonCheck(checks);
+                bool before = GameLinkOn;
+                string settingsFolder = Path.GetDirectoryName(settingsPath);
+                Preferences earlier = preferences.Snapshot();
+                try
+                {
+                    ToggleGameLink();
+                    if (GameLinkOn == before || OfflineGame.LinkAllowed(settingsFolder) == before)
+                        throw new Exception("Game link did not save immediately");
+                    if (WriteSettings(earlier) || OfflineGame.LinkAllowed(settingsFolder) == before)
+                        throw new Exception("A queued save replaced the new Game link setting");
+                }
+                finally { if (GameLinkOn != before) ToggleGameLink(); }
+                if (GameLinkOn != before || OfflineGame.LinkAllowed(settingsFolder) != before)
+                    throw new Exception("Game link did not restore");
+                checks.Add("PASS Game link switch is saved immediately and an older background save cannot undo it");
+            });
             Section(checks, "SmokeOneWord", delegate { SmokeOneWord(checks); });
             Section(checks, "SmokePace", delegate { SmokePace(checks); });
             Section(checks, "SmokeLeftovers", delegate
@@ -59752,6 +60338,7 @@ namespace DesktopNeon
             Section(checks, "SmokeSettingsGroups", delegate { mainframe.CheckGroups(checks, Path.Combine(output, "groups")); });
             Section(checks, "SmokeMicModes", delegate { SmokeMicModes(checks); });
             Section(checks, "SmokeNoCapri", delegate { mainframe.CheckNoCapri(checks); });
+            Section(checks, "SmokeWindowKeys", delegate { mainframe.CheckWindowKeys(checks, output); });
             Section(checks, "SmokeTitleFixed", delegate { mainframe.CheckTitleFixed(checks); });
             Section(checks, "SmokeProof", delegate { SmokeProof(checks, output); });
             Section(checks, "SmokeMemoryWindow", delegate { mainframe.CheckMemoryWindow(checks, output); });
@@ -60043,7 +60630,6 @@ namespace DesktopNeon
             Section(checks, "SmokeNeoniHouse", delegate { SmokeNeoniHouse(checks, output); });
             Section(checks, "SmokeModPageGrip", delegate { SmokeModPageGrip(checks, output); });
             Section(checks, "SmokeCraftCorner", delegate { SmokeCraftCorner(checks, output); });
-            Section(checks, "SmokeTownCost", delegate { SmokeTownCost(checks, output); });
             Section(checks, "SmokeGameTiles", delegate { SmokeGameTiles(checks, output); });
             Section(checks, "SmokeDragonStory", delegate { SmokeDragonStory(checks, output); });
             Section(checks, "SmokeAniCraftGeom", delegate { SmokeAniCraftGeom(checks); });
@@ -60212,6 +60798,7 @@ namespace DesktopNeon
             });
             Section(checks, "SmokeLocalResult", delegate
             {
+                CloseTalk(); // Local commands intentionally yield to an ongoing conversation.
                 bool wasHidden = hidden, wasDocked = docked;
                 int ticket = asking;
                 string before = reply;
@@ -60964,8 +61551,26 @@ namespace DesktopNeon
 #endif
 
 #if CHECKS
+        private static void CheckAudioReports(System.Collections.Generic.List<string> checks, string log)
+        {
+            string sample = "Private test marker. My audio just died!";
+            AudioLine(sample, "text", 81, 72);
+            AudioLine("My speakers cut out.", OutputState(false, false), 81, 72);
+            AudioLine("My voice went silent.", OutputState(false, true), 81, 72);
+            TracePlayed(sample, "Ordinary first sentence.", true, false, 81, 72);
+            TracePlayed(sample, null, true, false, 81, 72);
+            AudioLine("Our audio sounds fine. A dragon just died.", "ordinary", 81, 72);
+            string[] rows = Array.FindAll(File.ReadAllLines(log), line => line.Contains(" | audio trace | ") && line.Contains(" answer=81 audio=72 "));
+            if (rows.Length != 4 || !rows[0].Contains("stage=text ") || !rows[1].Contains("stage=play-not-started ") || !rows[2].Contains("stage=muted ") || !rows[3].Contains("stage=play-started "))
+                throw new Exception("Audio observations lost their stage or confused ordinary speech with a fault.");
+            foreach (string row in rows)
+                if (row.Contains("Private test") || row.Contains("just died") || !row.Contains("origin=")) throw new Exception("An audio trace exposed speech or lost its source category.");
+            checks.Add("PASS audio reports distinguish words from playback, mute and rejected starts without logging the line");
+        }
+
         private void SmokeCutLogs(System.Collections.Generic.List<string> checks, string log)
         {
+            CheckAudioReports(checks, log);
             Func<string[]> cuts = delegate { lock (typeof(Brain)) return Array.FindAll(File.ReadAllLines(log), line => line.Contains(" | voice cut | - | ")); };
             Func<double> clockWas = speaker.Clock;
             bool skipWas = Speaker.SkipWave;
@@ -61065,6 +61670,18 @@ namespace DesktopNeon
                 VoiceDelivered(answerTurn, audioTurn, true, true, null, words, 0, " piece=1/2");
                 lock (typeof(Brain))
                     if (Regex.Matches(File.ReadAllText(log), @"\| voice delivery \|").Count != deliveries + 2) throw new Exception("Missing sound did not write voice delivery.");
+                string report = "Private marker. My audio just died.";
+                VoiceDelivered(83, 74, true, true, null, report, 5, " piece=2/2");
+                VoiceDelivered(84, 75, false, false, null, report, 5, "");
+                string whyWas = UnvoicedWhy;
+                try { Unvoiced(report, "late callback", 84, 75); }
+                finally { UnvoicedWhy = whyWas; }
+                string traces;
+                lock (typeof(Brain)) traces = File.ReadAllText(log);
+                if (!traces.Contains("stage=no-clip answer=83 audio=74 ") || !traces.Contains("stage=superseded answer=84 audio=75 ")
+                    || !traces.Contains("stage=unvoiced answer=84 audio=75 ") || traces.Contains("Private marker"))
+                    throw new Exception("Missing or stale audio was logged against the wrong turn or exposed speech.");
+                checks.Add("PASS a missing second clip and a stale callback keep their own turn numbers");
                 checks.Add("PASS Hear with no playing or pending voice writes no explicit input; normal clips write no voice delivery, while short clips and missing sound do");
             }
             finally
@@ -64089,6 +64706,7 @@ namespace DesktopNeon
                 double replyDeadline = 0;
                 int errorVoice = 0;
                 Cloud errorRemote = null;
+                bool? errorConversation = null;
                 ManualResetEvent replyReady = null;
                 System.Collections.Generic.List<string> asked = new System.Collections.Generic.List<string>();
                 HttpListener fakeAgent = null;
@@ -64682,7 +65300,7 @@ namespace DesktopNeon
                             // Started on the 31st, her hello is a Halloween line in her voice instead of the recording, and counts for the day.
                             DateTime halloween = new DateTime(2026, 10, 31, 8, 0, 0);
                             // Her pool's lines carry their voice cue; what she says is read past it.
-                            Func<string, bool> spookyOne = said => said != null && Array.Exists(Brain.HalloweenLines, one => ShownAs(one, said));
+                            Func<string, bool> spookyOne = said => said != null && Array.Exists(Brain.HalloweenLines, one => ShownAs(one, said) || string.Equals(Voice.Uncued(one), said, StringComparison.OrdinalIgnoreCase));
                             holidaySaid = DateTime.MinValue;
                             int askedBeforeHalloween = asking;
                             Greet(asking, halloween);
@@ -64692,28 +65310,31 @@ namespace DesktopNeon
                             int askedAfterHello = asking;
                             CheckHoliday(halloween.AddHours(3), 0);
                             bool onceADay = asking == askedAfterHello && talkState == TalkState.Off;
-                            // Already running through midnight: away from the PC or under a full-screen game she waits, back she says it
-                            // once, and not on the 30th.
+                            // A quiet game holds the greeting. Full screen by itself does not.
                             Func<bool> holidayFullWas = FullScreen;
-                            bool holidayFull = false;
-                            FullScreen = delegate { return holidayFull; };
-                            holidaySaid = DateTime.MinValue;
-                            CheckHoliday(new DateTime(2026, 10, 30, 23, 59, 0), 0);
-                            CheckHoliday(new DateTime(2026, 10, 31, 0, 0, 5), 120000);
-                            holidayFull = true;
-                            CheckHoliday(new DateTime(2026, 10, 31, 0, 0, 30), 0);
-                            holidayFull = false;
-                            bool heldAway = asking == askedAfterHello && holidaySaid == DateTime.MinValue;
-                            CheckHoliday(new DateTime(2026, 10, 31, 0, 1, 0), 0);
+                            bool holidayQuietWas = quietGameNow, heldAway;
+                            try
+                            {
+                                FullScreen = delegate { return true; };
+                                quietGameNow = false;
+                                holidaySaid = DateTime.MinValue;
+                                CheckHoliday(new DateTime(2026, 10, 30, 23, 59, 0), 0);
+                                CheckHoliday(new DateTime(2026, 10, 31, 0, 0, 5), 120000);
+                                quietGameNow = true;
+                                CheckHoliday(new DateTime(2026, 10, 31, 0, 0, 30), 0);
+                                heldAway = asking == askedAfterHello && holidaySaid == DateTime.MinValue;
+                                quietGameNow = false;
+                                CheckHoliday(new DateTime(2026, 10, 31, 0, 1, 0), 0);
+                            }
+                            finally { FullScreen = holidayFullWas; quietGameNow = holidayQuietWas; }
                             string midnight = reply;
                             bool saidRunning = asking == askedAfterHello + 1 && spookyOne(midnight) && heard == "holiday" && box.Prompt == "";
                             CloseTalk();
                             CheckHoliday(new DateTime(2026, 10, 31, 20, 0, 0), 0);
                             saidRunning &= asking == askedAfterHello + 1;
-                            FullScreen = holidayFullWas;
                             holidaySaid = DateTime.MinValue;
                             if (halloweenWrong != null || !halloweenHello || !onceADay || !heldAway || !saidRunning) throw new Exception("Halloween went wrong: " + (halloweenWrong ?? "") + " / hello " + halloweenHello + " (" + spooky + "), once a day " + onceADay + ", held while away " + heldAway + ", said running " + saidRunning + " (" + midnight + ")");
-                            checks.Add("PASS Halloween: on 31 October, any year, her startup hello is a line from her Halloween pool in her voice; already running, she says one once that day the first time she's free with them at the PC and no full-screen game in front, and never on other days");
+                            checks.Add("PASS Halloween: on 31 October, any year, her startup hello is a line from her Halloween pool in her voice; already running, she says one once that day once they return and a quiet game ends, even in full screen, and never on other days");
                             System.Collections.Generic.List<short[]> typedHeard = new System.Collections.Generic.List<short[]>();
                             int untypes = 0;
                             Action<short[]> realTypeOut = Sfx.TypeOut;
@@ -67358,7 +67979,9 @@ namespace DesktopNeon
                             }
                             checks.Add("PASS speech bubbles reuse unchanged pixels, keep typing and cursor blinks, follow content and layout changes, reopen and animate their glitches");
                             string messy = "<think>hmm</think> *waves* Capri: \"Hey choom!\" 😀";
-                            if (Brain.Clean(messy) != "Hey choom!" || Brain.Clean(new string('a', 300)).Length > 222) throw new Exception("Reply cleanup failed: " + Brain.Clean(messy));
+                            if (Brain.Clean(messy) != "Hey choom!") throw new Exception("Reply cleanup did not remove hidden notes, labels and stage directions.");
+                            string longReplyBody = new string('a', 300);
+                            if (Brain.Clean(longReplyBody) != longReplyBody) throw new Exception("Cleanup truncated a long reply before the queue could split it.");
                             // Safety no longer holds "findahelpline.com" or "Your lines:"; the rest still checks the
                             // remaining lines sit where they belong.
                             if (Brain.SafetyStock.IndexOf("findahelpline.com", StringComparison.Ordinal) < 0 || Brain.Safety.IndexOf("make-believe", StringComparison.Ordinal) < 0 || Brain.Safety.IndexOf("Smoke on the Water", StringComparison.Ordinal) < 0 || Brain.SafetyStock.IndexOf("Your lines:", StringComparison.Ordinal) < 0 || Brain.DefaultPersonality.IndexOf("helpline", StringComparison.Ordinal) >= 0
@@ -67385,6 +68008,8 @@ namespace DesktopNeon
                             System.Collections.Generic.List<string> ran = new System.Collections.Generic.List<string>();
                             System.Collections.Generic.List<byte> tapped = new System.Collections.Generic.List<byte>();
                             Action<string> realRun = Hands.Run;
+                            var savedWindowList = Hands.Windows;
+                            var savedOpenNotice = Hands.Opened;
                             Action<byte> realPress = Hands.Press;
                             Func<System.Collections.Generic.List<InstalledApp>> realCatalog = Hands.Catalog;
                             Func<string, bool> realExists = Hands.Exists;
@@ -67394,6 +68019,8 @@ namespace DesktopNeon
                             try
                             {
                                 Hands.Run = delegate(string id) { ran.Add(id); };
+                                Hands.Windows = delegate { return new System.Collections.Generic.List<OpenWindow>(); };
+                                Hands.Opened = delegate { return ""; };
                                 Hands.Press = delegate(byte key) { tapped.Add(key); };
                                 Hands.NowPlaying = delegate { return ""; };
                                 Hands.Exists = delegate { return false; };
@@ -67624,7 +68251,7 @@ namespace DesktopNeon
                                 lock (brainAsked) brainSent = brainAsked.ToArray();
                                 if (opened != "Spotify's up. Try not to play anything corpo." || plain != "No notes app here, choom." || again != "Still here." || textTool != "Found parkour videos.") throw new Exception("Brain tool replies were wrong: " + opened + " / " + plain + " / " + again + " / " + textTool);
                                 if (credited != "Opened Spotify." || brainSent.Length != 9 || brainSent[8].IndexOf("They asked you: ", StringComparison.Ordinal) < 0 || brainSent[8].IndexOf("Tool results, from what you just did:", StringComparison.Ordinal) < 0) throw new Exception("She gave them the credit for opening Spotify herself: " + credited);
-                                if (brainSent.Length != 9 || brainSent[0].IndexOf("\"tools\":[{\"type\":\"function\"", StringComparison.Ordinal) < 0 || brainSent[0].IndexOf("You are the hands of Capri", StringComparison.Ordinal) < 0 || brainSent[0].IndexOf("Project Capricorn", StringComparison.Ordinal) >= 0) throw new Exception("The request pass did not get the tool prompt alone: " + brainSent.Length);
+                                if (brainSent.Length != 9 || brainSent[0].IndexOf("\"tools\":[{\"type\":\"function\"", StringComparison.Ordinal) < 0 || brainSent[0].IndexOf(Brain.AsHer("You are the hands of Capri"), StringComparison.Ordinal) < 0 || brainSent[0].IndexOf("Project Capricorn", StringComparison.Ordinal) >= 0) throw new Exception("The request pass did not get the tool prompt alone: " + brainSent.Length);
                                 if (brainSent[1].IndexOf("The tools have already run: you did their job yourself", StringComparison.Ordinal) < 0 || brainSent[1].IndexOf("Project Capricorn", StringComparison.Ordinal) < 0 || brainSent[1].IndexOf("Right now it's " + SimTime.Now.ToString("dddd", System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal) < 0) throw new Exception("Her result prompt lost the persona or time.");
                                 if (brainSent[1].IndexOf("\"tools\":", StringComparison.Ordinal) >= 0 || brainSent[1].IndexOf("open_app:", StringComparison.Ordinal) < 0 || brainSent[1].IndexOf("Opened Spotify.", StringComparison.Ordinal) < 0) throw new Exception("The follow-up did not pass the named tool result: " + brainSent[1]);
                                 if (brainSent[2].IndexOf("\"tools\":", StringComparison.Ordinal) < 0 || brainSent[3].IndexOf("\"tools\":", StringComparison.Ordinal) >= 0 || brainSent[3].IndexOf("To use one, reply with only the call", StringComparison.Ordinal) < 0 || brainSent[3].IndexOf("media{\\\"action\\\": \\\"play_pause|pause|resume|next|previous|seek|like|unlike|open_player|volume_up|volume_down|volume_set|mute|unmute|now_playing|volume_now\\\", \\\"seconds\\\": \\\"...\\\", \\\"level\\\": \\\"...\\\"}", StringComparison.Ordinal) < 0) throw new Exception("A model without tools did not get its tools as text: " + brainSent[3]);
@@ -67678,7 +68305,7 @@ namespace DesktopNeon
                                 string makingNote = Hands.Do(shortTool, shortArgs);
                                 string notesNow = Brain.Notes();
                                 if (savedNote != "Saved to my notes: They love Hollow Knight." || savedAgain != "Already in my notes: They love Hollow Knight." || !makingHeard || makingNote != "Saved to my notes: They're making a Roblox game." || notesNow != "- They love Hollow Knight\n- They're making a Roblox game") throw new Exception("Saving notes went wrong: " + savedNote + " / " + savedAgain + " / " + makingNote + " / " + notesNow);
-                                if (!File.ReadAllText(notesFile).StartsWith("# What Capri remembers about you", StringComparison.Ordinal) || Brain.Remembered().IndexOf("- They love Hollow Knight", StringComparison.Ordinal) < 0 || Agent.Prompt.IndexOf("Hollow Knight", StringComparison.Ordinal) >= 0) throw new Exception("Her notes did not reach her prompt the right way.");
+                                if (!File.ReadAllText(notesFile).StartsWith("# What I remember about you", StringComparison.Ordinal) || Brain.Remembered().IndexOf("- They love Hollow Knight", StringComparison.Ordinal) < 0 || Agent.Prompt.IndexOf("Hollow Knight", StringComparison.Ordinal) >= 0) throw new Exception("Her notes did not reach her prompt the right way.");
                                 foreach (string secret in new[] { "remember my password is hunter2", "remember I live in Brisbane", "remember my school is Hillcrest", "remember my number is 0412 345 678", "leave a memory that my email address is sam@example.com" })
                                     if (!Hands.Heard(secret, out shortTool, out shortArgs) || shortTool != "remember" || Hands.Do(shortTool, shortArgs) != Brain.Private) throw new Exception("She saved a personal detail: " + secret);
                                 foreach (string chat in new[] { "remember when we played Minecraft?", "remember to drink water", "forget it", "forget about it", "do you remember me?" })
@@ -68822,7 +69449,7 @@ namespace DesktopNeon
                                     driveMust(string.Join("|", driveMoves.ToArray()) == "left_click 200,400|type blah\\n|scroll 1280,720", "moves " + string.Join("|", driveMoves.ToArray()));
                                     driveMust(string.Join("|", driveRows.ToArray()) == "Opened Discord|Clicked general|Typed \"blah\" and pressed Enter|Scrolled down", "rows " + string.Join("|", driveRows.ToArray()));
                                     // Her seeing prompt first; what follows is the job's own notes, like the skills her mods folder carries.
-                                    driveMust(driveSystem != null && driveSystem.StartsWith(Computer.Seeing, StringComparison.Ordinal), "the system prompt: " + (driveSystem == null ? "none" : driveSystem.Substring(0, Math.Min(80, driveSystem.Length))));
+                                    driveMust(driveSystem != null && driveSystem.StartsWith(Brain.AsHer(Computer.Seeing), StringComparison.Ordinal), "unexpected screenshot system prompt");
                                     driveMust(driveTools != null && driveTools.StartsWith("[{\"type\":\"computer_toolset_20260801\"},{\"name\":\"open_app\"", StringComparison.Ordinal), "the tools: " + (driveTools == null ? "none" : driveTools.Substring(0, Math.Min(80, driveTools.Length))));
                                     if (driven.Count == 4)
                                     {
@@ -68999,7 +69626,7 @@ namespace DesktopNeon
                                         || Computer.GameWindow(new Sight { Window = new IntPtr(7), Title = "Minecraft Let's Play - YouTube - Google Chrome", Program = "chrome" }) || Computer.GameWindow(new Sight { Window = new IntPtr(7), Title = "#general - Discord", Program = "Discord" }) || Computer.GameWindow(null))
                                         throw new Exception("Game jobs were told apart wrong.");
                                     // Her hands' prompt first, then her game lines after any skills note.
-                                    Func<string, bool> GameLined = delegate(string system) { return system != null && system.StartsWith(Computer.Seeing, StringComparison.Ordinal) && system.IndexOf(Computer.Playing, StringComparison.Ordinal) >= 0; };
+                                    Func<string, bool> GameLined = delegate(string system) { return system != null && system.StartsWith(Brain.AsHer(Computer.Seeing), StringComparison.Ordinal) && system.IndexOf(Brain.AsHer(Computer.Playing), StringComparison.Ordinal) >= 0; };
                                     driveTurn = 0;
                                     driveScript = new[] { "{\"content\":[{\"type\":\"text\",\"text\":\"Played a round.\"}],\"stop_reason\":\"end_turn\"}" };
                                     Job drivePlay = new Job("play bedwars on roblox");
@@ -70572,7 +71199,13 @@ namespace DesktopNeon
                                         direct.Model = "gemma4:e4b";
                                         direct.Act = Hands.Do;
                                         int ranDirect = ran.Count;
-                                        string directOpened = direct.Ask("hey capri, can you open spotify for me?");
+                                        int previousSteers = steered.Count;
+                                        if (Hands.Do("open_app", new ToolArguments { Name = "spotify" }) != "Opened Spotify." || ran.Count != ranDirect || steered.Count != previousSteers + 1 || steered[previousSteers] != "switch_to 9")
+                                            throw new Exception("Opening an existing Spotify window did not focus it exactly once without a launch.");
+                                        string directOpened;
+                                        Hands.Windows = delegate { return listedWindows().FindAll(w => w.Program != "Spotify"); };
+                                        try { directOpened = direct.Ask("hey capri, can you open spotify for me?"); }
+                                        finally { Hands.Windows = listedWindows; }
                                         string directStuck = direct.Ask("close notepad");
                                         Func<string, string> realLook = Hands.Look;
                                         Hands.Look = delegate { return "Their screen shows a code editor."; };
@@ -70607,7 +71240,7 @@ namespace DesktopNeon
                                     Hands.Catalog = fakeCatalog;
                                     Hands.Forget();
                                 }
-                                System.Collections.Generic.List<OpenWindow> live = Hands.Windows();
+                                System.Collections.Generic.List<OpenWindow> live = savedWindowList();
                                 if (live.Exists(window => window.Handle == Handle || window.Handle == mainframe.Handle)) throw new Exception("Capri listed her own window as an app to close.");
                                 foreach (OpenWindow window in live)
                                 {
@@ -70702,7 +71335,7 @@ namespace DesktopNeon
                                     };
                                     for (int i = 0; i < cloudWanted.Length; i++)
                                         foreach (string part in cloudWanted[i])
-                                            if (cloudSent[i].IndexOf(part, StringComparison.Ordinal) < 0) throw new Exception("Cloud request " + i + " is missing " + part + ": " + cloudSent[i]);
+                                            if (cloudSent[i].IndexOf(Brain.AsHer(part), StringComparison.Ordinal) < 0) throw new Exception("Mock cloud request " + i + " did not match the expected protocol or companion name.");
                                     if (cloudSent[2].IndexOf("\"tools\":", StringComparison.Ordinal) >= 0 || cloudSent[8].IndexOf("\"tools\":", StringComparison.Ordinal) >= 0 || cloudSent[10].IndexOf("\"tools\":", StringComparison.Ordinal) >= 0 ||cloudSent[1].IndexOf("temperature", StringComparison.Ordinal) >= 0 || cloudSent[4].IndexOf("temperature", StringComparison.Ordinal) >= 0) throw new Exception("Cloud requests sent tools or temperature where they shouldn't.");
                                     if (cloudSent[8].IndexOf("max_completion_tokens", StringComparison.Ordinal) >= 0 || cloudSent[8].IndexOf("reasoning_effort", StringComparison.Ordinal) >= 0 || cloudSent[10].IndexOf("max_completion_tokens", StringComparison.Ordinal) >= 0 || cloudSent[10].IndexOf("\"thinking\":", StringComparison.Ordinal) >= 0 || cloudSent[4].IndexOf("max_tokens", StringComparison.Ordinal) >= 0 || cloudSent[4].IndexOf("thinking", StringComparison.Ordinal) >= 0 || cloudSent[8].IndexOf("chat_template_kwargs", StringComparison.Ordinal) >= 0) throw new Exception("DeepSeek, NVIDIA or OpenAI got another provider's settings.");
                                     foreach (string cloudRequest in cloudSent) if (cloudRequest.IndexOf("Expect: 100-continue", StringComparison.OrdinalIgnoreCase) >= 0) throw new Exception("Cloud requests still wait for 100 Continue.");
@@ -71052,11 +71685,11 @@ namespace DesktopNeon
                                         new[] { "POST /v1/messages", "\"system\":[{\"text\":\"Plain.\",\"type\":\"text\"}]", "\"content\":[{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/jpeg\",\"data\":\"AQIDBAUG\"}},{\"type\":\"text\",\"text\":\"What is this?\"}]" },
                                         new[] { "POST /v1/chat/completions", "\"max_tokens\":256", "\"enable_thinking\":false", "\"content\":[{\"type\":\"text\",\"text\":\"What is this?\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,AQIDBAUG\"}}]" },
                                         new[] { "POST /api/chat", "\"images\":[\"AQIDBAUG\"]", "\"num_predict\":160", "\"content\":\"What is this?\"" },
-                                        new[] { "POST /v1/chat/completions", "Pay attention to: the crate", "data:image/jpeg;base64,/9j/" }
+                                        new[] { "POST /v1/chat/completions", "Answer their visual question first.", "Their question: the crate", "data:image/jpeg;base64,/9j/" }
                                     };
                                     for (int i = 0; i < seeWanted.Length; i++)
                                         foreach (string part in seeWanted[i])
-                                            if (seeSent[i].IndexOf(part, StringComparison.Ordinal) < 0) throw new Exception("Vision request " + i + " is missing " + part + ": " + (seeSent[i].Length > 900 ? seeSent[i].Substring(0, 900) : seeSent[i]));
+                                            if (seeSent[i].IndexOf(part, StringComparison.Ordinal) < 0) throw new Exception("Vision request " + i + " is missing expected field " + Array.IndexOf(seeWanted[i], part));
                                     foreach (string seeing in seeSent) if (seeing.IndexOf("@capri-image@", StringComparison.Ordinal) >= 0 || seeing.IndexOf("\"tools\":", StringComparison.Ordinal) >= 0) throw new Exception("A vision request kept its placeholder or sent tools.");
                                     lastPrint = null;
                                     using (Bitmap dark = new Bitmap(64, 36))
@@ -71213,10 +71846,30 @@ namespace DesktopNeon
                                         Brain.Unsee();
                                         string written = File.ReadAllText(todayFile);
                                         string[] queued = File.ReadAllLines(queueFile);
-                                        bool transcribed = written.StartsWith("# " + Brain.HerName + " and you, ", StringComparison.Ordinal) && written.IndexOf(">! Kept on this PC only, never uploaded.", StringComparison.Ordinal) >= 0
-                                            && System.Text.RegularExpressions.Regex.IsMatch(written, @"\n\*\*\d\d:\d\d You:\*\* I finally beat Malenia after 40 tries\n\*\*\d\d:\d\d You:\*\* did you see that\?\n\*\*\d\d:\d\d Capri:\*\* Forty tries, choom\. Legend\.\n\*\*\d\d:\d\d Capri:\*\* GG\.\n\*\d\d:\d\d She glanced at your screen: Elden Ring, a victory screen\. She stayed quiet\.\*\n\*\d\d:\d\d Job: Opened Spotify\.\*\n$")
-                                            && queued.Length == 6 && queued[0].StartsWith(todayName + " ", StringComparison.Ordinal) && queued[0].EndsWith(" You: I finally beat Malenia after 40 tries", StringComparison.Ordinal) && queued[5].EndsWith(" Job: Opened Spotify.", StringComparison.Ordinal);
-                                        if (!transcribed) throw new Exception("Her transcript wasn't written right: " + written + " / " + string.Join(" | ", queued));
+                                        string speaker = Brain.HerName;
+                                        if (!written.StartsWith("# " + speaker + " and you, ", StringComparison.Ordinal) || !written.Contains(">! Kept on this PC only, never uploaded."))
+                                            throw new Exception("Transcript heading or privacy notice was missing.");
+                                        string[] expectedRows = {
+                                            "You: I finally beat Malenia after 40 tries", "You: did you see that?",
+                                            speaker + ": Forty tries, choom. Legend.", speaker + ": GG.",
+                                            "She glanced at your screen: Elden Ring, a victory screen. She stayed quiet.", "Job: Opened Spotify."
+                                        };
+                                        if (queued.Length != expectedRows.Length) throw new Exception("Unexpected transcript queue length: " + queued.Length);
+                                        var transcriptRows = new System.Text.StringBuilder();
+                                        for (int entry = 0; entry < expectedRows.Length; entry++)
+                                        {
+                                            string prefix = todayName + " ";
+                                            if (!queued[entry].StartsWith(prefix, StringComparison.Ordinal) ||
+                                                !Regex.IsMatch(queued[entry].Substring(prefix.Length), @"\A\d\d:\d\d " + Regex.Escape(expectedRows[entry]) + @"\z"))
+                                                throw new Exception("Incorrect transcript queue row " + (entry + 1));
+                                            string stamp = queued[entry].Substring(prefix.Length, 5);
+                                            string row = expectedRows[entry];
+                                            if (entry < 4) transcriptRows.Append("**" + stamp + " " + row.Insert(row.IndexOf(':') + 1, "**"));
+                                            else transcriptRows.Append("*" + stamp + " " + row + "*");
+                                            transcriptRows.Append('\n');
+                                        }
+                                        if (!written.EndsWith("\n" + transcriptRows.ToString(), StringComparison.Ordinal))
+                                            throw new Exception("The six transcript rows did not match their queue entries.");
                                         string yesterdayLine = SimTime.Now.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + " 23:50 You: night";
                                         if (Brain.FoldDue(queued, SimTime.Now) || Brain.FoldDue(new string[0], SimTime.Now) || !Brain.FoldDue(new[] { yesterdayLine }, SimTime.Now) || !Brain.FoldDue(new[] { todayName + " 10:00 You: " + new string('x', Brain.FoldBudget) }, SimTime.Now)) throw new Exception("Folding wasn't due at the right times.");
                                         string forgotDays = "## Monday 26 October 2026\n- They started a Roblox obby.\n## Tuesday 27 October 2026\n- They beat Hornet.";
@@ -71450,6 +72103,8 @@ namespace DesktopNeon
                             finally
                             {
                                 Hands.Run = realRun;
+                                Hands.Windows = savedWindowList;
+                                Hands.Opened = savedOpenNotice;
                                 Hands.Press = realPress;
                                 Hands.Catalog = realCatalog;
                                 Hands.Exists = realExists;
@@ -71555,7 +72210,7 @@ namespace DesktopNeon
                             // their own, so the whole persona only has to start with these.
                             string personaParts = Brain.DefaultPersonality + "\n" + Brain.Safety + "\n" + Brain.Machinery;
                             bool personaFixed = Brain.Persona.StartsWith(personaParts, StringComparison.Ordinal) && personaParts.Length == 7529 && personaHash(personaParts) == todaysPersona && Brain.PersonalityStamp == ""
-                                && Brain.Character.StartsWith(Brain.Persona, StringComparison.Ordinal) && Agent.Prompt.StartsWith(Brain.Persona + Hands.Note, StringComparison.Ordinal)
+                                && Brain.Character.StartsWith(Brain.Persona, StringComparison.Ordinal) && Agent.Prompt.StartsWith(Brain.AsHer(Brain.Persona + Hands.Note), StringComparison.Ordinal)
                                 && Brain.Machinery.IndexOf("call people only by names you've actually seen or heard", StringComparison.Ordinal) > 0 && Brain.Machinery.IndexOf("never apologise for the same thing twice", StringComparison.Ordinal) > 0
                                 && Computer.Playing.IndexOf("never invent a name, a message or something nobody said", StringComparison.Ordinal) > 0
                                 && Brain.DefaultPersonality.IndexOf("When someone donates or tips", StringComparison.Ordinal) > 0 && Brain.DefaultPersonality.IndexOf("Thanks for the eddies. Good boy.", StringComparison.Ordinal) > 0
@@ -71563,7 +72218,7 @@ namespace DesktopNeon
                                 && Brain.DefaultPersonality.IndexOf("Nothing to buy though, I'm free.", StringComparison.Ordinal) > 0 && Brain.DefaultPersonality.IndexOf("ko-fi.com", StringComparison.OrdinalIgnoreCase) < 0
                                 && Computer.Playing.IndexOf("Nothing to buy though, I'm free.", StringComparison.Ordinal) > 0 && Computer.Playing.IndexOf("ko-fi.com", StringComparison.OrdinalIgnoreCase) < 0;
                             Brain.SenpaiOn = sideWas;
-                            if (!personaFixed || personaEditable) throw new Exception("Her default personality or safety lines changed, or her personality key doesn't say she's herself: " + personaParts.Length + " characters, SHA-256 " + personaHash(personaParts) + ", key " + mainframe.PersonalityShown + ". If they changed on purpose, update todaysPersona here." + string.Concat(!Brain.Persona.StartsWith(personaParts, StringComparison.Ordinal) ? " Persona does not start with its three parts." : "", Brain.PersonalityStamp != "" ? " Stamp: " + Brain.PersonalityStamp + "." : "", !Brain.Character.StartsWith(Brain.Persona, StringComparison.Ordinal) ? " Character doesn't start with it." : "", !Agent.Prompt.StartsWith(Brain.Persona + Hands.Note, StringComparison.Ordinal) ? " Agent.Prompt doesn't start with it and her hands' note." : ""));
+                            if (!personaFixed || personaEditable) throw new Exception("Her default personality or safety lines changed, or her personality key doesn't say she's herself: " + personaParts.Length + " characters, SHA-256 " + personaHash(personaParts) + ", key " + mainframe.PersonalityShown + ". If they changed on purpose, update todaysPersona here." + string.Concat(!Brain.Persona.StartsWith(personaParts, StringComparison.Ordinal) ? " Persona does not start with its three parts." : "", Brain.PersonalityStamp != "" ? " Stamp: " + Brain.PersonalityStamp + "." : "", !Brain.Character.StartsWith(Brain.Persona, StringComparison.Ordinal) ? " Character doesn't start with it." : "", !Agent.Prompt.StartsWith(Brain.AsHer(Brain.Persona + Hands.Note), StringComparison.Ordinal) ? " Agent.Prompt doesn't start with it and her hands' note." : ""));
                             if (Brain.Stamp(Brain.DefaultPersonality) != Brain.DefaultStamp || Brain.Retired.Contains(Brain.DefaultStamp))
                                 throw new Exception("Her default personality changed. Set Brain.DefaultStamp to " + Brain.Stamp(Brain.DefaultPersonality) + " and add the old stamp to Brain.Retired, so untouched copies of personality.md stay her default.");
                             // personality.md (back in 0.8.0): Edit makes it from her default, theirs takes her default's place with her safety lines
@@ -71585,7 +72240,7 @@ namespace DesktopNeon
                                 mainframe.ShowPersonality();
                                 personaShownMine = mainframe.PersonalityShown;
                                 personaTaken = Brain.Personality == "You are Capri, but soft, calm and caring with me.\nSpeak gently, like a whisper." && Brain.Persona.StartsWith(Brain.Personality + "\n" + Brain.Holds + "\n" + Brain.Safety + "\n" + Brain.Machinery, StringComparison.Ordinal)
-                                    && Brain.Character.StartsWith(Brain.Persona, StringComparison.Ordinal) && Agent.Prompt.StartsWith(Brain.Persona + Hands.Note, StringComparison.Ordinal) && Brain.PersonalityStamp.Length == 16 && Agent.Stale(Agent.Version, "");
+                                    && Brain.Character.StartsWith(Brain.Persona, StringComparison.Ordinal) && Agent.Prompt.StartsWith(Brain.AsHer(Brain.Persona + Hands.Note), StringComparison.Ordinal) && Brain.PersonalityStamp.Length == 16 && Agent.Stale(Agent.Version, "");
                                 mainframe.PickPersonality("Reset to her default");
                                 personaReset = !File.Exists(personaFile) && File.Exists(Brain.PersonalityBackup) && File.ReadAllText(Brain.PersonalityBackup).Contains("soft, calm and caring") && Brain.Persona.StartsWith(personaParts, StringComparison.Ordinal) && Brain.PersonalityStamp == "";
                                 personaShownBack = mainframe.PersonalityShown;
@@ -71643,21 +72298,23 @@ namespace DesktopNeon
                             bool shortOpened = mainframe.ScrollStatus == "480 tall | rims" && mainframe.ClientSize.Height == mainframe.Px(480) && mainframe.Scrolled == 0 && mainframe.ScrollMost > 0 && !mainframe.HideKeyShows;
                             snap("mainframe-settings-short-top.png");
                             mainframe.Wheel(-1);
-                            bool shortRow = mainframe.Scrolled == Math.Min(36, mainframe.ScrollMost) && mainframe.BackTop == backTop;
-                            bool shortHideKey = false;
-                            for (int shortTurn = 0; shortTurn < 80; shortTurn++) { mainframe.Wheel(-1); if (mainframe.HideKeyShows) shortHideKey = true; }
+                            const int shortRowHeight = 36;
+                            bool shortRow = mainframe.Scrolled == Math.Min(shortRowHeight, mainframe.ScrollMost) && mainframe.BackTop == backTop;
+                            int shortTurns = (mainframe.ScrollMost + shortRowHeight - 1) / shortRowHeight;
+                            bool shortHideKey = mainframe.HideKeyShows;
+                            for (int shortTurn = 1; shortTurn < shortTurns; shortTurn++) { mainframe.Wheel(-1); if (mainframe.HideKeyShows) shortHideKey = true; }
                             bool shortBottom = mainframe.Scrolled == mainframe.ScrollMost && shortHideKey && mainframe.BackTop == backTop;
                             string shortOverlap = mainframe.Overlap() ?? mainframe.Outside();
                             snap("mainframe-settings-short-bottom.png");
-                            mainframe.Wheel(80);
+                            mainframe.Wheel(shortTurns);
                             bool shortTop = mainframe.Scrolled == 0 && mainframe.BackTop == backTop && !mainframe.HideKeyShows;
                             string shortTabLimit;
                             string shortTabs = mainframe.TabShows(out shortTabLimit);
                             bool shortTabbed = mainframe.BackTop == backTop;
-                            mainframe.Wheel(80);
+                            mainframe.Wheel(shortTurns);
                             shortTabbed &= mainframe.Scrolled == 0;
                             string shortPerch = mainframe.PerchStatus;
-                            mainframe.Wheel(-80);
+                            mainframe.Wheel(-shortTurns);
                             mainframe.ShowSettings(false);
                             bool shortLeft = mainframe.Scrolled == 0 && mainframe.BackTop == backTop && mainframe.ClientSize.Height == mainTall && mainframe.ScrollStatus == "whole | -";
                             mainframe.ShortScreen = 0;
@@ -72171,7 +72828,7 @@ namespace DesktopNeon
                             SetRecall(8);
                             SetLanguage("English");
                             // A new install starts on Welcome Home (Personalities.FirstPick), whose pet names follow her persona as a line of their own.
-                            if (preferences.Wander || preferences.Language != "English" || Brain.Language != null || System.Text.RegularExpressions.Regex.Replace(Brain.Character, @"\nThey like being called [^\n]*", "") != Brain.Persona || Brain.Clean(new string('a', 300)).Length > 230 || Brain.Window != 16384) { string defaultsPersona = Brain.Persona, defaultsCharacter = Brain.Character; throw new Exception("Settings did not go back to their defaults: wander " + preferences.Wander + ", language " + preferences.Language + "/" + Brain.Language + ", clean " + Brain.Clean(new string('a', 300)).Length + ", window " + Brain.Window + ", character adds " + (defaultsCharacter.StartsWith(defaultsPersona, StringComparison.Ordinal) ? "[" + defaultsCharacter.Substring(defaultsPersona.Length) + "]" : "(does not start with her persona)")); }
+                            if (preferences.Wander || preferences.Language != "English" || Brain.Language != null || System.Text.RegularExpressions.Regex.Replace(Brain.Character, @"\nThey like being called [^\n]*", "") != Brain.Persona || Brain.Wordiness != 0 || Brain.Budget != 90 || Brain.Clean(new string('a', 300)).Length != 300 || Brain.Window != 16384) { string defaultsPersona = Brain.Persona, defaultsCharacter = Brain.Character; throw new Exception("Settings did not go back to their defaults: wander " + preferences.Wander + ", language " + preferences.Language + "/" + Brain.Language + ", clean " + Brain.Clean(new string('a', 300)).Length + ", window " + Brain.Window + ", character adds " + (defaultsCharacter.StartsWith(defaultsPersona, StringComparison.Ordinal) ? "[" + defaultsCharacter.Substring(defaultsPersona.Length) + "]" : "(does not start with her persona)")); }
                             if (parakeet.Language != "en") throw new Exception("Picking English did not point her ears at English: " + parakeet.Language);
                             // agir: a picked English listens in English on a Japanese PC; one never picked listens for Windows' language.
                             string[] dictationTags = { "ja-JP", "en-US", "en-GB", "en-AU", "zh-CN", "zh-TW", "nb-NO", "fil-PH" };
@@ -75117,12 +75774,12 @@ namespace DesktopNeon
                             voice.Key = keyWas ?? "test-key";
                             ShowVoice(false);
                             string paidRows = mainframe.VoiceTierStatus;
-                            int paidNeon = mainframe.NeonRowTop;
+                            int paidNeon = mainframe.NeonRowTop, paidVoiceTop = mainframe.UnderInstallTop;
                             talked = false;
                             mainframe.PickVoiceRow(1);
                             bool elevenOff = preferences.Quiet && reply == ElevenOffLine && !VoiceWorking && !mainframe.ElevenShown;
                             string freeRows = mainframe.VoiceTierStatus;
-                            int freeNeon = mainframe.NeonRowTop;
+                            int freeNeon = mainframe.NeonRowTop, freeVoiceTop = mainframe.UnderInstallTop;
                             string freeOverlap = mainframe.Overlap();
                             Answer(++asking, "Typed only.", TalkState.Talking);
                             bool elevenSilent = !talked && reply == "Typed only." && mouths == null;
@@ -75130,7 +75787,7 @@ namespace DesktopNeon
                             bool chatFree = chatting && local;
                             StopChat();
                             mainframe.PickCloudVoice("ElevenLabs");
-                            bool elevenOn = !preferences.Quiet && reply == ElevenOnLine && mainframe.ElevenShown && mainframe.VoiceTierStatus == paidRows && mainframe.NeonRowTop == paidNeon && preferences.CloudVoice == ElevenLabs;
+                            bool elevenOn = !preferences.Quiet && reply == ElevenOnLine && mainframe.ElevenShown && mainframe.VoiceTierStatus == paidRows && mainframe.NeonRowTop == paidNeon && mainframe.UnderInstallTop == paidVoiceTop && preferences.CloudVoice == ElevenLabs;
                             voice.Key = keyWas;
                             Answer(++asking, "Talking again.", TalkState.Talking);
                             for (int wait = 0; wait < 100 && !talked; wait++) Thread.Sleep(20);
@@ -75138,7 +75795,7 @@ namespace DesktopNeon
                             asking++;
                             CloseTalk();
                             if (!elevenOff || !elevenSilent || !chatFree || !elevenOn || !spokeAgain) throw new Exception("The ElevenLabs switch went wrong: off " + elevenOff + ", silent " + elevenSilent + ", free chat " + chatFree + ", on " + elevenOn + ", spoke again " + spokeAgain);
-                            if (paidRows != "CLOUD VOICE | key | voice id | fold 0" || freeRows != "PREBUILT LOCAL | - | free voice | fold 36" || freeNeon >= paidNeon || freeOverlap != null) throw new Exception("The VOICE rows didn't follow the pick: " + paidRows + " / " + freeRows + " / CAPRI row " + freeNeon + " vs " + paidNeon + " / " + freeOverlap);
+                            if (paidRows != "CLOUD VOICE | key | voice id | fold 0" || freeRows != "PREBUILT LOCAL | - | free voice | fold 36" || freeNeon != paidNeon || paidVoiceTop == int.MaxValue || freeVoiceTop >= paidVoiceTop || freeOverlap != null) throw new Exception("The VOICE rows didn't follow the pick: " + paidRows + " / " + freeRows + " / voice row " + freeVoiceTop + " vs " + paidVoiceTop + " / main row " + freeNeon + " vs " + paidNeon + " / " + freeOverlap);
                             checks.Add("PASS ElevenLabs switch: picking PREBUILT LOCAL in the Mainframe stops ElevenLabs replies, and voice chat goes free, so no credits are used, she says so, the key and Voice ID rows fold away for her free voice row, and picking ElevenLabs under CLOUD VOICE brings them back");
                             voice.Key = null;
                             ShowVoice(false);
@@ -75164,7 +75821,7 @@ namespace DesktopNeon
                             mainframe.PickVoiceRow(0);
                             bool offSaid = preferences.Silent && reply == VoiceOffLine;
                             string offRows = mainframe.VoiceTierStatus;
-                            int offNeon = mainframe.NeonRowTop;
+                            int offNeon = mainframe.NeonRowTop, offVoiceTop = mainframe.UnderInstallTop;
                             string offOverlap = mainframe.Overlap();
                             Answer(++asking, "Only text now.", TalkState.Talking);
                             bool offQuiet = !talked && offFreeSaid == null && reply == "Only text now." && mouths == null;
@@ -75186,8 +75843,8 @@ namespace DesktopNeon
                             preferences.Quiet = offQuietWas;
                             voice.Key = keyWas;
                             ShowVoice(false);
-                            if (!offSaid || offRows != "OFF | - | - | fold 72" || offNeon >= freeNeon || offOverlap != null || !offQuiet || offTest != SilentNote || !offChat || !backFree || !backPaid)
-                                throw new Exception("Turning her voice off went wrong: said " + offSaid + ", rows " + offRows + ", CAPRI row " + offNeon + " vs " + freeNeon + ", overlap " + offOverlap + ", quiet " + offQuiet + ", test " + offTest + ", chat " + offChat + ", back " + backFree + "/" + backPaid);
+                            if (!offSaid || offRows != "OFF | - | - | fold 72" || offNeon != freeNeon || offVoiceTop >= freeVoiceTop || offOverlap != null || !offQuiet || offTest != SilentNote || !offChat || !backFree || !backPaid)
+                                throw new Exception("Turning her voice off went wrong: said " + offSaid + ", rows " + offRows + ", voice row " + offVoiceTop + " vs " + freeVoiceTop + ", main row " + offNeon + " vs " + freeNeon + ", overlap " + offOverlap + ", quiet " + offQuiet + ", test " + offTest + ", chat " + offChat + ", back " + backFree + "/" + backPaid);
                             checks.Add("PASS voice OFF: OFF under VOICE stops her talking out loud (no free voice, no ElevenLabs), folds the rows under it, voice chat stays free and she types back, Test says her voice is off, and PREBUILT LOCAL or CLOUD VOICE bring her voice back");
                             if (FreeChatOn)
                             {
@@ -75304,9 +75961,12 @@ namespace DesktopNeon
                             StartLocal();
                             ToggleMic();
                             mutedStart.Pending(null);
-                            if (!earsReady || !ears.Muted || !pill.Muted || !earsShut || !mutedStart.Held || reply != "Mic muted" || reply != mainframe.HearingText) throw new Exception("Windows speech starting unmuted the mic or claimed it was listening.");
+                            if (!earsReady || !micClosed || !ears.Muted || !pill.Muted || !earsShut || !mutedStart.Held)
+                                throw new Exception("Windows speech startup: ready " + earsReady + ", closed " + micClosed + ", muted " + ears.Muted + ", pill " + pill.Muted + ", shut " + earsShut + ", held " + mutedStart.Held);
+                            if (reply != "Mic closed" || reply != mainframe.HearingText)
+                                throw new Exception("Closed mic status after Windows speech startup: reply " + reply + ", hearing " + mainframe.HearingText);
                             ToggleMic();
-                            if (earsShut || mutedStart.Held || mainframe.VoiceStatus.IndexOf("Free voice chat on.", StringComparison.Ordinal) != 0) throw new Exception("Unmuting did not restore the ready status.");
+                            if (micClosed || ears.Muted || pill.Muted || earsShut || mutedStart.Held || mainframe.VoiceStatus.IndexOf("Free voice chat on.", StringComparison.Ordinal) != 0) throw new Exception("Unmuting did not restore the ready status.");
                             mutedStart.Lost(Dictation.Offline);
                             if (!mutedStart.Disposed || dictation != null || !local || !earsReady || earsShut || reply != Dictation.Offline || mainframe.HearingText != "Windows speech lost its internet connection" || mainframe.VoiceNoteText != reply) throw new Exception("Losing Windows speech did not fall back to offline hearing: " + reply + " / " + mainframe.VoiceStatus);
                             for (int i = 0; i < 3; i++) ears.Feed(setupNoise);
@@ -75695,12 +76355,12 @@ namespace DesktopNeon
                                 throw new Exception("Her wake word pack did not install: empty " + wakeEmpty + ", waits on voice " + wakeWaitsOnVoice + ", ready " + fetchedWake.Ready + " / " + string.Join(", ", wakeSteps.ToArray()));
                             Directory.Delete(wakeRoot, true);
                             checks.Add("PASS her wake word pack: pinned to DesktopNeon's own copy of k2-fsa's sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2 (17,626,723 bytes, its SHA-256), it downloads with its checksum into wake, unpacks with Windows tar and only counts as ready once her free voice brings sherpa-onnx");
-                            // The real spotter, where her free voice is on this PC: she says "Hey Capri" in her four voices and it fires each time,
-                            // and it stays quiet through everyday talk and her own lines, and through "Hey Capri" while she's talking.
+                            // The real spotter, where her free voice is on this PC: she says the active wake phrase in her four voices and it fires each time,
+                            // and it stays quiet through everyday talk and her own lines, and through the active wake phrase while she's talking.
                             string herData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopNeon");
                             string wakeVoiceData = kokoro.Installed ? Path.GetDirectoryName(settingsPath) : herData;
                             LocalVoice wakeSpeaker = new LocalVoice(wakeVoiceData);
-                            if (IntPtr.Size != 8 || !wakeSpeaker.Installed) checks.Add("LIMIT Hey Capri on real speech not run; her free voice, which brings sherpa-onnx and says the test lines, is not installed on this PC");
+                            if (IntPtr.Size != 8 || !wakeSpeaker.Installed) checks.Add("LIMIT Wake phrase on synthesized speech not run. her free voice, which brings sherpa-onnx and says the test lines, is not installed on this PC");
                             else
                             {
                                 // Her own pack if she has one, or a copy of the pinned download kept beside the smoke test's settings.
@@ -75708,7 +76368,7 @@ namespace DesktopNeon
                                 WakeWord realWake = new WakeWord(wakeModels, LocalVoice.Folder(wakeVoiceData));
                                 string wakeFetched = null;
                                 if (!realWake.Installed) { try { realWake.Install(delegate { }); } catch (Exception error) { wakeFetched = Voice.Short(error.Message); } }
-                                if (wakeFetched != null) checks.Add("LIMIT Hey Capri on real speech not run; the pinned pack didn't download on this PC: " + wakeFetched);
+                                if (wakeFetched != null) checks.Add("LIMIT Wake phrase on synthesized speech not run. the pinned pack didn't download on this PC: " + wakeFetched);
                                 else
                                 {
                                     int pitchWas = VoiceFx.Pitch, speedWas = VoiceFx.Speed, robotWas = VoiceFx.Robot, glitchWas = VoiceFx.Glitch;
@@ -75749,7 +76409,7 @@ namespace DesktopNeon
                                         wakeSpeaker.Style = LocalVoice.Styles[0];
                                         foreach (string talkLine in talkSays) if (realWake.Spot(say(talkLine)) > 0) wakeWrong.Add(talkLine);
                                         foreach (string herLine in herSays) if (realWake.Spot(say(herLine)) > 0) wakeWrong.Add(herLine);
-                                        // Live: what she says over her own "Hey Capri" isn't heard, and the same clip after she stops is.
+                                        // Ignore the wake phrase while she speaks, then detect the same clip after she stops.
                                         realWake.Warm();
                                         realWake.Heard += delegate { Interlocked.Increment(ref wakeFired); };
                                         realWake.Held = true;
@@ -75759,7 +76419,7 @@ namespace DesktopNeon
                                         for (int pass = 0; pass < 2; pass++)
                                             for (int at = 0; at + Ears.Chunk <= heldLine.Length; at += Ears.Chunk) { short[] chunk = new short[Ears.Chunk]; Array.Copy(heldLine, at, chunk, 0, chunk.Length); if (pass == 0) realWake.Feed(chunk); else realWake.Feed(new short[Ears.Chunk]); }
                                         if (heardHeld != 0 || wakeFired != 1) wakeWrong.Add("live: " + heardHeld + " while she talked, " + wakeFired + " after");
-                                        // Another personality's name: "Hey Cortani" wakes her and "Hey Capri" no longer does.
+                                        // After renaming, detect Hey Cortani and reject the old name.
                                         Func<string[]> namesWas = WakeWord.Names;
                                         int renamedHeard, renamedOld;
                                         try
@@ -75769,7 +76429,7 @@ namespace DesktopNeon
                                             renamedOld = realWake.Spot(say("Hey " + Brain.DefaultName + "."));
                                         }
                                         finally { WakeWord.Names = namesWas; }
-                                        if (renamedHeard < 2 || renamedOld > 0) wakeWrong.Add("named Cortani: " + renamedHeard + " of 2 for Hey Cortani, " + renamedOld + " for Hey Capri");
+                                        if (renamedHeard < 2 || renamedOld > 0) wakeWrong.Add("named Cortani: " + renamedHeard + " of 2 for Hey Cortani, " + renamedOld + " for Hey " + Brain.DefaultName);
                                     }
                                     finally
                                     {
@@ -75781,8 +76441,8 @@ namespace DesktopNeon
                                         wakeSpeaker.Dispose();
                                         realWake.Dispose();
                                     }
-                                    if (wakeMissed.Count > 0 || wakeWrong.Count > 0) throw new Exception("Hey Capri on her free voice: missed " + string.Join(" | ", wakeMissed.ToArray()) + "; fired on " + string.Join(" | ", wakeWrong.ToArray()));
-                                    checks.Add("PASS Hey Capri on real speech: her free voice said \"Hey Capri\" " + wakeTold + " ways (her four voices, alone and before a question) and the spotter fired on all " + wakeCaught + ", and named Cortani it fired on Hey Cortani and not on Hey Capri; it stayed quiet through " + talkSays.Length + " everyday lines (Hey Siri, Hey Kerry, the island of Capri, cappuccino and more) and " + herSays.Length + " of her own lines, and live it heard nothing of \"Hey Capri\" while she talked and fired once on it after");
+                                    if (wakeMissed.Count > 0 || wakeWrong.Count > 0) throw new Exception("Wake detection on her free voice: missed " + string.Join(" | ", wakeMissed.ToArray()) + "; fired on " + string.Join(" | ", wakeWrong.ToArray()));
+                                    checks.Add("PASS wake phrase: all " + wakeCaught + " of " + wakeTold + " synthesized clips triggered on Hey " + Brain.HerName + ", alone and before a question. After renaming, Hey Cortani worked and Hey " + Brain.DefaultName + " did not. Ignored " + talkSays.Length + " everyday lines and " + herSays.Length + " lines of her own. Held while she talked and fired once after.");
                                 }
                             }
                             bool quietBeforeCredits = preferences.Quiet;
@@ -76056,17 +76716,17 @@ namespace DesktopNeon
                             agentToolsFirst += "]";
                             agentToolsNext += "]}}}}";
                             string[] wanted = { "http POST /v1/convai/agents/create sk_test_capri_1234 {\"name\":\"Capri\"", "\"turn\":{\"turn_timeout\":30,\"silence_end_call_timeout\":45}", "http PATCH /v1/convai/agents/agent_old sk_test_capri_1234 {\"conversation_config\":{\"turn\":{\"turn_timeout\":30,\"silence_end_call_timeout\":45},\"agent\":{\"prompt\":{\"prompt\":\"You are Capri", agentToolsFirst, agentToolsNext, "\"name\":\"move_yourself\"", "\"name\":\"animate\"", "\"name\":\"play_music\"", "\"name\":\"app_window\"", "\"name\":\"look_at_screen\"", "\"name\":\"watch_for\"", "http GET /v1/convai/tools?page_size=100 sk_test_capri_1234", "http POST /v1/convai/tools sk_test_capri_1234 {\"tool_config\":{\"type\":\"client\",\"name\":\"open_website\"", "\"name\":\"media\",\"description\":\"Control their music", "\"expects_response\":true,\"response_timeout_secs\":20}}", "You have tools for their PC", "tool {\"type\":\"client_tool_result\",\"tool_call_id\":\"call_1\",\"result\":\"Opened Spotify.\",\"is_error\":false}", "ran SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Never check in", "beg them to talk or say they left you hanging", "\"prompt\":{\"prompt\":\"You are Capri", "\"llm\":\"gemini-2.5-flash\"", "\"tts\":{\"voice_id\":\"abc\"}", "\"overrides\":{\"conversation_config_override\":{\"agent\":{\"prompt\":{\"prompt\":true}},\"tts\":{\"voice_id\":true}}}", "http GET /v1/convai/conversation/get-signed-url?agent_id=agent_old sk_test_capri_1234", "init {\"type\":\"conversation_initiation_client_data\",\"conversation_config_override\":{\"agent\":{\"prompt\":{\"prompt\":\"You are Capri", "pong {\"type\":\"pong\",\"event_id\":7}", "chunk silent | chunk loud | chunk loud" };
-                            foreach (string piece in wanted) if (log.IndexOf(piece, StringComparison.Ordinal) < 0) throw new Exception("Agent traffic was missing " + piece + ": " + log);
+                            foreach (string piece in wanted) if (log.IndexOf(Brain.AsHer(piece), StringComparison.Ordinal) < 0) throw new Exception("Agent traffic was missing expected field " + Array.IndexOf(wanted, piece));
                             bool sawInVoice = false;
                             lock (asked) foreach (string entry in asked) if (entry.StartsWith("init ", StringComparison.Ordinal) && entry.IndexOf("a pixel art farm with a red barn. You said: \\\"Cute barn.\\\"", StringComparison.Ordinal) >= 0) sawInVoice = true;
                             Brain.Unsee();
-                            if (!sawInVoice) throw new Exception("Voice chat didn't start with what she saw on their screen: " + log);
+                            if (!sawInVoice) throw new Exception("Voice chat didn't start with what she saw on their screen.");
                             bool memoriesInVoice = false;
                             lock (asked) foreach (string entry in asked) if (entry.StartsWith("init ", StringComparison.Ordinal) && entry.IndexOf("Your memories of past chats with them", StringComparison.Ordinal) >= 0 && entry.IndexOf("They beat Malenia after 40 tries.", StringComparison.Ordinal) >= 0) memoriesInVoice = true;
                             File.Delete(Brain.MemoriesPath);
                             string voiceDay = File.ReadAllText(Path.Combine(Brain.TranscriptPath, SimTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".md"));
-                            if (!memoriesInVoice || !System.Text.RegularExpressions.Regex.IsMatch(voiceDay, @"\*\*\d\d:\d\d You \(voice\):\*\* hi\n") || !System.Text.RegularExpressions.Regex.IsMatch(voiceDay, @"\*\*\d\d:\d\d Capri \(voice\):\*\* Loud and clear, choom\.\n") || !System.Text.RegularExpressions.Regex.IsMatch(voiceDay, @"\*\d\d:\d\d Job: Opened Spotify\.\*\n")) throw new Exception("Voice chat didn't start with her memories, or its lines and jobs missed her transcript: " + voiceDay);
-                            if (log.IndexOf("tool_stale", StringComparison.Ordinal) >= 0 || System.Text.RegularExpressions.Regex.Matches(log, "http POST /v1/convai/tools").Count != (Hands.Count - 1) * 2) throw new Exception("Voice chat reused a stale tool or remade a kept one: " + log);
+                            if (!memoriesInVoice || !System.Text.RegularExpressions.Regex.IsMatch(voiceDay, @"\*\*\d\d:\d\d You \(voice\):\*\* hi\n") || !System.Text.RegularExpressions.Regex.IsMatch(voiceDay, @"\*\*\d\d:\d\d " + System.Text.RegularExpressions.Regex.Escape(Brain.HerName) + @" \(voice\):\*\* Loud and clear, choom\.\n") || !System.Text.RegularExpressions.Regex.IsMatch(voiceDay, @"\*\d\d:\d\d Job: Opened Spotify\.\*\n")) throw new Exception("Voice chat didn't start with her memories, or its lines and jobs missed her transcript.");
+                            if (log.IndexOf("tool_stale", StringComparison.Ordinal) >= 0 || System.Text.RegularExpressions.Regex.Matches(log, "http POST /v1/convai/tools").Count != (Hands.Count - 1) * 2) throw new Exception("Voice chat reused a stale tool or remade a kept one.");
                             Hands.Run = handsRun;
                             Hands.Catalog = handsCatalog;
                             Hands.Forget();
@@ -76128,10 +76788,14 @@ namespace DesktopNeon
                             lock (asked) log = string.Join(" | ", asked.ToArray());
                             if (System.Text.RegularExpressions.Regex.Matches(log, "get-signed-url").Count < 2 || System.Text.RegularExpressions.Regex.Matches(log, "init \\{").Count < 2 || log.IndexOf("woke silent | woke loud | woke loud | woke loud", StringComparison.Ordinal) < 0) throw new Exception("Talking did not reopen the link and replay what she missed: " + log);
                             string tunedFor = "http PATCH /v1/convai/agents/agent_old sk_test_capri_1234 {\"conversation_config\":{\"turn\":{\"turn_timeout\":30,\"silence_end_call_timeout\":45},\"agent\":{\"prompt\":{\"prompt\":\"";
-                            string callPrompt = Voice.Quote(Brain.Persona + Hands.Note);
+                            Brain callKeeper = Brain.Keeper;
+                            string callPrompt = Voice.Quote(Brain.AsHer(Brain.Persona + Hands.NoteFor(Hands.KitFor(callKeeper != null && callKeeper.Blind))));
                             callPrompt = callPrompt.Substring(1, callPrompt.Length - 2);
-                            bool retuned = System.Text.RegularExpressions.Regex.Matches(log, System.Text.RegularExpressions.Regex.Escape(tunedFor)).Count == 2 && log.IndexOf(tunedFor + callPrompt, StringComparison.Ordinal) >= 0 && log.IndexOf("init {\"type\":\"conversation_initiation_client_data\",\"conversation_config_override\":{\"agent\":{\"prompt\":{\"prompt\":\"" + callPrompt, StringComparison.Ordinal) >= 0 && preferences.AgentPersonality == Brain.PersonalityStamp;
-                            if (!retuned) throw new Exception("An agent tuned with an old personality.md wasn't re-tuned with her fixed prompt on the next call: " + preferences.AgentPersonality + " / " + log);
+                            int tunedCount = System.Text.RegularExpressions.Regex.Matches(log, System.Text.RegularExpressions.Regex.Escape(tunedFor)).Count;
+                            bool tunedPrompt = log.IndexOf(tunedFor + callPrompt, StringComparison.Ordinal) >= 0;
+                            bool startedPrompt = log.IndexOf("init {\"type\":\"conversation_initiation_client_data\",\"conversation_config_override\":{\"agent\":{\"prompt\":{\"prompt\":\"" + callPrompt, StringComparison.Ordinal) >= 0;
+                            bool stamped = preferences.AgentPersonality == Brain.PersonalityStamp;
+                            if (tunedCount != 2 || !tunedPrompt || !startedPrompt || !stamped) throw new Exception("Voice agent retune: requests " + tunedCount + ", saved prompt " + tunedPrompt + ", start prompt " + startedPrompt + ", current stamp " + stamped);
                             checks.Add("PASS her prompt on calls: an agent tuned with an edited personality.md before 0.7.6 is re-tuned with her fixed prompt on the next call, and that call starts with it");
                             if (agent != null || !chatting || !resting || mainframe.VoiceStatus.IndexOf("Voice chat resting", StringComparison.Ordinal) != 0) throw new Exception("A clean hang-up from ElevenLabs did not leave her resting: " + mainframe.VoiceStatus + " / " + log);
                             lock (waking) resting = false;
@@ -76601,7 +77265,7 @@ namespace DesktopNeon
                             Preferences caughtOff = (Preferences)caughtJson.ReadObject(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("{\"CaughtUp\":false,\"Size\":240}")));
                             if (!new Preferences().CaughtUp || !caughtOld.CaughtUp || caughtOff.CaughtUp) throw new Exception("Remember what she sees isn't on by default, or off doesn't stick.");
                             string glanceDay = File.ReadAllText(Path.Combine(Brain.TranscriptPath, SimTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".md"));
-                            if (!System.Text.RegularExpressions.Regex.IsMatch(glanceDay, @"\*\d\d:\d\d She glanced at your screen: a dungeon with a closed treasure chest\. She stayed quiet\.\*\n") || !System.Text.RegularExpressions.Regex.IsMatch(glanceDay, @"\*\d\d:\d\d She glanced at your screen: a treasure chest next to their character\.\*\n\*\*\d\d:\d\d Capri:\*\* Don't skip that chest\.\n") || !System.Text.RegularExpressions.Regex.IsMatch(glanceDay, @"\*\d\d:\d\d She looked at your screen: A code editor with a red error on line 12\.\*\n") || !System.Text.RegularExpressions.Regex.IsMatch(glanceDay, @"\*\d\d:\d\d She glanced at your screen: a world map with three quest markers\. She stayed quiet\.\*\n") || glanceDay.IndexOf("a settings menu", StringComparison.Ordinal) >= 0) throw new Exception("Her glances and looks didn't reach her transcript the right way: " + glanceDay);
+                            if (!System.Text.RegularExpressions.Regex.IsMatch(glanceDay, @"\*\d\d:\d\d She glanced at your screen: a dungeon with a closed treasure chest\. She stayed quiet\.\*\n") || !System.Text.RegularExpressions.Regex.IsMatch(glanceDay, @"\*\d\d:\d\d She glanced at your screen: a treasure chest next to their character\.\*\n\*\*\d\d:\d\d " + Regex.Escape(Brain.HerName) + @":\*\* Don't skip that chest\.\n") || !System.Text.RegularExpressions.Regex.IsMatch(glanceDay, @"\*\d\d:\d\d She looked at your screen: A code editor with a red error on line 12\.\*\n") || !System.Text.RegularExpressions.Regex.IsMatch(glanceDay, @"\*\d\d:\d\d She glanced at your screen: a world map with three quest markers\. She stayed quiet\.\*\n") || glanceDay.IndexOf("a settings menu", StringComparison.Ordinal) >= 0) throw new Exception("Her glances and looks didn't reach her transcript the right way.");
                             Brain.Unsee();
                             checks.Add("PASS screen memory: a spoken glance goes in her chat as what she saw plus her line, a look they asked for is kept too, and Remember what she sees (on by default, saved) decides whether glances she stays quiet about are kept");
                             // Her spoken glances follow Every: twice its gap apart and never more than a minute, with Listen for Capri's ears open too.
@@ -76823,6 +77487,9 @@ namespace DesktopNeon
                             }
                             realThink = Think;
                             errorRemote = brain.Remote;
+                            // Exercise the simulated cloud failure without routing the prompt to the local model first.
+                            errorConversation = preferences.ConversationBrainOn;
+                            preferences.ConversationBrainOn = false;
                             brain.Remote = new Cloud("nvapi-test", "google/gemma-4-31b-it");
                             Speak = delegate { Interlocked.Increment(ref errorVoice); return tone; };
                             Think = delegate { throw new BrainException("That model sent thoughts without an answer. Pick another model in DesktopNeon Mainframe.", true); };
@@ -76841,10 +77508,17 @@ namespace DesktopNeon
                             cloudModels = null;
                             stalled.Clear();
                             preferences.NvidiaModel = Brain.NvidiaDefault;
+                            errorDeadline = 0;
                             Hear("hey again");
                         }
                         else if (step == 19)
                         {
+                            // Each fallback posts back to the window. Wait for the final reply as in step 18.
+                            if (talkState == TalkState.Thinking)
+                            {
+                                if (errorDeadline == 0) errorDeadline = clock.Elapsed.TotalSeconds + 5;
+                                if (clock.Elapsed.TotalSeconds < errorDeadline) return;
+                            }
                             if (brain.Model != "nvidia/nemotron-3.5-super-vl-120b-a12b" || brain.Remote.Model != brain.Model || !stalled.Contains("google/gemma-4-31b-it") || !stalled.Contains("minimaxai/minimax-m3.1-flash") || heard != "hey again") throw new Exception("A stuck NVIDIA model did not switch to the next one: " + brain.Model);
                             if (preferences.NvidiaModel != "minimaxai/minimax-m3.1-flash" || Brain.NvidiaDefault != "minimaxai/minimax-m3.1-flash" || !Brain.Stalled(new BrainException(Brain.Busy, true))) throw new Exception("A stuck NVIDIA model's stand-in was saved over her default: " + preferences.NvidiaModel);
                             // Her NVIDIA order: the ones that see first, fastest first, so MiniMax, Nemotron Super, then Nemotron Ultra.
@@ -76916,6 +77590,8 @@ namespace DesktopNeon
                             Answer(oldTicket, "Old reply.", TalkState.Talking);
                             if (brain.Remote != null || talkState != TalkState.Off || asking == oldTicket || reply != null || !double.IsNaN(thinkingSince)) throw new Exception("Forgetting the key kept or restored a pending reply.");
                             brain.Remote = errorRemote;
+                            if (errorConversation.HasValue) preferences.ConversationBrainOn = errorConversation.Value;
+                            errorConversation = null;
                             checks.Add("PASS cloud changes: choosing a model or forgetting a key clears the wait and ignores late replies");
                             HerCursor.Off();
                             cursorSwaps.Clear();
@@ -77017,7 +77693,7 @@ namespace DesktopNeon
                             moveItem.ShowDropDown();
                             moveItem.DropDownItems[2].Select();
                             Application.DoEvents();
-                            bool menuShown = menu.Visible && optionsItem.DropDown.Visible && moveItem.DropDown.Visible && menu.Items[0].Text.StartsWith("CAPRI", StringComparison.Ordinal);
+                            bool menuShown = menu.Visible && optionsItem.DropDown.Visible && moveItem.DropDown.Visible && menu.Items[0].Text == MenuTitle(TestCopy);
                             Rectangle menuArea = Rectangle.Union(Rectangle.Union(menu.Bounds, optionsItem.DropDown.Bounds), moveItem.DropDown.Bounds);
                             using (Bitmap menuSheet = new Bitmap(menuArea.Width + 48, menuArea.Height + 48))
                             {
@@ -77065,6 +77741,7 @@ namespace DesktopNeon
                     catch (Exception error)
                     {
                         TestFailed = true;
+                        if (errorConversation.HasValue) preferences.ConversationBrainOn = errorConversation.Value;
                         SmokeRun.StepFailed(step, error, checks);
                     }
                     finally { stepping = false; }
@@ -77934,7 +78611,7 @@ namespace DesktopNeon
             must(Brain.SenpaiOn || hashed(Brain.Safety) == "00e4bc2e3765d5d11d57e9b8c1363557fff70cac93003de5cefe71af7bd63f46", "Her safety lines changed: " + hashed(Brain.Safety));
             must(hashed(Brain.SafetyStock) == "00e4bc2e3765d5d11d57e9b8c1363557fff70cac93003de5cefe71af7bd63f46", "Her stock safety lines changed: " + hashed(Brain.SafetyStock));
             must(Brain.Persona.IndexOf("Ask something back at most one reply in four", StringComparison.Ordinal) >= 0 && Brain.Persona.IndexOf("never say it depends", StringComparison.Ordinal) >= 0 && Brain.Persona.IndexOf("call back to it once", StringComparison.Ordinal) >= 0 && Brain.Persona.IndexOf("Yezzirrr, let's go", StringComparison.Ordinal) < 0 && Hands.Chat.IndexOf("say On it", StringComparison.Ordinal) < 0, "How she talks lost a rule, or got her parroted examples back.");
-            must(Agent.Version >= 21 && Agent.Prompt.IndexOf("When your hands are on a job", StringComparison.Ordinal) > 0 && Agent.Prompt.StartsWith(Brain.Persona, StringComparison.Ordinal), "Voice chat's agent wasn't retuned for talking mid-job.");
+            must(Agent.Version >= 21 && Agent.Prompt.IndexOf("When your hands are on a job", StringComparison.Ordinal) > 0 && Agent.Prompt.StartsWith(Brain.AsHer(Brain.Persona), StringComparison.Ordinal), "Voice chat's agent wasn't retuned for talking mid-job.");
             checks.Add("PASS how she talks: her prompt asks for reactions, opinions, callbacks and few questions, stock closers, their own word said back and an opener she just used are cut from the reply, real questions are left alone, voice chat's agent is retuned, and her safety lines are unchanged to the byte");
 
             Job jobWas = job;

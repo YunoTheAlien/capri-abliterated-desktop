@@ -54,8 +54,6 @@ tag = 'items-' + digest.hexdigest()[:8]
 
 made = os.path.join(out, 'items')
 os.makedirs(made, exist_ok=True)
-for old in os.listdir(made):
-    os.remove(os.path.join(made, old))
 lines = ['pack: ' + version, '# Each grocery\'s, kept meal\'s and food want\'s block placer picture: name | sheet file | x | y | cell size.']
 lines += ['%s | %s-%s.png | %d | %d | %d' % (g, tag, f, x, y, s) for g, f, x, y, s in rows]
 with open(os.path.join(made, tag + '.txt'), 'w', encoding='utf-8', newline='\n') as f:
@@ -64,45 +62,17 @@ for name in sorted(sheets):
     with open(os.path.join(items, name + '.png'), 'rb') as f, open(os.path.join(made, tag + '-' + name.replace('/', '-') + '.png'), 'wb') as to:
         to.write(f.read())
 
-# The same flat art pack serves installed mods and the checks build.
-library = os.path.join(os.path.dirname(os.path.abspath(placer)), 'MapMaker', 'src', 'mapmaker-web', 'library')
-if os.path.isfile(os.path.join(library, 'library.json')):
-    with open(os.path.join(library, 'library.json'), encoding='utf-8') as source:
-        tiles = json.load(source)
-
-    def dive_picture(key, path):
-        with open(os.path.join(library, path), 'rb') as source, open(os.path.join(made, 'dive-' + key + '.png'), 'wb') as target:
-            target.write(source.read())
-
-    layout = []
-    for tile in tiles['pieces'] + tiles['grounds'] + tiles['doors']:
-        key = os.path.basename(tile['file'])[:-4]
-        if key.startswith('neoni-') or key in ('grass', 'dirt-road', 'wood-planks', 'cobblestone', 'floor-slate-tile',
-                'flagstone', 'floor-steel-tile', 'floor-sterile-tile', 'floor-wood-floor',
-                'open-sliding-doorway', 'long-window', 'cottage', 'inn', 'stone-house', 'market-stall', 'forge', 'fueled-smithy', 'open-oak-door'):
-            dive_picture(key, tile['file'])
-            layout.append('%s %d %d %d' % (key, tile.get('w', 1), tile.get('h', 1), tile.get('span', 1)))
-    dive_picture('shallow-water', 'grounds/shallow-water.png')
-    wall = next(w for w in tiles['walls'] if w['folder'] == 'walls/wood-indoor')
-    for mask in wall['masks']:
-        dive_picture('wall-' + mask, wall['folder'] + '/m_' + mask + '.png')
-        dive_picture('rock-' + mask, 'walls/rough-cave/m_' + mask + '.png')
-    for family in ('apartment', 'apartment-outer'):
-        panels = next(w for w in tiles['walls'] if w['folder'] == 'walls/' + family)
-        for mask in panels['masks']:
-            dive_picture(family + '-' + mask, panels['folder'] + '/m_' + mask + '.png')
-    # Neoni uses its own animated party sheets. Only map tiles come from MapMaker.
-    with open(os.path.join(made, 'dive-layout.txt'), 'w', encoding='utf-8', newline='\n') as target:
-        target.write('\n'.join(layout))
-    with open(os.path.join(art, '../../assets/tool-icons/neoni_dive.png'), 'rb') as icon, open(os.path.join(made, 'ui-craft-dive.png'), 'wb') as copy:
-        copy.write(icon.read())
+# Share an explicit list with the host. Old builds can leave extra assets in the output.
+generated = [tag + '.txt'] + [tag + '-' + name.replace('/', '-') + '.png' for name in sorted(sheets)]
+with open(os.path.join(out, 'house-items.txt'), 'w', encoding='utf-8', newline='\n') as manifest:
+    manifest.write('\n'.join(generated) + '\n')
 
 # The zip: every file flat, sorted, one fixed date, so the same files always pack to the same bytes.
 files = [(n, os.path.join(art, n)) for n in os.listdir(art) if os.path.isfile(os.path.join(art, n))]
-files += [(n, os.path.join(made, n)) for n in os.listdir(made)]
+files += [(n, os.path.join(made, n)) for n in generated]
 with zipfile.ZipFile(os.path.join(out, 'neoni-art.zip'), 'w', zipfile.ZIP_DEFLATED) as z:
     for n, path in sorted(files):
-        if 'REJECTED' in n.upper():
+        if 'REJECTED' in n.upper() or n.upper().startswith(('FIXTAIL_', 'DIVE-', 'UI-CRAFT-DIVE.')):
             continue
         info = zipfile.ZipInfo(n, (1980, 1, 1, 0, 0, 0))
         info.compress_type = zipfile.ZIP_DEFLATED

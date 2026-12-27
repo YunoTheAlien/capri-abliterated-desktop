@@ -261,6 +261,7 @@ sealed partial class LandView
                 else batch.Prop(t,p.X,p.Y,p.Z);
             }
             batch.Prop(Letterbox,-2,0,0);batch.Prop(VillageSign,2,0,0);
+            if(plan.Styled)PlotEdges(batch,default,plan);
             model=batch.Build();
             if(!plan.Styled)plans.Add(plan,model);
         }
@@ -278,6 +279,28 @@ sealed partial class LandView
         return view;
     }
     readonly ModelVisual3D boundaries=new();
+    readonly ModelVisual3D plotGuide=new();
+    (Cell,VillagePlan)? shownPlot;
+    static void PlotEdges(Batch batch,Cell front,VillagePlan plan){
+        const string colour="#F1C15F";
+        double x=front.X+.5,z=front.Z+.5-plan.Depth*.5,y=front.Y+.08;
+        double w=2*plan.Radius+1,d=plan.Depth+1;
+        foreach(int sign in new[]{-1,1}){
+            batch.C(colour,32*x,32*y,32*z+16*d*sign,32*w,3,3);
+            batch.C(colour,32*x+16*w*sign,32*y,32*z,3,3,32*d);
+        }
+    }
+    internal void ShowPlot(ExplorerState player,VillagePlan? plan){
+        if(plan!=null && player.Trace(land) is {} hit && hit.Before.Y==hit.Target.Y+1 &&
+            hit.Kind is not (VillageSign or Letterbox)){
+            if(shownPlot==(hit.Before,plan))return;
+            var batch=new Batch();PlotEdges(batch,hit.Before,plan);
+            if(shownPlot==null)View.Children.Add(plotGuide);
+            plotGuide.Content=batch.Build().Terrain;shownPlot=(hit.Before,plan);
+        }else if(shownPlot!=null){
+            View.Children.Remove(plotGuide);plotGuide.Content=null;shownPlot=null;
+        }
+    }
     bool shownFlatten;
     internal void HideWards(){
         if(boundaries.Content==null)return;

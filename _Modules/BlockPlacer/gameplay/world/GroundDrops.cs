@@ -12,12 +12,24 @@ public sealed partial class Valley
     readonly Dictionary<(int X,int Z),List<GroundDrop>> piles=[];
     public IEnumerable<GroundDrop> GroundDrops=>piles.Values.SelectMany(list=>list);
     public int DropRevision {get;private set;}
+    internal bool HasDrops=>piles.Count!=0;
     public IEnumerable<GroundDrop> NearbyDrops(Cell centre,int radius){
         if(piles.Count==0)yield break;
         for(int x=(centre.X-radius)>>4;x<=(centre.X+radius)>>4;x++)
         for(int z=(centre.Z-radius)>>4;z<=(centre.Z+radius)>>4;z++)
             if(piles.TryGetValue((x,z),out var list))
                 foreach(var d in list)if(Math.Abs(d.At.Y-centre.Y)<=radius)yield return d;
+    }
+    // Skip empty sky without generating every intervening chunk. An edited
+    // platform below the drop takes precedence over the natural surface.
+    internal Cell BelowOpenSky(Cell at){
+        int cap=Math.Max(48,SurfaceCap(at.X,at.Z));
+        if(at.Y<=cap)return at;
+        if(raised.TryGetValue((at.X,at.Z),out var heights)){
+            var below=heights.GetViewBetween(cap,at.Y-1);
+            if(below.Count>0)cap=below.Max+1;
+        }
+        return at with{Y=cap};
     }
     internal void Leave(GroundDrop drop){
         var key=drop.At.Chunk;
@@ -32,7 +44,18 @@ public sealed partial class Valley
         foreach(var d in saved){
             if(d==null || !Inside(d.At) || d.Part==null || d.Part.Item is Floor or Water or Lava ||
                 !d.Part.Valid() || d.Count is <=0 or >100000000)throw new InvalidDataException("Invalid ground drop");
-            Leave(d);
+            Leave(d with{At=ExplorerState.LandingCell(this,d.At)??d.At});
+        }
+    }
+    // A support can be mined out from under an existing pile.
+    internal void SettleAbove(Cell at){
+        if(!piles.TryGetValue(at.Chunk,out var list))return;
+        var above=at+new Cell(0,1,0);
+        for(int i=0;i<list.Count;i++){
+            var drop=list[i];
+            if(drop.At!=above || ExplorerState.LandingCell(this,above) is not Cell ground || ground==above)continue;
+            list[i]=drop with{At=ground};
+            DropRevision++;
         }
     }
     internal bool TakePile(ExplorerState player,Cell at){
@@ -96,10 +119,11 @@ public sealed partial class ExplorerState
         var ahead=flat.LengthSquared()>1e-6f?Cell.At(Feet+Vector3.Normalize(flat)*2.2f+Vector3.UnitY*.5f):Cell.At(Feet);
         return LandingCell(land,Open(land,ahead)?ahead:Cell.At(Feet+Vector3.UnitY*.5f));
     }
-    static bool Open(Valley land,Cell at)=>Valley.Inside(at) && !Valley.Solid(land.Block(at)) && land.Block(at) is not (Water or Lava);
+    static bool Open(Valley land,Cell at)=>Valley.Inside(at) && !Valley.Solid(land.Block(at)) && land.Block(at)!=Lava;
     internal static Cell? LandingCell(Valley land,Cell at){
         if(!Open(land,at))return null;
-        for(int i=0;i<16 && at.Y>0 && Open(land,at+new Cell(0,-1,0));i++)at+=new Cell(0,-1,0);
+        at=land.BelowOpenSky(at);
+        while(Open(land,at+new Cell(0,-1,0)))at+=new Cell(0,-1,0);
         return at;
     }
 

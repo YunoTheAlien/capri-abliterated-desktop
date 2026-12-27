@@ -185,9 +185,9 @@ namespace CircuitLab
                 var rows=new Rows{BackColor=ink.Well,ForeColor=ink.Text,ItemHeight=30};
                 rows.Bar.Palette=ink;
                 rows.Items.AddRange(items.Cast<object>());
-                var at=PointToClient(button.PointToScreen(new Point(0,button.Height+2)));
+                var at=workspace.PointToClient(button.PointToScreen(new Point(0,button.Height+2)));
                 int h=Math.Min(240,rows.Items.Count*30);
-                if(at.Y+h>ClientSize.Height)at.Y-=h+button.Height+4;
+                if(at.Y+h>workspace.ClientSize.Height)at.Y-=h+button.Height+4;
                 rows.SetBounds(at.X,at.Y,width,h);
                 rows.DrawItem+=delegate(object sender,DrawItemEventArgs e){
                     bool selected=e.Index==rows.SelectedIndex;
@@ -205,7 +205,7 @@ namespace CircuitLab
                 rows.LostFocus+=delegate {
                     if(!rows.IsDisposed && !rows.Disposing)BeginInvoke((Action)delegate { if(!rows.ContainsFocus)rows.Dispose(); });
                 };
-                Controls.Add(rows);rows.BringToFront();rows.Focus();
+                workspace.Controls.Add(rows);rows.BringToFront();rows.Focus();
             });
         }
         bool MayLeave()

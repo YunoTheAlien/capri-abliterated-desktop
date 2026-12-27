@@ -62,9 +62,19 @@ public sealed partial class WorkshopWindow
 sealed partial class LandView
 {
     static readonly ConditionalWeakTable<BlockDesign,GeometryModel3D> designModels=new();
-    internal static GeometryModel3D DesignModel(BlockDesign design)=>designModels.GetValue(design,d=>
-        ExplorerModel.Make(d.Parts.Select(p=>new Explorer.Box("base","block",
-            Matrix4x4.CreateFromQuaternion(p.Rotation)*Matrix4x4.CreateTranslation(p.Centre),p.Size,p.Colour,(BlockShape)p.Form)),ColonyBlocks.Finished(d)));
+    internal static GeometryModel3D DesignModel(BlockDesign design)=>designModels.GetValue(design,d=>{
+        // Older stairs and slabs store the lighter floor colour. Retain the
+        // saved geometry and pose, but run the matching boards over both halves.
+        bool finish=ColonyBlocks.Finished(d);
+        uint Colour(DesignPart p){
+            if(finish && p.Size.Y==.5f)
+                foreach(var (rgb,family,key) in ColonyBlocks.TimberColours())
+                    if(rgb==p.Colour && key=='G')return ColonyBlocks.Design(new("E",family)).Parts[0].Colour;
+            return p.Colour;
+        }
+        return ExplorerModel.Make(d.Parts.Select(p=>new Explorer.Box("base","block",
+            Matrix4x4.CreateFromQuaternion(p.Rotation)*Matrix4x4.CreateTranslation(p.Centre),p.Size,Colour(p),(BlockShape)p.Form)),finish);
+    });
     sealed partial class Batch
     {
         public void Design(BlockDesign design,int x,int y,int z){

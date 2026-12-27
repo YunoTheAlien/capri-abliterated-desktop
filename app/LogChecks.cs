@@ -163,9 +163,9 @@ namespace DesktopNeon
                 string wrote = SaveLog();
                 string text = wrote == null || !File.Exists(saved) ? "" : File.ReadAllText(saved);
                 int first = text.IndexOf("== capri-2026-11-15.log", StringComparison.Ordinal), second = text.IndexOf("== capri-2026-11-20.log", StringComparison.Ordinal), third = text.IndexOf("== capri-2026-11-21.log", StringComparison.Ordinal);
-                if (wrote != saved || !text.StartsWith("Capri ", StringComparison.Ordinal) || first < 0 || second < first || third < second || text.IndexOf("line 249", StringComparison.Ordinal) < 0
+                if (wrote != saved || !text.StartsWith("DesktopNeon ", StringComparison.Ordinal) || first < 0 || second < first || third < second || text.IndexOf("line 249", StringComparison.Ordinal) < 0
                     || text.Contains(secret) || (Environment.UserName.Length >= 3 && text.IndexOf("Users\\" + Environment.UserName, StringComparison.OrdinalIgnoreCase) >= 0))
-                    throw new Exception("Save log didn't write every log newest last with keys and their folder name taken out: " + (text.Length > 400 ? text.Substring(0, 400) : text));
+                    throw new Exception("Save log header, date order or redaction failed. Bytes present: " + (text.Length > 0));
                 PickLogFile = delegate { return null; };
                 if (SaveLog() != null) throw new Exception("Save log wrote something after the picker was cancelled.");
                 checks.Add("PASS Help > Save log writes every log she has, newest last, under her settings' line, with saved keys and their user folder's name taken out, and nothing when the picker is cancelled");

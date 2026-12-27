@@ -578,10 +578,15 @@ namespace DesktopNeon
         }
 
         // Waits at a person's pace; switched off while it waits, the ask is not sent.
-        private static void Paced(string address, HttpWebRequest request)
+        private static void Paced(string address, HttpWebRequest request, bool picture = false)
         {
             DesktopNeon.AskPace.Before(address);
-            if (DesktopNeon.Brain.Off || !On() && !talking) { DesktopNeon.Brain.TurnAway(address); request.Abort(); throw new SwitchedOff(); }
+            if (picture ? !CanReviewPicture() : DesktopNeon.Brain.Off || !On() && !talking)
+            {
+                DesktopNeon.Brain.TurnAway(address);
+                request.Abort();
+                throw new SwitchedOff();
+            }
         }
 
         // The budget slot of an ask that never went out, given back.
@@ -638,6 +643,7 @@ namespace DesktopNeon
         internal static void SeeCheck(List<string> checks)
         {
             Func<bool> onWas = On;
+            Func<bool> fallbackWas = FallbackOn;
             Func<string, byte[], string> seeWas = SeeWith;
             Func<DateTime> nowWas = Now;
             List<string> wrong = new List<string>();
@@ -652,8 +658,12 @@ namespace DesktopNeon
                 SeeWith = delegate(string question, byte[] png) { asked = question; sent = png.Length; return "WORST: the lid floats\nCHANGE: sink it in by a millimetre"; };
                 On = delegate { return false; };
                 string who;
-                if (See("How does it look?", new byte[] { 1, 2, 3 }, out who) != null || asked != null) wrong.Add("it looked while her free brains were off");
+                FallbackOn = delegate { return true; };
+                if (See("How does it look?", new byte[] { 1, 2, 3 }, out who) != null || asked != null) wrong.Add("it looked while Cognition was off");
                 On = delegate { return true; };
+                FallbackOn = delegate { return false; };
+                if (See("How does it look?", new byte[] { 1 }, out who) != null || asked != null) wrong.Add("Cognition alone sent a picture");
+                FallbackOn = delegate { return true; };
                 string said = See("How does it look?", new byte[] { 1, 2, 3 }, out who);
                 if (said == null || !said.StartsWith("WORST: the lid floats", StringComparison.Ordinal) || who != one.Name || asked != "How does it look?" || sent != 3) wrong.Add("the answer was " + (said ?? "none") + " from " + (who ?? "none"));
                 // Her text asks spent the minute: the look waits for the next one rather than failing.
@@ -668,21 +678,24 @@ namespace DesktopNeon
                 if (wrong.Count > 0) throw new Exception("Her look at a picture went wrong: " + string.Join("; ", wrong.ToArray()));
                 checks.Add("PASS her picture looked at by a free model that sees, with a stand-in: only the picture and the question go, the answer and who said it come back, nothing while her free brains are off, and a spent minute waits for the next");
             }
-            finally { On = onWas; SeeWith = seeWas; Now = nowWas; lock (Seer.Sent) Seer.Sent.Clear(); }
+            finally { On = onWas; FallbackOn = fallbackWas; SeeWith = seeWas; Now = nowWas; lock (Seer.Sent) Seer.Sent.Clear(); }
         }
 #endif
+
+        // Cognition alone is text only. A mod's separate free picture reviewer isn't their chosen Brain.
+        private static bool CanReviewPicture() { return !Brain.Off && On() && FallbackOn() && !Brain.SenpaiLive; }
 
         // Her own picture put to a free model that sees (Kilo's, keyless) with a question: its answer, or null. Only the
         // picture and the question go out, inside that engine's own budget, waited for up to two and a half minutes.
         internal static string See(string question, byte[] png, out string who)
         {
             who = null;
-            if (!On() || png == null) return null;
+            if (!CanReviewPicture() || png == null) return null;
             Engine one = Seer;
             DateTime until = Now().AddSeconds(150);
             while (!Ready(one))
             {
-                if (Now() > until) return null;
+                if (!CanReviewPicture() || Now() > until) return null;
                 System.Threading.Thread.Sleep(SeeWith == SeeLive ? 5000 : 10);
             }
             try
@@ -716,7 +729,7 @@ namespace DesktopNeon
             request.AllowAutoRedirect = false;
             request.UserAgent = DesktopNeon.Anon.Agent;
             byte[] bytes = Encoding.UTF8.GetBytes(body);
-            Paced(one.Address, request);
+            Paced(one.Address, request, true);
             using (Stream into = request.GetRequestStream()) into.Write(bytes, 0, bytes.Length);
             WebResponse answered;
             try { answered = request.GetResponse(); }

@@ -3,6 +3,27 @@ namespace BlockPlacer.Gameplay;
 
 public sealed partial class Valley
 {
+    public int HallLevel(Guid village){
+        int level=1;
+        foreach(var site in lots)
+            if(site.VillageId==village && site.Phase==BuildPhase.Open && VillagePlan.Hall(site.Parcel.Design))
+                level=Math.Max(level,site.Parcel.Level);
+        return level;
+    }
+    public bool HallReady(VillageLot lot)=>VillagePlan.Hall(lot.Parcel.Design) || HallLevel(lot.VillageId)>lot.Parcel.Level;
+    public string UpgradeStatus(VillageLot lot){
+        var p=lot.Parcel;
+        if(p.Level>=VillagePlan.MaxLevel(p.Design))return "Maximum level";
+        if(lot.Editing)return "Editing building";
+        if(!HallReady(lot))return $"Hall level {p.Level+1} required";
+        if(!Housing(lot) && lot.Staff.Count<2)return "Needs two workers";
+        if(Housing(lot) && !p.HomeImprovements)return "Home upgrades off";
+        var (have,need)=UpgradeStock(lot);
+        if(have<need)return $"Supplies {have} / {need}";
+        if(lot.UpgradeTicks>=lot.UpgradeDuration)return "Ready for a clear site";
+        int day=lot.UpgradeTicks/(Wildlife.CycleSeconds*10)+1;
+        return $"Day {day} of {p.Level} · {100*lot.UpgradeTicks/lot.UpgradeDuration}%";
+    }
     static bool Housing(VillageLot lot)=>VillagePlan.Residential(lot.Parcel.Design);
     Settlement? ResidentTown(Guid owner){
         var post=lots.Find(l=>l.Staff.Any(t=>t.Identity==owner));
@@ -46,11 +67,13 @@ public sealed partial class Valley
 
     static (int Wood,int Rock) UpgradeCost(Parcel parcel){
         var plan=VillagePlan.For(parcel.Design,parcel.Style,parcel.Level+1);
+        if(!VillagePlan.Residential(parcel.Design))
+            return (Math.Max(2,plan.Timber-parcel.PaidWood),Math.Max(8,plan.StoneCost-parcel.PaidStone));
         return (Math.Max(0,plan.Timber-parcel.PaidWood),Math.Max(0,plan.StoneCost-parcel.PaidStone));
     }
     // Use the same building materials and chest limits as couriers.
     public (int Wood,int Rock) HomeNeeds(VillageLot home){
-        if(!home.Parcel.HomeImprovements || !PersonalHome(home) || Contents(home.Store) is not {} stock)return default;
+        if(!home.Parcel.HomeImprovements || !PersonalHome(home) || !HallReady(home) || Contents(home.Store) is not {} stock)return default;
         var (wood,rock)=UpgradeCost(home.Parcel);
         return (Math.Max(0,wood-TimberStock.Sum(t=>stock.GetValueOrDefault(t))),
             Math.Max(0,rock-RockStock.Sum(t=>stock.GetValueOrDefault(t))));
@@ -99,7 +122,7 @@ public sealed partial class Valley
     // Reserve only the part of each stack that would actually be used, in
     // deposit order. A courier may still take the surplus to another site.
     int ReservedForHome(VillageLot lot,Tile kind,Dictionary<Tile,int> bin){
-        if(!lot.Parcel.HomeImprovements || !PersonalHome(lot))return 0;
+        if(!BusyWorkplace(lot) && (!lot.Parcel.HomeImprovements || !PersonalHome(lot)) || !HallReady(lot))return 0;
         var (wood,rock)=UpgradeCost(lot.Parcel);
         int Reserve(Tile[] types,int left){
             foreach(var t in types){
@@ -111,23 +134,36 @@ public sealed partial class Valley
         return Reserve(TimberStock,wood)+Reserve(RockStock,rock);
     }
 
-    bool ImproveHome(VillageLot lot,int ms,ExplorerState[] players){
+    static bool BusyWorkplace(VillageLot lot)=>lot.Phase==BuildPhase.Open && !Housing(lot) &&
+        lot.Parcel.Level<VillagePlan.MaxLevel(lot.Parcel.Design) && lot.Staff.Count>=2;
+    bool ImproveBuilding(VillageLot lot,int ms,ExplorerState[] players){
         var parcel=lot.Parcel;
-        if(!parcel.HomeImprovements || lot.Phase!=BuildPhase.Open || parcel.Level>=3 || !Housing(lot) || Sheltering(lot))return false;
+        bool workshop=BusyWorkplace(lot);
+        if(lot.Editing)return false;
+        if(!workshop && (!parcel.HomeImprovements || lot.Phase!=BuildPhase.Open || parcel.Level>=3 || !Housing(lot)) || Sheltering(lot))return false;
         lot.HomeTime+=Math.Min(30000,ms);
         if(lot.HomeTime<30000)return false;
         lot.HomeTime-=30000;
-        var (owner,post)=Householder(lot);
-        if(parcel.HomeOwner==null)owner=lot.Staff.FirstOrDefault(t=>t.Named && t.Call==null && Visiting(lot,t)==null);
+        // Village catch-up and sleep cannot mint work days. Sample at most one
+        // inspection interval of the world's saved ten-Hz clock.
+        var now=Animals.ActiveTicks;
+        int elapsed=(int)Math.Clamp(now-(lot.UpgradeSample??now),0,300);
+        lot.UpgradeSample=now;
+        if(!HallReady(lot))return false;
+        var (owner,post)=workshop?(lot.Staff.FirstOrDefault(t=>t.Call==null && Visiting(lot,t)==null),lot):Householder(lot);
+        if(!workshop && parcel.HomeOwner==null)owner=lot.Staff.FirstOrDefault(t=>t.Named && t.Call==null && Visiting(lot,t)==null);
         bool atDoor=owner?.Call is {Evening:{Returning:false}} walk && walk.Elapsed==walk.Travel && walk.To==lot.Front;
         if(owner==null || owner.Call!=null && !atDoor || Visiting(lot,owner)!=null || post!=null && (Sheltering(post) ||
             post!=lot && !atDoor && !SafeTrip(post.Front,lot.Front,owner.Look+1)) ||
             Contents(lot.Store) is not {} stock || Warded(lot.Store,1,owner.Look+1))return false;
         var (have,needed)=UpgradeStock(lot);
         if(have<needed)return false;
+        lot.UpgradeTicks=Math.Min(lot.UpgradeDuration,lot.UpgradeTicks+elapsed);
+        if(lot.UpgradeTicks<lot.UpgradeDuration)return elapsed>0;
         var old=parcel.Plan;
         var next=VillagePlan.For(parcel.Design,parcel.Style,parcel.Level+1);
-        if(old.Radius!=next.Radius || old.Depth!=next.Depth || !Inside(lot.Front+new Cell(0,next.Height,0)))return false;
+        if(old.Radius!=next.Radius || old.Depth!=next.Depth || !Inside(lot.Front+new Cell(0,next.Height,0)) ||
+            workshop && (DamageOf(lot)>0 || SiteWarded(lot,owner.Look+1)))return false;
 
         // Only replace the parts belonging to the existing plan. A failed
         // survey leaves the old roof, sign, fixtures and all supplies intact.
@@ -141,7 +177,8 @@ public sealed partial class Valley
             if(Block(at)!=before || !Equals(DesignAt(at),shape) || Warded(at,1,owner.Look+1) ||
                Contents(at)!=null || OrderAt(at)!=null || RestingPart(at)!=null || Animals.Displayed(at)!=null ||
                wheelCells.ContainsKey(at) || InBelt(at) || OnTrack(at) || TransportBusy(at) ||
-               Animals.Occupied(at) || players.Any(player=>player.Touches(at)))return false;
+               Animals.Occupied(at) || players.Any(player=>player.Touches(at)) ||
+               workshop && before==Air && lot.Staff.Any(w=>WorkerAt(lot,w)==at))return false;
             edits.Add(p);
         }
         var (wood,rock)=UpgradeCost(parcel);
@@ -151,12 +188,17 @@ public sealed partial class Valley
                 if(n>0){Debit(stock,t,n);left-=n;}
             }
         }
+        lot.Openings.RemoveWhere(c=>!next.Blocks.ContainsKey(c));
         Pay(TimberStock,wood);Pay(RockStock,rock);
         foreach(var p in edits){
             if(next.Shapes.TryGetValue(p,out var shape))SetDesign(lot.Front+p,shape);
             else Set(lot.Front+p,next.Blocks.GetValueOrDefault(p));
         }
-        parcel.PaidWood+=wood;parcel.PaidStone+=rock;parcel.Level++;
+        parcel.PaidWood=Math.Min(1000,parcel.PaidWood+wood);parcel.PaidStone=Math.Min(1000,parcel.PaidStone+rock);parcel.Level++;
+        parcel.TierPlan=true;
+        parcel.AccessPlan=true;
+        parcel.FinishPlan=true;
+        lot.UpgradeTicks=0;lot.UpgradeSample=now;
         lot.Completed=next.Steps.Length;
         Practise(owner,ResidentSkill.Building);
         return true;

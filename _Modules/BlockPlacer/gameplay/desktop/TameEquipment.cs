@@ -74,7 +74,7 @@ public sealed partial class WorkshopWindow
         var zones=new StackPanel();
         left.Children.Add(new ScrollViewer{Content=zones,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
-        static Viewport3D Art(int i,int finish,int size)=>LandView.FittingIcon(tameZones[i],i<armourSlots?finish:1,size);
+        static Image Art(int i,int finish,int size)=>LandView.FittingIcon(tameZones[i],i<armourSlots?finish:1,size);
         void ApplyChoice(){
             if(TameLook.Supported(pet.Kind))tameLooks.AddOrUpdate(pet,new([..fittingSet]));
             ClearChoice();
@@ -141,11 +141,12 @@ public sealed partial class WorkshopWindow
             centre.Children.Add(compare);
         }
         Top(rail,Text(tameZones[tameZone].ToUpperInvariant()+"  \u00b7  "+TameCount(tameZone),15,bright,true));
-        var entry=new DockPanel{Height=46};
+        var entry=new DockPanel{Height=50};
         void ClearComparison(){if(tameSample!=null)ClearChoice();}
         void Stow()=>Fit(tameZone,-1);
         if(current>=0){
             var item=Slots.WornChoice(ImageAt(current,43),Name(current),ClearComparison,Stow);
+            item.Margin=new Thickness(1,0,5,0);
             entry.Children.Add(item);
             var info=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             info.Children.Add(Compact(Name(current),13,bright,true));
@@ -158,12 +159,13 @@ public sealed partial class WorkshopWindow
             entry.Children.Add(info);
         }else entry.Children.Add(Text("Empty slot",14,muted));
         var card=Plate(entry,2);Slots.GearTarget(card);Top(rail,card);
+        if(current>=0)Top(rail,Small("Stow",Stow));
         var offers=new StackPanel{Background=Brushes.Transparent};
         Slots.GearTarget(offers,true);rail.Children.Add(offers);
         for(int i=0;i<TameCount(tameZone);i++){
             int item=i;
             if(item==current)continue;
-            var option=GearChoice(ImageAt(item,25),Name(item),Name(item),tameSample==item,()=>{
+            var option=GearChoice(ImageAt(item,36),Name(item),Name(item),tameSample==item,()=>{
                 tameSample=item;tameTab=GearPage.Compare;tameWalking=false;TameEquipment();
             });
             Slots.GearAction(option,false,()=>Fit(tameZone,item));

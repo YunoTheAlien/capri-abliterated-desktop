@@ -48,7 +48,7 @@ public sealed partial class WorkshopWindow
         if(!Land.Program(At(2,-1),new(a,b,Planks)) || !Land.Program(At(2,-1),new(b,c,Planks)))
             throw new InvalidOperationException("Program reach");
         Place(-10,1,Table,0);
-        // Long routes take power from the loaded shafts at the two outer pulleys.
+        // Only the conveyor needs shaft power.
         var left=Bin(-6,-1,"Railhead",Stone,16);var right=Bin(6,-1,"Conveyor feed",Stick,6);
         var endLeft=Bin(-10,10,"Stone depot");var endRight=Bin(10,10,"Timber depot");
         foreach(bool rail in new[]{true,false}){
@@ -56,6 +56,8 @@ public sealed partial class WorkshopWindow
             var middle=Valley.Dock(from)*.5f+Valley.Dock(to)*.5f+new System.Numerics.Vector3(rail?.72f:-1.6f,0,0);
             if(Land.BuildRoute(from,to,rail,[new(middle)],8) is string issue)throw new InvalidOperationException(issue);
         }
+        Walker.Give(CoalPiece);
+        if(Walker.RefuelTrain(Land,Land.Outbound(left)!,CoalPiece) is {} error)throw new InvalidOperationException(error);
         Walker.Slots=[CopperIngot,Funnel,Hopper,ItemFilter,Splitter,PoweredGrinder,MechanicalArm,ProgramBlock,Hatchet];
         Walker.ExtraSlots[1]=[CoveredRun,FreightRail,Tile.Chest,Axle,DriveBelt,RawCopper,IronIngot,BuilderHammer,Tile.Pick];
         Walker.Feet=At(0,6,0).Centre-new System.Numerics.Vector3(0,.5f,0);

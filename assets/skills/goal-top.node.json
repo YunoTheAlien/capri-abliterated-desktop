@@ -1,0 +1,22 @@
+{
+  "type": "goal_top",
+  "title": "Top objective",
+  "group": "Objectives",
+  "about": "The first open objective and how many are open; done is false when none is.",
+  "ins": [],
+  "outs": [
+    [
+      "goal",
+      "text"
+    ],
+    [
+      "open",
+      "number"
+    ],
+    [
+      "done",
+      "true/false"
+    ]
+  ],
+  "uses": "goal.top"
+}

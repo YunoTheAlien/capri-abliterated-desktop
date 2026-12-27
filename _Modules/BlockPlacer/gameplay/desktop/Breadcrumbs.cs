@@ -44,8 +44,13 @@ public sealed partial class WorkshopWindow
         var caption=Text(title,17,bright,true);caption.Margin=new Thickness(1,0,0,0);
         group.Children.Add(caption);
         var row=Line();group.Children.Add(row);
+        static FrameworkElement Icon(string label)=>label switch{
+            "Add structure"=>ItemArt(Tile.BuilderHammer,18),
+            "Connect to village"=>ItemArt(Tile.VillageSign,18),
+            _=>Glyph(label)
+        };
         void Parent(string label,Action go){
-            row.Children.Add(PictureButton(Glyph(label),label,go,true));
+            row.Children.Add(PictureButton(Icon(label),label,go,true));
             var arrow=Text("›",14,muted);arrow.Margin=new Thickness(3,0,3,0);row.Children.Add(arrow);
         }
         if(leaf!="Home")Parent("Home",()=>Navigate(ActionId.Home));
@@ -53,18 +58,21 @@ public sealed partial class WorkshopWindow
             Parent("Player",()=>OpenPanel(PanelId.Status));
         if(throughTames)Parent("Tames",()=>OpenTames(selectedAnimal));
         if(village!=null){
-            Parent("All villages",()=>OpenVillages(connecting));
+            Parent("All villages",OpenVillages);
             if(leaf!=village.Name){
                 row.Children.Add(PictureButton(ItemArt(Tile.Letterbox,18),village.Name,()=>OpenManagement(village),true));
                 var arrow=Text("›",14,muted);arrow.Margin=new Thickness(3,0,3,0);row.Children.Add(arrow);
             }
-            if(leaf=="Tenants" || leaf=="Equipment" && gearParent==VillageView.Tenants)Parent("Structures",()=>{
+            if(leaf is "Connect to village" or "Add structure" or "Tenants" || leaf=="Equipment" && gearParent==VillageView.Tenants)Parent("Structures",()=>{
+                if(connecting?.VillageId==village.Id)activeLot=connecting;
+                connecting=null;linkParent=null;structureTab=StructureTab.Building;
                 selectedVillage=village.Id;chosenSite=activeLot?.Front;villageView=VillageView.Structures;
                 siteMessage="";OpenPanel(PanelId.Villages);
             });
+            if(leaf=="Connect to village" && connecting?.VillageId!=village.Id)Parent("Add structure",()=>ChooseStructure(village));
             if(leaf=="Equipment")Parent(gearParent.ToString(),()=>ShowVillage(gearParent));
         }
-        var here=new Border{Child=leaf==village?.Name?ItemArt(Tile.Letterbox,18):Glyph(leaf),BorderBrush=gold,BorderThickness=new Thickness(1),
+        var here=new Border{Child=leaf==village?.Name?ItemArt(Tile.Letterbox,18):Icon(leaf),BorderBrush=gold,BorderThickness=new Thickness(1),
             CornerRadius=new CornerRadius(3),Background=chosen,Width=23,Height=23,ToolTip=leaf};
         AutomationProperties.SetName(here,leaf);
         row.Children.Add(here);

@@ -24,7 +24,8 @@ sealed partial class LandView
     static Model3D? InventoryShape(Tile kind){
         if(!inventoryModels.TryGetValue(kind,out var model)){
             var b=new Batch();
-            if(kind==MillFront)b.VillageArt(kind,0,0,0);
+            if(kind is GoldRack or DiamondRack or TrainMotor or TrainTank or >=TinGrit and <=NickelGrit)b.DeviceArt(kind,0,0,0,0,true);
+            else if(kind==MillFront)b.VillageArt(kind,0,0,0);
             else if(kind==MillCasting){
                 b.CastArt(MillCasting,0,0,0);
                 b.CastArt(Crucible,-5,6.45,-3);

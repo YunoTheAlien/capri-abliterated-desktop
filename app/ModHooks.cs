@@ -267,6 +267,17 @@ namespace DesktopNeon
             }, 1500, null);
         }
 
+        // One-way and uncached: closing the House window must take effect on the next turn.
+        private string HouseScene()
+        {
+            return WithinTime(delegate
+            {
+                if (ModList == null || ModList.PetId != "neoni") return "";
+                INeonPetScene pet = ModList.Pet as INeonPetScene;
+                return pet == null ? "" : pet.SceneNow;
+            }, 250, "");
+        }
+
         // What running mods tell her fresh for this message, asked at most every two seconds.
         private string ModsContext()
         {
@@ -574,6 +585,7 @@ namespace DesktopNeon
                 Hands.RunModTool = RunModTool;
                 Security.ModRuns = ModToolRuns;
                 ModList.ModContext = ModsContext;
+                brain.HouseNow = HouseScene;
             }
             OnWindow(HookModSystem);
             modWatch.Start();
@@ -1334,7 +1346,6 @@ namespace DesktopNeon
             {
                 if (over) return;
                 over = true;
-                if (dive != null) { dive.Dispose(); dive = null; }
                 lock (timers) { foreach (ModTimer timer in timers) timer.Cancel(); timers.Clear(); }
                 lock (tools) tools.Clear();
                 HerBudget.Drop(id);
@@ -1384,6 +1395,13 @@ namespace DesktopNeon
             public Bitmap Art(string art)
             {
                 if (art == null || !Regex.IsMatch(art, "^[a-z_]+$")) return null;
+                // The default pack has no desktop strips (SkinFolder is null). Read its own House
+                // sheet without applying desktop costumes, colour substitutions or frame cropping.
+                if (SkinFolder == null && art + ".png" == Mods.HouseSheet && neonApp.ModList != null && neonApp.ModList.HerPackWorn)
+                {
+                    string folder = neonApp.ModList.SkinHome(Mods.OwnModel);
+                    return SkinPicture(Path.Combine(folder, Mods.HouseSheet), SpriteLead + Mods.HouseSheet);
+                }
                 return LoadArt("Neon.Sprite." + art + ".png");
             }
 
@@ -1962,7 +1980,8 @@ namespace DesktopNeon
                     try { made = make(); }
                     catch (Exception error) { Failed(error); return; }
                     if (made == null) return;
-                    neonApp.mainframe.Restore();
+                    if (!Mainframe.IndependentHouse(id) || neonApp.mainframe.WindowState != FormWindowState.Minimized)
+                        neonApp.mainframe.Restore();
                     neonApp.mainframe.OpenModPage(id, heading, made, Again(make), sized);
                 });
             }

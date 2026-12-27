@@ -97,9 +97,20 @@ namespace DesktopNeon
         internal const string KeptFile = "pulled.txt";
 
         // Why it stays off, or null for a mod that may run here.
+        // Leave historic installations and their saves where they are. Disable only the retired launchers.
+        internal static bool RetiredTown(string id)
+        {
+            switch ((id ?? "").ToLowerInvariant())
+            {
+                case "neon-town": case "neoni-town": case "neoni-dive": return true;
+                default: return false;
+            }
+        }
+
         internal static string Why(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
+            if (RetiredTown(id)) return "this town has retired";
             string why;
             lock (gate) return pulled.TryGetValue(id, out why) ? why : null;
         }

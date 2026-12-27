@@ -62,7 +62,7 @@ public sealed partial class WorkshopWindow
                 if(routes.LastTrip=="")centre.Children.Add(Compact("No deliveries yet",13,muted));
                 else LastDelivery(centre,routes.LastTrip);
             }
-            Docked(right,SectionBand("REQUESTS","Within 40 blocks"));
+            Docked(right,SectionBand("REQUESTS","Village"));
             if(routes.NearbyPages>1)Docked(right,Pager(routes.Nearby,routes.NearbyPages,
                 n=>Browse(new(routes.Front,routes.Page,n))),Dock.Bottom);
             var stops=new StackPanel();right.Children.Add(VillageRows(stops));

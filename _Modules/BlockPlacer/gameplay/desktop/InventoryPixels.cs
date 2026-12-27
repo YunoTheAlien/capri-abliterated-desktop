@@ -14,7 +14,10 @@ internal sealed partial class InventoryPixels
     readonly uint[] pixels=new uint[N*N];
     static readonly Dictionary<(Tile,Tile,SwordHilt),BitmapSource> cache=[];
     internal static readonly Tile[] Items=[
-        CoalPiece,Flint,Pebble,RawIron,RawCopper,RawGold,IronIngot,CopperIngot,GoldIngot,Steel,
+        Charcoal,Coke,FuelPortion,Retort,SealingPitch,ChestTrolley,
+        CoalPiece,Flint,Pebble,RawIron,RawCopper,RawGold,
+        RawTin,TinIngot,RawZinc,ZincIngot,RawSilver,SilverIngot,RawNickel,NickelIngot,
+        Bronze,Brass,Electrum,Cupronickel,NickelSilver,RoseGold,IronIngot,CopperIngot,GoldIngot,Steel,
         Snowball,IronBlade,CopperBlade,SteelBlade,RunedBlade,SwordGuard,SweptGuard,SwordGrip,BraidedGrip,
         Pommel,HeavyPommel,IronSword,Hatchet,SmithHammer,BuilderHammer,FishingRod,FishingHook,
         PressedMint,StripedShell,PeachRibbon,SunflowerPacket,HandwrittenChorus,SailorKnot,KiteBolt,FoldedBlossom,
@@ -48,6 +51,39 @@ internal sealed partial class InventoryPixels
         var source=BitmapSource.Create(N,N,96,96,PixelFormats.Bgra32,null,sprite.pixels,N*4);
         source.Freeze();
         return cache[(item,head,hilt)]=source;
+    }
+
+    void TrolleyArt(){
+        // Painted steel upright frame, worn grips, toe plate and a pair of rubber tyres.
+        void Tyre(int x,int y){
+            for(int a=-5;a<=5;a++)for(int b=-6;b<=6;b++){
+                int r=a*a*3+b*b*2;
+                if(r<=78)Dot(x+a,y+b,r>51?0x151624:r>25?0x414054:r>13?0x929caa:0x282637);
+            }
+            Line(0xffcf77,x-1,y-1,x,y+1);
+        }
+        Tyre(25,32);
+        Face(0x191826,(12,35),(27,31),(44,34),(44,38),(25,43),(12,40));
+        Face(0x67758a,(14,36),(28,32),(43,35),(25,40));
+        Line(0xc3d3d9,26,40,43,35);
+        Line(0xa1b1bb,20,36,30,33);Line(0x434962,24,37,34,34);Line(0x434962,28,38,38,35);
+        foreach(int y in new[]{12,21,30}){
+            Face(0x331c24,(10,y+3),(26,y-1),(27,y+4),(11,y+8));
+            for(int i=0;i<3;i++)Line(i==0?0xffc45a:0xb2471d,11,y+4+i,25,y+i);
+        }
+        foreach(var (x,y) in new[]{(20,4),(6,8)}){
+            Face(0x251922,(x-4,y),(x+4,y),(x+6,y+3),(x+11,y+29),(x+5,y+30),(x,y+5),(x-4,y+5));
+            for(int i=0;i<4;i++)Line(i==3?0xffdb76:i==0?0xa93c1d:0xf58628,x+1+i,y+2,x+6+i,y+28);
+            Line(0x72788b,x-3,y+1,x+1,y+1);
+            Line(0x744239,x-3,y+2,x+1,y+2);
+            Dot(x-2,y+1,0xd68b4f);Dot(x,y+1,0xd68b4f);
+            for(int i=0;i<3;i++){
+                int a=x+4+i*2,b=y+8+i*9;
+                Dot(a,b,0x5b352f);Dot(a,b-1,0xfde4af);
+                Line(0xb9471f,a-2,b+1,a-2,b+3);
+            }
+        }
+        Tyre(13,38);
     }
 
     void Dot(int x,int y,int colour){
@@ -227,12 +263,24 @@ internal sealed partial class InventoryPixels
 
     void Paint(Tile item,Tile blade,SwordHilt hilt){
         var p=(item==IronSword?blade:item) switch{
+            RawTin or TinIngot=>new[]{0x232330,0x454351,0x706f81,0x9795a4,0xb9b9cb,0xdbd8e9,0xf6f3ff},
+            RawZinc or ZincIngot=>new[]{0x152e3b,0x284957,0x396676,0x558b9e,0x7fb6c2,0xa8d8dc,0xe7fbf6},
+            RawSilver or SilverIngot=>new[]{0x1c2941,0x364761,0x607696,0x8cadd2,0xc0dcf4,0xe5f6ff,0xffffff},
+            RawNickel or NickelIngot=>new[]{0x2a2c24,0x434533,0x62684f,0x83896e,0xaab293,0xced7b2,0xf6ffe0},
+            Bronze=>new[]{0x371f1b,0x63381c,0x925527,0xb57235,0xd28d47,0xebb565,0xffe1ae},
+            Brass=>new[]{0x372610,0x654015,0xa46b22,0xc49534,0xdcb650,0xe8d77c,0xfff1c8},
+            Electrum=>new[]{0x39321e,0x786737,0xa59a5a,0xc3b976,0xe8df9a,0xfcf5b9,0xfffff2},
+            Cupronickel=>new[]{0x232834,0x484353,0x746474,0x99838b,0xbfaaa5,0xe3ccc4,0xffeee1},
+            NickelSilver=>new[]{0x162b2c,0x375355,0x597677,0x819e9d,0xa5c6be,0xcde2d9,0xf6fff8},
+            RoseGold=>new[]{0x3b1823,0x6f3041,0xa34c5d,0xc66d77,0xe49699,0xf9beb1,0xffe1d7},
             RawGold or GoldIngot=>gold,RawCopper or CopperIngot or CopperBlade=>copper,
             Steel or SteelBlade=>steel,RunedBlade=>rune,_=>iron
         };
         switch(item){
             case >=PressedMint and <=PaintedCup:Keepsake(item);break;
             case >=BarkPaper and <=VasNote:LeisureArt(item);break;
+            case ChestTrolley:TrolleyArt();break;
+            case >=Charcoal and <=SealingPitch:FuelArt(item);break;
             case BreedingBook:BoundBook();break;
             case FishingHook:
                 // Carved bone shank, barb and an open eye wrapped in cord.
@@ -248,7 +296,11 @@ internal sealed partial class InventoryPixels
                 }
                 for(int y=15;y<=19;y+=2){Line(0x493436,30,y,38,y-1);Line(0x8bc3ab,31,y+1,37,y);}
                 break;
+            case >=RawTin and <=RawNickel:
             case CoalPiece:case Flint:case Pebble:case RawIron:case RawGold:case RawCopper:Minerals(item,p);break;
+            case >=Bronze and <=RoseGold:
+                Bar(p);Line(p[1],23,30,28,27);Line(p[1],23,33,28,30);break;
+            case >=TinIngot and <=NickelIngot:
             case IronIngot:case GoldIngot:case CopperIngot:case Steel:Bar(p);break;
             case Snowball:Ball();break;
             case Pommel:case HeavyPommel:Counterweight(item==HeavyPommel);break;

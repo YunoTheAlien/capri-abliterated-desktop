@@ -1413,6 +1413,29 @@ namespace DesktopNeon
                 if (before != 1 || !stopping.Stopped || stopping.Running != 0 || stopping.Time != at) wrong.Add("stop: " + before + " runs, stopped " + stopping.Stopped + ", " + stopping.Running + " after");
             }
 
+            // Nearest gives the closer of two sightings, its distance and the count; recall keeps where it was and fades;
+            // objectives open, finish and give the first still open.
+            SkillsStandInEyes ores = new SkillsStandInEyes();
+            ores.Frames.Add(new List<SkillsSighting> { new SkillsSighting { Label = "ore", Score = 0.9, X = 300, Y = 10, Width = 20, Height = 40 }, new SkillsSighting { Label = "ore", Score = 0.9, X = 100, Y = 10, Width = 20, Height = 40 } });
+            ores.Add(null, 0, 0);
+            SkillsBrain picking = SkillsOf("{'name':'pick','vars':[{'name':'p','type':'point','value':null},{'name':'d','type':'number','value':0},{'name':'c','type':'number','value':0},{'name':'w','type':'number','value':0},{'name':'g','type':'text','value':''}]," +
+                "'pages':[{'name':'Main','nodes':[{'id':1,'type':'tick'},{'id':2,'type':'nearest_seen','set':{'label':'ore'}},{'id':3,'type':'branch'},{'id':4,'type':'set','set':{'var':'p'}},{'id':5,'type':'set','set':{'var':'d'}},{'id':6,'type':'set','set':{'var':'c'}}," +
+                "{'id':7,'type':'recall','set':{'label':'ore','half life':1}},{'id':8,'type':'set','set':{'var':'w'}}," +
+                "{'id':10,'type':'start'},{'id':11,'type':'goal_set','set':{'goal':'coal','to':'open'}},{'id':12,'type':'goal_set','set':{'goal':'iron','to':'open'}},{'id':13,'type':'goal_set','set':{'goal':'coal','to':'done'}},{'id':14,'type':'goal_top'},{'id':15,'type':'set','set':{'var':'g'}}]," +
+                "'wires':[{'from':[1,''],'to':[2,'']},{'from':[2,''],'to':[3,'']},{'from':[2,'done'],'to':[3,'if']},{'from':[3,'true'],'to':[4,'']},{'from':[2,'centre'],'to':[4,'value']},{'from':[4,''],'to':[5,'']},{'from':[2,'distance'],'to':[5,'value']}," +
+                "{'from':[5,''],'to':[6,'']},{'from':[2,'count'],'to':[6,'value']},{'from':[3,'false'],'to':[7,'']},{'from':[7,''],'to':[8,'']},{'from':[7,'weight'],'to':[8,'value']}," +
+                "{'from':[10,''],'to':[11,'']},{'from':[11,''],'to':[12,'']},{'from':[12,''],'to':[13,'']},{'from':[13,''],'to':[14,'']},{'from':[14,''],'to':[15,'']},{'from':[14,'goal'],'to':[15,'value']}]}]}", catalog, ores, wrong, "pick");
+            if (picking != null)
+            {
+                ores.At = 0; picking.Tick(0.5);
+                double[] near = picking.Vars["p"] as double[];
+                if (near == null || near[0] != 110 || near[1] != 30 || Math.Abs(SkillsData.Num(picking.Vars["d"]) - Math.Sqrt(110 * 110 + 30 * 30)) > 0.01 || SkillsData.Num(picking.Vars["c"]) != 2)
+                    wrong.Add("nearest: p " + SkillsData.Shown(picking.Vars["p"]) + " d " + SkillsData.Shown(picking.Vars["d"]) + " c " + SkillsData.Shown(picking.Vars["c"]));
+                if (SkillsData.Text(picking.Vars["g"]) != "iron") wrong.Add("objectives: top " + SkillsData.Shown(picking.Vars["g"]));
+                ores.At = 1; picking.Tick(0.5); picking.Tick(0.5);
+                if (Math.Abs(SkillsData.Num(picking.Vars["w"]) - 0.5) > 0.001) wrong.Add("recall fading: weight " + SkillsData.Shown(picking.Vars["w"]) + " a second after, half life 1 s");
+            }
+
             // Catalog nodes as data: a body runs as its function page does; repeats, self-use, missing hooks, shipped names, unknown keys and outside text are refused.
             const string body = "'ins':[['n','number']],'outs':[['twice','number']],'body':{'nodes':[{'id':%1,'type':'fnin'},{'id':%2,'type':'fnout'},{'id':%3,'type':'maths','set':{'op':'x','b':2}}]," +
                 "'wires':[{'from':[%1,''],'to':[%2,'']},{'from':[%1,'n'],'to':[%3,'a']},{'from':[%3,''],'to':[%2,'twice']}]}}";

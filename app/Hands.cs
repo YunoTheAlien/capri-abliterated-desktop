@@ -32,6 +32,7 @@ namespace DesktopNeon
         [DataMember(Name = "find")] public string Find;
         // What to write before typing it, for a job asked to write something rather than type given words.
         public string Compose;
+        internal bool Dictate;
         [DataMember(Name = "search")] public string Search;
         [DataMember(Name = "browser")] public string Browser;
         [DataMember(Name = "action")] public string Action;
@@ -120,6 +121,7 @@ namespace DesktopNeon
 #if !CROSS
         // The job a tool beside it came in for, so one that lands after that job ended never changes the next.
         internal Job Job;
+        internal IntPtr DraftWindow;
         internal Picture Drawing;
         internal bool DrawingGrid;
         internal List<InkShape> DrawingShapes;
@@ -1256,6 +1258,8 @@ namespace DesktopNeon
         // Set phrases a strong brain still lets her take straight away, because there's nothing to work out.
         internal static bool Instant(string tool, ToolArguments args = null)
         {
+            if (tool == "use_computer" && args != null && (args.Dictate || Named(args.Compose)) && Named(args.App)) return true;
+            if (tool == "use_computer" && args != null && args.Task == "play Factorio") return true;
             // Known websites and file names need no planner to reinterpret them (john_sandevistan, B88).
             if (tool == "website_nickname" || tool == "find_file" || tool == "open_website" && args != null && string.IsNullOrWhiteSpace(args.Search) && Websites != null && Websites.Nickname(args.Site) != null) return true;
             return tool == "media" || tool == "nap" || tool == "clip" || tool == "animate" || tool == "move_yourself" || tool == "remember" || tool == "stopwatch";
@@ -1960,7 +1964,11 @@ namespace DesktopNeon
         internal static Action<int> MusicWait = Thread.Sleep;
         internal static Func<string, string, string> Work = delegate { return "Using the mouse and keyboard isn't ready on this PC yet."; };
         // Her brain writing something asked for, a paragraph or a story, as plain text to be typed somewhere.
-        internal static Func<string, string> Compose;
+        internal static Func<string, Func<bool>, string> Compose;
+#if !CROSS
+        internal static Func<Job, string> TypeDraft;
+        internal static Func<string, string> StartDictation;
+#endif
         // The question her last job stopped on to ask first. Her reply is then what ran and that question, word for
         // word: a wrap-up from her brain after it made her sound like she'd given up (Lachy).
         private static string heldOn;
@@ -2361,22 +2369,14 @@ namespace DesktopNeon
                 if (tool == "terminal_job") return NativeTerminalJob == null ? "Native terminal jobs are unavailable." : NativeTerminalJob(args);
                 if (tool == "linux_system") return NativeSystem == null ? "Linux system tools are unavailable." : NativeSystem(args);
 #endif
-                // Ahead of the job itself: a typing job brings its app to the front first, since her job planner types
-                // into whatever is in front when it starts.
-                if (tool == "use_computer" && Named(args.Name))
-                {
-                    string into = args.Name.Trim();
-                    try
-                    {
-                        if (Showing(into)) Opened(into);
-                        else if (Installed(into)) { OpenApp(into); System.Threading.Thread.Sleep(1200); Opened(into); }
-                    }
-                    catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
-                    // The name has done its job; leaving it set would read as an app to open to anything downstream.
-                    args.Name = null;
-                }
                 if (tool == "use_computer")
                 {
+#if !CROSS
+                    string longDraft = null;
+                    IntPtr draftWindow = IntPtr.Zero;
+                    if (args.Dictate)
+                        return StartDictation == null ? "Dictation isn't available." : StartDictation(args.App);
+#endif
                     // A job her brain asked for on its own that is really something to write, read the same way as
                     // when they say it: her brain asked for "write a paragraph about your law in Notepad" and the job
                     // typed its own words twice.
@@ -2389,31 +2389,86 @@ namespace DesktopNeon
                     }
                     // Something to write rather than words to type: her brain writes it first, and the job types
                     // what she wrote.
-                    if (!string.IsNullOrWhiteSpace(args.Compose) && Compose != null)
+                    if (!string.IsNullOrWhiteSpace(args.Compose))
                     {
                         string written = null;
                         // Something one of her tools answers, like the weather, is answered by that tool rather than
                         // written from nothing by her brain.
                         string answerTool;
                         ToolArguments answerArgs;
-                        if (Heard(args.Compose, out answerTool, out answerArgs) && answerTool != null && answerTool != "use_computer" && answerTool != "open_app" && answerTool != "open_website" && answerTool != "app_window")
+                        int target = LongWriting.Target(args.Compose);
+                        if (target > LongWriting.Maximum) return LongWriting.TooLong;
+#if !CROSS
+                        if (!Named(args.App ?? args.Name)) draftWindow = Foreground();
+#endif
+                        if (target == 0 && Heard(args.Compose, out answerTool, out answerArgs) && answerTool != null && answerTool != "use_computer" && answerTool != "open_app" && answerTool != "open_website" && answerTool != "app_window")
                         {
                             try { written = Do(answerTool, answerArgs); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
                         }
-                        if (string.IsNullOrWhiteSpace(written))
-                            try { written = Compose(args.Compose); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
-                        if (string.IsNullOrWhiteSpace(written)) return "I couldn't write that just now. Ask me again in a moment.";
+                        if (string.IsNullOrWhiteSpace(written) && Compose != null)
+                            try { written = Compose(args.Compose, args.Current); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+                        if (string.IsNullOrWhiteSpace(written) || string.Equals(Asked(written), Asked(args.Compose), StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(Asked(written), Asked("Write " + args.Compose), StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(Asked(written), Asked(args.Asked), StringComparison.OrdinalIgnoreCase))
+                            return "I couldn't write that just now. Ask me again in a moment.";
                         // A refusal from her brain is said, never typed into their app as if it were the writing.
-                        if (Regex.IsMatch(written, @"^\W*(?:I'?m (?:not able|unable|sorry)|I can(?:no|')t (?:help|write|generate|do|create)|I (?:won't|will not|am not able)|As an AI)", RegexOptions.IgnoreCase))
+                        if (LongWriting.Refused(written))
                         {
-                            DesktopNeon.Brain.Log("jobs", -1, "Her brain turned down writing " + args.Compose + ", so nothing was typed.");
+                            DesktopNeon.Brain.Log("jobs", -1, "Her brain turned down writing, so nothing was typed.");
                             return written.Trim();
                         }
-                        DesktopNeon.Brain.Log("jobs", -1, "Wrote " + written.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries).Length + " words for " + (args.Name ?? args.App ?? "an app") + ": " + args.Compose);
-                        args.Task = "Type \"" + written.Trim().Replace("\"", "'") + "\" into " + (args.Name ?? args.App ?? "the app in front");
+                        DesktopNeon.Brain.Log("jobs", -1, "Wrote " + written.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries).Length + " words for " + (args.Name ?? args.App ?? "an app"));
+                        args.Name = args.App ?? args.Name;
+                        string textToType = written.Trim().Replace("\"", "'");
+                        args.Task = "Type \"" + textToType + "\" into " + (args.Name ?? args.App ?? "the app in front");
+#if !CROSS
+                        if (target > 140 || LongWriting.Words(textToType) > 140) longDraft = textToType;
+#endif
                         args.Compose = null;
                     }
+                    // Writing can take a while. Focus only once the text is ready, and never type
+                    // through a failed switch or after they stopped the job.
+                    if (args.Current != null && !args.Current()) return "That job has ended.";
+                    if (Named(args.Name))
+                    {
+                        string into = args.Name.Trim();
+                        bool writing = args.Task != null && args.Task.StartsWith("Type \"", StringComparison.Ordinal);
+                        try
+                        {
+                            if (!Showing(into) && Installed(into)) OpenApp(into);
+                            if (writing || Showing(into))
+                            {
+#if !CROSS
+                                OpenWindow intended = longDraft == null ? null : OpenedWindow(Windows(), into);
+#endif
+                                string missed = Opened(into);
+                                if (writing && !string.IsNullOrEmpty(missed)) return "I couldn't bring " + into + " to the front. Nothing was typed.";
+#if !CROSS
+                                if (longDraft != null)
+                                {
+                                    // A newly launched window may only have appeared during Opened.
+                                    if (intended == null) intended = OpenedWindow(Windows(), into);
+                                    if (intended != null && Foreground() == intended.Handle) draftWindow = intended.Handle;
+                                }
+#endif
+                            }
+                        }
+                        catch (Exception error)
+                        {
+                            DesktopNeon.Brain.Caught(error);
+                            if (writing) return "I couldn't reach " + into + ". Nothing was typed.";
+                        }
+                        args.Name = null;
+                    }
                     if (string.IsNullOrWhiteSpace(args.Task)) return "Which job, choom?";
+#if !CROSS
+                    // A finished draft is one typing job, even if its words sound like another command.
+                    if (longDraft != null)
+                    {
+                        if (draftWindow == IntPtr.Zero) return Computer.DraftBlocked;
+                        return TypeDraft == null ? "Writing into apps isn't ready yet." : TypeDraft(new Job(args.Task.Trim(), args.Asked, longDraft, draftWindow));
+                    }
+#endif
                     ToolArguments musicArgs;
                     if (MusicJob(args.Task, out musicArgs)) return Do("play_music", musicArgs);
 #if CROSS
@@ -3393,8 +3448,25 @@ namespace DesktopNeon
 
         internal static string Unpleased(string task) { return task != null && Errand(task) ? PleaseAfter.Replace(task, "") : task; }
 
+        // Curiosity about her tastes isn't permission to start a game or play music.
+        // Keep the whole utterance: speech often arrives with no question mark.
+        private static readonly Regex PlayTalk = new Regex(
+            @"^(?:(?:what|which)(?: (?:kind|sort|type)s? of)?(?: (?:video |board |computer )?(?:games?|music|instruments?))? (?:do|would|did|can) (?:you|u) (?:usually |normally |like to |prefer to |want to )?play" +
+            @"|what (?:are you|are u) playing|do (?:you|u) (?:ever |usually |still |like to )?play(?: (?:video games|games|chess|music))?)(?: (?:for fun|these days|the most|on your own|in your spare time))?$",
+            RegexOptions.IgnoreCase);
+
+        internal static bool PlayQuestion(string said)
+        {
+            if ((said ?? "").IndexOf("play", StringComparison.OrdinalIgnoreCase) < 0) return false;
+            string text = Asked(said);
+            if (PlayTalk.IsMatch(text)) return true;
+            string named = NamedNow(text);
+            return named != null && PlayTalk.IsMatch(Asked(Regex.Replace(text, @"^" + Regex.Escape(named) + @"[\s,!:]+", "", RegexOptions.IgnoreCase)));
+        }
+
         internal static bool Wants(string said)
         {
+            if (PlayQuestion(said)) return false;
 #if CROSS
             MacFiles.Choose(MacFiles.PathIn(said));
 #endif
@@ -4097,6 +4169,40 @@ namespace DesktopNeon
             return best;
         }
 
+        // A present-tense question about the actual display, not a mention of a screen in conversation.
+        private static readonly Regex ScreenNow = new Regex(@"^(?:so[,\s]+)?(?:what(?:'?s| is)|what (?:do|can) you see)(?: (?:this|that)(?: [\p{L}\p{N}'-]+){0,3})? on (?:this |my |the |our )?(?:screen|monitor|display)$", RegexOptions.IgnoreCase);
+        private static readonly Regex PointerLook = new Regex(@"^(?:(?:can|could|would|will) you )?(?:look(?: at)?|check|show me|what(?:'?s| is)(?: on| at| under| near)?|what (?:do|can) you see)(?: (?:this |my |the )?(?:screen|monitor|display))? (?:where |under |at )?(?:my |the )?(?:cursor|mouse(?: pointer)?|pointer)(?: is(?: pointing(?: at)?)?)?$", RegexOptions.IgnoreCase);
+
+        // A visible subject can have any name. Require a visual description or an explicit pointing cue.
+        private static readonly Regex VisualSubject = new Regex(
+            @"^(?:what(?:'?s| is| does) (?:this|that) (?:[\p{L}\p{N}'-]+ ){1,4}look like|"
+            + @"(?:what (?:can|could) (?:you|u) tell me about|(?:can you )?(?:describe|look at|check)) (?:this|that|the) (?:[\p{L}\p{N}'-]+ ){0,4}(?:i'?m (?:looking|pointing) at|(?:under|near|by) (?:my|the) (?:cursor|mouse|pointer)|on (?:my|the) screen)|"
+            + @"what (?:am i|(?:do|can) you see me) pointing at|(?:can you )?look (?:at )?what(?:'?s| is) on (?:my|the) screen)$",
+            RegexOptions.IgnoreCase);
+
+        internal static bool AttachedSubject(string said)
+        {
+            // Match the very same phrases as Heard, including a request after her name or a full stop.
+            // An object can be called a mouse. Only a direction to the pointer or display overrides an attachment.
+            string last;
+            foreach (string phrase in HeardPhrases(said, out last))
+            {
+                string text = Asked(phrase);
+                if (MonitorLook.IsMatch(text) || PointerLook.IsMatch(text) || ScreenNow.IsMatch(text)) return false;
+                if (VisualSubject.IsMatch(text) || ScreenQuestion.IsMatch(text) || ScreenAsk.IsMatch(text))
+                    return !Regex.IsMatch(text, @"\b(?:pointing at|(?:under|near|by) (?:my|the) (?:cursor|mouse|pointer)|(?:my|the|our|this) (?:screen|monitor|desktop|display)s?)$", RegexOptions.IgnoreCase);
+            }
+            return false;
+        }
+
+        internal static bool CurrentScreen(string tool, ToolArguments args)
+        {
+            return tool == "look_at_screen" && args != null && (!string.IsNullOrEmpty(args.Screen) ||
+                Regex.IsMatch(args.Asked ?? "", @"\b(?:my|the|our|this) (?:screen|monitor|display|desktop)$", RegexOptions.IgnoreCase) ||
+                ScreenNow.IsMatch(args.Focus ?? "") || PointerLook.IsMatch(args.Focus ?? "") ||
+                ScreenQuestion.IsMatch(args.Focus ?? "") || VisualSubject.IsMatch(args.Focus ?? ""));
+        }
+
         internal static string Asked(string said)
         {
             said = Dots(Regex.Replace(said ?? "", @"^[\s¿¡]+", ""));
@@ -4247,8 +4353,21 @@ namespace DesktopNeon
             if (args.App == null && (args.Action == "volume_up" || args.Action == "volume_down") && Regex.IsMatch(said ?? "", @"\bspotify\b", RegexOptions.IgnoreCase)) args.App = "spotify";
         }
 
+        private static List<string> HeardPhrases(string said, out string last)
+        {
+            List<string> tries = new List<string>();
+            Match named = Regex.Match(said ?? "", SpokenName + @"[\s,.!?]*([^\s,.!?].*)$", RegexOptions.IgnoreCase | RegexOptions.RightToLeft);
+            if (named.Success) tries.Add(named.Groups[1].Value);
+            string[] sentences = Regex.Split((said ?? "").Trim(), @"(?<=[.!?])\s+");
+            last = sentences[sentences.Length - 1];
+            if (sentences.Length > 1) tries.Add(last);
+            tries.Add(said ?? "");
+            return tries;
+        }
+
         internal static bool Heard(string said, out string tool, out ToolArguments args, bool brainy = false)
         {
+            if (PlayQuestion(said)) { tool = null; args = new ToolArguments(); return false; }
 #if CROSS
             if (!brainy) MacFiles.Choose(MacFiles.PathIn(said));
 #endif
@@ -4264,17 +4383,12 @@ namespace DesktopNeon
             if (QuietAsked(said)) { tool = "neon_settings"; args = new ToolArguments { Action = "on", Name = "quiet" }; return true; }
             if (QuietEnded(said)) { tool = "neon_settings"; args = new ToolArguments { Action = "off", Name = "quiet" }; return true; }
             if (Planned(said, out tool, out args)) return true;
-            List<string> tries = new List<string>();
-            Match named = Regex.Match(said ?? "", SpokenName + @"[\s,.!?]*([^\s,.!?].*)$", RegexOptions.IgnoreCase | RegexOptions.RightToLeft);
-            if (named.Success) tries.Add(named.Groups[1].Value);
-            string[] sentences = Regex.Split((said ?? "").Trim(), @"(?<=[.!?])\s+");
-            if (sentences.Length > 1) tries.Add(sentences[sentences.Length - 1]);
-            tries.Add(said ?? "");
-            foreach (string attempt in tries)
+            string last;
+            foreach (string attempt in HeardPhrases(said, out last))
                 if (Direct(attempt, out tool, out args, brainy) && !(tool == "routine" && args.Action == "run"))
                 {
                     if (tool == "open_website" && Websites != null && Websites.Nickname(Asked(attempt)) != null && WebsiteRequest(Asked(said)) == null) continue;
-                    if (tool == "gaming_mode" && attempt != said && GamingMeaning.IsMatch(GamingLead.Replace(Asked(sentences[sentences.Length - 1]), ""))) continue;
+                    if (tool == "gaming_mode" && attempt != said && GamingMeaning.IsMatch(GamingLead.Replace(Asked(last), ""))) continue;
                     if (tool == "media" && Regex.IsMatch(attempt, @"\b(keep|carry on|continue|go on) playing\b", RegexOptions.IgnoreCase) && GameOpen() != null) break;
                     return true;
                 }
@@ -4475,6 +4589,29 @@ namespace DesktopNeon
 #endif
             if (Moon.IsMatch(said ?? "")) { tool = "play_music"; args.Song = MoonSong; args.Kind = "song"; return true; }
             string text = Asked(said);
+#if !CROSS
+            Match dictate = Regex.Match(text, @"^use (?:the )?(.{1,80}?) to dictate(?: for me)?$", RegexOptions.IgnoreCase);
+            if (dictate.Success)
+            {
+                string destination = AppMeant(dictate.Groups[1].Value);
+                if (destination == null) return false;
+                tool = "use_computer";
+                args.Dictate = true;
+                args.App = destination;
+                args.Asked = said;
+                args.Task = "Dictate into " + destination;
+                return true;
+            }
+#endif
+            // Voice often ends this game name in "a". Correct only an explicit game command;
+            // never a song with a named service, a dictation, or an installed app with that name.
+            if (Regex.IsMatch(text, @"^play factoria(?: yourself| urself)?$", RegexOptions.IgnoreCase)
+                && !Installed("Factoria") && (Installed("Factorio") || Showing("Factorio")))
+            {
+                tool = "use_computer";
+                args.Task = "play Factorio";
+                return true;
+            }
             // A weather question, answered from her forecast rather than a web search, once Weather is on.
             ToolArguments forecast = WeatherOn() ? DesktopNeon.Weather.Request(text) : null;
             if (forecast != null) { tool = "weather"; args = forecast; return true; }
@@ -4657,7 +4794,8 @@ namespace DesktopNeon
             if (played != null) { tool = "animate"; args.Name = played; return true; }
             string pressed = ShortcutFor(text);
             if (pressed != null) { tool = "shortcut"; args.Name = pressed; return true; }
-            if (ScreenAsk.IsMatch(text) || ScreenQuestion.IsMatch(text)) { tool = "look_at_screen"; args.Focus = ScreenQuestion.IsMatch(text) ? text : null; return true; }
+            if (ScreenNow.IsMatch(text) || PointerLook.IsMatch(text) || VisualSubject.IsMatch(text)) { tool = "look_at_screen"; args.Focus = text; return true; }
+            if (ScreenAsk.IsMatch(text) || ScreenQuestion.IsMatch(text)) { tool = "look_at_screen"; args.Asked = text; args.Focus = ScreenQuestion.IsMatch(text) ? text : null; return true; }
             Match lookedAt = MonitorLook.Match(text);
 #if CROSS
             if (lookedAt.Success) { tool = "look_at_screen"; args.Screen = lookedAt.Groups["which"].Value.ToLowerInvariant(); return true; }
@@ -4801,6 +4939,7 @@ namespace DesktopNeon
                 string into = typing.Groups["app"].Success ? typing.Groups["app"].Value : typing.Groups["app2"].Value;
                 into = Regex.Replace(into ?? "", @"\s+(?:application|app|window|editor)$", "", RegexOptions.IgnoreCase).Trim(' ', '.', ',', ':', '!', '?');
                 string words = (typing.Groups["what"].Value ?? "").Trim(' ', '.', ',', ':', '!', '?', '"');
+                words = Regex.Replace(words, @"^(?:out\s+)?(?:exactly|verbatim|literally)(?:\s*:\s*|\s+)", "", RegexOptions.IgnoreCase).Trim('"');
                 string app = AppMeant(into);
                 if (app != null && words.Length > 0)
                 {
@@ -5003,14 +5142,24 @@ namespace DesktopNeon
             return app != null && wanted.Length > 0;
         }
 
-        private const string Writings = @"(?:a|an|some|me\s+a|me\s+an|me\s+some|the|your|my)?\s*(?:\w+\s+){0,2}(?:something|anything|bit|piece|words|paragraph|paragraphs|sentence|sentences|text|story|stories|poem|poems|lore|backstory|essay|letter|note|notes|list|song|lyrics|haiku|summary|description|bio|biography|joke|jokes|script|speech|article|blurb|intro|introduction|post|review|message|recipe|plan)\b.*?";
+        // A word count is a writing brief, not a literal string. Keep short jobs small; a thousand
+        // English words normally need well over the old 600-token ceiling.
+        internal static int WritingRoom(string wanted)
+        {
+            int count = LongWriting.Target(wanted);
+            return Math.Max(600, 128 + 2 * Math.Min(LongWriting.Maximum, count));
+        }
+
+        private const string WritingVerb = @"(?:(?:write|type)(?:\s+out)?|make|compose|create|draft|come\s+up\s+with)\s+";
+        private const string Writings = @"(?!(?:exactly|verbatim|literally)\b)(?:(?:(?:about|around|roughly|approximately)\s+)?" + LongWriting.CountPattern + @"|your\s+(?:own\s+)?(?:thoughts|opinion|ideas|feelings)\b|(?:a|an|some|me\s+a|me\s+an|me\s+some|the|your|my)?\s*(?:\w+\s+){0,2}(?:something|anything|bit|piece|words|paragraph|paragraphs|sentence|sentences|text|story|stories|poem|poems|lore|backstory|essay|letter|note|notes|list|song|lyrics|haiku|summary|description|bio|biography|joke|jokes|script|speech|article|blurb|intro|introduction|post|review|message|recipe|plan)\b).*?";
         private static readonly Regex Composing = new Regex(
             @"^(?:(?:please|hey|capri|ok|okay|go|now)[\s,]+)*"
-            + @"(?:(?:in|into|on|inside)\s+(?:the\s+|my\s+)?(?<app>[\w.+#-]+(?:\s+(?:application|app|window|editor))?)\s*[,:]?\s+(?:(?:can|could|would|will)\s+you\s+|please\s+|i'?ve\s+|ive\s+|i\s+|let'?s\s+)?(?:write|type|make|compose|create|draft|come\s+up\s+with)\s+(?<what>" + Writings + @")"
-            + @"|(?:(?:can|could|would|will)\s+you\s+|please\s+|i'?ve\s+|ive\s+|i\s+|let'?s\s+)?(?:write|type|make|compose|create|draft|come\s+up\s+with)\s+(?<what>" + Writings + @")\s+(?:in|into|on|inside)\s+(?:the\s+|my\s+)?(?<app2>[\w.+#-]+(?:\s+(?:application|app|window|editor))?))"
+            + @"(?:(?:use|using|go\s+(?:in)?to|open)\s+(?<app>.+?)\s+(?:to|and(?:\s+then)?)\s+" + WritingVerb + @"(?<what>" + Writings + @")"
+            + @"|(?:in|into|on|inside)\s+(?:the\s+|my\s+)?(?<app>[\w.+#-]+(?:\s+(?:application|app|window|editor))?)\s*[,:]?\s+(?:(?:can|could|would|will)\s+you\s+|please\s+|i'?ve\s+|ive\s+|i\s+|let'?s\s+)?" + WritingVerb + @"(?<what>" + Writings + @")"
+            + @"|(?:(?:can|could|would|will)\s+you\s+|please\s+|i'?ve\s+|ive\s+|i\s+|let'?s\s+)?" + WritingVerb + @"(?<what>" + Writings + @")\s+(?:in|into|on|inside)\s+(?:the\s+|my\s+)?(?<app2>[\w.+#-]+(?:\s+(?:application|app|window|editor))?))"
             + @"[\s.!?]*$"
             // "write a paragraph in notepad about what your lore is": the app in the middle, what it is about after it.
-            + @"|^(?:(?:please|hey|capri|ok|okay|go|now)[\s,]+)*(?:(?:can|could|would|will)\s+you\s+|please\s+|i'?ve\s+|ive\s+|i\s+|let'?s\s+)?(?:write|type|make|compose|create|draft)\s+(?<what>" + Writings + @")\s+(?:in|into|on|inside)\s+(?:the\s+|my\s+)?(?<app3>[\w.+#-]+)\s+(?<more>(?:about|on|of|for|where|that|explaining|describing)\b.*)$",
+            + @"|^(?:(?:please|hey|capri|ok|okay|go|now)[\s,]+)*(?:(?:can|could|would|will)\s+you\s+|please\s+|i'?ve\s+|ive\s+|i\s+|let'?s\s+)?" + WritingVerb + @"(?<what>" + Writings + @")\s+(?:in|into|on|inside)\s+(?:the\s+|my\s+)?(?<app3>[\w.+#-]+)\s+(?<more>(?:about|on|of|for|where|that|explaining|describing)\b.*)$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // "In Notepad, give me the weather report", "in word: a shopping list for the week". The app first, then a
@@ -5074,7 +5223,7 @@ namespace DesktopNeon
         // When her last repeatable command ran (UTC), set by Capri as it runs one.
         internal static DateTime CommandAt = DateTime.MinValue;
 
-        internal static bool Failed(string result) { return Regex.IsMatch(result ?? "", @"^([^.]* can't see (?:your screen|screens)\b|My eyes are still downloading|I looked, but|Which app|What should I play|No app called|More than one|That didn't work|Couldn't|There's no|That isn't a website|Which job|Should I |Got lost|Ran out of steps|You pressed Esc|You grabbed the mouse|Using the mouse and keyboard isn't)|isn't open\.$|but (couldn't|it's still open)|isn't taking my keys\. Click inside it first\.$"); }
+        internal static bool Failed(string result) { return Regex.IsMatch(result ?? "", @"^([^.]* can't see (?:your screen|screens|pictures)\b|The screen capture is black|My eyes are still downloading|I looked, but|Which app|What should I play|No app called|More than one|That didn't work|Couldn't|There's no|That isn't a website|Which job|Should I |Got lost|Ran out of steps|You pressed Esc|You grabbed the mouse|Using the mouse and keyboard isn't)|isn't open\.$|but (couldn't|it's still open)|isn't taking my keys\. Click inside it first\.$"); }
 
         // Her question of which one, while it waits for its answer: "site:spotify" or "music:Spotify", and until when.
         private static string choosing;
@@ -5508,7 +5657,7 @@ namespace DesktopNeon
                     && (args.Action != "move" || Named(args.Position) || Named(args.Left) || Named(args.Top) || Named(args.Screen))
                     && (args.Action != "resize" || Named(args.Width) || Named(args.Height))
                     && (string.IsNullOrEmpty(args.Position) || Regex.IsMatch(args.Position, @"\A(?:center|centre|(?:top|bottom)[ _](?:left|right))\z", RegexOptions.IgnoreCase));
-            if (tool == "use_computer") return Named(args.Task);
+            if (tool == "use_computer") return Named(args.Task) || Named(args.Compose) && Named(args.App);
             if (tool == "shortcut") return Regex.IsMatch(args.Name ?? "", @"\A(discord_mute|discord_deafen|screenshot|clip_that|record|game_bar|show_desktop|task_manager|clipboard|emoji|voice_typing|live_captions|narrator|magnifier|magnifier_off|color_filters|quick_settings)\z");
             if (tool == "remember") return Named(args.Text) && (string.IsNullOrEmpty(args.Action) || args.Action == "remember" || args.Action == "forget");
             if (tool == "new_chat") return string.IsNullOrEmpty(args.Action) || args.Action == "clear";
@@ -5680,7 +5829,7 @@ namespace DesktopNeon
         }
 
         // Names Windows speech hears for a game, for opening it only (Lachu).
-        private static readonly string[,] SoundAlikes = { { "fortnight", "fortnite" }, { "fort night", "fortnite" }, { "fort nite", "fortnite" }, { "fn", "fortnite" } };
+        private static readonly string[,] SoundAlikes = { { "factoria", "factorio" }, { "fortnight", "fortnite" }, { "fort night", "fortnite" }, { "fort nite", "fortnite" }, { "fn", "fortnite" } };
 
         internal static string KnownAs(string wanted)
         {
@@ -5738,8 +5887,35 @@ namespace DesktopNeon
             InstalledApp chosen = found[0];
             foreach (InstalledApp app in found) if (AppName(app).Length < AppName(chosen).Length) chosen = app;
             if (current != null && !current()) return "That call errand has ended.";
-            Run(chosen.Id);
             string openedName = AppName(chosen) == "spotify" ? "Spotify" : chosen.Name;
+            return OpenOrFocus(chosen, openedName, current);
+        }
+
+        // Unlike the short wait after launching, this check must not treat a document
+        // mentioning the app as proof it is running. A launcher with arguments isn't the game.
+        private static string OpenOrFocus(InstalledApp chosen, string openedName, Func<bool> current)
+        {
+            OpenWindow existing = null;
+            try
+            {
+                string exe = Regex.IsMatch(chosen.Id, @"^(?:[A-Za-z]:\\|\\\\)[^""]+\.exe$", RegexOptions.IgnoreCase)
+                    ? Plain(Path.GetFileNameWithoutExtension(chosen.Id)) : "";
+                string app = Plain(openedName), browser = BrowserApp(openedName);
+                foreach (OpenWindow window in Windows())
+                {
+                    string program = Plain(window.Program);
+                    bool match = browser != null ? program == Plain(BrowserProgram(browser)) :
+                        program.Length > 0 && Array.IndexOf(Browsers, window.Program.ToLowerInvariant()) < 0 &&
+                        (program == exe || Score(program, app) == 4 || Plain(window.Title) == app ||
+                         window.Title.EndsWith(" - " + openedName, StringComparison.OrdinalIgnoreCase));
+                    if (match) { existing = window; break; }
+                }
+            }
+            catch (Exception error) { DesktopNeon.Brain.Caught(error); }
+            if (current != null && !current()) return "That call errand has ended.";
+            if (existing != null)
+                return "Opened " + openedName + (current == null ? FocusOpened(existing) : "") + ".";
+            Run(chosen.Id);
             return "Opened " + openedName + (current == null ? Opened(openedName) : "") + ".";
         }
 
@@ -5752,9 +5928,7 @@ namespace DesktopNeon
                 List<InstalledApp> found = Match(Apps(), known);
                 if (found.Count == 0) continue;
                 if (current != null && !current()) return "That call errand has ended.";
-                Run(found[0].Id);
-                string named = found[0].Name;
-                return "Opened " + named + (current == null ? Opened(named) : "") + ".";
+                return OpenOrFocus(found[0], found[0].Name, current);
             }
             return "I can't tell which browser is yours yet. Name it once and I'll remember.";
         }
@@ -6522,17 +6696,20 @@ namespace DesktopNeon
                 seen = Windows();
                 OpenWindow chosenWindow = OpenedWindow(seen, name);
                 if (chosenWindow != null && (milliseconds == 0 || opening.ElapsedMilliseconds < milliseconds))
-                {
-                    if (Steer(chosenWindow, "switch_to")) return "";
-                    IntPtr foregroundWindow = Foreground();
-                    OpenWindow inFront = Windows().Find(frontWindow => frontWindow.Handle == foregroundWindow);
-                    return inFront == null || inFront.Handle == chosenWindow.Handle ? ", but I couldn't bring its window to the front" : ", but it's behind " + (BrowserName(inFront.Program) ?? (inFront.Program == "msedge" ? "Edge" : inFront.Title));
-                }
+                    return FocusOpened(chosenWindow);
                 int remaining = milliseconds - (int)opening.ElapsedMilliseconds;
                 if (remaining <= 0) break;
                 Thread.Sleep(Math.Min(100, remaining));
             } while (opening.ElapsedMilliseconds < milliseconds);
             return ", but its window hasn't appeared yet";
+        }
+
+        private static string FocusOpened(OpenWindow chosenWindow)
+        {
+            if (Steer(chosenWindow, "switch_to")) return "";
+            IntPtr foregroundWindow = Foreground();
+            OpenWindow inFront = Windows().Find(frontWindow => frontWindow.Handle == foregroundWindow);
+            return inFront == null || inFront.Handle == chosenWindow.Handle ? ", but I couldn't bring its window to the front" : ", but it's behind " + (BrowserName(inFront.Program) ?? (inFront.Program == "msedge" ? "Edge" : inFront.Title));
         }
 
         // Packaged apps like Calculator run under ApplicationFrameHost, so their window is found by its title, and a browser tab with the same word in it doesn't count.

@@ -859,19 +859,34 @@ namespace DesktopNeon
         private bool micClosed;
         internal bool MicClosed { get { return micClosed; } }
         internal bool PushMode { get { return preferences.MicMode == 1; } }
-        internal string MicModeName { get { return PushMode ? "Push to talk" : "Voice activation"; } }
+        internal bool AutoListening { get { return preferences.AutoVoiceChat && !PushMode && !preferences.ListenNeon; } }
+        internal string MicModeName { get { return PushMode ? "Push to talk" : AutoListening ? "Voice activation" : preferences.ListenNeon ? "Name only" : "On demand"; } }
         // The open mic stays muted while closed, and in push to talk until the push key is held.
         private bool MicShut { get { return micClosed || PushMode && !pushing; } }
 
-        internal void SetMicMode(int mode)
+        internal void SetMicMode(int mode, bool activate = false)
         {
             mode = mode == 1 ? 1 : 0;
-            if (preferences.MicMode == mode) return;
+            // Only the user's explicit Voice activation pick opts into listening for ordinary speech on launch.
+            bool wasAuto = AutoListening;
             preferences.MicMode = mode;
-            if (!PushMode && !chatting) micClosed = false;
+            preferences.AutoVoiceChat = activate && !PushMode;
+            if (preferences.AutoVoiceChat)
+            {
+                preferences.ListenNeon = false;
+                listenChangeDue = false;
+                voiceChat = nameOver = false;
+                CloseNameChat();
+                pill.ListenForName = false;
+                earsClosed = false;
+                listenAt = 0;
+            }
+            else if (wasAuto && !CallModeOn && chatting) StopChat();
             SavePreferences();
             HoldMicKey();
             ApplyMic();
+            if (AutoListening && !CallModeOn)
+                mainframe.VoiceNote(micClosed ? "Mic closed." : chatting && earsReady ? LocalListening : "Voice activation: waiting for the mic.", false);
             mainframe.Sync();
         }
 
@@ -907,6 +922,8 @@ namespace DesktopNeon
 #if CHECKS
         private void SmokeMicModes(List<string> checks)
         {
+            bool autoWas = preferences.AutoVoiceChat, listenWas = preferences.ListenNeon, barWas = preferences.HideTalkBar, earsClosedWas = earsClosed;
+            double listenAtWas = listenAt;
             int modeWas = preferences.MicMode, muteVkWas = preferences.MuteVk, muteModsWas = preferences.MuteMods, pushVkWas = preferences.PushVk, pushModsWas = preferences.PushMods;
             bool closedWas = micClosed, chatWas = chatting, localWas = local, readyWas = earsReady, mutedWas = ears.Muted, pushingWas = pushing, keyWas = muteKey;
             Func<int, bool> heldWas = KeyHeld;
@@ -924,6 +941,13 @@ namespace DesktopNeon
                 checks.Add("PASS mic modes: voice activation and Ctrl + Alt + N by default, old settings included, and an Off mic key stays off on load");
 
                 preferences.MicMode = 0;
+                preferences.AutoVoiceChat = false;
+                preferences.ListenNeon = false;
+                must(!old.AutoVoiceChat && !old.HideTalkBar, "Old settings opted into hands-free or hid the bar.");
+                ToggleTalkBar();
+                must(LoadPreferences().HideTalkBar != barWas && TalkBarOn == barWas, "Type / Talk visibility did not persist.");
+                ToggleTalkBar();
+                checks.Add("PASS Type / Talk bar visibility saves without changing mic mode");
                 micClosed = false;
                 chatting = local = earsReady = true;
                 ears.Muted = pushing = false;
@@ -973,7 +997,54 @@ namespace DesktopNeon
                 checks.Add("PASS mic modes: push to talk saves and shows, keeps the open mic shut until the push key is held, and its mic key closes and opens the mic with or without a chat, a closed mic ignoring the push key");
 
                 Hands.Do("neon_settings", new ToolArguments { Action = "off", Name = "push_to_talk" });
-                must(!PushMode && LoadPreferences().MicMode == 0 && mainframe.MicModeShown == "Voice activation", "Her settings tool didn't set voice activation.");
+                must(!PushMode && LoadPreferences().MicMode == 0 && !AutoListening, "Her settings tool opted into hands-free.");
+                preferences.ListenNeon = true;
+                earsClosed = true;
+                SetMicMode(0, true);
+                Preferences saved = LoadPreferences();
+                must(saved.AutoVoiceChat && !saved.ListenNeon && !earsClosed && AutoListening && mainframe.MicModeShown == "Voice activation" && VoiceCounts("It looks sunny outside."), "Voice activation did not stick or still requires a name.");
+                ToggleMic();
+                must(micClosed && earsClosed, "Mic toggle didn't pause pending voice activation.");
+                ToggleMic();
+                must(!micClosed && !earsClosed, "Mic toggle didn't rearm voice activation.");
+                bool heyWas = preferences.HeyCapri, toldWas = preferences.FreeChatTold;
+                bool? ownWas = ownEarsTest;
+                try
+                {
+                    preferences.HeyCapri = false;
+                    preferences.FreeChatTold = true;
+                    ownEarsTest = true;
+                    must(!pushing && !chatting && HearingTickDue, "Idle activation still needs a push to reach CheckHearing.");
+                    if (HearingTickDue) CheckHearing(clock.Elapsed.TotalSeconds);
+                    must(chatting && local && earsReady && !ears.Muted && !NameMode && !pushing, "Idle tick didn't open hands-free.");
+                    must(MicOpen && !BanterMicBusy, "Waiting hands-free blocked banter.");
+                    double later = clock.Elapsed.TotalSeconds + 3601;
+                    CheckNameChat(later);
+                    KeepListening(later);
+                    must(HearingTickDue && MicOpen && VoiceCounts("How was your day?"), "Hands-free timed out after a quiet hour.");
+                    lock (waking)
+                    {
+                        int previousRun = loudRun;
+                        try { loudRun = 1; must(BanterMicBusy, "Banter would interrupt the start of speech."); }
+                        finally { loudRun = previousRun; }
+                    }
+                    checks.Add("PASS idle hands-free allows banter but detected speech holds it.");
+                    ToggleMic();
+                    must(ears.Muted && micClosed, "Hands-free ignored mute.");
+                    ToggleMic();
+                    must(!ears.Muted && !micClosed, "Hands-free stayed muted.");
+                    checks.Add("PASS idle Voice activation starts local hearing with no wake listener or push and honours the mic key");
+                }
+                finally
+                {
+                    if (chatting) StopChat();
+                    preferences.HeyCapri = heyWas;
+                    preferences.FreeChatTold = toldWas;
+                    ownEarsTest = ownWas;
+                }
+                SetOnDemand();
+                must(!AutoListening && !LoadPreferences().AutoVoiceChat, "On demand did not stop automatic listening.");
+                checks.Add("PASS explicit Voice activation saves, replaces name gating, accepts plain statements and honours mute; On demand cancels startup");
                 Hands.Do("neon_settings", new ToolArguments { Action = "on", Name = "push_to_talk" });
                 must(PushMode, "Her settings tool didn't set push to talk.");
                 checks.Add("PASS mic modes: her settings tool switches push to talk and voice activation, and Mic mode shows it");
@@ -993,6 +1064,8 @@ namespace DesktopNeon
             {
                 KeyHeld = heldWas;
                 pushing = pushingWas;
+                preferences.AutoVoiceChat = autoWas; preferences.ListenNeon = listenWas; preferences.HideTalkBar = barWas;
+                earsClosed = earsClosedWas; listenAt = listenAtWas;
                 preferences.MicMode = modeWas; preferences.MuteVk = muteVkWas; preferences.MuteMods = muteModsWas; preferences.PushVk = pushVkWas; preferences.PushMods = pushModsWas;
                 micClosed = closedWas; chatting = chatWas; local = localWas; earsReady = readyWas; ears.Muted = mutedWas; muteKey = keyWas;
                 SavePreferences();
@@ -1008,7 +1081,7 @@ namespace DesktopNeon
         private void HoldMicKey()
         {
             if (testing || !IsHandleCreated) return;
-            bool want = preferences.MuteVk != 0 && (chatting || PushMode);
+            bool want = preferences.MuteVk != 0 && (chatting || PushMode || AutoListening);
             if (want == muteKey) return;
             if (want) muteKey = ByMouse(preferences.MuteVk) || Native.RegisterHotKey(Handle, MuteKeyId, preferences.MuteMods | 0x4000, preferences.MuteVk);
             else { if (!ByMouse(preferences.MuteVk)) Native.UnregisterHotKey(Handle, MuteKeyId); muteKey = false; }
@@ -1043,11 +1116,6 @@ namespace DesktopNeon
 
         private void WatchPush()
         {
-            if (diveMic != null)
-            {
-                if (!diveMic.InFront || !KeyHeld((int)Keys.E)) ReleaseDiveMic(diveMic);
-                return;
-            }
             if (preferences.PushVk == 0 || mainframe.Picking || PushMode && micClosed) { if (pushing) PushDone(); return; }
             bool held = PushHeld();
             if (held && !pushing) PushStart();
@@ -1087,7 +1155,12 @@ namespace DesktopNeon
         {
             int callVersion = pushCallVersion;
             pushing = false;
-            if (pushUnmuted) { pushUnmuted = false; ears.Muted = true; if (chatting) pill.SetChat(true, micClosed); }
+            if (pushUnmuted || chatting && ears.Muted != MicShut)
+            {
+                pushUnmuted = false;
+                if (chatting) ApplyMic();
+                else ears.Muted = true;
+            }
             List<short[]> taken;
             CallChunk[] callLine;
             lock (waking) { taken = pushed; pushed = null; callLine = pushedCall == null ? null : pushedCall.ToArray(); pushedCall = null; }

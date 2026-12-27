@@ -1,6 +1,6 @@
 Her moments.md stock text (Moments.Defaults), read through PoolText by LinePools.
 === Defaults
-# Capri's own moments
+# Moments
 
 >! The lines she says when nothing else is speaking for her, and the ones people hear most.
 >! A personality or a mood with lines for the same moment speaks first; these are underneath them.

@@ -171,21 +171,23 @@ public sealed partial class WorkshopWindow
             pixel[z*side+x]=colour+Math.Clamp(y-12,-7,8)*0x020202;
         }
     }
-    FrameworkElement MapImage(int side,int size){
+    FrameworkElement MapImage(int side,int size,Cell focus){
         var pixel=new int[side*side];
-        FillMap(pixel,side,Cell.At(Walker.Feet));
+        FillMap(pixel,side,focus);
         var bitmap=BitmapSource.Create(side,side,96,96,PixelFormats.Bgr32,null,pixel,side*4);
-        return MapPanel(bitmap,size,new RotateTransform(Walker.Yaw*180/Math.PI));
+        var player=Cell.At(Walker.Feet);
+        var delta=new Vector((player.X-focus.X)*(double)size/side,(player.Z-focus.Z)*(double)size/side);
+        return MapPanel(bitmap,size,new RotateTransform(Walker.Yaw*180/Math.PI),delta);
     }
-    static FrameworkElement MapPanel(BitmapSource bitmap,int size,RotateTransform rotation){
+    static FrameworkElement MapPanel(BitmapSource bitmap,int size,RotateTransform rotation,Vector delta=default){
         var image=new Image{Source=bitmap};
         RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.NearestNeighbor);
-        var world=new Grid{Width=size,Height=size};
+        var world=new Grid{Width=size,Height=size,ClipToBounds=true};
         world.Children.Add(image);
         world.Children.Add(new System.Windows.Shapes.Polygon{Points=new([new Point(7,0),new Point(14,18),new Point(7,14),new Point(0,18)]),
             HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,
             Stroke=Brushes.Black,StrokeThickness=1.5,Fill=gold,Width=15,Height=19,RenderTransformOrigin=new(.5,.5),
-            RenderTransform=rotation});
+            RenderTransform=new TransformGroup{Children={rotation,new TranslateTransform(delta.X,delta.Y)}}});
         return world;
     }
     Grid OccupiedIcon(Animal pet,int size){
@@ -213,7 +215,7 @@ public sealed partial class WorkshopWindow
         var btn=Pick(InventoryIcon(pet.Soul,pet),()=>HoldCrystal(pet),pet.Out);
         btn.Padding=new Thickness(1);
         BindRecall(btn,pet,error=>{Changed();OutdoorStorage();if(error!="")Notice(error);});
-        if(!pet.Out)btn.PreviewMouseRightButtonUp+=(_,e)=>{e.Handled=true;HoldCrystal(pet);};
+        if(!pet.Out)StorageRightClick(btn,()=>HoldCrystal(pet));
         string tip=$"{pet.Name} · {pet.Form.Name} · {ModeName(pet.Mode)}\n"+(pet.Out?"Right-click to recall":"Equip · Right-click ground to place");
         btn.ToolTip=tip;
         System.Windows.Automation.AutomationProperties.SetName(btn,pet.Name+", occupied crystal");
@@ -255,9 +257,22 @@ public sealed partial class WorkshopWindow
     };
     void ChestDrop(FrameworkElement target,Cell at){
         DropOn(target,value=>!Walker.Creative && value is SlotItem {Carried:true} source && Land.Contents(at) is {} contents &&
-            (contents.Count<Valley.ChestSlots || contents.ContainsKey(source.Kind))
+            (contents.Count<Land.StorageSlots(at) || contents.ContainsKey(source.Kind))
             ?()=>DropStock(Walker.MoveStock(Land,at,source.Kind,false,Held)):null);
     }
+    // Opening storage on mouse-down can put a slot under the pointer before
+    // release. Only a new right click that starts on this slot may act on it.
+    static void StorageRightClick(FrameworkElement slot,Action action){
+        bool pressed=false;
+        slot.PreviewMouseRightButtonDown+=(_,e)=>{pressed=true;e.Handled=true;};
+        slot.MouseLeave+=(_,_)=>pressed=false;
+        slot.Unloaded+=(_,_)=>pressed=false;
+        slot.PreviewMouseRightButtonUp+=(_,e)=>{
+            if(!pressed)return;
+            pressed=false;e.Handled=true;action();
+        };
+    }
+
     void OutdoorStorage(){
         if(panel==PanelId.Build){Blueprints();return;}
         if(storageChest is Cell found && !Land.Nearby(Walker.Eye()).Contains(found))storageChest=null;
@@ -306,7 +321,7 @@ public sealed partial class WorkshopWindow
         header.Children.Add(Heading("STORAGE","Storage"));
         var columns=TableLine(192,0,169);columns.Height=328;body.Children.Add(columns);
         var rail=new DockPanel();var pack=new DockPanel();var detail=new StackPanel();
-        At(columns,0,WornPanel(rail));At(columns,1,WornPanel(pack));At(columns,2,WornPanel(detail));
+        At(columns,0,WornPanel(rail));At(columns,1,WornPanel(pack));At(columns,2,WornPanel(ListOf(detail)));
         void Top(DockPanel col,FrameworkElement child){DockPanel.SetDock(child,Dock.Top);col.Children.Add(child);}
         void SelectChest(Cell? at,bool creative=false){catalogue=creative;storageChest=at;storageBelt=null;pending=null;OutdoorStorage();}
         Top(rail,SectionBand("CARRIED"));
@@ -349,7 +364,7 @@ public sealed partial class WorkshopWindow
         }
         foreach(var at in Land.Nearby(Walker.Eye())){
             var stock=Land.Contents(at)!;
-            var entry=StorageRow(ItemArt(Land.Block(at),37),ChestTitle(at),stock.Count,Valley.ChestSlots,
+            var entry=StorageRow(ItemArt(Land.Block(at),37),ChestTitle(at),stock.Count,Land.StorageSlots(at),
                 ()=>SelectChest(at),storageChest==at);
             ChestDrop(entry,at);
             entry.ToolTip=$"{at.X}, {at.Y}, {at.Z}";entry.IsEnabled=!Walker.Creative;nearby.Children.Add(entry);
@@ -366,7 +381,7 @@ public sealed partial class WorkshopWindow
         var sources=new List<WrapPanel>();
         if(storageBelt is {} connection)BeltStorage(connection,pack,detail);
         if(storageChest is Cell atChest && Land.Contents(atChest) is { } chest){
-            var title=SectionBand(ChestTitle(atChest).ToUpperInvariant(),$"{chest.Count} / {Valley.ChestSlots}");
+            var title=SectionBand(ChestTitle(atChest).ToUpperInvariant(),$"{chest.Count} / {Land.StorageSlots(atChest)}");
             ChestDrop(title,atChest);Top(pack,title);
             var upper=new WrapPanel();sources.Add(upper);
             foreach(var kind in byAmount?chest.Keys.OrderByDescending(t=>chest[t]):chest.Keys.OrderBy(Label)){
@@ -380,7 +395,7 @@ public sealed partial class WorkshopWindow
                 amount.Background=earth;cell.Children.Add(amount);
                 var take=Pick(cell,()=>MoveOne(kind,true,ClickShare(chest.GetValueOrDefault(kind))));
                 take.Tag=titleText;take.ToolTip=titleText+"  /  Take"+FittingNote(stored);take.Padding=new Thickness(1);
-                take.MouseRightButtonUp+=(_,_)=>MoveOne(kind,true,int.MaxValue);
+                StorageRightClick(take,()=>MoveOne(kind,true,int.MaxValue));
                 DragFrom(take,new SlotItem(kind,SlotOrigin.Chest));
                 System.Windows.Automation.AutomationProperties.SetName(take,titleText+", take");upper.Children.Add(take);
             }
@@ -428,7 +443,7 @@ public sealed partial class WorkshopWindow
                 if(!Walker.Creative && (!line.Closed || contact.Port==line.Intake) && line.At(line.Input)==null)tip+="  /  Load one";
             }else if(storageChest!=null){
                 tip+="  /  Store";
-                button.MouseRightButtonUp+=(_,_)=>MoveOne(t,false,int.MaxValue);
+                StorageRightClick(button,()=>MoveOne(t,false,int.MaxValue));
             }
             button.ToolTip=tip;button.Padding=new Thickness(1);
             System.Windows.Automation.AutomationProperties.SetName(button,CarriedName(t)+", storage");
@@ -454,6 +469,7 @@ public sealed partial class WorkshopWindow
             detail.Children.Add(OptionButton("Take all",()=>MoveAll(storageChest,true)));
             detail.Children.Add(OptionButton("Dump all",()=>MoveAll(storageChest,false)));
         }
+        if(!all && storageBelt==null)StorageUpgrades(detail,storageChest);
         detail.Children.Add(SectionBand("SORTING"));
         var order=new UniformGrid{Rows=1};
         void Sort(bool count){byAmount=count;OutdoorStorage();}
@@ -497,7 +513,7 @@ public sealed partial class WorkshopWindow
                 },true));
             }
             if(fitted?.Inputs is {} inputs){
-                var strip=Line();strip.HorizontalAlignment=HorizontalAlignment.Center;
+                var strip=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center};
                 foreach(var pair in inputs.GroupBy(input=>input.Item)){
                     var icon=new Grid{Width=31,Height=30,ToolTip=Label(pair.Key)+FittingNote(pair.First())};
                     icon.Children.Add(ItemArt(pair.Key,25));

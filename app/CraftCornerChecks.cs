@@ -37,7 +37,7 @@ namespace DesktopNeon
                 SetPageSize("neoni", "Neoni", 1f);
                 Form had = mainframe.ModPageShown;
                 kind.GetMethod("ShowHouse", hidden).Invoke(pet, null);
-                settle(() => mainframe.ModPageShown != null && mainframe.ModPageShown != had && mainframe.ModPageTitle == "Neoni");
+                settle(() => mainframe.ModPageShown != null && mainframe.ModPageShown != had && mainframe.ModPageTitle == "Neoni House");
                 Control tiles = Find(mainframe.ModPageShown, typeof(Mainframe.Drawers));
                 Control corner = null;
                 if (tiles != null)

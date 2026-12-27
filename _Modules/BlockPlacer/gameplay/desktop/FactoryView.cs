@@ -15,9 +15,28 @@ sealed partial class LandView
             double cx=x*32d+16,cy=y*32d,cz=z*32d+16;
             void B(string colour,double a,double b,double c,double w,double h,double d,double roll=0)=>
                 C(colour,cx+a,cy+b,cz+c,w,h,d,0,roll);
-            if(kind is CopperGrit or IronGrit or GoldGrit){
-                string colour=kind==GoldGrit?"#FFCA41":kind==IronGrit?"#A89C98":"#DA7345";
+            if(kind is CopperGrit or IronGrit or GoldGrit or >=TinGrit and <=NickelGrit){
+                string colour=kind switch{GoldGrit=>"#FFCA41",IronGrit=>"#A89C98",TinGrit=>"#B9B9CB",
+                    ZincGrit=>"#7FB6C2",SilverGrit=>"#C0DCF4",NickelGrit=>"#AAB293",_=>"#DA7345"};
                 for(int i=0;i<14;i++)B(i%4==0?lightEdge:colour,i*7%19-9,6+i%4*3,i*13%17-8,6,6,6,i*33);
+                return;
+            }
+            if(kind is GoldRack or DiamondRack or TrainMotor or TrainTank){
+                string trim=kind switch{GoldRack=>"#F9B735",DiamondRack=>"#59E6DE",TrainMotor=>copperTrim,_=>"#459BD1"};
+                B(darkIron,0,3,0,26,4,20);
+                if(kind==TrainTank){
+                    B(steelRim,0,6,0,18,19,16);B(trim,0,7,0,12,14,18);
+                    B(lightEdge,0,23,0,20,3,18);B(darkIron,0,26,0,8,4,7);
+                }else if(kind==TrainMotor){
+                    B(steelRim,0,7,0,22,15,14);
+                    for(int j=-1;j<=1;j++)B(trim,j*7,6,0,4,18,17);
+                    B(darkIron,0,10,10,12,10,5);B(lightEdge,0,12,14,6,6,5);
+                }else{
+                    B(woodCase,0,7,0,22,17,14);
+                    foreach(int side in new[]{-1,1})B(trim,side*10,5,0,4,22,18);
+                    for(int j=0;j<3;j++)B(trim,0,6+9*j,0,24,3,18);
+                    B(lightEdge,0,13,10,6,7,3);
+                }
                 return;
             }
             if(kind==FreightRail){RailKit();return;}
@@ -102,17 +121,21 @@ sealed partial class LandView
             var m=pose.Matrix;
             return Root.Children.Contains(model)?new((float)m.OffsetX,(float)m.OffsetY,(float)m.OffsetZ):null;
         }
-        public bool Shows(Valley.RailLight aspect)=>lamps.Any(l=>l.Lamp.Content==lenses[(int)aspect]);
-        readonly List<(ModelVisual3D Lamp,Valley.Section? Section,bool Reverse,Valley.Mount? Post)> lamps=[];
+        public bool Shows(Valley.RailLight aspect)=>lamps.Any(l=>l.Lamp.Content==(l.Head.Chain?singles:lenses)[(int)aspect]);
+        readonly List<(ModelVisual3D Lamp,Valley.RailHead Head)> lamps=[];
+        bool relay;
         Valley.Section? first;
         int sectionCount=-1;
         readonly AxisAngleRotation3D spin=new(new(0,0,1),0),drivers=new(new(0,0,1),0);
         readonly TranslateTransform3D crank=new();
         readonly ModelVisual3D freight=new();
         internal static readonly bool Armoured=Environment.GetCommandLineArgs().Contains("--armoured-hauler");
-        static readonly Model3D[] lenses=new[]{"#62F8BE","#FF3C20","#FFB326","#FF5937"}.Select(colour=>{
-            var b=new Batch();b.C(colour,0,-5,0,5,10,11);return (Model3D)b.Build().Terrain;
+        static Model3D[] Lenses(bool chain)=>new[]{"!48FF89","!FF3024","!FFB326","!FF3024"}.Select((colour,i)=>{
+            var b=new Batch();
+            b.SignalLens(colour,Vector3.Zero,chain || i==2?0:i==0?-1:1);
+            return (Model3D)b.Build().Terrain;
         }).ToArray();
+        static readonly Model3D[] lenses=Lenses(false),singles=Lenses(true);
 
         public RouteVisual(Valley.Route route){
             var b=new Batch();int count=(int)Math.Ceiling(route.Length*2);
@@ -176,39 +199,29 @@ sealed partial class LandView
             lamps.Clear();
             if(posts!=null)Root.Children.Remove(posts);
             var b=new Batch();
-            Place(0,false,null,null);
+            relay=route.Relay;
             foreach(var mount in route.Fittings){
-                var part=mount.Part;
-                float at=part.Along;
-                if(part.Kind==Valley.FittingKind.Pylon){
+                float at=mount.Part.Along;
+                if(mount.Part.Kind==Valley.FittingKind.Pylon)
                     b.Trestle(new(route.Along(at),route.Axis(at)),mount.Floor,route.Heavy);
-                    continue;
-                }
-                bool back=Valley.LeftPost(part.Kind);
-                var next=back?route.Signals.LastOrDefault(s=>s.Start<=at):
-                    route.Signals.FirstOrDefault(s=>s.End>=at);
-                Place(at,back,next,mount);
             }
-            foreach(var zone in route.Signals){
-                if(zone.Start>1.5f && !Near(zone.Start,Valley.FittingKind.Signal))Place(zone.Start,false,zone,null);
-                if(zone.End<route.Length-1.5f && !Near(zone.End,Valley.FittingKind.Return))Place(zone.End,true,zone,null);
-            }
-            bool Near(float at,Valley.FittingKind kind)=>route.Fittings.Any(f=>f.Part.Kind==kind && Math.Abs(f.Part.Along-at)<1);
+            foreach(var head in route.SignalHeads())Place(head);
             fittingRevision=route.FittingRevision;
             posts=new ModelVisual3D{Content=b.Build().Terrain};
             Root.Children.Add(posts);
             first=route.Signals.FirstOrDefault();sectionCount=route.Signals.Count;
 
-            void Place(float at,bool reverse,Valley.Section? zone,Valley.Mount? mount){
+            void Place(Valley.RailHead head){
+                float at=head.Along;bool reverse=head.Back;
                 var p=route.Along(at);var dir=route.Axis(at)*(reverse?-1:1);
                 var frame=new RailFrame(p,dir);
-                var bulb=b.SignalPost(frame,route.PostOffset,route.PostHeight,route.Heavy);
+                var bulb=b.SignalPost(frame,route.PostOffset,route.PostHeight,route.Heavy,head.Chain);
                 var pose=Matrix3D.Identity;
                 pose.Rotate(new(new(0,1,0),frame.Yaw));
                 pose.Translate(new(bulb.X,bulb.Y,bulb.Z));
                 var lamp=new ModelVisual3D{Transform=new MatrixTransform3D(pose)};
                 Root.Children.Add(lamp);
-                lamps.Add((lamp,zone,reverse,mount));
+                lamps.Add((lamp,head));
             }
         }
         int fittingRevision;
@@ -245,13 +258,17 @@ sealed partial class LandView
                 foreach(var detail in fittings)detail.Show(Root,pEye);
                 lastEye=pEye;
             }
-            if(fittingRevision!=route.FittingRevision || sectionCount!=route.Signals.Count ||
+            if(relay!=route.Relay || fittingRevision!=route.FittingRevision || sectionCount!=route.Signals.Count ||
                 first!=route.Signals.FirstOrDefault())Posts(route);
             var train=route.Presentation(pulse);
-            foreach(var (lamp,section,reverse,post) in lamps){
-                var state=(post==null?null:route.PostAspect(post))??section?.Aspect(reverse)??train.Signal;
-                if(lamp.Content!=lenses[(int)state])lamp.Content=lenses[(int)state];
+            foreach(var (lamp,head) in lamps){
+                var lens=(head.Chain?singles:lenses)[(int)route.HeadAspect(head,train)];
+                if(lamp.Content!=lens)lamp.Content=lens;
             }
+            PositionCars(route,train);
+        }
+
+        public void PositionCars(Valley.Route route,Valley.TrainPose train){
             float along=train.Along;
             if(route.Heavy && !train.Stabled){
                 spin.Angle=-along*32/Radius(false)*180/Math.PI;
@@ -313,6 +330,8 @@ sealed partial class LandView
     internal Vector3? RailCar(Valley.Route line,int index)=>trackModels[line].CarAt(index);
     internal bool RailLamp(Valley.Route line,Valley.RailLight light)=>trackModels[line].Shows(light);
     void ShowRoutes(){
+        ShowLoadingBays();
+        ShowQuarryCranes();
         var routes=SharedTracks??land.Routes;
         if(trackModels.Count==0 && !routes.Any())return;
         foreach(var (route,visual) in trackModels.ToArray()){

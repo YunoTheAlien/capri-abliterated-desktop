@@ -51,48 +51,72 @@ namespace DesktopNeon
             List<Control> found = new List<Control>();
             string want = (words ?? "").Trim();
             if (want.Length < 2) return found;
-            List<Control> named = new List<Control>(), paneled = new List<Control>(), tipped = new List<Control>();
+            List<Control> exact = new List<Control>(), named = new List<Control>(), paneled = new List<Control>(), tipped = new List<Control>();
             foreach (KeyValuePair<Control, int> entry in pageLeft)
             {
                 Control control = entry.Key;
                 SettingHint hint;
                 Panel panel;
                 // Settings someone can use, not the names beside them, which carry the same help.
-                if (!Steerable(control) || !panelOf.TryGetValue(control, out panel) || dropped.Contains(control)) continue;
-                if (!control.Visible && !(panel.Folded && foldHidden.Contains(control))) continue;
-                if (inlineOptions.ContainsKey(control))
+                if (!SearchTarget(control, out panel)) continue;
+                if (string.Equals(SearchName(control), want, StringComparison.CurrentCultureIgnoreCase)) exact.Add(control);
+                else if (control == layersKey && Has("voice settings pitch speed robot glitch layers", want)) named.Add(control);
+                else if (control == micModeKey && Has("voice activation push to talk on demand", want)) named.Add(control);
+                else if (inlineOptions.ContainsKey(control))
                 {
                     if (Has(control.AccessibleName, want)) named.Add(control);
                     else if (Has(panel.Id, want)) paneled.Add(control);
                     continue;
                 }
-                if (!hints.TryGetValue(control, out hint)) continue;
-                string shown = hint.Label != null ? hint.Label.Text : control.Text;
-                if (Has(shown, want) || Has(Brain.AsHer(hint.Title), want)) named.Add(control);
-                else if (Has(panel.Head.Shown, want) || Has(panel.Id, want)) paneled.Add(control);
-                else if (Has(HintText(hint), want)) tipped.Add(control);
+                else if (!hints.TryGetValue(control, out hint)) continue;
+                else
+                {
+                    string shown = hint.Label != null ? hint.Label.Text : control.Text;
+                    if (Has(shown, want) || Has(Brain.AsHer(hint.Title), want)) named.Add(control);
+                    else if (Has(panel.Head.Shown, want) || Has(panel.Id, want)) paneled.Add(control);
+                    else if (Has(HintText(hint), want)) tipped.Add(control);
+                }
             }
-            foreach (List<Control> group in new[] { named, paneled, tipped })
+            foreach (List<Control> group in new[] { exact, named, paneled, tipped })
                 foreach (Control control in group)
                 {
                     if (found.Count >= SearchMost) return found;
+                    if (GroupsOn && GroupOf(control) == null) continue;
                     found.Add(control);
                 }
             return found;
         }
 
+        private bool SearchTarget(Control control, out Panel panel)
+        {
+            panel = null;
+            return control != null && !control.IsDisposed && Steerable(control) && !dropped.Contains(control) &&
+                panelOf.TryGetValue(control, out panel) && (Wanted(control) || (panel.Folded && foldHidden.Contains(control)));
+        }
+
         private static bool Has(string text, string words) { return !string.IsNullOrEmpty(text) && text.IndexOf(words, StringComparison.CurrentCultureIgnoreCase) >= 0; }
 
-        // A setting's name as the list shows it, with its panel: "Perch - GENERAL SETTINGS".
-        private string SearchLine(Control control)
+        // Entries and choices hold a value, not a name. Prefer the translated label or the tip title.
+        private string SearchName(Control control)
         {
             SettingHint hint;
+            if (control == layersKey) return control.Text.Trim();
+            if (inlineOptions.ContainsKey(control)) return (control.AccessibleName ?? "").Trim();
+            if (hints.TryGetValue(control, out hint))
+            {
+                if (hint.Label != null && hint.Label.Text.Trim().Length > 0) return hint.Label.Text.Trim();
+                if (!string.IsNullOrWhiteSpace(hint.Title)) return Brain.AsHer(hint.Title).Trim();
+            }
+            return (control.Text.Length > 0 ? control.Text : control.AccessibleName ?? "").Trim();
+        }
+
+        private string SearchLine(Control control)
+        {
+            Group holder = GroupsOn ? GroupOf(control) : null;
+            if (holder != null) return SearchName(control) + "  -  " + holder.Name;
             Panel panel;
-            hints.TryGetValue(control, out hint);
             panelOf.TryGetValue(control, out panel);
-            if (inlineOptions.ContainsKey(control)) return control.AccessibleName + "  -  " + panel.Head.Shown;
-            string name = hint != null && hint.Label != null && hint.Label.Text.Length > 0 ? hint.Label.Text : control.Text.Length > 0 ? control.Text : hint != null ? hint.Title : control.AccessibleName;
-            return (name ?? "").Trim() + (panel != null ? "  -  " + panel.Head.Shown : "");
+            return SearchName(control) + (panel != null ? "  -  " + panel.Head.Shown : "");
         }
 
         private void ShowSearch()
@@ -128,7 +152,8 @@ namespace DesktopNeon
                 line.Click += delegate { GoToSetting(target); };
                 searchList.Controls.Add(line);
             }
-            searchList.Bounds = new Rectangle(settingsSearch.Left, settingsSearch.Bottom + (int)Math.Round(4 * s), wide, searchFound.Count * row + (int)Math.Round(8 * s));
+            int left = Math.Min(settingsSearch.Left, ClientSize.Width - Scaled(20) - wide);
+            searchList.Bounds = new Rectangle(left, settingsSearch.Bottom + (int)Math.Round(4 * s), wide, searchFound.Count * row + (int)Math.Round(8 * s));
             searchList.ResumeLayout();
             searchList.Visible = true;
             searchList.BringToFront();
@@ -151,12 +176,15 @@ namespace DesktopNeon
         // in her accent colour under its row for a moment.
         internal void GoToSetting(Control control)
         {
-            if (control == null || !panelOf.ContainsKey(control)) return;
             HideSearch();
+            Panel destination;
+            if (!SearchTarget(control, out destination)) return;
             if (!paged) ShowSettings(true);
             Group holder = GroupsOn ? GroupOf(control) : null;
+            if (GroupsOn && holder == null) return;
             if (holder != null && holder != pickedGroup) PickGroup(holder);
-            if (panelOf[control].Folded) ToggleFold(panelOf[control]);
+            if (destination.Folded) ToggleFold(destination);
+            if (!control.Visible || (GroupsOn && !groupTops.ContainsKey(control))) return;
             int top = StackTop(control);
             ScrollPage(Math.Max(0, top - pageView / 3));
             if (Steerable(control)) Hold(control);
@@ -167,7 +195,7 @@ namespace DesktopNeon
                 searchFade = new Clock.Ticker("search fade") { Interval = 1500 };
                 searchFade.Tick += delegate { searchFade.Stop(); searchMark.Visible = false; };
             }
-            Panel panel = panelOf[control];
+            Panel panel = destination;
             searchMark.BackColor = Cyan;
             searchMark.Bounds = GroupsOn ? new Rectangle(Scaled(28 + NamesRight), control.Bottom + Scaled(2), Scaled(328 + Column - NamesRight), Math.Max(2, Scaled(2))) : new Rectangle(Scaled(28 + panel.Column * Column), control.Bottom + Scaled(2), Scaled(328), Math.Max(2, Scaled(2)));
             searchMark.Visible = true;
@@ -235,16 +263,23 @@ namespace DesktopNeon
                 PanelsView = false;
                 ShowSettings(true);
                 listenNeon.Text = "Listen for Delta";
+                PickGroup(pickGroups.Find(one => one.Name == "Chat"));
+                if (!groupTops.ContainsKey(talkBar)) throw new Exception("Chat lost the Type / Talk bar.");
                 Group voice = pickGroups.Find(one => one.Name == "Voice"), privacy = pickGroups.Find(one => one.Name == "Privacy");
                 PickGroup(privacy);
                 bool inPrivacy = groupTops.ContainsKey(listenNeon);
                 PickGroup(voice);
                 Application.DoEvents();
                 bool inVoice = groupTops.ContainsKey(listenNeon) && listenNeon.Visible, modeBeside = groupTops.ContainsKey(micModeKey) && micModeKey.Visible && groupTops[micModeKey] > groupTops[listenNeon];
+                if (!groupTops.ContainsKey(talkBar)) throw new Exception("Voice lost the Type / Talk bar.");
                 if (!inVoice || !inPrivacy || !modeBeside) throw new Exception("Listen for under another name lost its row: Voice " + inVoice + ", Privacy " + inPrivacy + ", Mic mode beside it " + modeBeside);
                 foreach (string words in new[] { "listen", "listen for", "Delta", "wake word" })
                 {
                     settingsSearch.Box.Text = words;
+                    if (words == "listen" && (searchFound.Count == 0 || searchFound[0] != listenNeon))
+                        throw new Exception("Listen for must be first for listen");
+                    if (searchList == null || searchList.Right > ClientSize.Width - Scaled(12))
+                        throw new Exception("The settings search list runs over the frame");
                     if (!searchFound.Contains(listenNeon)) throw new Exception("Search for \"" + words + "\" didn't find Listen for: " + string.Join(" / ", searchFound.ConvertAll(SearchLine).ToArray()));
                 }
                 settingsSearch.Box.Text = "mic mode";

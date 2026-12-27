@@ -190,12 +190,11 @@ public sealed partial class WorkshopWindow
         if(!animal.Out)return;
         icon.Cursor=System.Windows.Input.Cursors.Hand;
         icon.ToolTip=animal.Name+"  ·  Right-click to return to crystal";
-        icon.PreviewMouseRightButtonUp+=(_,e)=>{
-            e.Handled=true;
+        StorageRightClick(icon,()=>{
             var error=Land.Animals.ReturnToCrystal(journey!,Seat,animal.Id,home);
             if(error==null && beacon==animal.Id)beacon=null;
             refresh(error??"");
-        };
+        });
     }
     static void RosterStat(Panel facts,string label,string value,Brush? ink=null,int width=76){
         var row=TableLine(width,0);row.Height=21;

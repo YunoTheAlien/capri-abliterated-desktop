@@ -65,14 +65,16 @@ public sealed partial class Valley
         }
         internal Action? Notify;
         internal long NoPathAt=-1;
-        public float Speed=>Home?0:Trip?.Speed*2 ?? Length*2/Travel;
-        public bool Waiting=>Trip?.Waiting??false;
+        public float Speed=>Rail && !CanRun?0:Manual!=null?Math.Abs(Manual.Velocity):Home?0:Trip?.Speed*2 ?? Length*2/Travel;
+        public bool Waiting=>OnSchedule?Schedule!.Wait==TrainWait.Queue:Trip?.Waiting??false;
+        public bool Backing=>Manual!=null?Manual.Velocity<0:Returning && Trip?.Onward!=true;
         public int Legs=>Trip?.Legs.Length??0;
+        public Cell? CurrentTarget=>Schedule?.Platform??Trip?.Target;
         internal int Last=>Path.Count-1;
         internal bool SnapAt(int i)=>guides.Any(g=>g.Tangent()!=Vector3.Zero &&
             Vector3.DistanceSquared(g.Point(),Path[i])<.0001f);
-        public Vector3 TrainPoint(float at)=>Trip?.Point(at)??Along(at);
-        public Vector3 TrainAxis(float at)=>Trip==null?Axis(at):
+        public Vector3 TrainPoint(float at)=>Manual!=null?CabCar(at-Centre).Point:Trip?.Point(at)??Along(at);
+        public Vector3 TrainAxis(float at)=>Manual!=null?CabCar(at-Centre).Axis:Trip==null?Axis(at):
             Vector3.Normalize(TrainPoint(at+.2f)-TrainPoint(at-.2f));
     }
 
@@ -93,6 +95,9 @@ public sealed partial class Valley
         foreach(var link in line.Crossings){
             var next=link.Opposite.Zone.Owner;
             if(next.Heavy!=line.Heavy)continue;
+            // Parallel approaches to a common yard dock already have a turn
+            // there. Switching again on the tangent makes the shared leg private.
+            if(line.Circuit && (line.From==next.From || line.To==next.To))continue;
             // Each sweep can cover a whole common alignment. Index its
             // intentional joins once, not every nearby sample every pulse.
             for(int i=1;i<line.Last;i++){
@@ -107,6 +112,64 @@ public sealed partial class Valley
             }
         }
         return switches[line]=result;
+    }
+
+    public enum RailJoin { Merge,Split,Switch,Passing,Crossing }
+    public readonly record struct RailNode(Vector3 Point,Route First,Route Second,RailJoin Kind);
+
+    // Build once when opening the chart. Use the dispatcher's turns, never
+    // proximity alone. Opposite running lines can share a throat without
+    // offering a U-turn. A conflict on its own is only a protected crossing.
+    public IEnumerable<RailNode> RailNodes(){
+        if(TrunkFleet!=0){
+            // At an aligned end dock include the common main and its siding.
+            foreach(var (dock,branches) in stops){
+                var arrivals=Routes.Where(r=>r.Rail && r.To==dock).ToArray();
+                var splits=branches.Where(b=>arrivals.Any(a=>Turns(a).Any(t=>t.Next==b && t.Enter==0 && t.Leave==a.Last))).ToArray();
+                if(splits.Length>1)yield return new(Dock(dock),splits[0],splits[1],RailJoin.Split);
+                var merges=arrivals.Where(a=>Turns(a).Any(t=>t.Enter==0 && t.Leave==a.Last)).ToArray();
+                if(merges.Length>1)yield return new(Dock(dock),merges[0],merges[1],RailJoin.Merge);
+            }
+        }
+        HashSet<Route> seen=[];
+        foreach(var a in Routes.Where(r=>r.Rail)){
+            seen.Add(a);
+            foreach(var link in a.Crossings){
+                var b=link.Opposite.Zone.Owner;
+                if(seen.Contains(b))continue;
+                bool InsideLink(int i)=>a.DistanceAt(i)>=link.Start && a.DistanceAt(i)<=link.End;
+                bool marked=false;
+                foreach(var t in Turns(a)){
+                    if(t.Next!=b || t.Leave==a.Last || !InsideLink(t.Leave))continue;
+                    float x=a.DistanceAt(t.Leave),y=b.DistanceAt(t.Enter);
+                    bool Common(float step)=>Vector3.DistanceSquared(a.Along(x+step),b.Along(y+step))<.001f;
+                    bool before=Common(-4),after=Common(4);
+                    if(before && after)continue;
+                    marked=true;
+                    yield return new(a.Path[t.Leave],a,b,before?RailJoin.Split:after?RailJoin.Merge:RailJoin.Switch);
+                }
+                if(marked || a.From==b.From || a.To==b.To || a.From==b.To || a.To==b.From)continue;
+                float closest=float.MaxValue;
+                Vector3 cross=default;
+                for(int i=1;i<a.Last;i++){
+                    if(!InsideLink(i))continue;
+                    var p=a.Path[i];
+                    foreach(var (rail,j) in railGrid[Bin(p)]){
+                        if(rail!=b || j==0 || j==b.Last)continue;
+                        float d=Vector3.DistanceSquared(p,b.Path[j]);
+                        if(d>.08f)continue;
+                        float dot=Vector3.Dot(a.Axis(a.DistanceAt(i)),b.Axis(b.DistanceAt(j)));
+                        if(dot<-.9986f && d<.0001f && a.Heavy==b.Heavy && a.SnapAt(i) && b.SnapAt(j)){
+                            marked=true;
+                            yield return new(p,a,b,RailJoin.Passing);
+                        }else if(Math.Abs(dot)<.98f && d<closest){
+                            cross=p;closest=d;
+                        }
+                    }
+                }
+                if(!marked && closest<float.MaxValue)yield return new(cross,a,b,RailJoin.Crossing);
+            }
+        }
     }
 
     // Search by distance. First try unused lines, then consider sharing
@@ -131,7 +194,7 @@ public sealed partial class Valley
             if(dispatch && (parent!=null || moving==null) &&
                 (!entry.Line.Home || entry.Line.Carrier!=null && entry.Line.Carrier!=moving?.Engine ||
                 entry.Line.Stopped || entry.Line.Drain || entry.Line.ThroughUsers>0 &&
-                (!share || parent==null || entry.At!=0 || moving!=null && entry.Line.SingleTrack.BlockedFor(moving.Engine))))return;
+                (!share || parent==null && !(entry.Line.Circuit && engine!=null) || entry.At!=0 || moving!=null && entry.Line.SingleTrack.BlockedFor(moving.Engine))))return;
             if(reached.TryGetValue(entry,out var old) && old.Cost<=cost)return;
             reached[entry]=(cost,parent,exit);
             queue.Enqueue(entry,(cost,order++));
@@ -146,7 +209,7 @@ public sealed partial class Valley
             if(reached[here].Cost!=score.Cost)continue;
             var line=here.Line;
             bool anchor=moving?.First.Line==line;
-            bool Available(Leg leg)=>!dispatch || !line.Sections.Any(s=>
+            bool Available(Leg leg)=>!dispatch || line.Circuit && share || !line.Sections.Any(s=>
                 s.End>=leg.Start && s.Start<=line.DistanceAt(leg.End) &&
                 (!anchor || s.End>=moving!.Passed) && s.BlockedFor(moving?.Engine??engine));
             if(line.To==to && (!dispatch || line.ThroughUsers==0)){
@@ -154,6 +217,10 @@ public sealed partial class Valley
                 float total=score.Cost+last.Span;
                 if(total<best && Available(last)){best=total;goal=here;}
             }
+            // A loading bay or an unloading platform must never become a
+            // shortcut around a busy bypass on the freight circuit.
+            if(line.Circuit && (PrivateDock(line.To) ||
+                waitingRoads.Contains(line.To) && !platforms.Contains(to)))continue;
             foreach(var turn in Turns(line)){
                 if(turn.Leave<=here.At || turn.Next.From==from || anchor && line.DistanceAt(turn.Leave)<=moving!.KeepUntil ||
                     dispatch && line.ThroughUsers>0 && turn.Leave!=line.Last)continue;
@@ -175,7 +242,7 @@ public sealed partial class Valley
 
     public string? SetRailDestination(Cell from,Cell? to){
         if(HomeTrain(from) is string issue)return issue;
-        return ForGroup(from,c=>HomeTrain(c)??(to is Cell target && (c==target || Contents(target)==null || FindPath(c,target,false)==null)?
+        return ForGroup(from,c=>HomeTrain(c)??(to is Cell target && (c==target || Contents(CargoAt(target))==null || FindPath(c,target,false)==null)?
                 "No aligned route to that chest":null),
             c=>{foreach(var line in stops[c]){line.ThroughTo=to;if(to!=null){line.ThroughName=null;line.RoundRobin=false;line.Via=null;}}});
     }
@@ -184,8 +251,8 @@ public sealed partial class Valley
     // primary marker rotates. Only the continuation can take a diversion.
     public string? SetFleetDestination(Route line,Cell? to){
         if(!line.Fleet || !HasRoute(line))return "Choose a fleet track";
-        if(!line.Home || line.Scheduled)return "Wait for this track to clear";
-        if(to is Cell target && (target==line.From || Contents(target)==null ||
+        if(!line.Home || line.Manual!=null || line.Scheduled)return "Wait for this track to clear";
+        if(to is Cell target && (target==line.From || Contents(CargoAt(target))==null ||
             FindPath(line.From,target,false,departure:line)==null))return "No aligned route from this track";
         line.ThroughTo=to==line.To?null:to;
         TrackChanged();CargoRevision++;
@@ -195,13 +262,12 @@ public sealed partial class Valley
     // Select the engine at departure. It stays owned by the loading chest
     // even if a later junction changes the route to the final destination.
     Route? ThroughDeparture(Route source,Cell target){
-        var stock=Contents(source.From)!;
-        if(!source.Home || !Running(source) || stock.Count==0)return null;
-        var item=stock.Keys.First();
-        if(!ReadyToLeave(source,Math.Min(source.Capacity,stock[item])))return null;
+        if(!source.Home || !Running(source))return null;
+        int n=Available(source,out var item,out bool liquid);
+        if(n==0 || !ReadyToLeave(source,n,liquid))return null;
         // A named station's limit holds back trains sent to it directly too.
         if(stationNames.ContainsKey(target) && Claimed(target,source))return null;
-        if(Contents(target)==null || !QueueStop(source,target) && !Accepts(target,item,Math.Min(source.Capacity,stock[item])))return null;
+        if(!RailPort(target) || !QueueStop(source,target) && !Accepts(target,item,n,liquid))return null;
         if(source.NoPathAt==railChange)return null;
         // Prefer a clear alternate even when the shorter trunk allows a queue.
         var departure=source.Fleet?source:null;
@@ -209,7 +275,7 @@ public sealed partial class Valley
             FindPath(source.From,target,true,true,departure:departure);
         if(path==null){source.NoPathAt=railChange;return null;}
         var first=path[0].Line;
-        var trip=new Journey(path);
+        var trip=new Journey(path,pace:source.Pace);
         if(!trip.Free || trip.Range<=0 || !trip.Locate())return null;
         SelectLine(source,first);
         trip.Start();
@@ -218,19 +284,14 @@ public sealed partial class Valley
     }
 
     // An empty train cannot back along a one-way line: it goes home forward
-    // by another way from the far stop. With no way round at all it backs as
-    // before. Null: a way round exists but is busy, so wait at the stop.
+    // by another way from the far stop. Wait for a clear loop or a return post.
     Journey? RoundHome(Route run,Journey trip){
         var at=trip.Target;
-        bool any=false;
         Leg[]? best=null;
         foreach(var line in OnFrom(trip)){
-            if(FindPath(at,run.From,false,departure:line)==null)continue;
-            any=true;
-            var path=FindPath(at,run.From,true,departure:line,engine:run);
+            var path=FindPath(at,run.From,true,share:run.Circuit,departure:line,engine:run);
             if(path!=null && (best==null || path.Sum(l=>l.Span)<best.Sum(l=>l.Span)))best=path;
         }
-        if(!any)return trip;
         if(best!=null && trip.Onwards(best) is {} next)return next;
         trip.Waiting=true;
         return null;
@@ -244,6 +305,11 @@ public sealed partial class Valley
 
     void SelectLine(Route current,Route next){
         if(current==next)return;
+        if(!current.Fleet){
+            (next.Kit,current.Kit)=(current.Kit,next.Kit);
+            (next.FuelRange,current.FuelRange)=(current.FuelRange,next.FuelRange);
+            (next.EngineOff,current.EngineOff)=(current.EngineOff,next.EngineOff);
+        }
         current.Siding=true;
         next.Siding=false;
         routes[current.From]=next;

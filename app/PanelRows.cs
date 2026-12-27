@@ -143,7 +143,7 @@ namespace DesktopNeon
 #if CHECKS
         // Chat & Reactions holds her chatty rows in the 3784 order under its three subtitles, and nothing on the page
         // overlaps; it, CHARACTER and the panels it took from are pictured in chat-panel/.
-        internal const string ChatRowsShipped = "Cognition engine | Interaction stroke | Comments | Replies | Follow-up messages | Bubble | Lines come back"
+        internal const string ChatRowsShipped = "Cognition engine | Interaction stroke | Comments | Conversation gap min | Conversation gap max | Banter | Replies | Follow-up messages | Bubble | Lines come back"
             + " | Remember what she sees | Mute her | Quiet timer | Focus mode | Sleep | Live reactions | Watch my screen | Never watch | Screens | Every"
             + " | Watch-along memory | Remind me | Check in on me | Pop-ins | Water | Stretch | Look away | Sleep nudge | Meals | Game break"
             + " | Doomscroll sites | Scroll limit | Pranks | Mood pranks | Chaos when upset | Jealous of other AIs | Close other AIs for me | Apps she may close"

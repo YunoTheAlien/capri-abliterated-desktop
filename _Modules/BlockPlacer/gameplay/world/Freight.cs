@@ -9,7 +9,9 @@ public sealed partial class Valley
         public Vector3 Point()=>new(X,Y,Z);
         public Vector3 Tangent()=>new(Dx,Dy,Dz);
     }
-    public sealed record Shipment(FittedPart Part,long Due);
+    public sealed record Shipment(FittedPart Part,long Due,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        bool Liquid=false);
     public sealed record RouteSave(Cell From,Cell To,bool Rail,Guide[] Guides,bool Drain,long Clock,long ReturnAt,Shipment[] Freight,
         int Gauge=0,bool Siding=false,bool Hold=false,SignalRule? Rule=null,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -31,7 +33,27 @@ public sealed partial class Valley
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         string? Via=null,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        string? Group=null);
+        string? Group=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        TrainKit? Equipment=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        DrivenSpan[]? Driven=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        CabOrder? Order=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        bool Rejoin=false,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        double? FuelRange=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        bool EngineOff=false,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        int Waited=0,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        ScheduleSave? Schedule=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        TrainStop[]? QueuedStops=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        RailFitting[]? PendingPosts=null);
     public sealed partial class Route(Cell from,Cell to,bool rail,Guide[] guides,Vector3[] points,float[] distance)
     {
         public Cell From=>from;
@@ -40,8 +62,8 @@ public sealed partial class Valley
         public IReadOnlyList<Vector3> Path=>points;
         public float Length=>distance[^1];
         public int Cost=>(int)Math.Ceiling(Length/16)*(Heavy?3:1);
-        public int Capacity=>rail?(Heavy?32:8):(int)Math.Ceiling(Length);
-        public int Travel=>rail?(int)Math.Ceiling(Length/2):Capacity*5; // half-second pulses
+        public int Capacity=>rail?(Heavy?CapacityRack.Freight(Kit.Grade):8):(int)Math.Ceiling(Length);
+        public int Travel=>rail?(int)Math.Ceiling(Length/Pace):Capacity*5; // half-second pulses
         public bool Drain {
             get;
             set{if(field!=value){field=value;Notify?.Invoke();}}
@@ -50,6 +72,7 @@ public sealed partial class Valley
         public long ReturnAt {get;internal set;}
         internal readonly Queue<Shipment> Freight=new();
         public int Count=>Freight.Count;
+        public Tile? CargoItem=>Freight.TryPeek(out var cargo)?cargo.Part.Item:null;
         public float CartPosition=>Trip is {} trip?trip.Distance/trip.Range:FractionAt(Clock);
         internal float FractionAt(long clock)=>Count>0?Math.Clamp(1-(Freight.Peek().Due-clock)/(float)Travel,0,1):
             Math.Clamp((ReturnAt-clock)/(float)Travel,0,1);
@@ -70,7 +93,7 @@ public sealed partial class Valley
         internal RouteSave Save(Dictionary<Route,int> ids)=>new(from,to,rail,guides,Drain,Clock,ReturnAt,Freight.ToArray(),Gauge,Siding,Hold,Rule,
             Extras.Count==0?null:Extras.Select(f=>f.Part).ToArray(),Siding && !Fleet?null:ThroughTo,Trip?.Save(ids),Fleet,
             Siding && !Fleet?null:ThroughName,Leave,LeaveAfter,!Siding || Fleet?RoundRobin:false,
-            Siding && !Fleet?null:Via,Siding && !Fleet?null:Group);
+            Siding && !Fleet?null:Via,Siding && !Fleet?null:Group,Kit.Rack==null?null:Kit,Manual?.Save(ids),SaveGoal(ids),Recalling || InCab && HasSchedule,Rail?FuelRange:null,EngineOff,Leave==LeaveWhen.Timer && Home?Waited:0,SaveSchedule(ids),QueuedStops,Pending.Count==0?null:Pending.Select(m=>m.Part).ToArray());
     }
     readonly Dictionary<Cell,Route> routes=[];
     readonly Dictionary<Cell,List<Route>> stops=[];
@@ -78,7 +101,7 @@ public sealed partial class Valley
     public IEnumerable<Route> Routes=>stops.Values.SelectMany(lines=>lines);
     public Route? Outbound(Cell at)=>routes.GetValueOrDefault(at);
     public IReadOnlyList<Route> Departures(Cell at)=>stops.TryGetValue(at,out var lines)?lines:[];
-    public bool OnTrack(Cell at)=>reservedTrack.ContainsKey(at);
+    public bool OnTrack(Cell at)=>reservedTrack.ContainsKey(at) || sockets.Contains(at) && Block(at)==Air;
     public static Vector3 Dock(Cell chest)=>chest.Centre+Vector3.UnitY;
     public static string? Curve(Cell from,Cell to,bool rail,Guide[] guides,out Route? route){
         route=null;
@@ -149,9 +172,9 @@ public sealed partial class Valley
             if(route.Rail)yield return cell+new Cell(0,1,0);
         }
     }
-    public bool Running(Route run)=>FlowDirections.Any(d=>Powered(run.From+d));
+    public bool Running(Route run)=>run.Rail?run.CanRun:FlowDirections.Any(d=>Powered(run.From+d));
     bool AdvanceRoute(Route run){
-        if(!Running(run) || run.ThroughUsers>0 || run.Carrier!=null && run.Carrier!=run)return false;
+        if(run.Manual!=null || ApproachingCab(run) || !Running(run) || run.ThroughUsers>0 || run.Carrier!=null && run.Carrier!=run)return false;
         bool changed=false;
         if(!run.Home){
             if(run.Trip is {} trip){
@@ -175,7 +198,11 @@ public sealed partial class Valley
                 }
                 run.Clock=run.Freight.Peek().Due;
             }else{
+                // A signal can be added mid-trip to a previously unposted local line.
+                if(run.Rail && !(run.Returning?run.RunsBack:run.RunsForward))return false;
+                float start=run.Rail?run.Centre:0;
                 run.Clock++;
+                if(run.Rail)run.Burn(run.Centre-start);
                 // A direct, unsignalled service has no Journey.Finish to wake
                 // through trains that saw this local line away from home.
                 if(run.Rail && run.Home)TrackChanged();
@@ -183,34 +210,46 @@ public sealed partial class Valley
             changed=true;
         }
         while(run.Freight.TryPeek(out var front) && front.Due<=run.Clock){
-            if(!PutPort(run.Trip?.Target??run.To,front.Part)){run.Clock=front.Due;return changed;}
+            var target=run.Trip?.Target??run.To;
+            if(run.Rail){
+                ServiceTrain(run,target);
+                if(!MayUnload(target)){run.Clock=front.Due;return changed;}
+            }
+            if(!(front.Liquid?Pump(target,true):PutPort(CargoAt(target),front.Part))){run.Clock=front.Due;return changed;}
+            if(run.Rail && !front.Liquid && run.Count==1)ShowHandoff(target,run.Trip?.Legs[^1].Line??run,false);
             run.Freight.Dequeue();
             if(run.Rail && run.Count==0)run.ReturnAt=run.Clock+run.Travel;
             if(!run.Rail)break;
         }
         if(run.Drain || run.Stopped || run.Count>=run.Capacity || run.Clock<run.ReturnAt || run.Rail && run.Count!=0 ||
             !run.Rail && run.Clock%5!=0)return changed;
-        var store=Contents(run.From)!;
-        if(store.Count==0)return changed;
-        var item=store.Keys.First();
-        int n=Math.Min(run.Rail?run.Capacity:1,store[item]);
-        if(run.Rail && !ReadyToLeave(run,n))return changed;
+        if(run.Rail && (!run.CanRun || run.Trip==null && !MayUnload(run.To)))return changed;
+        var store=Contents(CargoAt(run.From))!;
+        int n=Available(run,out var item,out bool liquid);
+        if(n==0 || run.Rail && !ReadyToLeave(run,n,liquid))return changed;
+        if(!run.Rail)n=1;
+        if(liquid && run.Trip==null && !Accepts(run.To,item,n,true))return changed;
         if(run.Rail && !run.RunsForward)return changed; // posts on the left only: the way back
         if(run.Rail && run.Trip==null){
             if(run.Bound)return changed;
             if((stops[run.From].Count>1 || destinations[run.To]>1) &&
-                (changed || !Accepts(run.To,item,n) || run.Sections.Any(s=>s.Blocked)))return changed;
-            if(run.Sections.Count!=0){
+                (changed || !Accepts(run.To,item,n,liquid) || run.Sections.Any(s=>s.Blocked)))return changed;
+            if(run.Sections.Count!=0 || !run.RunsBack){
                 var journey=new Journey([new(run,0,run.Last)]);
                 if(!journey.Locate())return changed;
                 journey.Start();
             }
+        }
+        if(liquid){
+            for(int i=0;i<n && Pump(run.From,false);i++)run.Freight.Enqueue(new(new(Water),run.Clock+run.Travel,true));
+            return true;
         }
         for(int i=0;i<n;i++){
             run.Freight.Enqueue(new(FittedStock.First(store,item)??new(item),run.Clock+run.Travel));
             FittedStock.Remove(store,item,1);
         }
         if((store[item]-=n)==0)store.Remove(item);
+        if(run.Rail)ShowHandoff(run.From,run,true);
         return true;
     }
     Route RestoreRoute(RouteSave data){
@@ -224,13 +263,29 @@ public sealed partial class Valley
         var run=restored!;run.Clock=data.Clock;run.ReturnAt=data.ReturnAt;run.Drain=data.Drain;run.Hold=data.Hold;
         if(!Enum.IsDefined(data.Leave) || (data.Leave==LeaveWhen.Timer?data.LeaveAfter is <1 or >LeaveLimitSeconds:data.LeaveAfter!=0) ||
            data.Leave!=LeaveWhen.Any && !data.Rail)throw new InvalidDataException("Invalid departure");
-        run.Leave=data.Leave;run.LeaveAfter=data.LeaveAfter;
+        if(!run.Rail && (data.FuelRange!=null || data.EngineOff) ||
+            data.FuelRange is double range && !(range>=0 && range<=MaxTrainRange))
+            throw new InvalidDataException("Invalid train fuel");
+        run.FuelRange=data.FuelRange??0;run.EngineOff=data.EngineOff;
+        if(data.Waited<0 || data.Waited>data.LeaveAfter*(1000/PulseMs))throw new InvalidDataException("Invalid elapsed wait");
+        run.Leave=data.Leave;run.LeaveAfter=data.LeaveAfter;run.Waited=data.Waited;
         if(data.Fittings!=null){
             if(data.Fittings.Length>MaxFittings)throw new InvalidDataException("Too many rail fittings");
             foreach(var part in data.Fittings)
                 if(FitRail(run,part) is string failure)throw new InvalidDataException(failure);
         }
+        if(data.PendingPosts is {} pending){
+            foreach(var part in pending)
+                if(!run.Circuit || part.Kind==FittingKind.Pylon || MountRail(run,part,false,false,true)!=null)
+                    throw new InvalidDataException("Invalid queued signal");
+        }
         if(data.Rule is {} rule && !BindSignal(run,rule))throw new InvalidDataException("Invalid rail controller");
+        if(data.Equipment is {} kit){
+            if(!run.Locomotive || !kit.Valid())throw new InvalidDataException("Invalid train fittings");
+            run.Kit=kit;
+        }
+        if(data.Freight.Any(s=>s?.Liquid==true) && (run.Kit.Tank==null || data.Freight.Length>TankSize ||
+            data.Freight.Any(s=>s?.Liquid!=true || s.Part?.Item!=Water)))throw new InvalidDataException("Invalid train tank");
         if(data.Freight.Length>run.Capacity || data.ReturnAt<0 || data.ReturnAt>run.Clock+run.Travel ||
             data.Freight.Length>0 && data.ReturnAt>run.Clock)throw new InvalidDataException("Invalid freight capacity");
         long last=0;

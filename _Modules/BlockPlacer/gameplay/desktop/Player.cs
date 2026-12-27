@@ -171,7 +171,9 @@ public sealed partial class WorkshopWindow
         string Variant(Explorer.Part p,TailStyle type)=>p.Id switch{
             "fox_tail"=>type.ToString(),"drake_head"=>"Dragonkin","fox_ears"=>"Fox ears","trail_helm"=>"Trail helm",
             "padded_tunic"=>"Padded tunic","trail_trousers"=>"Trail trousers","adventurer_hair"=>"Trail hair",_=>"Trail "+p.Name.ToLowerInvariant()};
-        Viewport3D Icon(Explorer.Part part,TailStyle type,int size){
+        FrameworkElement Icon(Explorer.Part part,TailStyle type,int size){
+            if(armourZones.Contains(part.Id) || part.Id is "trail_pack" or "trail_scarf")
+                return LandView.FittingIcon(part.Id,part.Id=="trail_scarf"?3:1,size);
             var key=part.Id+(part.Id=="fox_tail"?type.ToString():"");
             if(!looks.TryGetValue(key,out var model)){
                 var alone=Explorer.Outfit.Where(p=>p!=part).Select(p=>p.Id).ToHashSet();
@@ -260,7 +262,7 @@ public sealed partial class WorkshopWindow
         Put(rail,2);
         var title=Text(active.Name.ToUpperInvariant()+"  ·  "+Count(zone),15,bright,true);
         DockPanel.SetDock(title,Dock.Top);rail.Children.Add(title);
-        var entry=new DockPanel{Height=46};
+        var entry=new DockPanel{Height=50};
         if(worn){
             var info=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             info.Children.Add(Compact(ShortName(current),13,bright,true));
@@ -276,6 +278,7 @@ public sealed partial class WorkshopWindow
             }
             var item=slots.WornChoice(ImageAt(current,43),FullName(current),ClearComparison,()=>Stow(zone));
             if(readOnly)item.IsEnabled=false;
+            item.Margin=new Thickness(1,0,5,0);
             entry.Children.Add(item);entry.Children.Add(info);
         }else entry.Children.Add(Text("Empty slot",14,muted));
         var card=Plate(entry,2);
@@ -308,9 +311,8 @@ public sealed partial class WorkshopWindow
                 int id=i;
                 var sample=resident==null?settings.Copy():new WearSettings{Coat=Math.Max(0,current)};
                 sample.Dye=id;
-                var icon=ExplorerModel.Make(sample.Parts(Explorer.Outfit.Where(p=>p.Id!=Chest)
-                    .Select(p=>p.Id).ToHashSet()).Where(b=>b.Layer==Chest));
-                var button=Pick(Showcase(icon,30,30,22,item:true),()=>{
+                var icon=LandView.FittingIcon(id switch{1=>"leather dye",2=>"iron dye",3=>"forest dye",_=>Chest},sample.Coat,30);
+                var button=Pick(icon,()=>{
                     if(resident==null){if(Local().StoreSettings(sample))Rebuild();return;}
                     resident.Dye(id);
                 },(resident?.Person.Dye??settings.Dye)==id);
@@ -328,7 +330,7 @@ public sealed partial class WorkshopWindow
             int index=i;
             if(worn && index==current)continue;
             bool selected=selection.Candidate==index;
-            var button=GearChoice(ImageAt(index,25),ShortName(index),FullName(index),selected,()=>{
+            var button=GearChoice(ImageAt(index,32),ShortName(index),FullName(index),selected,()=>{
                 selection.Candidate=index;
                 // Selection previews the change. Only an explicit equip action writes a look.
                 selection.Page=GearPage.Compare;

@@ -283,6 +283,14 @@ namespace DesktopNeon
         }
 
         // Her brain's answer that a shown line came from, or null.
+        // A recent answer match is evidence, not proof of which component wrote a line.
+        internal static string AudioOrigin(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return "unknown";
+            if (SourceOf(line) != null) return "pool-match";
+            return BrainSaid(Bare(line)) == null ? "unknown" : "answer-match";
+        }
+
         private static Answered BrainSaid(string plain)
         {
             if (plain.Length == 0) return null;
@@ -487,6 +495,17 @@ namespace DesktopNeon
                 {
                     pool = new string[500];
                     for (int i = 0; i < pool.Length; i++) pool[i] = "Week guard line number " + (i + 1) + ".";
+                    lock (gate) { heardPath = null; loadedSaid = true; saidAt.Clear(); }
+                    string[] original = (string[])pool.Clone();
+                    for (int i = 0; i < pool.Length - 1; i++)
+                    {
+                        Keep(pool[i], false);
+                        SimTime.Advance(TimeSpan.FromMinutes(1));
+                    }
+                    if (OneOf(pool) != Mended(original[pool.Length - 1])) wrong.Add("missed the last unused line");
+                    if (OneOf(pool) != Mended(original[0])) wrong.Add("missed the oldest line in a spent pool");
+                    for (int i = 0; i < pool.Length; i++)
+                        if (pool[i] != original[i]) { wrong.Add("changed the supplied pool"); break; }
                 }
                 foreach (int perDay in new[] { 60, 120 })
                 {
@@ -888,7 +907,7 @@ namespace DesktopNeon
 
         // Builds a line, trying again when it lands on something she has said lately.
         // strict: a pool that may come up empty says nothing rather than a line for another part of the day.
-        private static string Unheard(Func<string> make, bool strict = false, double hours = -1)
+        private static string Unheard(Func<string> make, bool strict = false, double hours = -1, int attempts = 30)
         {
             string said = null;
             string oldest = null;
@@ -898,7 +917,7 @@ namespace DesktopNeon
             string core = null, oldestCore = null;
             string from = null, oldestFrom = null;
             bool fitted = false;
-            for (int tries = 0; tries < 30; tries++)
+            for (int tries = 0; tries < attempts; tries++)
             {
                 builtFrom = null;
                 pickedFrom = null;
@@ -1063,7 +1082,20 @@ namespace DesktopNeon
         internal static string OneOf(string[] pool)
         {
             if (pool == null || pool.Length == 0) return null;
-            return Mended(Unheard(delegate { lock (gate) return pool[dice.Next(pool.Length)]; }, true));
+            // Try a random line first. Only copy the pool if we need a second draw, then visit each remaining slot once.
+            int left = pool.Length, previous = -1;
+            string[] choices = pool;
+            return Mended(Unheard(delegate
+            {
+                if (previous >= 0)
+                {
+                    if (choices == pool) choices = (string[])pool.Clone();
+                    choices[previous] = choices[left];
+                }
+                lock (gate) previous = dice.Next(left);
+                left--;
+                return choices[previous];
+            }, true, attempts: pool.Length));
         }
 
         // One line from a pool by name, held to the same recency as everything else she says.

@@ -12,7 +12,7 @@
     <AssemblyName>BlockPlacer</AssemblyName>
     <TownArt>../../../../mods/neoni-art</TownArt>
     <TownArt Condition="Exists('../../../_Mainframe/mods/neoni-art')">../../../_Mainframe/mods/neoni-art</TownArt>
-    <Version>0.10.044</Version>
+    <Version>0.10.045</Version>
   </PropertyGroup>
   <Import Project="../../../_Shared/Residents/Residents.targets" Condition="'$(ResidentStore)' == 'true'" />
   <Target Name="CheckTownArt" BeforeTargets="PrepareForBuild">
@@ -69,6 +69,13 @@
                        ../../src/block-placer-web/textures/items/gui/stats-secondary.png;
                        ../../src/block-placer-web/textures/items/gui/common-actions.png;
                        ../../src/block-placer-web/textures/items/gui/navigation.png;
+                       ../../src/block-placer-web/textures/items/wearables/padded-cloth.png;
+                       ../../src/block-placer-web/textures/items/wearables/leather.png;
+                       ../../src/block-placer-web/textures/items/wearables/iron.png;
+                       ../../src/block-placer-web/textures/items/wearables/gold.png;
+                       ../../src/block-placer-web/textures/items/wearables/diamond.png;
+                       ../../src/block-placer-web/textures/items/gui/tame-zones-gear.png;
+                       ../../src/block-placer-web/textures/items/gui/extra-zones-tame-gear.png;
                        ../../src/block-placer-web/textures/items/gui/tame-actions.png;
                        ../../src/block-placer-web/textures/home/directory-icons.png" Link="Land/%(Filename)%(Extension)" />
     <Content Include="../../src/block-placer-web/textures/kenney/*.txt" Link="Credits/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

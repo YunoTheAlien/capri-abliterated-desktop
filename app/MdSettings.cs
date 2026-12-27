@@ -266,8 +266,8 @@ namespace DesktopNeon
                 if (LinesBack != 0 || Sayings.RecentHours != 0 || LoadPreferences().LinesBack != 0) wrong.Add("Lines come back's Off: " + LinesBack);
                 mainframe.SlideLinesBack(3);
                 if (LinesBack != 24) wrong.Add("Lines come back's 24 h: " + LinesBack);
-                foreach (string[] row in new[] { new[] { "WATCH/Never watch", "WATCH" }, new[] { "DOOMSCROLL/Doomscroll sites", "DOOMSCROLL" }, new[] { "GENERAL SETTINGS/Her prompt", "GENERAL SETTINGS" },
-                    new[] { "GENERAL SETTINGS/Your prompt", "GENERAL SETTINGS" }, new[] { "CAPRI/Lines come back", "CAPRI" }, new[] { "CALENDAR/My calendar", "CALENDAR" } })
+                foreach (string[] row in new[] { new[] { "WATCH/Never watch", "WATCH" }, new[] { "WATCH/Doomscroll sites", "WATCH" }, new[] { "GENERAL SETTINGS/Her prompt", "GENERAL SETTINGS" },
+                    new[] { "GENERAL SETTINGS/Your prompt", "GENERAL SETTINGS" }, new[] { "WATCH/Lines come back", "WATCH" }, new[] { "CALENDAR/My calendar", "CALENDAR" } })
                     if (mainframe.RowPanel(row[0]) != row[1]) wrong.Add(row[0] + " is in " + mainframe.RowPanel(row[0]));
                 if (mainframe.PanelHead("CAPRI") != "CHARACTER" || mainframe.PanelHead("CALENDAR") != "CALENDAR") wrong.Add("headings: " + mainframe.PanelHead("CAPRI") + ", " + mainframe.PanelHead("CALENDAR"));
                 string overlap = mainframe.PageOverlap();

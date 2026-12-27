@@ -56,6 +56,16 @@ namespace DesktopNeon
                 Needs = new[] { label, least, new[] { "area", "text" } }, Sense = Seen });
             made.Hook(new SkillsHook { Name = "eyes.lost", Kind = "sense", FiresAsItGoes = true, Needs = new[] { label, least }, Sense = c => Best(c) == null ? null : new Dictionary<string, object>() });
             made.Hook(new SkillsHook { Name = "run.stop", Safe = true, Act = (c, values) => { c.Brain.Stop(); return null; } });
+            // Reading and remembering only, never touching the game: the guard does not hold them back.
+            made.Hook(new SkillsHook { Name = "eyes.nearest", Safe = true, Ins = new[] { new[] { "from", "point" } },
+                Outs = new[] { new[] { "centre", "point" }, new[] { "distance", "number" }, new[] { "count", "number" }, new[] { "done", "true/false" } },
+                Needs = new[] { label, least, new[] { "area", "text" } }, Act = Nearest });
+            made.Hook(new SkillsHook { Name = "eyes.recall", Safe = true,
+                Outs = new[] { new[] { "centre", "point" }, new[] { "age", "number" }, new[] { "weight", "number" }, new[] { "done", "true/false" } },
+                Needs = new[] { label, new[] { "half life", "number" } }, Act = Recall });
+            made.Hook(new SkillsHook { Name = "goal.set", Safe = true, Outs = new[] { new[] { "done", "true/false" } },
+                Needs = new[] { new[] { "goal", "text" }, new[] { "to", "text" } }, Act = GoalSet });
+            made.Hook(new SkillsHook { Name = "goal.top", Safe = true, Outs = new[] { new[] { "goal", "text" }, new[] { "open", "number" }, new[] { "done", "true/false" } }, Act = GoalTop });
             if (hands) { SkillsHands.Hook(made); SkillsAsk.Hook(made); }
             return made;
         }
@@ -78,8 +88,8 @@ namespace DesktopNeon
             return new Dictionary<string, object> { { "centre", new[] { best.X + best.Width / 2, best.Y + best.Height / 2 } }, { "score", best.Score }, { "size", Math.Max(best.Width, best.Height) } };
         }
 
-        // The surest sighting of the node's label at its least score, inside its area when it has one. One frame a tick.
-        private static SkillsSighting Best(SkillsContext context)
+        // Every sighting of the node's label at its least score, inside its area when it has one. One frame a tick.
+        private static List<SkillsSighting> Sightings(SkillsContext context)
         {
             object frame;
             ISkillsEyes eyes = context.Brain.Host as ISkillsEyes;
@@ -93,14 +103,100 @@ namespace DesktopNeon
                 box = new double[4];
                 for (int i = 0; i < 4; i++) box[i] = SkillsData.Zeroed(parts[i].Trim());
             }
-            SkillsSighting best = null;
+            var found = new List<SkillsSighting>();
             foreach (SkillsSighting sight in (List<SkillsSighting>)frame)
             {
                 if (sight == null || !string.Equals(sight.Label, label, StringComparison.OrdinalIgnoreCase) || sight.Score < least) continue;
                 double x = sight.X + sight.Width / 2, y = sight.Y + sight.Height / 2;
                 if (box != null && (x < box[0] || y < box[1] || x > box[2] || y > box[3])) continue;
-                if (best == null || sight.Score > best.Score) best = sight;
+                found.Add(sight);
             }
+            return found;
+        }
+
+        private static double[] CentreOf(SkillsSighting s) { return new[] { s.X + s.Width / 2, s.Y + s.Height / 2 }; }
+
+        // Where a label was last seen and when, kept per brain so a sighting outlives the frame it was in.
+        private static void Remember(SkillsContext context, string label, double[] centre)
+        {
+            context.Brain.Kept["seen:" + label.ToLowerInvariant()] = new[] { centre[0], centre[1], context.Brain.Time };
+        }
+
+        // The nearest sighting of a label to a point: the wired one, else the middle of the game's window, where her
+        // character stands in games that follow it.
+        private static object Nearest(SkillsContext context, Dictionary<string, object> values)
+        {
+            var found = Sightings(context);
+            double[] from = SkillsScreen.Point(values.ContainsKey("from") ? values["from"] : null) as double[];
+            if (from == null)
+            {
+                SkillsEyes eyes = context.Brain.Host as SkillsEyes;
+                System.Drawing.Rectangle area = eyes == null ? System.Drawing.Rectangle.Empty : Computer.ClientArea(eyes.Window);
+                from = new[] { area.X + area.Width / 2.0, area.Y + area.Height / 2.0 };
+            }
+            SkillsSighting best = null;
+            double near = double.MaxValue;
+            foreach (SkillsSighting sight in found)
+            {
+                double[] c = CentreOf(sight);
+                double d = Math.Sqrt((c[0] - from[0]) * (c[0] - from[0]) + (c[1] - from[1]) * (c[1] - from[1]));
+                if (d < near) { near = d; best = sight; }
+            }
+            context.Out("count", (double)found.Count);
+            if (best == null) return false;
+            double[] centre = CentreOf(best);
+            Remember(context, SkillsData.Text(context.Set("label")), centre);
+            context.Out("centre", centre);
+            context.Out("distance", near);
+            return true;
+        }
+
+        // Where a label was last seen, how long ago, and how much that still counts: halved every half life.
+        private static object Recall(SkillsContext context, Dictionary<string, object> values)
+        {
+            object kept;
+            double[] at = context.Brain.Kept.TryGetValue("seen:" + SkillsData.Text(context.Set("label")).ToLowerInvariant(), out kept) ? kept as double[] : null;
+            if (at == null) { context.Out("weight", 0.0); return false; }
+            double age = Math.Max(0, context.Brain.Time - at[2]), half = Math.Max(0.1, context.Number("half life"));
+            context.Out("centre", new[] { at[0], at[1] });
+            context.Out("age", age);
+            context.Out("weight", Math.Pow(0.5, age / half));
+            return true;
+        }
+
+        // Her objectives, the game's and her own, in the order they were set: open, done or dropped.
+        private static List<string[]> Goals(SkillsContext context)
+        {
+            object kept;
+            if (!context.Brain.Kept.TryGetValue("goals", out kept)) context.Brain.Kept["goals"] = kept = new List<string[]>();
+            return (List<string[]>)kept;
+        }
+
+        private static object GoalSet(SkillsContext context, Dictionary<string, object> values)
+        {
+            string goal = SkillsData.Text(context.Set("goal")).Trim(), to = SkillsData.Text(context.Set("to")).Trim().ToLowerInvariant();
+            if (goal.Length == 0 || (to != "open" && to != "done" && to != "dropped")) return false;
+            var goals = Goals(context);
+            string[] have = goals.Find(g => string.Equals(g[0], goal, StringComparison.OrdinalIgnoreCase));
+            if (have == null) { if (to != "open" || goals.Count >= 64) return false; goals.Add(new[] { goal, "open" }); return true; }
+            have[1] = to;
+            return true;
+        }
+
+        private static object GoalTop(SkillsContext context, Dictionary<string, object> values)
+        {
+            var open = Goals(context).FindAll(g => g[1] == "open");
+            context.Out("open", (double)open.Count);
+            context.Out("goal", open.Count == 0 ? "" : open[0][0]);
+            return open.Count > 0;
+        }
+
+        // The surest sighting of the node's label at its least score, inside its area when it has one. One frame a tick.
+        private static SkillsSighting Best(SkillsContext context)
+        {
+            SkillsSighting best = null;
+            foreach (SkillsSighting sight in Sightings(context)) if (best == null || sight.Score > best.Score) best = sight;
+            if (best != null) Remember(context, SkillsData.Text(context.Set("label")), CentreOf(best));
             return best;
         }
 

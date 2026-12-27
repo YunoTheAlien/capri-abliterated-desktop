@@ -25,7 +25,7 @@ public sealed partial class WorkshopWindow
             readout.HorizontalAlignment=HorizontalAlignment.Right;
             var slider=new Slider{Minimum=1,Maximum=max,Value=value,TickFrequency=1,IsSnapToTickEnabled=true,
                 TickPlacement=System.Windows.Controls.Primitives.TickPlacement.BottomRight,IsMoveToPointEnabled=true,
-                Margin=new Thickness(6),VerticalAlignment=VerticalAlignment.Center};
+                Margin=new Thickness(6,3,6,3),VerticalAlignment=VerticalAlignment.Center};
             AutomationProperties.SetName(slider,label+" draw distance");
             slider.ValueChanged+=(_,_)=>{
                 int n=(int)Math.Round(slider.Value);change(n);readout.Text=$"{n*16}";Changed();

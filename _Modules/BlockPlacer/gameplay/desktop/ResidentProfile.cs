@@ -18,7 +18,7 @@ public sealed partial class WorkshopWindow
     }
     void BuildingStorage(StackPanel right,VillageLot lot,Action refresh){
         var store=Land.Contents(lot.Store)!;
-        right.Children.Add(SectionBand("STORAGE",store.Count+" / "+Valley.ChestSlots,Glyph("Storage")));
+        right.Children.Add(SectionBand("STORAGE",store.Count+" / "+Land.StorageSlots(lot.Store),Glyph("Storage")));
         var stock=new WrapPanel();
         foreach(var pair in store){
             var row=Line();row.Children.Add(ItemArt(pair.Key,22));row.Children.Add(Text(pair.Value.ToString(),13));stock.Children.Add(row);
@@ -55,7 +55,7 @@ public sealed partial class WorkshopWindow
                 choosingJob=false;refresh();
             }));
         }else{
-            centre.Children.Add(ResidentPortrait(person));
+            centre.Children.Add(ResidentPortrait(person,tenants));
         }
         if(lot==null)centre.Children.Add(SectionBand("Unassigned"));
         else if(manage)centre.Children.Add(VillageButton(VillagePlan.Roles[person.Job]+"   ▾",()=>{
@@ -76,11 +76,28 @@ public sealed partial class WorkshopWindow
             actions.Children.Add(DismissButton(town,person,refresh));
             centre.Children.Add(actions);
         }
+        if(tenants && lot!=null && !choosingJob){
+            var (task,item)=Land.TenantTask(lot,person);
+            var row=Line();row.Children.Add(Compact("Task",13,muted));
+            if(item!=Tile.Air)row.Children.Add(ItemArt(item,18));
+            row.Children.Add(Compact(task,13,bright,true));centre.Children.Add(row);
+        }
         if(lot!=null && dispatchList){
             DispatchPanel(lot,info,refresh);
             info.Children.Add(VillageButton("Back",()=>{dispatchList=false;refresh();}));
             return;
         }
+        if(tenants && lot!=null){
+            if(Land.PetStock(lot,person) is {} pets)PetRows(info,pets,quote=>{
+                if(Land.BuyPet(lot,person,Walker,Seat,quote)){Changed();siteMessage=quote.Name+" joined your tames";}
+                else siteMessage=Walker.FestivalCoins<quote.Price?"Not enough coins":"Pet unavailable";
+                refresh();
+            });
+            info.Children.Add(VillageButton("View resident",()=>{
+                remember();selectedVillage=town.Id;selectedVillager=person.Identity;residentQuery="";villagerOffset=0;
+                chosenSite=lot.Front;villageView=VillageView.Residents;OpenPanel(PanelId.Villages);
+            }));
+        }else{
         info.Children.Add(SectionBand("BUILDING",town.Name));
         if(lot==null){
             info.Children.Add(Compact("Unassigned",14,muted));
@@ -104,6 +121,7 @@ public sealed partial class WorkshopWindow
             System.Windows.Automation.AutomationProperties.SetName(building,title);
             VillageHelp(building,"Open in Structures");
             At(overview,1,building);info.Children.Add(overview);
+        }
         }
         var equipment=VillageButton("Equipment",()=>{
             remember();OpenResidentEquipment(town,person,tenants);

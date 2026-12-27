@@ -24,7 +24,7 @@ namespace DesktopNeon
         private void LoadPalette()
         {
             string file = Path.Combine(root, @"data\base\prototypes\entity\resources.lua");
-            if (!File.Exists(file)) return;
+            if (!File.Exists(file)) { Log("palette", "No resources file, so no map colours: ore is found by the model only"); return; }
             foreach (Match m in Regex.Matches(File.ReadAllText(file),
                 "name\\s*=\\s*\"(iron-ore|copper-ore|coal|stone)\"[^{}]{0,200}map_color\\s*=\\s*\\{([0-9., ]+)\\}"))
             {
@@ -32,6 +32,7 @@ namespace DesktopNeon
                 if (rgb.Length == 3 && rgb.All(v => v >= 0 && v <= 255))
                     palette[m.Groups[1].Value.Replace('-', ' ')] = Color.FromArgb(rgb[0], rgb[1], rgb[2]);
             }
+            Log("palette", new { found = palette.Keys.ToArray() });
         }
 
         private Dictionary<string, Point> Deposits(Bitmap frame)
@@ -81,8 +82,9 @@ namespace DesktopNeon
 
         private bool World(Screen view)
         {
-            return !Unsafe(view) && !Defeat(view) && !MapOpen(view) &&
-                !Has(view, @"\b(inventory|character|welcome to|technologies|equipment|cutscene)\b|(?m:^\d+ crafting\s*$)") &&
+            // "Character" alone is a label in the world (the crashed ship's); with "crafting" it is her inventory panel.
+            return !Unsafe(view) && !Defeat(view) && !MapOpen(view) && !Character(view) &&
+                !Has(view, @"\b(inventory|welcome to|technologies|equipment|cutscene)\b|(?m:^\d+ crafting\s*$)") &&
                 Has(view, @"\b(press .? ?to start|start a new|new research|steam power)\b");
         }
 
@@ -104,6 +106,13 @@ namespace DesktopNeon
                     if (Defeat(read) || (read.Items.Count > 0 && Unsafe(read))) return false;
                     if (open ? MapOpen(read) : World(read)) break;
                     Log("unclear", read.Text);
+                    // A building's tooltip under the mouse can read like a panel ("Crafting" split from its
+                    // speed): the mouse moves off to the top of the screen before the world is read again.
+                    if (!open && game == "Factorio" && read.Width > 0 && Has(read, @"\b(products finished|last user|mined by|health)\b"))
+                    {
+                        bool ignore;
+                        Hover(new Point(read.Width / 2, read.Height / 14), 200, out ignore);
+                    }
                     Thread.Sleep(150);
                 }
                 if (open ? !MapOpen(read) : !World(read)) return false;
@@ -181,6 +190,7 @@ namespace DesktopNeon
                 lastDistance = 0;
             }
             else { exploring = 0; pans = 0; }
+            int zoomSeen = targets.ContainsKey(resource) ? zoomedOut : -1;
             if (zoomedOut > 0)
             {
                 MapWheel(zoomedOut, "Scroll the map back in");
@@ -205,8 +215,19 @@ namespace DesktopNeon
             legs.Clear();
             if (stale)
             {
-                bool wide = Math.Abs(offset.X) > Math.Abs(offset.Y);
-                legs.Add(new KeyValuePair<string, int>(wide ? (offset.X > 0 ? "d" : "a") : (offset.Y > 0 ? "s" : "w"), 4000));
+                // Far ore is read at the same zoom after each leg, so a leg that moved her
+                // nowhere is seen and walked round instead of pressed again.
+                if (zoomSeen >= 0 && staleFor == resource && staleZoom == zoomSeen)
+                {
+                    int moved = Math.Abs(staleOffset.X - offset.X) + Math.Abs(staleOffset.Y - offset.Y);
+                    Log("distance", new { resource, zoom = zoomSeen, moved, far = true });
+                    if (moved > 6) blocked = 0;
+                    else if (++blocked >= 4) throw new InvalidOperationException("Route blocked: four legs moved her nowhere");
+                }
+                staleFor = resource;
+                staleZoom = zoomSeen;
+                staleOffset = offset;
+                legs.AddRange(FarLegs(offset, blocked));
             }
             else
             {
@@ -227,6 +248,7 @@ namespace DesktopNeon
             if (!stale && distance <= 65)
             {
                 Log("arrived", new { resource, distance });
+                arrivedByEyes = null;
                 prospect = true;
             }
             else if (++walks > 18) throw new InvalidOperationException("Route budget exhausted");
@@ -278,7 +300,24 @@ namespace DesktopNeon
         }
 
         private int stride;
-        private Point lastOffset;
+        private Point lastOffset, staleOffset;
+        private string staleFor;
+        private int staleZoom = -1;
+
+        // A far leg along the longer axis; blocked once, a step to the side toward the ore
+        // comes first, then the other side, then a step back, senpai.
+        private static List<KeyValuePair<string, int>> FarLegs(Point offset, int blocked)
+        {
+            bool wide = Math.Abs(offset.X) > Math.Abs(offset.Y);
+            string main = wide ? (offset.X > 0 ? "d" : "a") : (offset.Y > 0 ? "s" : "w");
+            string side = wide ? (offset.Y >= 0 ? "s" : "w") : (offset.X >= 0 ? "d" : "a");
+            var legs = new List<KeyValuePair<string, int>>();
+            if (blocked == 1) legs.Add(new KeyValuePair<string, int>(side, 1500));
+            else if (blocked == 2) legs.Add(new KeyValuePair<string, int>(Opposite(side), 1500));
+            else if (blocked == 3) { legs.Add(new KeyValuePair<string, int>(Opposite(main), 1500)); legs.Add(new KeyValuePair<string, int>(side, 1500)); }
+            legs.Add(new KeyValuePair<string, int>(main, 4000));
+            return legs;
+        }
         private readonly List<KeyValuePair<string, int>> legs = new List<KeyValuePair<string, int>>();
         private bool prospect;
 
@@ -353,9 +392,16 @@ namespace DesktopNeon
 
         private static int ReadAmount(string text)
         {
-            Match value = Regex.Match(text, @"(?im)\bamount[ \t]*[:.][ \t]*(\d{1,3}(?:[ ,\u00a0\u202f]\d{3}){1,2}|\d{1,8})[ \t]*\r?$");
-            int amount;
-            return value.Success && int.TryParse(Regex.Replace(value.Groups[1].Value, @"\D", ""), out amount) ? amount : -1;
+            // The reader can split "1 082" so one line says "Amount: 1", and reads 0 as O ("1 OBO"): every amount line is
+            // read, O taken as 0 inside the number, and the one with the most digits wins.
+            int best = -1, digits = 0;
+            foreach (Match value in Regex.Matches(text, @"(?im)\b(?:am|a|m)?ount[ \t]*[:.][ \t]*(\d[\dOo]{0,2}(?:[ ,\u00a0\u202f][\dOoB]{3}){1,2}|\d{1,8})[ \t]*\r?$"))
+            {
+                string number = Regex.Replace(value.Groups[1].Value.Replace('O', '0').Replace('o', '0').Replace('B', '8'), @"\D", "");
+                int amount;
+                if (number.Length > digits && int.TryParse(number, out amount)) { best = amount; digits = number.Length; }
+            }
+            return best;
         }
 
         private int Amount(Point p, Size size)
@@ -376,6 +422,9 @@ namespace DesktopNeon
                     bool match = World(hover) && hover.Items.Any(i => i.Box.Left > size.Width * 0.75 && Label(i) == resource);
                     int amount = ReadAmount(hover.Text);
                     Log("tooltip", new { resource, match, observed = hover.Text });
+                    if (attempt == 0 && match) Labelled(p, resource);
+                    // A spot whose tooltip names nothing teaches the eyes what plain ground looks like.
+                    else if (attempt == 0 && !Regex.IsMatch(hover.Text, @"(?i)\b(amount|mined by|status|health|stack size|working|fuel)\b")) Labelled(p, "ground");
                     if (!match || amount < 0) return -1;
                     if (amount == prior) return amount;
                     prior = amount;
@@ -418,10 +467,18 @@ namespace DesktopNeon
             if (!prospect) return false;
             prospect = false;
             if (!ConfirmMap(false)) throw new InvalidOperationException("Unexpected screen at resource");
-            var probes = new List<Point>();
+            // A building left in her hand shows its own panel on every hover, hiding the ore under the mouse.
+            EmptyHand("Empty her hand before probing for " + resource);
+            // Ore her eyes see within reach is tried first, then the fixed ring.
+            var probes = eyesWrong.Contains(resource) ? new List<Point>() : SeenSpots(resource, frame.Size, frame.Height / 12).Take(4).ToList();
             for (int r = 1; r <= 2; r++)
                 foreach (var direction in new[] { new Point(0, 1), new Point(-1, 0), new Point(1, 0), new Point(0, -1), new Point(-1, 1), new Point(1, -1) })
                     probes.Add(new Point(frame.Width / 2 + r * direction.X * 80, frame.Height / 2 + r * direction.Y * 80));
+            // The terrain is read first: spots that are plainly grass or known ground are never hovered.
+            int bare = probes.Count;
+            probes = probes.Where(p => !LooksBare(frame, p)).ToList();
+            bare -= probes.Count;
+            if (bare > 0) Log("terrain", new { resource, skipped = bare, left = probes.Count });
             foreach (Point p in probes)
             {
                 int before = Amount(p, frame.Size);
@@ -433,22 +490,37 @@ namespace DesktopNeon
                 Input("right", p, null, duration);
                 Thread.Sleep(160);
                 int after = Amount(p, frame.Size);
+                if (after < 0)
+                {
+                    Thread.Sleep(400);
+                    after = Amount(p, frame.Size);
+                }
+                if (after < 0)
+                {
+                    Log("issue", "Tooltip unreadable after mining. Probe again.");
+                    if (++retries > 2) throw new InvalidOperationException("Cannot verify resource decrease");
+                    prospect = true;
+                    return true;
+                }
                 int delta = before - after;
                 bool gain = after >= 0 && delta > 0 && delta <= 12;
                 Log("harvest", new { resource, before, after, delta, gain });
                 Learn(resource, "hold right over verified deposit", "deposit amount decreased", gain);
-                if (after < 1 || delta < 0 || delta > 12) throw new InvalidOperationException("Cannot verify resource decrease");
+                if (delta < 0 || delta > 12) throw new InvalidOperationException("Cannot verify resource decrease");
                 int learned = Math.Max(1200, Math.Min(5000, gain ? duration / delta + 100 : duration + 900));
                 File.AppendAllText(skillFile + ".timings", resource + "|" + learned + "\n", Utf8);
                 if (!gain)
                 {
-                    if (++retries > 1 || duration >= 5000) throw new InvalidOperationException("Mining stalled");
+                    // A tile that will not go down twice is left: she steps aside and probes fresh tiles.
+                    if (++retries > 1 || duration >= 5000) { retries = 0; return StepAside("Mining stalled on that tile"); }
                     Log("issue", "Unchanged deposit. Check again with a longer hold.");
                     prospect = true;
                     return true;
                 }
                 retries = 0;
+                sidesteps = 0;
                 File.AppendAllText(evidenceFile, resource + "|" + delta + "\n", Utf8);
+                oreAt[resource] = p;
                 mined[resource] = Total(resource) + delta;
                 prospect = delta < remaining;
                 if (!prospect)
@@ -461,7 +533,34 @@ namespace DesktopNeon
                 }
                 return true;
             }
-            throw new InvalidOperationException("No matching tooltip within reach");
+            return StepAside("No " + resource + " within reach");
         }
+
+        // Buildings or used-up tiles fill her reach: a short step aside, then the tiles around her are probed again.
+        private bool StepAside(string why)
+        {
+            if (++sidesteps > 4)
+            {
+                // Her eyes walked her here and nothing of it is in reach: they mistook something else for it, so the
+                // map finds this ore for the rest of the run.
+                if (arrivedByEyes == resource && !eyesWrong.Contains(resource))
+                {
+                    eyesWrong.Add(resource);
+                    sidesteps = 0;
+                    prospect = false;
+                    lastDistance = walks = blocked = 0;
+                    Log("eyes-wrong", new { resource, why });
+                    return true;
+                }
+                throw new InvalidOperationException(why + ", and four steps aside found none");
+            }
+            string way = new[] { "d", "s", "a", "w" }[(sidesteps - 1) % 4];
+            Log("issue", why + ". Step aside and probe again.");
+            MapKey(way, 700, "Step aside to free " + resource);
+            prospect = true;
+            return true;
+        }
+
+        private int sidesteps;
     }
 }

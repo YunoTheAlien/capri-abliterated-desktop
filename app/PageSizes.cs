@@ -23,14 +23,20 @@ namespace DesktopNeon
             Dictionary<string, float> sizes = PageSizesRead();
             float own, had;
             string key = GroupKey(mod, group);
-            if (sizes.TryGetValue(PageKey(mod, page), out own))
+            // The old House caption predates size groups. A first visit after the rename must still pick it up.
+            bool renamed = mod == "neoni" && group == "house" && page == "Neoni House";
+            string[] titles = renamed ? new[] { "Neoni", page } : new[] { page };
+            bool changed = false;
+            foreach (string title in titles)
             {
-                sizes.Remove(PageKey(mod, page));
+                if (!sizes.TryGetValue(PageKey(mod, title), out own)) continue;
+                sizes.Remove(PageKey(mod, title));
                 float merged = Math.Max(1f, Math.Min(3f, sizes.TryGetValue(key, out had) ? Math.Max(had, own) : own));
                 if (Math.Abs(merged - 1f) < 0.01f) sizes.Remove(key);
                 else sizes[key] = merged;
-                PageSizesWrite(sizes);
+                changed = true;
             }
+            if (changed) PageSizesWrite(sizes);
             return sizes.TryGetValue(key, out had) ? had : 1f;
         }
 

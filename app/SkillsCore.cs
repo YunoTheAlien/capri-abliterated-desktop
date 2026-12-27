@@ -742,6 +742,8 @@ namespace DesktopNeon
         internal readonly object Host;
         internal Func<bool> LessonReady;
         internal readonly Dictionary<string, object> Memo = new Dictionary<string, object>();
+        // What a host's hooks keep for this brain across ticks: where a label was last seen, her objectives.
+        internal readonly Dictionary<string, object> Kept = new Dictionary<string, object>();
         internal double Time;
         internal string State;
         private double stateAt, stateTimer, restarted = double.NaN;
@@ -752,6 +754,8 @@ namespace DesktopNeon
         private readonly Dictionary<long, double> timers = new Dictionary<long, double>();
         private bool started;
         private long seed;
+        // The states a higher one broke into, newest last: when it ends, the one it broke into goes on.
+        private readonly List<string> brokenInto = new List<string>();
         internal volatile bool Stopped;
         // Why the guard holds this graph, or null while it runs.
         internal string Paused;
@@ -939,6 +943,7 @@ namespace DesktopNeon
             List<SkillsPage> list = States();
             int at = list.FindIndex(page => page.Name == name), now = list.FindIndex(page => page.Name == State);
             if (at < 0 || now >= 0 && at > now) return false;
+            if (now >= 0 && at < now) { brokenInto.Remove(State); brokenInto.Add(State); }
             SwitchTo(list[at], timer);
             return true;
         }
@@ -969,7 +974,7 @@ namespace DesktopNeon
             {
                 string name = head != null && head.Set.TryGetValue("flag", out flag) ? SkillsData.Text(flag) : "";
                 object value;
-                if (stateTimer > 0 && Time - stateAt >= stateTimer || name.Length > 0 && !(Vars.TryGetValue(name, out value) && SkillsData.Truthy(value))) { SwitchTo(normal, 0); return; }
+                if (stateTimer > 0 && Time - stateAt >= stateTimer || name.Length > 0 && !(Vars.TryGetValue(name, out value) && SkillsData.Truthy(value))) { SwitchTo(HandBack(list, page) ?? normal, 0); return; }
             }
             // A loop starts again once its run has ended, at most once a tick.
             bool looping = head == null || !head.Set.TryGetValue("loop", out loop) || !(loop is bool) || (bool)loop;
@@ -978,6 +983,20 @@ namespace DesktopNeon
                 Start(page, head.Id, "", null, page.Name);
                 restarted = Time;
             }
+        }
+
+        // The state an ending interrupt broke into, when it is still below the one ending; else none.
+        private SkillsPage HandBack(List<SkillsPage> list, SkillsPage ending)
+        {
+            int from = list.IndexOf(ending);
+            while (brokenInto.Count > 0)
+            {
+                string name = brokenInto[brokenInto.Count - 1];
+                brokenInto.RemoveAt(brokenInto.Count - 1);
+                SkillsPage back = list.Find(p => p.Name == name);
+                if (back != null && list.IndexOf(back) > from) return back;
+            }
+            return null;
         }
 
         private void Fire(SkillsPage page, SkillsNode node, Dictionary<string, object> outs)

@@ -74,7 +74,8 @@ internal sealed class RiversideParts
 internal static class RiversideBoundary
 {
     static readonly string[] materials=BoundaryParts.Materials.Keys.Order(StringComparer.Ordinal).ToArray();
-    static readonly string[] metals=BoundaryParts.Metals.Keys.Order(StringComparer.Ordinal).ToArray();
+    // Append finishes so existing wire indices remain stable.
+    static readonly string[] metals=["copper","gold","iron","steel","diamond"];
     public const int Size=9;
     public static void Write(Span<byte> data,Cell cell,Boundary item){
         data[0]=(byte)(64+item.At.X-cell.X);

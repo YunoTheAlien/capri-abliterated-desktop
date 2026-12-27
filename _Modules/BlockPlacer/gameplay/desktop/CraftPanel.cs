@@ -36,7 +36,18 @@ public sealed partial class WorkshopWindow
             ActiveWork=work;SelectRecipe(work.Product);
             jobItem=work.Product;remaining=quantity=work.Count;chestsFirst=work.NearbyFirst;
             if(work.Choices!=null)foreach(var pair in work.Choices)selectedParts[pair.Key]=pair.Value;
-        }else SelectRecipe(Surface() switch{JoinerBench=>DecorOakBoards,Stonecutter=>DecorMasonry,MatterForge=>RunedPickHead,EtchingTank=>EtchedBoard,HandStone=>IronChisel,SolderBench=>MagiChip,Anvil or TripHammer=>IronGear,Oven=>Bread,Forge=>Walker.Held()==RawCopper?CopperIngot:ExplorerState.IsTongs(Walker.Held()) || Walker.Held()==Crucible?HotCrucible:IronIngot,Table=>Flagstone,Spot=>Walker.Supplies(Land).Ready(Hatchet)?Hatchet:Walker.Supplies(Land).Ready(Tile.Pick)?Tile.Pick:FlintAxeHead,_=>Spot});
+        }else SelectRecipe(Surface() switch{JoinerBench=>DecorOakBoards,Stonecutter=>DecorMasonry,MatterForge=>RunedPickHead,EtchingTank=>EtchedBoard,HandStone=>IronChisel,SolderBench=>MagiChip,Anvil or TripHammer=>IronGear,Oven=>Walker.Held() switch{
+            Bark or Retort=>SealingPitch,
+            var wood when Forest.Trunk(wood) || wood is Log or Birch or Starwood=>Charcoal,_=>Bread},
+        Forge=>Walker.Held() switch{
+            Retort or CoalPiece=>Coke,
+            RawCopper or CopperGrit=>CopperIngot,
+            RawGold or GoldGrit=>GoldIngot,
+            RawTin or TinGrit=>TinIngot,
+            RawZinc or ZincGrit=>ZincIngot,
+            RawSilver or SilverGrit=>SilverIngot,
+            RawNickel or NickelGrit=>NickelIngot,
+            _=>ExplorerState.IsTongs(Walker.Held()) || Walker.Held()==Crucible?HotCrucible:IronIngot},Table=>Flagstone,Spot=>Walker.Supplies(Land).Ready(Hatchet)?Hatchet:Walker.Supplies(Land).Ready(Tile.Pick)?Tile.Pick:FlintAxeHead,_=>Spot});
         if(work==null && !Walker.Creative)buildingProduct=ExplorerState.BuildingProducts(Surface()).FirstOrDefault();
         OpenPanel(PanelId.Craft);
     }
@@ -74,7 +85,7 @@ public sealed partial class WorkshopWindow
         _ when Forest.Trunk(t) || t is Log or Birch or Starwood=>"Fell a tree",LooseGravel=>"Break gravel",Snowball=>"Break snow",
         LooseBrick=>"Fire clay",Dirt=>"Dig soil",Clay=>"Riverbanks",Wheat=>"Wild wheat",
         Flower=>"Wildflowers",AnimalBone or RawMeat=>"Wildlife",Apple=>"Oak leaves",Mushroom=>"Mushroom patch",Berries=>"Berry bushes",Sand=>"Riverbanks",
-        RawIron or RawCopper or RawGold or CoalPiece=>"Mine ore",_=>""
+        RawIron or RawCopper or RawGold or CoalPiece or >=RawTin and <=RawNickel=>"Mine ore",_=>""
     };
     static (DockPanel,StackPanel) StationColumns(StackPanel body){
         var columns=TableLine(267,0);columns.Height=406;
@@ -241,6 +252,9 @@ public sealed partial class WorkshopWindow
         Refresh(false);FitPanel(body);
     }
     static string UseOf(Tile t)=>t switch{
+        Charcoal=>"4 firings each · Oven or forge",Coke=>"12 firings each · Oven or forge",
+        ChestTrolley=>"Lift and move a full chest",
+        Retort=>"Reuse for coke and sealing pitch",SealingPitch=>"Seal buckets and rain barrels",
         MatterChamber=>"Glass core for the matter spewer",MatterCharge=>"One pulse per charge",
         MatterSpewer=>"7 damage · Mines into pack · 1 charge",
         SweptGuard=>"Reduces blade wear",BraidedGrip=>"Faster strikes",HeavyPommel=>"+1 damage · Slower strikes",
@@ -273,7 +287,7 @@ public sealed partial class WorkshopWindow
         Spot=>"Shape stone and bind tools",Table=>"Dress stone and join timber",Tile.Pick=>"Mine rock and ore",
         Hatchet=>"Fell trees and split wood",Clippers=>"Collect plants intact",FlintAxeHead=>"Chip the axe edge",FlintPickHead=>"Chip the pick points",
         Tile.Chest=>"Store up to 12 stacks",Flagstone=>"Dressed paving stone",Clay=>"Bind loose bricks",
-        Oven=>"Bake food and fire bricks",Forge=>"Smelt ore and shape iron",Flour=>"Grind wheat for baking",
+        Oven=>"Bake food and fire bricks",Forge=>"Smelt ore and cast alloys",Flour=>"Grind wheat for baking",
         SoulCrystal=>"Capture small wildlife",BlueCrystal=>"Capture foxes and small wildlife",
         RadiantCrystal=>"Capture with the highest power",Pedestal=>"Display a tame as a hologram",
         Bone=>"Break down an animal bone",LooseBrick=>"Fired clay for brickwork",IronPick=>"Mine rock and ore faster",
@@ -286,6 +300,9 @@ public sealed partial class WorkshopWindow
         IronPickHead or CopperPickHead or SteelPickHead or RunedPickHead=>"Fit to a metal pick",
         IronAxeHead or SteelAxeHead or RunedAxeHead=>"Fit to a hatchet",
         IronIngot=>"Forge an iron pick head",CopperIngot=>"Shape copper roof tiles",GoldIngot=>"Refined gold",
+        TinIngot=>"Cast bronze",ZincIngot=>"Cast brass or nickel silver",SilverIngot=>"Cast electrum",NickelIngot=>"Cast cupronickel or nickel silver",
+        Brass=>"Shape a funnel",Bronze=>"Reinforce a hopper",Cupronickel=>"Line a train tank",Electrum=>"Make a soldering iron",
+        NickelSilver or RoseGold=>"Reinforce a gold rack",
         Stick=>"Make handles and frames",_ when ExplorerState.Nourishment(t)>0=>"Restores "+ExplorerState.Nourishment(t)+" hunger",
         _=>"Building material"
     };
@@ -322,12 +339,16 @@ public sealed partial class WorkshopWindow
             var cost=formula.Parts[i];
             int have=stock.Available(cost),bag=stock.Carried(cost),need=cost.Count*quantity;
             var kind=stock.First(cost);
-            string description=cost.Choices.Length>1 && GroupOf(product)!=4 && !ToolStats.Modular(product)?SlotTitle(cost.Choices[0]):Label(kind);
-            var row=RequiredRow(ItemArt(kind,33),description,$"Need {need}",have>=need);
+            string description=cost.Heat?"Fuel":cost.Choices.Length>1 && GroupOf(product)!=4 && !ToolStats.Modular(product)?SlotTitle(cost.Choices[0]):Label(kind);
+            var row=RequiredRow(ItemArt(kind,33),description,cost.Heat?$"Use {need}":$"Need {need}",have>=need);
             string source=have==0?WhereFound(kind):have==bag?$"{bag} in pack":$"{bag} pack · {have-bag} {(stock.CabinetCount>0?"stored":"chest")}";
             bool sub=ExplorerState.OfferedAt(surface,kind) && need>have && kind!=Stick;
             if(!sub && need>have && WhereFound(kind)=="" && ExplorerState.Recipes.TryGetValue(kind,out var origin))
                 source=(have>0?$"{have} · ":"")+StationName(origin.Station);
+            if(cost.Heat){
+                source=have==0?(cost.Choices.Contains(Planks)?"Use planks":"Use charcoal"):$"{have} firing{(have==1?"":"s")}";
+                sub=false;
+            }
             if(sub)source="Recipe  ›";
             var caption=Compact(source,13,sub?gold:muted);
             caption.HorizontalAlignment=HorizontalAlignment.Right;At(row,2,caption);
@@ -340,7 +361,8 @@ public sealed partial class WorkshopWindow
                 var line=Plate(row,1);
                 PartTarget(line,i);
                 if(showingParts && partExpanded && partIndex==i)line.BorderBrush=gold;
-                line.ToolTip=string.Join(" or ",cost.Choices.Select(Label));
+                line.ToolTip=cost.Heat?string.Join(" · ",cost.Choices.Select(t=>$"{Label(t)} ×{Fuel.Value(t)}"))+
+                    "\nUnused fuel returns to your pack.":string.Join(" or ",cost.Choices.Select(Label));
                 parts.Children.Add(line);
             }
         }

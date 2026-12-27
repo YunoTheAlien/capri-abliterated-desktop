@@ -42,7 +42,7 @@ public sealed partial class Valley
         "Laura","Lee","Lex","Lucy","Luna","Ren","Sophie","Vas"];
     static readonly string[] Family=["Alder","Brooks","Moss","Hollow","Cedar","Stone","Bell","Hale"];
     public bool Recruit(VillageLot lot,Tenant candidate){
-        if(lot.Phase!=BuildPhase.Open || lot.Staff.Count>=2 || !VillagePlan.ValidTenant(candidate) ||
+        if(lot.Phase!=BuildPhase.Open || lot.Staff.Count>=lot.Parcel.Capacity || !VillagePlan.ValidTenant(candidate) ||
             Warded(lot.Front,2,candidate.Look+1) || lots.Any(l=>l.Staff.Any(t=>t.Identity==candidate.Identity)))return false;
         if(ResidentsAndFormer().Any(t=>t.Identity!=candidate.Identity &&
             (candidate.Named && t.Named?t.Look%16==candidate.Look%16:t.Look==candidate.Look)))return false;
@@ -57,7 +57,7 @@ public sealed partial class Valley
         for(int index=0;index<lots.Count;index++){
             var centre=lots[index];
             if(only!=null && centre!=only || scheduled && !centre.Awake)continue;
-            changed|=ImproveHome(centre,ms,players);
+            changed|=ImproveBuilding(centre,ms,players);
             if(!centre.Grow || centre.Phase!=BuildPhase.Open || centre.Staff.Count==0 || centre.Staff[0].Call!=null || Sheltering(centre))continue;
             int builder=centre.Staff[0].Look+1;
             if(Warded(centre.Front,1,builder))continue;
@@ -112,11 +112,12 @@ public sealed partial class Valley
         });
         var next=new Parcel{Design=design,Style=VillageStyle(VillageOf(centre))};
         var plan=next.Plan;
-        int side=Math.Max(15,centre.Parcel.Plan.Radius+plan.Radius+2);
-        int back=Math.Max(15,centre.Parcel.Plan.Depth+2),ahead=Math.Max(15,plan.Depth+2);
+        // Keep two whole street cells between the final lot boundaries.
+        int side=Math.Max(15,centre.Parcel.Plan.Radius+plan.Radius+3);
+        int back=Math.Max(15,centre.Parcel.Plan.Depth+3),ahead=Math.Max(15,plan.Depth+3);
         if(district){
             side=Math.Max(25,side);
-            ahead=back=27;
+            ahead=back=Math.Max(27,Math.Max(ahead,back));
         }
         Cell[] sites=[new(side,0,0),new(-side,0,0),new(0,0,-back),new(side,0,-back),new(-side,0,-back),
             new(0,0,ahead),new(side,0,ahead),new(-side,0,ahead)];
@@ -126,6 +127,8 @@ public sealed partial class Valley
         }))).ToArray();
         foreach(var d in sites){
             var front=centre.Front+d;
+            if(lots.Any(other=>Math.Abs(other.Front.X-front.X)<=other.Parcel.Plan.Radius+plan.Radius+2 &&
+                front.Z>=other.Front.Z-other.Parcel.Plan.Depth-2 && other.Front.Z>=front.Z-plan.Depth-2))continue;
             if(district && !InRange(centre.Front,front,40))continue;
             if(wards.Count!=0 && Ground(front,plan).Any(c=>Warded(c+new Cell(0,-1,0),plan.Height+1,builder)))continue;
             if(waterfront && !Enumerable.Range(-plan.Radius,2*plan.Radius+1)

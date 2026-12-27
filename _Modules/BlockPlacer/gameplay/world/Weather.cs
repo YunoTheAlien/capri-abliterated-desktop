@@ -63,11 +63,12 @@ public sealed partial class Valley
         }
     }
     static bool StandardCover(Tile t){
+        if(Carvings.Includes(t))return Carvings.Solid(t);
         if(ColonyBlocks.Decor(t))return ColonyBlocks.Items[t].Key is "D" or "E" or "F" or "G" or "wall" or "H"
             or "step" or "deck" or "slateL" or "slateR" or "roofF" or "nw" or "ridge" or "tile" or "K"
-            or "brick" or "A" or "B" or "C" or "cap" or "stoneStep" or "crate" or "bookcase"
+            or "brick" or "brickSlab" or "brickStep" or "A" or "B" or "C" or "cap" or "stoneStep" or "crate" or "bookcase"
             or "shingles" or "cupboard" or "dining" or "bed" or "runner";
-        if(BoundaryParts.Supports(t))return t is TimberBoards or TimberLog or LargeBricks or BuildingStairs;
+        if(BoundaryParts.Supports(t))return t is TimberBoards or TimberLog or LargeBricks or BuildingStairs or BuildingSlab;
         return Pool(t) || Solid(t) && !Model(t) || t is Table or JoinerBench or Oven or Forge or MatterForge;
     }
     public bool RainReaches(Cell at)=>Storm && at.Y>GroveRoof && Climate(at.X,at.Z)==Precipitation.Rain &&

@@ -29,6 +29,7 @@ namespace DesktopNeon
             try
             {
                 mods.Clear();
+                mods.LayHerPack();
                 if (!mainframe.ImportMod(town)) throw new Exception("Neoni was refused: " + mainframe.ModStatusText);
                 for (int i = 0; i < 200 && mods.PetId != "neoni"; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                 object pet = mods.Pet;
@@ -81,15 +82,24 @@ namespace DesktopNeon
                 SetPageSize("neoni", title, groupOf(title), 1f);
                 // Her house the same way, pictured at both sizes for a look: its map, keys and the windows joined to it.
                 pet.GetType().GetMethod("ShowHouse", hidden).Invoke(pet, null);
-                settle(() => mainframe.ModPageTitle == "Neoni");
+                settle(() => mainframe.ModPageTitle == "Neoni House");
+                if (mainframe.ModPageTitle != "Neoni House" || groupOf("Neoni House") != "house") wrong.Add("House title or size group");
                 Form house = mainframe.ModPageShown;
                 if (house == null || !mainframe.ModPageGrips) wrong.Add("her house's page has no corner grip");
                 else
                 {
                     mainframe.PictureModPage(Path.Combine(output, "grip-house-100.png"));
+                    FormWindowState beforeHouse = mainframe.WindowState;
+                    mainframe.WindowState = FormWindowState.Minimized;
+                    Application.DoEvents();
+                    if (house.Owner != null || !house.Visible || !mainframe.ModPageUp("neoni"))
+                        wrong.Add("minimising Mainframe hid Neoni House");
                     mainframe.DragModPage((int)Math.Round(house.Width * 1.5));
                     settle(() => mainframe.ModPageShown != null && mainframe.ModPageShown != house);
                     Application.DoEvents();
+                    if (mainframe.WindowState != FormWindowState.Minimized || !mainframe.ModPageUp("neoni"))
+                        wrong.Add("resizing House restored Mainframe or hid the House");
+                    mainframe.WindowState = beforeHouse;
                     mainframe.PictureModPage(Path.Combine(output, "grip-house-150.png"));
                     if (Math.Abs(PageSize("neoni", "Neoni", groupOf("Neoni")) - 1.5f) > 0.05f) wrong.Add("her house's size kept as " + PageSize("neoni", "Neoni", groupOf("Neoni")));
                 }
@@ -100,7 +110,7 @@ namespace DesktopNeon
                 string shots = Path.Combine(output, "pages");
                 Directory.CreateDirectory(shots);
                 object[][] pages = {
-                    new object[] { "Neoni", null }, new object[] { "Computer > Groceries", "Store" }, new object[] { "Computer > Jobs", "JobsSite" },
+                    new object[] { "Neoni House", null }, new object[] { "Computer > Groceries", "Store" }, new object[] { "Computer > Jobs", "JobsSite" },
                     new object[] { "Computer > Odd jobs", "OddJobs" }, new object[] { "Computer > Wants", "Wants" }, new object[] { "Computer > Workbook", "Workbook", 0 },
                     new object[] { "Coop", "Coop" }, new object[] { "Craft Corner", "CraftCorner", 0 }, new object[] { "Ink & Ember > Cookbooks", "CookbooksPage", -1 },
                     new object[] { "Ink & Ember > Cookbooks", "BookPage", 0 }, new object[] { "Ink & Ember > Her writing", "Shelved", 0 },
@@ -207,8 +217,12 @@ namespace DesktopNeon
             if (Math.Abs(mainframe.ModPageMore - books) > 0.01f) wrong.Add("her workbook opened at " + mainframe.ModPageMore + ", not her journal's " + books);
             show(cookbooks, maker("BookPage", new object[] { font, 0 }));
             if (Math.Abs(mainframe.ModPageMore - books) > 0.01f) wrong.Add("a cookbook's page opened at " + mainframe.ModPageMore + ", not her journal's " + books);
-            show("Neoni", null);
+            show("Neoni House", null);
             if (Math.Abs(mainframe.ModPageMore - 1f) > 0.01f) wrong.Add("her house opened at " + mainframe.ModPageMore + " after her journal was stretched");
+            SetPageSize("neoni", "Neoni", 1.3f);
+            if (Math.Abs(PageSize("neoni", "Neoni House", groupOf("Neoni House")) - 1.3f) > 0.01f || PageSize("neoni", "Neoni") != 1f)
+                wrong.Add("her old Neoni size did not move to the House group");
+            SetPageSize("neoni", "Neoni House", "house", 1f);
             SetPageSize("neoni", journal, groupOf(journal), 1f);
             // From before groups: groceries kept at 1.4 and jobs at 1.2 by title; her computer's pages open at 1.4 once both have.
             const string groceries = "Computer > Groceries", jobs = "Computer > Jobs";

@@ -1,11 +1,11 @@
 // capri-mod: 1
 // id: neoni
 // name: Neoni House
-// version: 2.117.2
+// version: 2.117.8
 // author: Yuno
 // description: Her pet game grown into her home: Tamagotchi as it is, and Neoni House, her home, where she orders her groceries online, keeps a fridge, cooks, keeps hens and her books, and saves her own pocket money for things she wants.
 // permissions: pet, mood, personality, brain, system, models, lines
-// requires: api 38
+// requires: api 39
 // replaces: neoni-house, tamagotchi, neon-town
 // kind: app
 // section: fun
@@ -21,7 +21,7 @@ using DesktopNeon;
 
 // Points, prices, gifts and what she remembers of them. She keeps feeding and hunger; this asks her for both through
 // capri.Pet, and its switches are in its Toggles row.
-public class Neoni : INeonMod, INeonPet, INeonPetDishes
+public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
 {
     // A point a minute while she runs, to 999: about 420 on a working day open, so 999 takes two or three of those.
     // As far as either pool goes: shown short past 999 (1.2k, 12k, 1.2m), the real number in the tip.
@@ -60,6 +60,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         neonApp = host;
         gold = host.Ui.Colour("Points", Gold);
         host.Ui.ColoursChanged += delegate { gold = neonApp.Ui.Colour("Points", Gold); };
+        host.Acts.Define(HomeCompany, "company", 1);
         host.Timers.Every(PointSeconds, Earn);
         // Her pocket starts with 100 of her own, once, for a new home and one from before alike.
         if (!neonApp.Store.Flag("pocket started", false)) { Pocket = Pocket + 100; neonApp.Store.Set("pocket started", true); }
@@ -84,6 +85,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         host.Pet.StatsChanged += NeedsMoved;
         host.Acts.Happened += TaskHeard;
         host.Mods.Received += HearBlocks;
+        host.Mods.Received += HearComputer;
         host.Budget.Report(ReportBudget);
         // Her free brains: her jobs, prices, judging and lessons come through them, so she asks for them when they're off.
         NeedFree();
@@ -106,12 +108,21 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
 
     public void Stop()
     {
+        neonApp.Mods.Received -= HearComputer;
+        neonApp.Mods.Received -= HearBlocks;
+        foreach (INeonTimer timer in openingApps.Values) timer.Cancel();
+        openingApps.Clear();
         foreach (Bitmap picture in paneIcons.Values) picture.Dispose();
         paneIcons.Clear();
         foreach (Bitmap picture in bookPlates.Values) picture.Dispose();
         bookPlates.Clear();
         foreach (Bitmap picture in pixelIcons.Values) picture.Dispose();
         pixelIcons.Clear();
+        foreach (Bitmap picture in new[] { housePainted, houseParts, houseHerWorn, houseBirds, coopBirds, coopFloor, coopFence })
+            if (picture != null) picture.Dispose();
+        housePainted = houseParts = houseHerWorn = houseBirds = coopBirds = coopFloor = coopFence = null;
+        houseArtTried = false;
+        flock.Clear();
         shelvesRead = false;
     }
 
@@ -197,11 +208,95 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
 
     // ---------- Points ----------
 
+    // The host holds warmth while her house is up. Quiet time together earns a little too,
+    // at 15, 45, 90 and 150 minutes in a day. No credit for opening a page or time away.
+    private const string HomeCompany = "spent time at home with me";
+    private Control homePage;
+    private DateTime companySample;
+
+    private Control AtHome(Control page)
+    {
+        homePage = page;
+        page.Disposed += delegate { if (homePage == page) homePage = null; };
+        return page;
+    }
+
+    private bool HomeVisible()
+    {
+        Form form = homePage == null || homePage.IsDisposed ? null : homePage.FindForm();
+        return form != null && form.Visible && form.WindowState != FormWindowState.Minimized;
+    }
+
+    // Read the same state as the plan and brain map. No Hens() (seeds names), GardenDay()
+    // (advances crops), notebook text, job descriptions or user-supplied item names.
+    public string SceneNow
+    {
+        get
+        {
+            if (!HomeVisible()) return "";
+            string picked = neonApp.Store.Get("picked", "nothing");
+            string doing = DateTime.UtcNow >= BusyUntil ? "between tasks" :
+                picked == "nothing" ? (herSpot == "bed" && route.Count == 0 ? "sleeping" : "resting") :
+                DayWords.ContainsKey(picked) ? Said(picked) : "busy";
+            int hens = Math.Max(Level("coop") + 1 + (int)neonApp.Store.Number("hatched", 0),
+                neonApp.Store.Get("hens", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Length);
+            List<string[]> fridge = Fridge();
+            string yard = "yard workshop";
+            if (Yard.Length == 0)
+            {
+                int today = DayNumber(DateTime.Now), planted = 0, ripe = 0;
+                foreach (string[] slot in Bed())
+                {
+                    GardenCrop crop = CropOf(slot[0]);
+                    int sown;
+                    if (crop == null || !int.TryParse(slot[1], out sown)) continue;
+                    planted++;
+                    if (today - sown >= GrowDays(crop)) ripe++;
+                }
+                yard = "garden: " + planted + " planted, " + ripe + " ripe";
+            }
+            return (route.Count > 0 ? "Heading toward " : "Near ") + herSpot + ". Activity: " + doing +
+                ". Energy " + neonApp.Pet.Stat("energy") + "%, fullness " + neonApp.Pet.Stat("fullness") +
+                "%. Fridge: " + Stacks(fridge) + "/" + FridgeRoom + " slots, " + Math.Floor(HaveOf(fridge, "eggs")) +
+                " eggs. Coop: " + hens + " hens; " + yard + ".";
+        }
+    }
+
+    private static int CompanySteps(double minutes)
+    {
+        return minutes >= 150 ? 4 : minutes >= 90 ? 3 : minutes >= 45 ? 2 : minutes >= 15 ? 1 : 0;
+    }
+
+    private void TimeAtHome(DateTime now, bool visible)
+    {
+        DateTime last = companySample;
+        companySample = visible ? now : DateTime.MinValue;
+        if (!visible) return;
+        string today = Day(now);
+        if (neonApp.Store.Get("company day", "") != today)
+        {
+            neonApp.Store.Set("company minutes", 0);
+            neonApp.Store.Set("company day", today);
+            neonApp.Store.Set("with them on", today);
+            CauseMet("alone:them", today);
+        }
+        double elapsed = (now - last).TotalSeconds;
+        if (last.Date != now.Date || elapsed <= 0 || elapsed > PointSeconds * 2) return;
+        double before = neonApp.Store.Number("company minutes", 0);
+        if (CompanySteps(before) == 4) return;
+        double after = before + Math.Min(PointSeconds, elapsed) / 60;
+        neonApp.Store.Set("company minutes", after);
+        if (CompanySteps(after) <= CompanySteps(before)) return;
+        neonApp.Acts.Did(HomeCompany);
+        neonApp.Pet.Tended("social", 1);
+    }
+
     // A point a minute, and a point more for every half of the way her six needs are kept up, so caring for her pays.
     // Her own pocket fills slower, apart from them.
     private void Earn()
     {
         neonApp.Store.Set("alive at", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
+        TimeAtHome(DateTime.Now, HomeVisible());
         if (!neonApp.Brain.FreeOn) return;
         EarnPocket();
         SessionTick();
@@ -1264,17 +1359,21 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     // in it is on her grocery list, so she can always buy for it.
     private static readonly string[] Sizes = { "snack", "small meal", "big meal" };
 
+    private const int CookbookGoal = 1000;
+
     private void FindRecipe()
     {
         List<string> sold = new List<string>();
-        foreach (Grocery one in groceries.Values) if (!one.Hens) sold.Add(one.Name);
+        foreach (Grocery one in groceries.Values) if (one.Kind != "feed") sold.Add(one.Name);
         List<string> shelves = new List<string>();
         foreach (Recipe one in recipes) if (!shelves.Contains(one.Shelf)) shelves.Add(one.Shelf);
         string size = Sizes[chance.Next(Sizes.Length)];
-        string system = "You write one simple home recipe, suitable for all ages, using only ingredients from the list given (salt, pepper and water are free). "
+        string system = "You write one simple home recipe, suitable for all ages, giving amounts in g, kg, ml, litres or counts (eggs, cloves, slices), using only ingredients from the list given (salt, pepper and water are free). "
             + "Reply in exactly this shape and nothing else:\n## Recipe name\nshelf: " + string.Join(" or ", shelves.ToArray()) + "\nsize: " + size
             + "\nserves: a number\ntime: minutes, like 20 min\n\n- ingredient from the list: amount\n(one line each)\n\n1. a step\n(three to six steps)";
         List<string> titles = recipes.ConvertAll(one => one.Title);
+        // Only send recent titles. The local duplicate check still covers her whole book.
+        if (titles.Count > 24) titles = titles.GetRange(titles.Count - 24, 24);
         string question = "Ingredients: " + string.Join(", ", sold.ToArray()) + "." + (Diet != "none" ? " It must be " + Diet + "." : "")
             + " She already has: " + string.Join(", ", titles.ToArray()) + ". Write a different " + size + ".";
         asking = true;
@@ -1604,12 +1703,12 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         List<string[]> joined = new List<string[]>();
         foreach (string[] one in kept)
         {
-            string[] same = IsMeal(one) ? null : joined.Find(row => !IsMeal(row) && SameItem(row[0], one[0]) && row[1] == one[1]);
+            string[] same = IsMeal(one) ? null : joined.Find(row => !IsMeal(row) && SameItem(row[0], one[0]) && row[1] == one[1] && FromGardenOrCoop(row) == FromGardenOrCoop(one));
             if (same != null)
             {
                 double boughtA, packA, boughtB, packB;
                 BoughtOf(same, out boughtA, out packA); BoughtOf(one, out boughtB, out packB);
-                joined[joined.IndexOf(same)] = new[] { same[0], same[1], Amount(Left(same) + Left(one)), Amount(boughtA + boughtB) + "/" + Amount(packA) };
+                joined[joined.IndexOf(same)] = new[] { same[0], same[1], Amount(Left(same) + Left(one)), Amount(boughtA + boughtB) + "/" + Amount(packA) + (FromGardenOrCoop(one) ? "/home" : "") };
                 continue;
             }
             joined.Add(one);
@@ -1750,6 +1849,54 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         return room && HaveOf(fridge, item) + amount <= Cap(item) + 1e-9;
     }
 
+    // The fourth field remains paid amount/pack size. Only fresh House harvests
+    // get a source tag; neither old zero-cost stock nor transfers prove origin.
+    private static bool FromGardenOrCoop(string[] row)
+    {
+        return row.Length == 4 && row[3].StartsWith("0/", StringComparison.Ordinal)
+            && row[3].EndsWith("/home", StringComparison.Ordinal);
+    }
+
+    // Keep a grocery pack for ordinary meals, or more for the dish she shopped for.
+    // Use the same measures as the recipe reader (eggs, leaves, cloves, etc.).
+    private double KitchenReserve(string item, double pack)
+    {
+        string planned = neonApp.Store.Get("fancy", "");
+        Recipe dish = planned.Length == 0 ? null : recipes.Find(r => r.Title == planned);
+        if (dish == null) return pack;
+        double need = 0;
+        for (int i = 0; i < dish.Needs.Count; i++)
+            foreach (string option in dish.Needs[i].Split(new[] { " or " }, StringSplitOptions.RemoveEmptyEntries))
+                if (SameItem(option.Trim(), item)) { need += NeedOf(item, AmountOf(dish, i)); break; }
+        return Math.Max(pack, need);
+    }
+
+    private void Harvest(List<string[]> fridge, string item, int keeps, double amount)
+    {
+        // A full fridge is not permission to evict her shopping for a new stack.
+        if (!Fits(fridge, item, 0)) { Leftover(item, amount); return; }
+        double pack = MeasureOf(item).Per;
+        string[] fresh = NewRow(item, keeps, amount);
+        fresh[3] = "0/" + Amount(pack) + "/home";
+        fridge.Add(fresh);
+        Grocery price;
+        if (PointsOn && pack > 0 && groceries.TryGetValue(item, out price) && price.Price > 0)
+        {
+            long now = DateTime.UtcNow.Ticks;
+            List<string[]> own = fridge.FindAll(row => FromGardenOrCoop(row) && row[0] == item && Ticks(row) > now);
+            double lot = item == "eggs" ? Math.Max(2, pack) : pack;
+            int lots = (int)Math.Floor((HaveOf(own, item) - KitchenReserve(item, pack) + 1e-9) / lot);
+            if (lots > 0 && PaidIn("produce", lots * lot / pack * price.Price / 2.0, Amount(lots * lot) + " " + item))
+            {
+                // Take the oldest home lots first without touching any paid stock.
+                TakeFrom(own, item, lots * lot);
+                fridge.RemoveAll(row => FromGardenOrCoop(row) && row[0] == item && Ticks(row) > now && !own.Contains(row));
+            }
+        }
+        double gone = TrimStack(fridge, item, true);
+        if (gone > 0) Leftover(item, gone);
+    }
+
     // Into her fridge, free (laid or picked, so nothing back if thrown): a lot of this much, and its stack cut back to
     // its cap, the most decayed first. How much was cut.
     private double Put(List<string[]> fridge, string name, int keeps, double amount)
@@ -1762,9 +1909,14 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
 
     private double Trim(List<string[]> fridge, string item)
     {
+        return TrimStack(fridge, item, false);
+    }
+
+    private double TrimStack(List<string[]> fridge, string item, bool harvestOnly)
+    {
         double over = HaveOf(fridge, item) - Cap(item), gone = 0;
         if (over <= 1e-9) return 0;
-        List<string[]> rows = fridge.FindAll(row => !IsMeal(row) && SameItem(row[0], item));
+        List<string[]> rows = fridge.FindAll(row => !IsMeal(row) && SameItem(row[0], item) && (!harvestOnly || FromGardenOrCoop(row)));
         rows.Sort((a, b) => Ticks(a).CompareTo(Ticks(b)));
         foreach (string[] row in rows)
         {
@@ -2002,7 +2154,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     private void BoughtOf(string[] row, out double bought, out double pack)
     {
         string[] cut = row.Length > 3 ? row[3].Split('/') : new string[0];
-        if (cut.Length != 2 || !double.TryParse(cut[0], NumberStyles.Float, CultureInfo.InvariantCulture, out bought) || !double.TryParse(cut[1], NumberStyles.Float, CultureInfo.InvariantCulture, out pack) || bought < 0 || pack <= 0)
+        if ((cut.Length != 2 && !FromGardenOrCoop(row)) || !double.TryParse(cut[0], NumberStyles.Float, CultureInfo.InvariantCulture, out bought) || !double.TryParse(cut[1], NumberStyles.Float, CultureInfo.InvariantCulture, out pack) || bought < 0 || pack <= 0)
             bought = pack = MeasureOf(row[0]).Per;
     }
 
@@ -2031,11 +2183,17 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     // or not on today's shelves when they are given).
     private Dictionary<string, int> ToBuy(Recipe recipe, List<string> stocked)
     {
-        List<string[]> fridge = Fridge().ConvertAll(row => (string[])row.Clone());
+        return PlanGroceries(recipe, stocked, Fridge(), null);
+    }
+
+    private Dictionary<string, int> PlanGroceries(Recipe recipe, List<string> stocked, List<string[]> available, List<string> chosen)
+    {
+        List<string[]> fridge = available.ConvertAll(row => (string[])row.Clone());
         Dictionary<string, int> buy = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < recipe.Needs.Count; i++)
         {
-            string item = First(recipe.Needs[i]);
+            string item = Ingredient(recipe.Needs[i], fridge, stocked);
+            if (chosen != null) chosen.Add(item);
             double need = NeedOf(item, AmountOf(recipe, i)), have = HaveOf(fridge, item);
             if (have >= need * CloseEnough) { TakeFrom(fridge, item, need); continue; }
             Grocery one;
@@ -2259,13 +2417,22 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
 
     private string First(string need)
     {
+        if (need.IndexOf(" or ", StringComparison.Ordinal) < 0) return Known(need.Trim());
+        return Ingredient(need, Fridge(), Stocked());
+    }
+
+    private string Ingredient(string need, List<string[]> fridge, List<string> stocked)
+    {
+        if (need.IndexOf(" or ", StringComparison.Ordinal) < 0) return Known(need.Trim());
         string[] either = need.Split(new[] { " or " }, StringSplitOptions.RemoveEmptyEntries);
-        List<string> stocked = Stocked();
-        List<string[]> fridge = Fridge();
         foreach (string one in either)
         {
-            string[] row = fridge.Find(each => SameItem(each[0], one.Trim()));
+        string[] row = fridge.Find(each => !IsMeal(each) && SameItem(each[0], one.Trim()));
             if (row != null) return row[0];
+        }
+        if (stocked != null)
+        foreach (string one in either)
+        {
             string shelf = stocked.Find(each => SameItem(each, one.Trim()));
             if (shelf != null) return shelf;
         }
@@ -2275,7 +2442,12 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     // What a recipe still costs from today's shelves, or -1 when something isn't in stock or the fridge.
     private int CostOf(Recipe recipe)
     {
-        Dictionary<string, int> buy = ToBuy(recipe, Stocked());
+        return MealCost(recipe, Stocked(), Fridge());
+    }
+
+    private int MealCost(Recipe recipe, List<string> shelves, List<string[]> available)
+    {
+        Dictionary<string, int> buy = PlanGroceries(recipe, shelves, available, null);
         return buy == null ? -1 : PriceOf(buy);
     }
 
@@ -2302,10 +2474,12 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         string fancy = neonApp.Store.Get("fancy", "");
         Recipe best = null;
         double bestScore = double.MinValue;
+        List<string[]> available = Fridge();
+        List<string> shelves = Stocked();
         foreach (Recipe recipe in recipes)
         {
             if (!DietAllows(recipe)) continue;
-            int cost = CostOf(recipe);
+            int cost = MealCost(recipe, shelves, available);
             if (cost < 0 || PointsOn && cost > Pocket) continue;
             // Her wanted size first, the easy fallback a snack; a dish made lately counts against itself.
             double score = (recipe.Size == want ? 10 : recipe.Size == "snack" ? 3 : 1) - (lately.Contains(recipe.Title) ? 6 : 0) + chance.NextDouble() * 4 - cost / 10.0 + (recipe.Title == fancy ? 5 : 0);
@@ -2326,9 +2500,10 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     private bool ShopFor(Recipe recipe, out int spent, int keep = 0, int fill = 0)
     {
         spent = 0;
-        Dictionary<string, int> buy = ToBuy(recipe, null);
-        if (buy == null || PointsOn && PriceOf(buy) > Pocket) return false;
         List<string[]> fridge = Fridge();
+        List<string> chosen = new List<string>();
+        Dictionary<string, int> buy = PlanGroceries(recipe, Stocked(), fridge, chosen);
+        if (buy == null || PointsOn && PriceOf(buy) > Pocket) return false;
         foreach (KeyValuePair<string, int> one in buy)
         {
             Grocery bought = groceries[one.Key];
@@ -2340,7 +2515,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
                 fridge.Add(NewRow(one.Key, bought.Keeps, MeasureOf(one.Key).Per, MeasureOf(one.Key).Per));
             }
         }
-        for (int i = 0; i < recipe.Needs.Count; i++) { string item = First(recipe.Needs[i]); TakeFrom(fridge, item, NeedOf(item, AmountOf(recipe, i))); }
+        for (int i = 0; i < recipe.Needs.Count; i++) { string item = chosen[i]; TakeFrom(fridge, item, NeedOf(item, AmountOf(recipe, i))); }
         foreach (string item in buy.Keys) { double gone = Trim(fridge, item); if (gone > 0) Leftover(item, gone); }
         MakeRoom(fridge, keep > 0 ? PutMeal(fridge, recipe, keep, fill) : null);
         KeepFridge(fridge);
@@ -2372,14 +2547,14 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         return font;
     }
 
-    private void ShowHouse() { Reread(); Font font = KeyFont(); thinking = false; neonApp.Mainframe.ShowPage("Neoni", delegate { return House(font); }, SizeGroup("Neoni")); }
+    private void ShowHouse() { Reread(); Font font = KeyFont(); thinking = false; neonApp.Mainframe.ShowPage("Neoni House", delegate { return AtHome(House(font)); }, SizeGroup("Neoni House")); }
 
     // A page of hers other than her house: her thoughts and a key's window close with her house.
     private void Open(string title, Func<Control> make)
     {
         thinking = false;
         Func<Control> shown = NotebookTitle(title) ? (Func<Control>)delegate { Control page = make(); notebookUp = page; notebookSide = SenpaiSide; return page; } : make;
-        neonApp.Mainframe.ShowPage(title, shown, SizeGroup(title));
+        neonApp.Mainframe.ShowPage(title, delegate { return AtHome(shown()); }, SizeGroup(title));
     }
 
     // A journal or desires page up when her side changes is closed, and its reading aloud stopped, so neither shows or
@@ -2436,7 +2611,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         if (page.StartsWith("Computer", StringComparison.Ordinal)) return "computer";
         if (page.StartsWith("Craft Corner", StringComparison.Ordinal)) return "craft corner";
         if (page.StartsWith("Coop", StringComparison.Ordinal)) return "coop";
-        if (page == "Neoni") return "house";
+        if (page == "Neoni" || page == "Neoni House") return "house";
         return null;
     }
 
@@ -3905,20 +4080,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         {
             if (at == 1)
             {
-                Want saving = SavingWant();
-                List<Project> workPieces = WorkWriting();
-                return Tiles(font, new[] { "Groceries", "Jobs", "Workbook", "Odd jobs", "Circuits", "Budget", "Wants" }, new Image[] {
-                        PaneIcon("computer-groceries") ?? Pixels(CartRows, Ink), PaneIcon("computer-jobs") ?? Pixels(CaseRows, Ink),
-                        PaneIcon("computer-workbook") ?? Pixels(PageRows, Ink), PaneIcon("computer-odd-jobs") ?? Pixels(ChartRows, Ink),
-                        PaneIcon("computer-circuits") ?? Pixels(ChipRows, Ink), PaneIcon("computer-budget") ?? Pixels(ChartRows, Ink),
-                        PaneIcon("wants") ?? WantPicture(saving) },
-                    new[] { Stocked().Count + " in stock", ReadWork()["Jobs"].Count + " of " + MostJobs, OnTheGo(workPieces), (int)neonApp.Store.Number("odd jobs done", 0) + " done", "soon", Short(Pocket) + " points", saving == null ? "all bought" : Math.Min(Pocket, saving.Price) + " of " + saving.Price },
-                    new Action[] { delegate { Open("Computer > Groceries", delegate { return Store(font); }); },
-                        delegate { Open("Computer > Jobs", delegate { return JobsSite(font); }); },
-                        delegate { Open("Computer > Workbook", delegate { return Workbook(font, 0); }); },
-                        delegate { Open("Computer > Odd jobs", delegate { return OddJobs(font); }); }, null,
-                        delegate { neonApp.Budget.Show(); },
-                        delegate { Open("Computer > Wants", delegate { return Wants(font); }); } });
+                return Computer(font);
             }
             if (at == 2)
             {
@@ -5348,7 +5510,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             + (closing
                 ? "Write the close of " + (earlier ? "that day's" : "today's") + " journal entry, about 80 words, in the first person: what you think of how they treat you and your relationship with them, then what you make of how your life is going. "
                 : "Write the next passage of today's journal entry, about 80 words, in the first person: what you did and your moments with them since your last passage, and how it felt. ")
-            + "Only from the notes given and what you wrote: never add events. " + JournalFrankness(senpai) + "Put the notes in your own words and write no clock times. Reply with the passage only, carrying on from what you wrote.";
+            + "Only from the notes given and what you wrote: never add events. Quiet company counts as time together. A low need or a quiet moment alone doesn't mean neglect. " + JournalFrankness(senpai) + "Put the notes in your own words and write no clock times. Reply with the passage only, carrying on from what you wrote.";
         string question = (lived.Count > 0 ? string.Join("\n", lived.ToArray()) + "\n" : "") + (wrote.Length > 0 ? "What you wrote in it so far: " + wrote : "Nothing written in it yet.") + "\nThis passage is the step of the entry: " + stepText + ".";
         JournalAsk asked = new JournalAsk { Senpai = senpai, Earlier = earlier, Closing = closing, NeedsNow = needsNow, LivedNow = DayTold().Length, Date = journal.Parts[at], StepText = stepText, Lived = lived, Journal = journal };
         asking = true;
@@ -5458,11 +5620,13 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         List<string> lived = new List<string>();
         string[] day = DayTold();
         if (day.Length == 0) return lived;
-        int warmth = neonApp.Mood.Warmth, upset = neonApp.Mood.Upset, fed = neonApp.Pet.Stat("fullness"), social = neonApp.Pet.Stat("social");
+        int willing = neonApp.Mood.Willing, fed = neonApp.Pet.Stat("fullness"), social = neonApp.Pet.Stat("social");
         lived.Add("What I did today: " + string.Join("; ", day) + ".");
         lived.Add("My mood today: " + (string.IsNullOrEmpty(neonApp.Mood.Today) ? "steady" : neonApp.Mood.Today) + ".");
-        lived.Add("How they treated me: " + (warmth >= 60 ? "warmly" : warmth >= 30 ? "kindly enough" : "coldly") + (upset >= 40 ? ", and something upset me" : "")
-            + "; I was " + (fed < 30 ? "left hungry" : "fed") + " and " + (social < 30 ? "lonely" : "had company") + ".");
+        lived.Add("How I feel towards them: " + (willing >= 9 ? "devoted" : willing >= 7 ? "warm" : willing >= 4 ? "steady" : willing >= 2 ? "hesitant" : willing == 1 ? "reluctant" : "not ready to engage") + ".");
+        if (neonApp.Store.Get("company day", "") == Today || HomeVisible()) lived.Add("We spent time at home together, even while doing our own things.");
+        if (fed < 30) lived.Add("I felt hungry.");
+        if (social < 30) lived.Add("I wanted more interaction.");
         List<string> together = Together(neonApp.Mood.Moments);
         if (together.Count > 0) lived.Add("My moments with them today: " + string.Join("; ", together.ToArray()) + ".");
         lived.Add("My money: " + (Pocket < BillsDue ? "short " + (BillsDue - Pocket) + " for my bills" : "my bills are covered") + ".");
@@ -6245,8 +6409,8 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
 
     private string DesireSystem(bool senpai)
     {
-        return "You are " + Me + ". You live in your own little house on their PC. Write down one thing you would "
-            + "like from them, from the notes only" + DesireLimit(senpai) + ". Either a new request, replying \"NEW: <a short title> | <one or two "
+        return "You are " + Me + ". You live in your own little house on their PC. Write down one thing you would like to reach and a small step towards it "
+            + "from the notes only" + DesireLimit(senpai) + ". A work goal is yours, not a request for money. Either a new request, replying \"NEW: <a short title> | <one or two "
             + "sentences on why>\", or a note added to one of your requests so far, replying \"ADD <its number>: <one or two sentences>\". "
             + "Reply with that one line only.";
     }
@@ -6265,7 +6429,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
                 if (!RequestMet(desires.Areas[i]) && causes.Contains(RequestCause(desires.Areas[i]))) { cause = RequestCause(desires.Areas[i]); adding = i; }
         if (cause == null) return null;
         List<string> notes = new List<string>();
-        notes.Add("What I wanted and didn't get: " + CauseWords(cause, now));
+        notes.Add((cause == IncomeGoal || cause.StartsWith("learn:", StringComparison.Ordinal) ? "What I'm working towards: " : "What I wanted and didn't get: ") + CauseWords(cause, now));
         List<string> asked = new List<string>();
         if (desires != null) for (int i = 0; i < desires.Areas.Count; i++) asked.Add((i + 1) + ". " + desires.Areas[i].Name + (RequestMet(desires.Areas[i]) ? " (met)" : ""));
         notes.Add("My requests so far: " + (asked.Count == 0 ? "none" : string.Join("; ", asked.ToArray())) + ".");
@@ -6284,19 +6448,20 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         Project kept = Desires();
         if (kept == null)
         {
-            kept = new Project { File = DesiresFile, Title = "Her desires", Kind = "desires", Topic = "what she would like from them", State = "writing", Blurb = "What I would like from them, in my own words." };
+            kept = new Project { File = DesiresFile, Title = "Her desires", Kind = "desires", Topic = "what she wants to reach", State = "writing", Blurb = "What I want for my life and our time together." };
             kept.Facts.Add("Written by me, added to over time");
         }
         int before = kept.Areas.Count, at;
         string note;
         if (!NotebookEntry(kept, line, DesireArea, out at, out note)) { Rest("desires"); neonApp.Log("Neoni: no brain helped with her desires this time" + (line.Length == 0 ? "." : " (" + (line.Length > 80 ? line.Substring(0, 80) : line) + ").")); return; }
         if (cause != null && kept.Areas.Count > before) kept.Areas[at].End = Wanted(cause, Today);
-        Done("desires");
-        neonApp.Store.Set("desires written", Today);
         kept.Areas[at].Steps.Add(DesireNote(note));
         kept.Written.Add(neonApp.Brain.Proofread(note));
         kept.WrittenIn.Add(at);
         SaveProject(kept);
+        Done("desires");
+        neonApp.Store.Set("desires written", Today);
+        neonApp.Store.Set(WaitKey("desires"), 0);
         neonApp.Log("Neoni: she wrote in her desires (" + kept.Parts[at] + ").");
         AddToDay("wrote down something I'd like");
     }
@@ -6391,7 +6556,26 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         neonApp.Store.Set(what + " next try", DateTime.UtcNow.AddMinutes(minutes).Ticks.ToString(CultureInfo.InvariantCulture));
     }
 
-    private List<string> DesireCauses() { return DesireCauses(need => neonApp.Pet.Stat(need), DateTime.Now); }
+    // Reachable goals use her actual accounts and feedback. They are not requests for
+    // gifts. The same facts drive tomorrow's plan even when a brain isn't available.
+    private const string IncomeGoal = "income:independence";
+
+    private bool BuildingIncome()
+    {
+        if (!PointsOn || BillsDue <= 0) return false;
+        int weeks;
+        double average = AverageIncome(out weeks);
+        return weeks < 4 || average < BillsDue || average * 0.3 <= Rent || OwnPocket <= 4 * BillsDue;
+    }
+
+    private List<string> DesireCauses()
+    {
+        List<string> causes = DesireCauses(need => neonApp.Pet.Stat(need), DateTime.Now);
+        string kind = StudyKind();
+        if (kind != null) causes.Add("learn:" + kind);
+        if (BuildingIncome() && DayDone().Length >= 2) causes.Add(IncomeGoal);
+        return causes;
+    }
 
     // Her causes now: the want she saves for out of her reach three days, a need low two hours today, lonely two days
     // with no time with them.
@@ -6412,6 +6596,16 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     private string CauseWords(string cause, DateTime now)
     {
         string what = cause.Substring(cause.IndexOf(':') + 1);
+        if (cause == IncomeGoal)
+        {
+            int weeks;
+            double average = AverageIncome(out weeks);
+            return "I want to support myself. " + (weeks == 0 ? "I haven't finished my first week yet." :
+                "My average weekly earnings are " + Math.Round(average) + " over " + weeks + " weeks.")
+                + " My bills are " + BillsDue + ". " + (OwnPocket < BillsDue ? "My next step is covering them from my work." :
+                    "I want reliable earnings with room to save four weeks of bills and keep rent under 30 percent of my pay.");
+        }
+        if (cause.StartsWith("learn:", StringComparison.Ordinal)) return "I have feedback on my " + what + " work. I want to study it and learn something I can use on the next piece.";
         if (cause.StartsWith("want:", StringComparison.Ordinal))
         {
             string[] seen = neonApp.Store.Get("saving seen", "").Split('|');
@@ -6431,6 +6625,8 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     private static string MetWords(string cause)
     {
         string what = cause.Substring(cause.IndexOf(':') + 1);
+        if (cause == IncomeGoal) return "My earnings cover my bills, my rent is manageable and I have a cushion of my own.";
+        if (cause.StartsWith("learn:", StringComparison.Ordinal)) return "I turned that feedback into a lesson for my next piece of work.";
         if (cause.StartsWith("want:", StringComparison.Ordinal)) return "I got " + what + " in the end, and it was worth the wait.";
         if (cause.StartsWith("alone:", StringComparison.Ordinal)) return "We had time together again, and that was all I wanted.";
         switch (what)
@@ -6442,7 +6638,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         }
     }
 
-    private void NoteForDesires() { NoteForDesires(need => neonApp.Pet.Stat(need), neonApp.Mood.Moments.Length > 0, DateTime.Now); }
+    private void NoteForDesires() { NoteForDesires(need => neonApp.Pet.Stat(need), HomeVisible() || neonApp.Mood.Moments.Length > 0, DateTime.Now); }
 
     // Every look: the minutes each need was low today, the want she saves for and since when, her last day with them;
     // a cause that came is met, and requests asked for it before are closed.
@@ -6481,6 +6677,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             Want want = AllWants().Find(one => one.Name == name);
             if (want != null ? Had(want) : Owns(name)) CauseMet(cause, today);
         }
+        if (PointsOn && BillsDue > 0 && !BuildingIncome()) CauseMet(IncomeGoal, today);
         MeetRequests(desires, today);
     }
 
@@ -6519,7 +6716,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         if (NotebooksHeld) return "her notebooks from before haven't left her plain side yet";
         if (DaysSinceOr("desires", 99) < 2) return "she wrote in them under two days ago";
         if (Resting("desires")) return "her last try came back unusable, so she tries again a little later";
-        if (DesireCauses().Count == 0) return "nothing she wanted and didn't get";
+        if (DesireCauses().Count == 0) return "no unmet need or goal to write about";
         return null;
     }
 
@@ -6567,6 +6764,9 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         if (loves.Count > 3) loves.RemoveRange(3, loves.Count - 3);
         List<string> notes = new List<string>();
         notes.Add("What I love doing: " + (loves.Count == 0 ? "I'm still finding out" : string.Join(", ", loves.ToArray()).ToLowerInvariant()) + ".");
+        if (BuildingIncome()) notes.Add("I am working towards supporting myself and having enough left to choose how I live.");
+        string focus = StudyKind();
+        if (focus != null) notes.Add("I'm learning from feedback on my " + focus + " work.");
         string[] day = DayTold();
         if (day.Length > 0) notes.Add("What I did today: " + string.Join("; ", day) + ".");
         List<string[]> bought = Bought();
@@ -6579,7 +6779,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
 
     private string DreamSystem(bool senpai)
     {
-        return "You are " + Me + ". You live in your own little house on their PC. Write down a dream for your own future, "
+        return "You are " + Me + ". You live in your own little house on their PC. Imagine a longer-term dream that feels out of reach for now, and why it matters to you. Don't claim it happened. Write "
             + "from the notes only" + DesireLimit(senpai) + ": a home, a skill, a trip or a thing to make. Either a new dream, replying \"NEW: <a short "
             + "title> | <one or two sentences on why>\", or a note added to one of your dreams so far, replying \"ADD <its number>: <one or two "
             + "sentences>\". Reply with that one line only.";
@@ -6599,11 +6799,12 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         int at;
         string note;
         if (!NotebookEntry(kept, line, DreamArea, out at, out note)) { Rest("dreams"); neonApp.Log("Neoni: no brain helped with her dreams this time" + (line.Length == 0 ? "." : " (" + (line.Length > 80 ? line.Substring(0, 80) : line) + ").")); return; }
-        Done("dreams");
         kept.Areas[at].Steps.Add(DesireNote(note));
         kept.Written.Add(neonApp.Brain.Proofread(note));
         kept.WrittenIn.Add(at);
         SaveProject(kept);
+        Done("dreams");
+        neonApp.Store.Set(WaitKey("dreams"), 0);
         neonApp.Log("Neoni: she wrote in her dreams (" + kept.Parts[at] + ").");
         AddToDay("wrote down a dream of mine");
     }
@@ -6685,16 +6886,21 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
 
     private static string Today { get { return DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture); } }
 
-    // The course's order (Drawabox's): each part, its sheets, and what each sheet is. Lessons 2 on wait until her hand can
-    // draw them.
-    private static readonly string[] DrawingParts = { "Lesson 0: getting ready", "Lesson 1: lines", "Lesson 1: ellipses", "Lesson 1: boxes", "250 boxes, a few a day", "Lesson 2: contours", "Lesson 3: plants", "Lesson 4: insects", "Lesson 5: animals" };
+    // Ordered construction studies, followed by daily practice.
+    private static readonly string[] DrawingParts = { "Lesson 0: getting ready", "Lesson 1: lines", "Lesson 1: ellipses", "Lesson 1: boxes", "250 boxes, a few a day", "Lesson 2: contours", "Lesson 3: plants", "Lesson 4: insects", "Lesson 5: animals", "Cylinders", "Everyday objects" };
     private static readonly string[][] DrawingSheets =
     {
         new[] { "warm-up lines" },
         new[] { "superimposed lines", "ghosted lines", "ghosted planes" },
         new[] { "tables of ellipses", "ellipses in planes", "funnels" },
         new[] { "plotted perspective", "rough perspective", "rotated boxes", "organic perspective" },
-        new[] { "five boxes" }
+        new[] { "five boxes" },
+        new[] { "contour ellipses", "contour curves" },
+        new[] { "leaf construction", "branching stems" },
+        new[] { "insect forms", "jointed legs" },
+        new[] { "animal forms", "animal poses" },
+        new[] { "cylinder axes", "cylinder perspective" },
+        new[] { "cup construction", "desk objects" }
     };
     // The box run's sheets: five boxes a sheet, a sheet a day, as the course paces it.
     private const int BoxSheets = 50;
@@ -6730,7 +6936,18 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     // Her practice kept before the steps way: each lesson an area, its sheets drawn and its notes written marked so.
     private static void DrawingSteps(Project one)
     {
-        if (Stepped(one)) return;
+        if (Stepped(one))
+        {
+            // Older saves have one placeholder after the box run. Never replace completed sheets.
+            for (int i = 0; i < DrawingParts.Length; i++)
+            {
+                if (i >= one.Areas.Count) one.Areas.Add(Lesson(i));
+                else if (one.Areas[i].Steps.Count == 1 && one.Areas[i].Steps[0].Text == "the lesson, once her hand can draw it")
+                    one.Areas[i] = Lesson(i);
+            }
+            Sync(one);
+            return;
+        }
         for (int i = 0; i < DrawingParts.Length; i++)
         {
             Area lesson = Lesson(i);
@@ -6746,7 +6963,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     // The next sheet of a lesson, or null: her notes don't hold a lesson's sheets up.
     private static PlanStep NextSheet(Area lesson) { return lesson.Steps.Find(step => !step.Done && step.Text != NotesStep); }
 
-    // The part she is on, or -1 when what comes next waits on lessons her hand can't draw yet.
+    // -1 means free practice after the course.
     private static int DrawingPart(Project one)
     {
         int at;
@@ -6757,9 +6974,11 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     // Whether a sheet is due: a part she can draw, and the box run only once a day.
     private bool DrawingDue()
     {
-        if (!File.Exists(DrawingFile) && Math.Max(Drive("Drawing"), Drive("Art")) <= 0) return false;
+        // Interest affects the weight, not eligibility. Looking at the odds must not create a book.
+        if (!File.Exists(DrawingFile)) return true;
         int at = DrawingPart(DrawingPractice());
-        return at >= 0 && (at != 4 || neonApp.Store.Get("boxes day", "") != Today);
+        return at < 0 ? neonApp.Store.Get("free drawing day", "") != Today :
+            at != 4 || neonApp.Store.Get("boxes day", "") != Today;
     }
 
     // A sheet named in her book's text, or null for her notes.
@@ -6768,7 +6987,8 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     // Her hand for a kind of stroke, 0 to 1: it comes with each sheet of it, quickly at first, then slowly.
     private double Hand(string stroke) { return 1 - Math.Exp(-neonApp.Store.Number("drawn " + stroke, 0) / 12.0); }
 
-    private static string StrokeOf(int part) { return part <= 1 ? "lines" : part == 2 ? "ellipses" : "boxes"; }
+    private static readonly string[] Strokes = { "lines", "lines", "ellipses", "boxes", "boxes", "contours", "plants", "insects", "animals", "cylinders", "objects" };
+    private static string StrokeOf(int part) { return Strokes[part]; }
 
     // A sitting: the next sheet, drawn at her hand for it, kept with her practice and shown as its cover; her notes for a
     // lesson she starts.
@@ -6776,13 +6996,18 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     {
         Project one = DrawingPractice();
         int at = DrawingPart(one);
-        if (at < 0) return;
-        PlanStep due = NextSheet(one.Areas[at]);
-        string exercise = at == 4 ? DrawingSheets[at][0] : due.Text, stroke = StrokeOf(at);
+        bool free = at < 0;
+        if (free && neonApp.Store.Get("free drawing day", "") == Today ||
+            at == 4 && neonApp.Store.Get("boxes day", "") == Today) return;
+        if (free) at = chance.Next(Math.Min(one.Areas.Count, DrawingParts.Length));
+        PlanStep due = free ? null : NextSheet(one.Areas[at]);
+        string stroke = StrokeOf(at);
+        string exercise = free ? "free study: " + stroke : at == 4 ? DrawingSheets[at][0] : due.Text;
         double hand = Hand(stroke);
         // Some days go worse than others, now and then far worse.
         if (chance.Next(10) == 0) hand *= 0.4;
         int number = (int)neonApp.Store.Number("sheets drawn", 0) + 1;
+        while (File.Exists(Path.Combine(SheetsFolder, "sheet-" + number.ToString("000", CultureInfo.InvariantCulture) + ".png"))) number++;
         string name = "sheet-" + number.ToString("000", CultureInfo.InvariantCulture) + ".png";
         try
         {
@@ -6794,14 +7019,16 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             }
         }
         catch (Exception error) { neonApp.Log("Neoni: couldn't keep her drawing: " + error.Message); return; }
-        due.Done = true;
+        if (!free) due.Done = true;
         one.Written.Add("[sheet] " + name + " | " + exercise);
         one.WrittenIn.Add(at);
         SaveProject(one);
         neonApp.Store.Set("sheets drawn", number);
+        neonApp.Store.Set(WaitKey("draw"), 0);
         neonApp.Store.Set("drawn " + stroke, neonApp.Store.Number("drawn " + stroke, 0) + 1);
         neonApp.Store.Set("sheets " + Today, neonApp.Store.Number("sheets " + Today, 0) + 1);
-        if (at == 4) neonApp.Store.Set("boxes day", Today);
+        if (free) neonApp.Store.Set("free drawing day", Today);
+        else if (at == 4) neonApp.Store.Set("boxes day", Today);
         neonApp.Log("Neoni: she practised drawing, " + exercise + " (her hand for " + stroke + " " + Math.Round(hand * 100) + "%).");
         AddToDay("practised drawing " + exercise);
         if (!HasNotes(one, at)) LessonNotes(at);
@@ -6886,6 +7113,90 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
 
     // A practice sheet as she draws it at her hand for its strokes, 0 to 1: lines straight, but placed, angled and fitted
     // the way a learner misses them, nearer with her hand.
+    // Construction studies use the same seeded hand error as the foundation sheets.
+    private static void Study(Graphics g, string stroke, string exercise, Pen lead, Pen fine, Pen guide, Func<double, double> spread, double miss)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            var state = g.Save();
+            g.TranslateTransform(77 + (i % 2) * 144, 98 + i / 2 * 182);
+            g.RotateTransform((float)((i - 1.5) * 7 + spread(8 * miss)));
+            Func<int, int, PointF> p = (x, y) => new PointF((float)(x + spread(3 * miss)), (float)(y + spread(3 * miss)));
+            if (stroke == "contours")
+            {
+                g.DrawBezier(lead, p(-30, -51), p(23, -10), p(-59, 43), p(-18, 62));
+                g.DrawBezier(lead, p(9, -60), p(65, 1), p(-12, 39), p(23, 55));
+                for (int k = -2; k <= 2; k++)
+                {
+                    float x = p(10 - 4 * k * k, 0).X, y = k * 25 - .5f;
+                    if (exercise == "contour curves")
+                        g.DrawBezier(fine, x + 20, y - 4, x + 27, y + 7, x - 11, y + 14, x - 20, y + 4);
+                    else g.DrawEllipse(fine, x - 21, y - 8.5f, 42, 17);
+                }
+            }
+            else if (stroke == "plants")
+            {
+                g.DrawBezier(lead, p(0, 68), p(14, 11), p(-20, 10), p(1, -70));
+                for (int k = 0; k < 5; k++)
+                {
+                    int y = 45 - k * 22, x = (k % 2 == 0 ? 1 : -1) * (53 - 3 * k);
+                    PointF start = p(y / 6, y), tip = p(x, y - 31);
+                    g.DrawBezier(lead, start, p(x / 4, y - 28), p(x / 2, y - 18), tip);
+                    g.DrawBezier(lead, start, p(x / 2, y), p(x, y - 12), tip);
+                    g.DrawLine(fine, start, tip);
+                    if (exercise == "branching stems") g.DrawLine(guide, tip, p(x, y - 45));
+                }
+            }
+            else if (stroke == "insects")
+            {
+                g.DrawEllipse(lead, -19, -3, 38, 54);
+                g.DrawEllipse(lead, -15, -32, 30, 34);
+                g.DrawEllipse(fine, -11, -47, 22, 17);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    g.DrawBezier(fine, p(side * 6, -42), p(side * 9, -60), p(side * 14, -62), p(side * 28, -65));
+                    for (int k = -1; k <= 1; k++)
+                    {
+                        PointF knee = p(39 * side, k * 30 - 12);
+                        g.DrawLines(lead, new[] { p(side * 13, k * 12 - 12), knee, p(52 * side, k * 46 + 3) });
+                        if (exercise == "jointed legs") g.DrawEllipse(fine, knee.X - 4, knee.Y - 4, 8, 8);
+                    }
+                }
+            }
+            else if (stroke == "animals")
+            {
+                g.DrawEllipse(guide, -42, -23, 43, 47);
+                g.DrawEllipse(guide, -6, -24, 39, 45);
+                g.DrawBezier(lead, p(-43, -5), p(-41, -40), p(14, -16), p(27, -30));
+                g.DrawEllipse(lead, 16, -52, 31, 32);
+                g.DrawLines(lead, new[] { p(17, -41), p(17, -65), p(32, -51) });
+                g.DrawBezier(lead, p(-41, -5), p(-77, -21), p(-36, -41), p(-53, -60));
+                for (int k = 0; k < 4; k++)
+                {
+                    int x = k < 2 ? -33 + k * 12 : 6 + k * 10;
+                    int step = exercise == "animal poses" ? (k % 2 * 2 - 1) * (4 + i * 3) : 0;
+                    g.DrawLines(lead, new[] { p(x, 9), p(x - 5, 30), p(x + step, 55), p(x + step + 8, 55) });
+                }
+            }
+            else
+            {
+                int radius = 27 + i * 3, top = stroke == "objects" ? -34 : -51;
+                g.DrawLine(guide, 0, top - 18, 0, 69);
+                g.DrawEllipse(lead, -radius, top - 12, radius * 2, 24);
+                int foot = exercise == "cylinder axes" ? radius : 23;
+                g.DrawEllipse(fine, -foot, 36, foot * 2, 28);
+                for (int side = -1; side <= 1; side += 2)
+                    g.DrawLine(lead, p(radius * side, top), p(foot * side, 50));
+                if (stroke == "objects")
+                {
+                    g.DrawBezier(lead, p(radius, -19), p(63, -34), p(59, 26), p(26, 27));
+                    if (exercise == "desk objects") g.DrawLine(lead, p(4, top), p(24, -76));
+                }
+            }
+            g.Restore(state);
+        }
+    }
+
     private static Bitmap DrawSheet(string exercise, string stroke, double hand, int seed)
     {
         Random r = new Random(seed);
@@ -6898,7 +7209,9 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         {
             g.Clear(Color.FromArgb(226, 222, 212));
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            if (stroke == "lines")
+            if (stroke != "lines" && stroke != "ellipses" && stroke != "boxes")
+                Study(g, stroke, exercise, lead, fine, ghost, spread, miss);
+            else if (stroke == "lines")
             {
                 for (int row = 0; row < 6; row++)
                 {
@@ -8219,7 +8532,8 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             int sown;
             if (crop == null || !int.TryParse(slot[1], out sown) || now - sown < GrowDays(crop)) { kept.Add(slot); continue; }
             Grocery one;
-            if (groceries.TryGetValue(crop.Name, out one)) { double gone = Put(fridge, crop.Name, one.Keeps, MeasureOf(crop.Name).Per); if (gone > 0) Leftover(crop.Name, gone); }
+            if (!groceries.TryGetValue(crop.Name, out one) || !Fits(fridge, crop.Name, 0)) { kept.Add(slot); continue; }
+            Harvest(fridge, crop.Name, one.Keeps, MeasureOf(crop.Name).Per);
             neonApp.Log("Neoni: she picked " + crop.Name + " from her garden.");
             if (crop.Again) kept.Add(new[] { crop.Name, (now - GrowDays(crop) / 2).ToString(CultureInfo.InvariantCulture) });
         }
@@ -8297,8 +8611,9 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         neonApp.Store.Set("coop day", today);
         List<string> hens = Hens();
         double feed = FeedLeft;
-        bool fed = feed >= hens.Count;
-        if (fed) feed -= hens.Count;
+        int mouths = FlockSize;
+        bool fed = feed >= mouths;
+        if (fed) feed -= mouths;
         neonApp.Store.Set("coop feed", feed);
         neonApp.Store.Set("grass days", fed ? 0 : neonApp.Store.Number("grass days", 0) + 1);
         List<string> treats = Listed("treats");
@@ -8316,54 +8631,119 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         if (laid > 0)
         {
             List<string[]> fridge = Fridge();
-            double gone = Put(fridge, "eggs", 28, laid);
+            Harvest(fridge, "eggs", 28, laid);
             KeepFridge(fridge);
-            if (gone > 0) Leftover("eggs", gone);
         }
         neonApp.Log("Neoni: her " + hens.Count + " hens " + (fed ? "were fed" : "had only grass") + (treats.Count > 0 ? " and treats" : "") + " and laid " + laid + " egg(s).");
+        GrowRoosters(DateTime.UtcNow);
         long sat;
-        if (long.TryParse(neonApp.Store.Get("clutch since", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out sat) && sat > 0 && (DateTime.UtcNow - new DateTime(sat, DateTimeKind.Utc)).TotalDays >= HatchDays)
-        {
-            neonApp.Store.Set("clutch since", "");
-            neonApp.Store.Set("hatched", neonApp.Store.Number("hatched", 0) + 1);
-            List<string> now = Hens();
-            neonApp.Log("Neoni: a chick hatched in her coop: " + now[now.Count - 1] + ".");
-            Tell("One of the eggs hatched! Meet " + now[now.Count - 1] + ".");
-            neonApp.Store.Set("chick since", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
-        }
+        if (long.TryParse(neonApp.Store.Get("clutch since", ""), out sat) && sat > 0
+            && DateTime.UtcNow.Ticks - sat >= TimeSpan.FromDays(HatchDays).Ticks && FlockSize < CoopRoom)
+            HatchBird(chance.Next(2) == 0);
     }
 
-    // A rooster is a want of hers like any other (Coop, 30); with one, letting a clutch sit is one of her thoughts while her
-    // coop has room, and 21 days on a chick hatches and joins her hens with a name of its own.
+    private void HatchBird(bool male)
+    {
+        string birth = DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);
+        neonApp.Store.Set("clutch since", "");
+        neonApp.Store.Set("chick since", birth);
+        if (male)
+        {
+            List<string> young = Listed("cockerels");
+            young.Add(birth);
+            neonApp.Store.Set("cockerels", string.Join(";", young.ToArray()));
+            Tell("One of the eggs hatched! A little rooster this time.");
+            return;
+        }
+        neonApp.Store.Set("hatched", neonApp.Store.Number("hatched", 0) + 1);
+        List<string> now = Hens();
+        Tell("One of the eggs hatched! Meet " + now[now.Count - 1] + ".");
+    }
+
+    private const int RoosterGrowDays = 112;
+    private int FlockSize { get { return Hens().Count + Listed("cockerels").Count; } }
+
+    private void GrowRoosters(DateTime now)
+    {
+        List<string> young = Listed("cockerels");
+        Grocery meat;
+        if (young.Count == 0 || !groceries.TryGetValue("chicken", out meat)) return;
+        List<string[]> fridge = Fridge();
+        int grown = young.RemoveAll(delegate(string stamp)
+        {
+            long since;
+            if (!long.TryParse(stamp, out since) || since <= 0 ||
+                now.Ticks - since < TimeSpan.FromDays(RoosterGrowDays).Ticks || !Fits(fridge, "chicken", 1)) return false;
+            Put(fridge, "chicken", meat.Keeps, 1);
+            return true;
+        });
+        if (grown == 0) return;
+        KeepFridge(fridge);
+        neonApp.Store.Set("cockerels", string.Join(";", young.ToArray()));
+        neonApp.Log("Neoni: " + grown + " grown rooster(s) from her coop became chicken for her recipes.");
+    }
+
+    // A clutch takes one egg from her own laying and one available coop place.
     private const int HatchDays = 21;
 
     private int CoopRoom { get { return 4 + Level("coop") * 2; } }
 
-    private bool CanHatch { get { return Owns("Rooster") && neonApp.Store.Get("clutch since", "") == "" && Hens().Count < CoopRoom; } }
+    private static bool NestEgg(string[] row)
+    {
+        return FromGardenOrCoop(row) && row[0] == "eggs" && Left(row) >= 1 && Ticks(row) > DateTime.UtcNow.Ticks;
+    }
+
+    private bool CanHatch { get { return Owns("Rooster") && neonApp.Store.Get("clutch since", "") == "" && FlockSize < CoopRoom && Fridge().Exists(NestEgg); } }
 
     private void LetHatch()
     {
+        if (!CanHatch) return;
+        List<string[]> fridge = Fridge();
+        string[] egg = fridge.Find(NestEgg);
+        if (egg == null) return;
+        if (Left(egg) == 1) fridge.Remove(egg); else egg[2] = Amount(Left(egg) - 1);
+        KeepFridge(fridge);
         neonApp.Store.Set("clutch since", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
         neonApp.Log("Neoni: she let a clutch of eggs sit to hatch.");
     }
 
     private int LaidThisWeek { get { int sum = 0; foreach (string one in Listed("laid week")) { int n; if (int.TryParse(one, out n)) sum += n; } return sum; } }
 
-    // The coop close up: the hens she has, the feed bin by how full, today's eggs and treats.
+    // The floor is empty artwork. The feed level, nest, treats and flock follow her save.
     private Bitmap CoopScene()
     {
-        List<string> shown = new List<string> { "coop" };
-        int hens = Math.Min(4, Hens().Count);
-        for (int k = 1; k <= hens; k++) shown.Add("hen " + k);
-        double days = FeedLeft / Math.Max(1, hens);
-        if (days >= 10) shown.Add("feed 2"); else if (days >= 1) shown.Add("feed 1");
-        if (neonApp.Store.Number("laid today", 0) > 0) shown.Add("eggs");
-        if (Listed("treats given").Count > 0) shown.Add("treats");
-        Bitmap scene = Layers(delegate(string layer) { return Walked(layer, CoopYard); }, shown.ToArray());
-        DrawBirds(scene, CoopYard, true);
-        Bitmap big = Bigger(scene);
-        scene.Dispose();
-        return big;
+        HouseArt();
+        int hens = Hens().Count;
+        double days = FeedLeft / Math.Max(1, FlockSize);
+        bool eggs = neonApp.Store.Number("laid today", 0) > 0;
+        bool treats = Listed("treats given").Count > 0;
+        if (coopFloor == null || coopBirds == null || coopFence == null)
+        {
+            // Older art packs can arrive after the mod. Keep the original layered view available.
+            List<string> shown = new List<string> { "coop" };
+            for (int k = 1; k <= Math.Min(4, hens); k++) shown.Add("hen " + k);
+            if (days >= 10) shown.Add("feed 2"); else if (days >= 1) shown.Add("feed 1");
+            if (eggs) shown.Add("eggs");
+            if (treats) shown.Add("treats");
+            using (Bitmap small = Layers(shown.ToArray())) return Bigger(small);
+        }
+        Bitmap scene = (Bitmap)coopFloor.Clone();
+        using (Graphics g = Graphics.FromImage(scene))
+        {
+            if (days >= 1) CoopStock(g, "feed", "chicken feed", 880, 450);
+            if (days >= 10) CoopStock(g, "feed", "chicken feed", 911, 458);
+            if (eggs) CoopStock(g, "eggs", "eggs", 227, 401);
+            if (treats) CoopStock(g, "treats", "carrot", 827, 473);
+            DrawFlock(g, true, hens);
+            g.DrawImageUnscaled(coopFence, 0, 0);
+        }
+        return scene;
+    }
+
+    private void CoopStock(Graphics g, string mark, string item, int x, int y)
+    {
+        Bitmap picture = PaneIcon("coop-" + mark) ?? Icon(item);
+        if (picture != null) g.DrawImage(picture, x, y, 46, 46);
     }
 
     // Where each hen stands in the coop, for her picture on its key.
@@ -8375,8 +8755,8 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         Color text = neonApp.Ui.Colour("Town text", Color.Gainsboro);
         List<string> hens = Hens();
         Panel page = new Panel { Size = new Size(564, 300), BackColor = Color.Transparent };
-        page.Controls.Add(new Label { Text = "Hens: " + hens.Count + "     Feed: " + Math.Floor(FeedLeft / Math.Max(1, hens.Count)) + " days     Eggs today: " + neonApp.Store.Number("laid today", 0) + ", this week: " + LaidThisWeek, Font = font, ForeColor = text, Bounds = new Rectangle(0, 0, PlanWidth * 3 - 108, 20) });
-        PictureBox scene = new PlanView { Image = CoopScene(), Bounds = new Rectangle(0, 24, PlanWidth * 3, PlanHeight * 3), BackColor = Color.Black };
+        page.Controls.Add(new Label { Text = "Hens: " + hens.Count + "     Feed: " + Math.Floor(FeedLeft / Math.Max(1, FlockSize)) + " days     Eggs today: " + neonApp.Store.Number("laid today", 0) + ", this week: " + LaidThisWeek, Font = font, ForeColor = text, Bounds = new Rectangle(0, 0, PlanWidth * 3 - 108, 20) });
+        PictureBox scene = new PlanView { Image = CoopScene(), Painted = true, Bounds = new Rectangle(0, 24, PlanWidth * 3, PlanHeight * 3), BackColor = Color.Black };
         page.Controls.Add(scene);
         Moving(scene, CoopScene);
         Bitmap all = Layers("hen 1", "hen 2", "hen 3", "hen 4");
@@ -8390,18 +8770,18 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             List<KeyValuePair<string, string>> items = new List<KeyValuePair<string, string>>();
             if (at == 0)
             {
-                Panel row = new Panel { Size = new Size(540, 90), BackColor = Color.Transparent };
+                Panel row = new Panel { Size = new Size(540, 90 * Math.Max(1, (hens.Count + 4) / 5)), BackColor = Color.Transparent };
                 string[] henIcons = { "hen-brown", "hen-cream", "hen-speckled", "hen-charcoal" };
                 for (int i = 0; i < hens.Count; i++)
                 {
-                    Panel cell = new Panel { Bounds = new Rectangle(i * 104, 0, 100, 86), BackColor = Color.Transparent };
-                    cell.Controls.Add(new PictureBox { Image = PaneIcon(henIcons[Math.Min(3, i)]) ?? Bigger(Crop(all, HenSpots[Math.Min(3, i)]), 4), Bounds = new Rectangle(24, 2, 52, 44), BackColor = Color.Transparent, SizeMode = PictureBoxSizeMode.Zoom });
+                    Panel cell = new Panel { Bounds = new Rectangle(i % 5 * 104, i / 5 * 90, 100, 86), BackColor = Color.Transparent };
+                    cell.Controls.Add(new PictureBox { Image = PaneIcon(henIcons[i % 4]) ?? Bigger(Crop(all, HenSpots[i % 4]), 4), Bounds = new Rectangle(24, 2, 52, 44), BackColor = Color.Transparent, SizeMode = PictureBoxSizeMode.Zoom });
                     cell.Controls.Add(new Label { Text = hens[i], Font = font, ForeColor = text, TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(0, 50, 100, 18) });
                     row.Controls.Add(cell);
                 }
                 return row;
             }
-            if (at == 1) items.Add(new KeyValuePair<string, string>("chicken feed", Math.Floor(FeedLeft / Math.Max(1, hens.Count)) + " days"));
+            if (at == 1) items.Add(new KeyValuePair<string, string>("chicken feed", Math.Floor(FeedLeft / Math.Max(1, FlockSize)) + " days"));
             if (at == 2)
                 foreach (string[] row in Fridge())
                     if (row[0] == "eggs") items.Add(new KeyValuePair<string, string>("eggs", Math.Floor(Left(row)) + " left"));
@@ -8438,66 +8818,74 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         return small;
     }
 
-    // ---------- Her house moving a little while it is shown: the plant in the breeze, the hens wandering ----------
+    // Both views use the same flock. Its positions live in the large run's coordinates.
+    private sealed class BirdWalk
+    {
+        internal PointF At, Goal;
+        internal Rectangle Run;
+        internal float Heading;
+        internal int Rest;
+    }
 
+    private readonly List<BirdWalk> flock = new List<BirdWalk>();
     private readonly Random wander = new Random();
-    private readonly Dictionary<string, Point[]> walks = new Dictionary<string, Point[]>();
     private int ticks;
+    // Feet in the 1116 x 600 straight-on camera. Screen right is south on the plan.
+    private static readonly Rectangle[] CoopRuns = {
+        Rectangle.FromLTRB(621, 366, 950, 527), Rectangle.FromLTRB(165, 453, 529, 533)
+    };
 
-    // The fenced yard each hen walks in, as the coop picture draws it: where her top left corner may go.
-    private static readonly Rectangle CoopYard = new Rectangle(76, 46, 109, 50);
-
-    // Where a hen's layer is now, a pixel a step toward a spot anywhere in her yard; there a while, then another.
-    private Point Walked(string layer, Rectangle yard)
+    private PointF NewGoal(Rectangle run)
     {
-        if (!layer.StartsWith("hen ", StringComparison.Ordinal) && !layer.StartsWith("yard hen ", StringComparison.Ordinal)) return Point.Empty;
-        Point[] walk;
-        // Where she is, where she heads, how long she waits there, and the least and most she may be moved.
-        if (!walks.TryGetValue(layer, out walk))
-        {
-            Rectangle home = Home(layer);
-            walks[layer] = walk = new[] { Point.Empty, Point.Empty, new Point(wander.Next(4, 12), 0),
-                new Point(Math.Min(0, yard.Left - home.Left), Math.Min(0, yard.Top - home.Top)), new Point(Math.Max(0, yard.Right - home.Right), Math.Max(0, yard.Bottom - home.Bottom)) };
-        }
-        return walk[0];
+        return new PointF(wander.Next(run.Left, run.Right), wander.Next(run.Top, run.Bottom));
     }
 
-    // Where a layer's drawing sits on the plan: a hen's own spot.
-    private Rectangle Home(string layer)
+    private static float DistanceSquared(PointF a, PointF b)
     {
-        int at = Array.IndexOf(HouseLayers, layer);
-        if (at < 0) return Rectangle.Empty;
-        using (Bitmap one = Layers(layer))
-        {
-            int left = PlanWidth, top = PlanHeight, right = 0, bottom = 0;
-            for (int y = 0; y < PlanHeight; y++)
-                for (int x = 0; x < PlanWidth; x++)
-                    if (one.GetPixel(x, y).A > 0) { left = Math.Min(left, x); top = Math.Min(top, y); right = Math.Max(right, x + 1); bottom = Math.Max(bottom, y + 1); }
-            return right > left ? Rectangle.FromLTRB(left, top, right, bottom) : Rectangle.Empty;
-        }
+        float x = a.X - b.X, y = a.Y - b.Y;
+        return x * x + y * y;
     }
 
-    private void Step()
+    private bool ClearSpot(BirdWalk bird, PointF at)
     {
-        foreach (Point[] walk in walks.Values)
+        // Keep feet off the pan, feeder and the foot of the second ramp.
+        if ((at.X > 795 && at.Y > 451) || (at.X > 189 && at.X < 301 && at.Y > 474)
+            || (at.X > 592 && at.X < 753 && at.Y < 395)) return false;
+        foreach (BirdWalk other in flock)
+            if (other != bird && DistanceSquared(at, other.At) < 69 * 69) return false;
+        return true;
+    }
+
+    private bool Step()
+    {
+        bool moved = false;
+        foreach (BirdWalk bird in flock)
         {
-            if (walk[0] == walk[1])
+            if (bird.Rest > 0) { bird.Rest--; continue; }
+            if (bird.At == bird.Goal) bird.Goal = NewGoal(bird.Run);
+            double distance = Math.Sqrt(DistanceSquared(bird.At, bird.Goal));
+            if (distance == 0) continue;
+            float x = bird.Goal.X - bird.At.X, y = bird.Goal.Y - bird.At.Y;
+            float step = (float)(9 / distance);
+            PointF next = step >= 1 ? bird.Goal : new PointF(bird.At.X + x * step, bird.At.Y + y * step);
+            if (ClearSpot(bird, next))
             {
-                if (--walk[2].X > 0) continue;
-                walk[1] = new Point(wander.Next(walk[3].X, walk[4].X + 1), wander.Next(walk[3].Y, walk[4].Y + 1));
-                walk[2].X = wander.Next(4, 16);
-                continue;
+                bird.Heading = (float)(Math.Atan2(x, -y) * 180 / Math.PI);
+                bird.At = next;
+                moved = true;
             }
-            int pace = walk.Length > 5 ? walk[5].X : 1;
-            walk[0] = new Point(walk[0].X + Math.Max(-pace, Math.Min(pace, walk[1].X - walk[0].X)), walk[0].Y + Math.Max(-pace, Math.Min(pace, walk[1].Y - walk[0].Y)));
+            else bird.Goal = bird.At;
+            if (bird.At == bird.Goal) bird.Rest = wander.Next(4, 16);
         }
+        return moved;
     }
 
     // ---------- Her painted house: the plan she lives on, walked in four facings ----------
 
     // The painted plan's size; her spots, what she uses and her things are its pixels.
     private const int HouseWide = 1376, HouseTall = 768;
-    private Bitmap housePainted, houseParts, houseHer, houseHerWorn;
+    private Bitmap housePainted, houseParts, houseHerWorn;
+    private Bitmap houseBirds, coopBirds, coopFloor, coopFence;
     private bool houseArtTried;
     private int herLookedAt;
 
@@ -8511,19 +8899,32 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             string art = Path.Combine(neonApp.Folder, "art");
             housePainted = ArtFile(Path.Combine(art, "house.jpg"));
             houseParts = ArtFile(Path.Combine(art, "house-parts.png"));
-            houseHer = ArtFile(Path.Combine(art, "house-her.png"));
+            // Reduce the six painted cells once, not for each bird on every step.
+            using (Bitmap birds = ArtFile(Path.Combine(art, "house-birds.png")))
+                if (birds != null) houseBirds = new Bitmap(birds, 384, 256);
+            using (Bitmap side = ArtFile(Path.Combine(art, "house-birds-side.png")))
+                if (side != null) coopBirds = new Bitmap(side, 384, 256);
+            using (Bitmap floor = ArtFile(Path.Combine(art, "house-coop.png")))
+                if (floor != null) coopFloor = new Bitmap(floor, PlanWidth * 6, PlanHeight * 6);
+            using (Bitmap rail = ArtFile(Path.Combine(art, "house-coop-fence.png")))
+            using (Bitmap divider = ArtFile(Path.Combine(art, "house-coop-divider.png")))
+                if (rail != null && divider != null && coopFloor != null)
+                {
+                    coopFence = new Bitmap(divider, coopFloor.Size);
+                    using (Graphics g = Graphics.FromImage(coopFence))
+                        g.DrawImage(rail, new Rectangle(Point.Empty, coopFloor.Size));
+                }
         }
-        return housePainted != null && houseParts != null && houseHer != null;
+        return housePainted != null && houseParts != null;
     }
 
-    // Her walking sheet as she looks now: the worn skin's own (house_her.png in it, the same layout, or one column of a
-    // still each: front, back, left, right) or hers; looked at again every few seconds, so a skin put on or off shows.
+    // The current model pack owns house_her.png. No stand-in character baked into the floor plan.
     private Bitmap HerSheet
     {
         get
         {
             if (unchecked(Environment.TickCount - herLookedAt) > 3000 || herLookedAt == 0) LookAtHer();
-            return houseHerWorn ?? houseHer;
+            return houseHerWorn;
         }
     }
 
@@ -8838,12 +9239,14 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     // pink one in her right, raised in turn.
     private void DrawHer(Graphics g)
     {
+        Bitmap sheet = HerSheet;
+        if (sheet == null) return;
         bool dancing = Dancing;
         Rectangle box = HerBox;
         int row = dancing ? 0 : herFacing, frame = dancing ? ticks % 4 : route.Count > 0 ? herStep % 4 : 0;
+        int across = SheetColumns(sheet), cell = sheet.Width / across;
         if (dancing && ticks % 2 == 1) box.Y -= 3;
         g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-        Bitmap sheet = HerSheet; int across = SheetColumns(sheet), cell = sheet.Width / across;
         g.DrawImage(sheet, box, new Rectangle(frame % across * cell, row * cell, cell, cell), GraphicsUnit.Pixel);
         if (!dancing) return;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
@@ -8948,42 +9351,63 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         }
     }
 
-    // Her hens out in the coop's two runs, the painted hens walking about them: where a hen's middle may go in each.
-    private static readonly Rectangle[] HenRuns = { Rectangle.FromLTRB(1162, 618, 1250, 712), Rectangle.FromLTRB(1160, 530, 1210, 584) };
-    // How far a hen on the painted plan walks a quarter second.
-    private const int HenPace = 2;
+    // In the overview the fence splits the yard. Keep feet clear of the ramp and trough.
+    private static readonly Rectangle[] HenRuns = { Rectangle.FromLTRB(1152, 620, 1250, 668), Rectangle.FromLTRB(1152, 540, 1209, 575) };
 
-    // A hen's or bird's wander on the painted plan, its middle kept in a run: where it is, where it heads, how long it
-    // waits, its run's corners and its pace.
-    private Point[] Wander(string name, Rectangle run)
+    private void DrawFlock(Graphics g, bool close, int hens)
     {
-        Point[] walk;
-        if (!walks.TryGetValue(name, out walk))
-        {
-            Point start = new Point(wander.Next(run.Left, run.Right), wander.Next(run.Top, run.Bottom));
-            walks[name] = walk = new[] { start, start, new Point(wander.Next(4, 12), 0), run.Location, new Point(run.Right, run.Bottom), new Point(HenPace, 0) };
-        }
-        return walk;
-    }
-
-    private void DrawHens(Graphics g)
-    {
-        int hens = Math.Min(4, Hens().Count);
-        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-        for (int k = 0; k < hens; k++)
-        {
-            Point[] walk = Wander("house hen " + (k + 1), HenRuns[k % 2]);
-            bool left = walk[1].X < walk[0].X;
-            Rectangle cell = new Rectangle(k * 48, 0, 48, 48), drawn = new Rectangle(walk[0].X - 24, walk[0].Y - 24, 48, 48);
-            if (left) { drawn.X += 48; drawn.Width = -48; }
-            g.DrawImage(houseParts, drawn, cell, GraphicsUnit.Pixel);
-        }
-        // Her rooster and a new chick in the lower run, her pixels three to one.
+        List<string> young = Listed("cockerels");
+        int count = hens + young.Count + (Owns("Rooster") ? 1 : 0);
         long since;
-        bool chick = long.TryParse(neonApp.Store.Get("chick since", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out since) && since > 0
-            && (DateTime.UtcNow - new DateTime(since, DateTimeKind.Utc)).TotalDays < 14;
-        if (Owns("Rooster")) { Point[] walk = Wander("house rooster", HenRuns[0]); Pixels(g, RoosterBigRows, walk[0].X - 15, walk[0].Y - 14, 3, walk[1].X < walk[0].X); }
-        if (chick) { Point[] walk = Wander("house chick", HenRuns[0]); Pixels(g, ChickBigRows, walk[0].X - 6, walk[0].Y - 5, 3, false); }
+        long age = long.TryParse(neonApp.Store.Get("chick since", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out since) && since > 0
+            ? DateTime.UtcNow.Ticks - since : -1;
+        bool chick = age >= 0 && age < TimeSpan.FromDays(14).Ticks;
+        int youngest = young.Contains(since.ToString(CultureInfo.InvariantCulture)) ? hens + young.Count - 1 : hens - 1;
+        if (count < flock.Count) flock.RemoveRange(count, flock.Count - count);
+        while (flock.Count < count)
+        {
+            Rectangle pen = CoopRuns[flock.Count % 2];
+            PointF start = NewGoal(pen);
+            for (int attempt = 0; attempt < 100 && !ClearSpot(null, start); attempt++) start = NewGoal(pen);
+            flock.Add(new BirdWalk { Run = pen, At = start, Goal = start, Heading = wander.Next(-180,180), Rest = wander.Next(1, 8) });
+        }
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        for (int i = 0; i < count; i++)
+        {
+            BirdWalk bird = flock[i];
+            int kind = chick && i == youngest ? 5 : i >= hens ? 4 : i % 4;
+            PointF centre = bird.At;
+            if (close)
+            {
+                int width = kind == 5 ? 62 : kind == 4 ? 98 : 88;
+                var before = g.Save();
+                g.TranslateTransform(centre.X, centre.Y);
+                using (Brush shadow = new SolidBrush(Color.FromArgb(95, 23, 14, 7)))
+                    g.FillEllipse(shadow, -width / 3, -6, width * 2 / 3, 11);
+                if (bird.Heading < 0) g.ScaleTransform(-1, 1);
+                if (bird.Rest == 0) g.RotateTransform(ticks % 2 == 0 ? 3 : -3);
+                int foot = kind == 4 ? 123 : kind == 5 ? 112 : 118;
+                g.DrawImage(coopBirds, new Rectangle(-width / 2, -width * foot / 128, width, width),
+                    new Rectangle(kind % 3 * 128, kind / 3 * 128, 128, 128), GraphicsUnit.Pixel);
+                g.Restore(before);
+                continue;
+            }
+            {
+                Rectangle run = HenRuns[i % 2];
+                centre = new PointF(run.Right - (centre.Y - bird.Run.Top) * run.Width / bird.Run.Height,
+                    run.Top + (centre.X - bird.Run.Left) * run.Height / bird.Run.Width);
+            }
+            int side = count > 5 ? 31 : 39;
+            var state = g.Save();
+            g.TranslateTransform(centre.X, centre.Y);
+            g.RotateTransform(90 + bird.Heading + (bird.Rest == 0 ? (ticks % 2 == 0 ? 3 : -3) : 0));
+            Rectangle dest = new Rectangle(-side / 2, -side / 2, side, side);
+            if (houseBirds != null)
+                g.DrawImage(houseBirds, dest, new Rectangle(kind % 3 * 128, kind / 3 * 128, 128, 128), GraphicsUnit.Pixel);
+            else if (houseParts != null)
+                g.DrawImage(houseParts, dest, new Rectangle(kind % 4 * 48, 0, 48, 48), GraphicsUnit.Pixel);
+            g.Restore(state);
+        }
     }
 
     // Her garden bed on the plan: its 24 slots six across and four down where the painted plants stood; empty soil, or a
@@ -9050,7 +9474,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             if (Yard.Length == 0 && art) DrawBed(g);
             // Her bought things stay off the plan until they have real art; DrawThings and its spots are where that art goes.
             if (ParcelHere) DrawParcel(g);
-            if (art) DrawHens(g);
+            if (art) DrawFlock(g, false, Hens().Count);
         }
         // What stands in front of her, as it is before she is drawn: each part of it near her, kept to lay again.
         Rectangle her = HerBox;
@@ -9098,44 +9522,12 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     }
 
 
-    // Her rooster and a new chick in the yard, wandering as her hens do: drawn larger in the coop's own picture, the
-    // chick for two weeks after it hatched.
-    private static readonly string[] RoosterRows = { " m   ", "ywwmm", " wwwm", "  l  " };
-    private static readonly string[] RoosterBigRows = { "   mm     ", "  mmw     ", " ywww   mm", "  wwww mmm", "  wwwwwwmm", "  wwwwwww ", "   wwwww  ", "    l l   ", "   ll ll  " };
-    private static readonly string[] ChickRows = { "yy" }, ChickBigRows = { " yy ", "yyyy", " yy " };
-
-    private void DrawBirds(Bitmap scene, Rectangle yard, bool big)
-    {
-        long since;
-        bool chick = long.TryParse(neonApp.Store.Get("chick since", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out since) && since > 0
-            && (DateTime.UtcNow - new DateTime(since, DateTimeKind.Utc)).TotalDays < 14;
-        if (Owns("Rooster")) Bird(scene, yard, big ? RoosterBigRows : RoosterRows, (big ? "coop" : "plan") + " rooster");
-        if (chick) Bird(scene, yard, big ? ChickBigRows : ChickRows, (big ? "coop" : "plan") + " chick");
-    }
-
-    private void Bird(Bitmap scene, Rectangle yard, string[] rows, string name)
-    {
-        int wide = rows[0].Length, tall = rows.Length;
-        Point[] walk;
-        if (!walks.TryGetValue(name, out walk))
-            walks[name] = walk = new[] { new Point(wander.Next(Math.Max(1, yard.Width - wide)), wander.Next(Math.Max(1, yard.Height - tall))), Point.Empty, new Point(wander.Next(4, 12), 0), Point.Empty, new Point(Math.Max(0, yard.Width - wide), Math.Max(0, yard.Height - tall)) };
-        bool left = walk[1].X < walk[0].X;
-        for (int y = 0; y < tall; y++)
-            for (int x = 0; x < wide; x++)
-            {
-                Color colour;
-                if (Ink.TryGetValue(rows[y][x], out colour)) Dot(scene, yard.X + walk[0].X + (left ? x : wide - 1 - x), yard.Y + walk[0].Y + y, colour);
-            }
-    }
-
-    private static void Dot(Bitmap small, int x, int y, Color colour) { if (x >= 0 && y >= 0 && x < small.Width && y < small.Height) small.SetPixel(x, y, colour); }
-
-    // A picture of her house kept moving while its page shows: a step every quarter second, stopped once it is gone.
-    private string shownState;
+    // Only the visible page advances the flock.
 
     private void Moving(PictureBox box, Func<Image> drawn)
     {
         box.BackColor = Color.Black;
+        string shownState = null;
         INeonTimer timer = null;
         timer = neonApp.Timers.Every(0.25, delegate
         {
@@ -9143,11 +9535,11 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             if (!box.Visible || box.FindForm() == null) return;
             if (box is PlanView && followHer) box.Invalidate();
             ticks++;
-            Step();
+            bool moved = Step();
             Walk();
             // Only when she or a hen moved; an opaque picture, so its parent isn't repainted under it.
-            string now = herAt.X + "," + herAt.Y + "," + herFacing + "," + (route.Count > 0 ? herStep % 4 : 0) + "," + (Dancing ? ticks % 4 : -1) + ";" + string.Join(";", new List<Point[]>(walks.Values).ConvertAll(walk => walk[0].X + "," + walk[0].Y).ToArray());
-            if (now == shownState) return;
+            string now = herAt.X + "," + herAt.Y + "," + herFacing + "," + (route.Count > 0 ? herStep % 4 : 0) + "," + (Dancing ? ticks % 4 : -1);
+            if (!moved && now == shownState) return;
             shownState = now;
             Image was = box.Image;
             box.Image = drawn();
@@ -9195,7 +9587,14 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     {
         List<string[]> fridge = Fridge();
         int has = 0;
-        for (int i = 0; i < recipe.Needs.Count; i++) { string item = First(recipe.Needs[i]); if (HaveOf(fridge, item) >= NeedOf(item, AmountOf(recipe, i)) * CloseEnough) has++; }
+        List<string> shelves = Stocked();
+        for (int i = 0; i < recipe.Needs.Count; i++)
+        {
+            string item = Ingredient(recipe.Needs[i], fridge, shelves);
+            double need = NeedOf(item, AmountOf(recipe, i));
+            if (HaveOf(fridge, item) >= need * CloseEnough) has++;
+            TakeFrom(fridge, item, need);
+        }
         return new[] { has, Math.Max(1, recipe.Needs.Count) };
     }
 
@@ -9964,18 +10363,76 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     // ---------- Things in her house shown as tiles: her computer's apps, her shelf's books ----------
 
     // A row of tiles, each a picture over its name and a note; one noted "soon" is shown dim.
+    // Look up running mods each time the drawer opens, not just when House starts.
+    private Control Computer(Font font)
+    {
+        Want saving = SavingWant();
+        var names = new List<string>();
+        var pictures = new List<Image>();
+        var notes = new List<string>();
+        var opens = new List<Action>();
+        Action<string, Image, string, Action> tile = delegate(string name, Image image, string note, Action open)
+        {
+            names.Add(name); pictures.Add(image); notes.Add(note); opens.Add(open);
+        };
+        tile("Groceries", PaneIcon("computer-groceries") ?? Pixels(CartRows, Ink), Stocked().Count + " in stock",
+            delegate { Open("Computer > Groceries", delegate { return Store(font); }); });
+        tile("Jobs", PaneIcon("computer-jobs") ?? Pixels(CaseRows, Ink), ReadWork()["Jobs"].Count + " of " + MostJobs,
+            delegate { Open("Computer > Jobs", delegate { return JobsSite(font); }); });
+        tile("Workbook", PaneIcon("computer-workbook") ?? Pixels(PageRows, Ink), OnTheGo(WorkWriting()),
+            delegate { Open("Computer > Workbook", delegate { return Workbook(font, 0); }); });
+        tile("Odd jobs", PaneIcon("computer-odd-jobs") ?? Pixels(ChartRows, Ink), (int)neonApp.Store.Number("odd jobs done", 0) + " done",
+            delegate { Open("Computer > Odd jobs", delegate { return OddJobs(font); }); });
+        if (neonApp.Mods.IsRunning("circuit-designer"))
+            tile("Circuits", PaneIcon("computer-circuits") ?? Pixels(ChipRows, Ink), "PCB design",
+                delegate { OpenComputerApp("circuit-designer", "Circuit designer"); });
+        tile("Budget", PaneIcon("computer-budget") ?? Pixels(ChartRows, Ink), Short(Pocket) + " points",
+            delegate { neonApp.Budget.Show(); });
+        tile("Wants", PaneIcon("wants") ?? WantPicture(saving), saving == null ? "all bought" : Math.Min(Pocket, saving.Price) + " of " + saving.Price,
+            delegate { Open("Computer > Wants", delegate { return Wants(font); }); });
+        if (neonApp.Mods.IsRunning("tradebot"))
+            tile("Tradebot", Pixels(ChartRows, Ink), "Alerts",
+                delegate { OpenComputerApp("tradebot", "Tradebot alerts"); });
+        return Tiles(font, names.ToArray(), pictures.ToArray(), notes.ToArray(), opens.ToArray());
+    }
+
+    // Older versions run but have no House listener. Only wait after a click.
+    private readonly Dictionary<string, INeonTimer> openingApps = new Dictionary<string, INeonTimer>();
+    private void OpenComputerApp(string id, string name)
+    {
+        if (!neonApp.Mods.IsRunning(id)) { neonApp.Ui.Bubble(name + " is off."); return; }
+        if (openingApps.ContainsKey(id)) return;
+        openingApps[id] = neonApp.Timers.After(3, delegate
+        {
+            if (openingApps.Remove(id)) neonApp.Ui.Bubble("Update " + name + " to open it from House.");
+        });
+        neonApp.Mods.SendTo(id, "house computer open", "");
+    }
+
+    private void HearComputer(string from, string topic, string data)
+    {
+        INeonTimer timer;
+        if (topic != "house computer opened" || data != "" || !openingApps.TryGetValue(from, out timer)) return;
+        openingApps.Remove(from);
+        timer.Cancel();
+    }
+
     private Control Tiles(Font font, string[] names, Image[] pictures, string[] notes, Action[] opens)
     {
-        Panel row = new Panel { Size = new Size(540, 92), BackColor = Color.Transparent };
+        // Joined drawers have 540 logical pixels and a vertical scrollbar only.
+        bool wrap = names.Length > 5;
+        int across = wrap ? 4 : 5, stride = 540 / across, high = wrap ? TwoRows / 2 : 92;
+        int icon = high - 44, width = stride - 4;
+        Panel row = new Panel { Size = new Size(540, high * ((names.Length + across - 1) / across)), BackColor = Color.Transparent };
         Color text = neonApp.Ui.Colour("Town text", Color.Gainsboro), dim = DimText, note = neonApp.Ui.Colour("Points", Gold);
         for (int i = 0; i < names.Length; i++)
         {
             Action open = opens[i];
             bool later = notes[i] == "soon";
-            Panel cell = new Panel { Bounds = new Rectangle(i * 108, 0, 104, 90), BackColor = Color.Transparent, Cursor = open != null ? Cursors.Hand : Cursors.Default, AccessibleName = names[i] };
-            PictureBox picture = new PictureBox { Image = pictures[i], Bounds = new Rectangle(28, 2, 48, 48), BackColor = Color.Transparent, SizeMode = PictureBoxSizeMode.Zoom };
-            Label name = new Label { Text = names[i], Font = font, ForeColor = later ? dim : text, TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(0, 52, 104, 18) };
-            Label said = new Label { Text = notes[i], Font = font, ForeColor = later ? dim : note, TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(0, 70, 104, 18) };
+            Panel cell = new Panel { Bounds = new Rectangle((i % across) * stride, (i / across) * high, width, high - 2), BackColor = Color.Transparent, Cursor = open != null ? Cursors.Hand : Cursors.Default, AccessibleName = names[i] };
+            PictureBox picture = new PictureBox { Image = pictures[i], Bounds = new Rectangle((width - icon) / 2, 2, icon, icon), BackColor = Color.Transparent, SizeMode = PictureBoxSizeMode.Zoom };
+            Label name = new Label { Text = names[i], Font = font, ForeColor = later ? dim : text, TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(0, icon + 4, width, 18) };
+            Label said = new Label { Text = notes[i], Font = font, ForeColor = later ? dim : note, TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(0, icon + 22, width, 18) };
             cell.Controls.Add(picture);
             cell.Controls.Add(name);
             cell.Controls.Add(said);
@@ -10790,7 +11247,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     private static readonly HashSet<string> DrivenAlready = new HashSet<string> { "water", "pick", "find recipe", "dinner ideas", "garden", "garden ideas", "workshop", "draw", "story", "article", "adoptables", "blog post", "stream", "model practice", "print", "study", "exercise", "music", "game", "block placer" };
 
     // Drive leans every pick of hers: half what it weighed, and half again by its drive (none halves it, full makes it
-    // half as much again). A break, her journal and her desires have no topic and stay as they weighed.
+    // half as much again). A break and her journal have no topic and stay as they weighed.
     private double Leaned(string name, double weight)
     {
         if (weight <= 0 || DrivenAlready.Contains(name) || Owned(name)) return weight;
@@ -10813,8 +11270,8 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             case "budget": return "Money";
             case "hens": case "hatch": case "coop door": return "Hens";
             case "browse": case "groceries": return "Shopping";
-            case "shower": return "Self-care";
-            case "story": return "Creative writing";
+            case "shower": case "desires": return "Self-care";
+            case "story": case "dreams": return "Creative writing";
             case "article": case "blog post": return "Journalism";
             case "stream": return "Streaming";
             case "study": return "Learning";
@@ -10955,10 +11412,11 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         Dictionary<string, double> aims = new Dictionary<string, double>();
         double stress = DriveStress(), writes = Math.Max(Drive("Creative writing"), Drive("Writing a novel"));
         double lift = EarnLift();
-        if (OwnPocket < BillsDue || SavingWant() != null || lift > 0) aims["earn"] = 1 + stress * 3 + lift;
+        if (OwnPocket < BillsDue || SavingWant() != null || lift > 0 || BuildingIncome()) aims["earn"] = 1 + stress * 3 + lift;
+        if (StudyKind() != null) aims["improve"] = 0.5 + Drive("Learning");
         if (Feeding && Stacks(Fridge()) < Math.Max(3, FridgeRoom / 3)) aims["groceries"] = 1.5;
         if (Writing() != null || writes > 0.2) aims["write"] = 0.5 + writes;
-        if (recipes.Count < 80 && Drive("Cooking") > 0.2) aims["cookbook"] = 0.4 + Drive("Cooking");
+        if (recipes.Count < CookbookGoal && Drive("Cooking") > 0.2) aims["cookbook"] = 0.4 + Drive("Cooking");
         if (Bed().Count > 0) aims["garden"] = 0.4 + Drive("Gardening");
         if (Mess >= 4 || Clothes >= 7 || Dishes >= 3) aims["chores"] = 0.6 * Neatness + Mess / 10.0;
         aims["exercise"] = 0.3 + Exercises();
@@ -10980,7 +11438,8 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     {
         switch (aim)
         {
-            case "earn": return Earning.Contains(name);
+            case "earn": return name != "study" && Earning.Contains(name);
+            case "improve": return name == "study";
             case "groceries": return name == "groceries";
             case "write": return name == "story";
             case "cookbook": return name == "find recipe";
@@ -11008,7 +11467,8 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     {
         switch (aim)
         {
-            case "earn": { Want saving = SavingWant(); return OwnPocket < BillsDue || saving == null ? "Earn toward her rent" : "Earn toward " + saving.Name.ToLowerInvariant(); }
+            case "earn": { Want saving = SavingWant(); return OwnPocket < BillsDue ? "Cover her bills" : saving == null ? "Build a steady income" : "Earn toward " + saving.Name.ToLowerInvariant(); }
+            case "improve": return "Learn from feedback";
             case "groceries": return "Get groceries";
             case "write": { Project piece = Writing(); return piece == null ? "Start a new piece" : "Write \"" + piece.Title + "\""; }
             case "cookbook": return "A new recipe for her cookbook";
@@ -11045,10 +11505,12 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         List<string> lately = new List<string>(neonApp.Store.Get("lately", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
         Recipe best = null;
         double bestScore = double.MinValue;
+        List<string[]> available = Fridge();
+        List<string> shelves = Stocked();
         foreach (Recipe recipe in recipes)
         {
             if (!DietAllows(recipe) || recipe.Size == "snack" || lately.Contains(recipe.Title)) continue;
-            int cost = CostOf(recipe);
+            int cost = MealCost(recipe, shelves, available);
             if (cost <= 0 || PointsOn && cost > Pocket) continue;
             double score = chance.NextDouble() * 4 - cost / 10.0;
             if (score > bestScore) { bestScore = score; best = recipe; }
@@ -11057,7 +11519,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         List<string[]> fridge = Fridge();
         int spent = 0;
         bool stop = false;
-        foreach (KeyValuePair<string, int> wanted in ToBuy(best, null) ?? new Dictionary<string, int>())
+        foreach (KeyValuePair<string, int> wanted in PlanGroceries(best, shelves, available, null) ?? new Dictionary<string, int>())
             for (int pack = 0; pack < wanted.Value && !stop; pack++)
             {
                 Grocery one = groceries[wanted.Key];
@@ -11102,6 +11564,18 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         return Math.Min(2, r * r);
     }
 
+    private string WaitKey(string book) { return book + " passed over " + (SenpaiSide ? "senpai" : "plain"); }
+
+    // Only real choices between available activities count. Waiting raises the odds,
+    // never enough to make a notebook as pressing as overdue work.
+    private void PassedOver(string book, Dictionary<string, double> weights, string picked)
+    {
+        if (picked == null || picked == book || !weights.ContainsKey(book)) return;
+        string key = WaitKey(book);
+        double times = neonApp.Store.Number(key, 0);
+        if (times < 6) neonApp.Store.Set(key, times + 1);
+    }
+
     // Each need now, by the task it calls for: how urgent, and why in her log's words. Its start and issue are in its own
     // units: days ripe, days of feed, mess, clean clothes left, the week gone with her money short.
     private Dictionary<string, KeyValuePair<double, string>> Needs(Dictionary<string, List<string[]>> work)
@@ -11123,7 +11597,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             if (ripeFor >= 0) need("pick", Rising(ripeFor, 0, SpoilDays(crop)), "her " + crop.Name + " goes off in " + Math.Max(0, SpoilDays(crop) - ripeFor) + " day(s)");
         }
         // Her hens: from a day of feed left in the coop to two days on grass alone.
-        int hens = Hens().Count;
+        int hens = FlockSize;
         if (hens > 0)
         {
             double feedDays = FeedLeft / hens, grass = neonApp.Store.Number("grass days", 0);
@@ -11137,6 +11611,9 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         int lived = DayDone().Length;
         int since = neonApp.Store.Get("journal lived day", "") == Today ? (int)neonApp.Store.Number("journal lived", 0) : 0;
         if (JournalPull(lived, neonApp.Pet.Stat("energy")) > 0) need("journal", Rising(lived - since, 0, 6), "she hasn't written up " + (lived - since) + " thing(s) of her day");
+        foreach (string book in new[] { "dreams", "desires" })
+            need(book, Math.Min(1, Rising(neonApp.Store.Number(WaitKey(book), 0), 0, 6)) / 3, "she kept putting off her " + book);
+        if (!DoneToday("draw")) need("draw", Math.Min(1, neonApp.Store.Number(WaitKey("draw"), 0) / 6) / 3, "she has been putting off drawing practice");
         // Clean clothes: from three days' worth left to none.
         need("laundry", Rising(Clothes, MostClothes - 3, MostClothes), "she's nearly out of clean clothes");
         // A job with set hours: its start is an issue time each shift day, climbing from an hour before; a start an hour
@@ -11185,15 +11662,27 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         string[] job = work["Jobs"].Find(ByTheHour);
         if (job != null) made += Num(Cell(job, 2)) * Math.Max(0, Num(Cell(job, 4)) - neonApp.Store.Number("worked this week", 0));
         foreach (string[] gig in work["Jobs"]) if (!ByTheHour(gig)) made += InTime(gig, PiecesLeft(gig));
-        double taken = 0;
-        foreach (string row in neonApp.Store.Get("earned this week", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
-        {
-            string[] cells = row.Split('|');
-            if (cells.Length >= 2) taken += Num(cells[1]);
-        }
+        double taken = SideTakings(neonApp.Store.Get("earned this week", ""));
         double gone = Math.Max(0.15, WeekGone);
         made += taken / gone * Math.Max(0, 1 - WeekGone);
         return (int)made;
+    }
+
+    // Contracted hours and pieces were forecast above. Only extrapolate side work.
+    private static double SideTakings(string ledger)
+    {
+        double total = 0;
+        foreach (string row in ledger.Split(';'))
+        {
+            int colon = row.LastIndexOf(':');
+            int amount;
+            if (colon <= 0 || !int.TryParse(row.Substring(colon + 1), out amount)) continue;
+            switch (row.Substring(0, colon))
+            {
+                case "produce": case "art": case "books": case "blog": case "stream": case "patreon": total += amount; break;
+            }
+        }
+        return total;
     }
 
     // How hard she works for money: from how short she is for her bills, her stress, her budget, what she saves for,
@@ -11355,7 +11844,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         if (clean < 60) offer("shower", (60 - clean) / 8.0, delegate { Shower(); }, null);
         // A new recipe from a free brain, more the more she's into cooking, and as much as her work while her cookbook is
         // small, so it grows a few a day.
-        if (!asking && recipes.Count < 80) offer("find recipe", 0.4 + (recipes.Count < 40 ? 3.0 * (40 - recipes.Count) / 40.0 : 0) + drive("Cooking") * (bored ? 1.5 : 1), delegate { FindRecipe(); }, new[] { "cook" });
+        if (!asking && recipes.Count < CookbookGoal) offer("find recipe", 0.4 + (recipes.Count < 40 ? 3.0 * (40 - recipes.Count) / 40.0 : 0) + drive("Cooking") * (bored ? 1.5 : 1), delegate { FindRecipe(); }, new[] { "cook" });
         // Groceries: when her fridge runs low, or now and then when she fancies something different.
         if (Feeding && recipes.Count > 0)
         {
@@ -11425,7 +11914,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             places["rewrite"] = "desk";
         }
         if (Hens().Count > 0) offer("hens", lonely ? 1.2 : 0.4, delegate { say("Spent a while with my hens.", "spend time with her hens"); }, new[] { "garden", "hatch" });
-        if (Hens().Count > 0 && FeedLeft < Hens().Count * 2) { offer("feed hens", 0.6, delegate { FeedHens(); }, new[] { "hens" }); places["feed hens"] = "coop"; }
+        if (FlockSize > 0 && FeedLeft < FlockSize * 2) { offer("feed hens", 0.6, delegate { FeedHens(); }, new[] { "hens" }); places["feed hens"] = "coop"; }
         double workshop = neonApp.Store.Number("workshop mess", 0);
         if (workshop >= 3) { offer("tidy workshop", workshop * 0.3 * Neatness, delegate { neonApp.Store.Set("workshop mess", 0); neonApp.Log("Neoni: she tidied her workshop."); AddToDay("tidied my workshop"); }, null); places["tidy workshop"] = "craft room"; }
         if (CanHatch) offer("hatch", lonely ? 0.6 : 0.2, delegate { LetHatch(); }, null);
@@ -11483,7 +11972,12 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         // What the last thing brought to mind comes first, now and then.
         string[] led = neonApp.Store.Get("led to", "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
         neonApp.Store.Set("led to", "");
-        string picked = led.Length > 0 && chance.Next(10) < 4 ? Pick(weights, led) ?? Pick(weights, null) : Pick(weights, null);
+        string picked = hunger == "hungry" || neonApp.Pet.Stat("cleanliness") < 25 ? null :
+            WorkDue(weights, hourJob, NextGig(jobsNow), DateTime.Now);
+        if (picked == null) picked = led.Length > 0 && chance.Next(10) < 4 ? Pick(weights, led) ?? Pick(weights, null) : Pick(weights, null);
+        PassedOver("desires", weights, picked);
+        PassedOver("dreams", weights, picked);
+        PassedOver("draw", weights, picked);
         Weighed(weights, picked);
         if (picked != null && urgent.ContainsKey(picked)) neonApp.Log("Neoni: " + picked + " came first: " + needs[picked].Value + (Quick(picked) > 1 ? ", and it's quick (about " + UsualMinutes(picked) + " minutes)" : "") + ".");
         // Resting, she takes a break somewhere to rest, and stays a while.
@@ -11521,6 +12015,19 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         Rethink();
     }
 
+    // Honour a booked shift and the next delivery before hobby rolls. Only choose
+    // eligible work: energy, PC use, weekly hours and pending reviews still apply.
+    private string WorkDue(Dictionary<string, double> weights, string[] job, string[] gig, DateTime now)
+    {
+        if (job != null && weights.ContainsKey("work"))
+        {
+            int start = StartMinutes(Cell(job, 8));
+            if (start >= 0 && ShiftToday(job) && now.TimeOfDay.TotalMinutes >= start) return "work";
+        }
+        if (gig != null && weights.ContainsKey("gig") && (DueOf(gig) - now).TotalDays <= DaysItTakes(gig)) return "gig";
+        return null;
+    }
+
     // Tidying, showering and meals choose their own destination, including
     // no trip at all when there is nothing to eat.
     private Dictionary<string, string> TaskRooms()
@@ -11551,7 +12058,8 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         }
         neonApp.Store.Set("things", neonApp.Store.Number("things", 0) + 1);
         if (picked == "nothing") neonApp.Store.Set("rests", neonApp.Store.Number("rests", 0) + 1);
-        else if (Takes.ContainsKey(picked) && picked != "work") AddToDay(DayPhrase(picked), DayKind.Pick);
+        else if (Takes.ContainsKey(picked) && picked != "work" && picked != "desires" && picked != "dreams" && picked != "study" && picked != "blog post")
+            AddToDay(DayPhrase(picked), DayKind.Pick);
     }
 
     // One of the weighed choices, by weight; only among those named when given, or null when none of them is there.
@@ -12967,22 +13475,31 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         return top.Count == 0 ? "her own life" : top[chance.Next(top.Count)];
     }
 
-    // Her three topics with the most drive.
-    private List<string> TopTopics()
+    // Streams still pick from her top three. For a blog post, filter out recent
+    // subjects before taking three, so a strong interest doesn't become a loop.
+    private List<string> TopTopics(bool all = false)
     {
         List<string> topics = new List<string>();
-        foreach (string one in neonApp.Personality.Topics ?? new string[0]) { string name = one.Split(':')[0].Trim(); if (name.Length > 0) topics.Add(name); }
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string one in neonApp.Personality.Topics ?? new string[0]) { string name = one.Split(':')[0].Trim(); if (name.Length > 0 && seen.Add(name)) topics.Add(name); }
         topics.Sort((x, y) => Drive(y).CompareTo(Drive(x)));
-        if (topics.Count > 3) topics.RemoveRange(3, topics.Count - 3);
+        if (!all && topics.Count > 3) topics.RemoveRange(3, topics.Count - 3);
         return topics;
     }
 
-    // A post's topic: one of her top ones not in her last five posts while one is free, else any of them.
+    // History is oldest first. A short interest list reuses the least recent one.
     private static string FreshTopic(List<string> top, List<string> recent, Random roll)
     {
         List<string> free = top.FindAll(one => !recent.Exists(was => string.Equals(was, one, StringComparison.OrdinalIgnoreCase)));
-        List<string> from = free.Count > 0 ? free : top;
-        return from.Count == 0 ? "her own life" : from[roll.Next(from.Count)];
+        if (free.Count > 0) return free[roll.Next(Math.Min(3, free.Count))];
+        string best = "her own life";
+        int oldest = recent.Count;
+        foreach (string topic in top)
+        {
+            int last = recent.FindLastIndex(was => string.Equals(was, topic, StringComparison.OrdinalIgnoreCase));
+            if (last < oldest) { oldest = last; best = topic; }
+        }
+        return best;
     }
 
     // Her blog posts as topic and title, oldest first; posts from before kept topics are read once from her writing and
@@ -13051,13 +13568,37 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
     // A post for her blog on one of her topics, shelved; her channels' week counts it.
     private void BlogPost() { BlogPostOn(null, null); }
 
-    // A title turned away as too like one she has asks once more on the same topic, that title named.
+    // Compare the prose locally, not just titles. Only when a draft arrives, never
+    // during a tick. No extra copies of posts or old prose in outside requests.
+    private bool RepeatsPost(string reply)
+    {
+        if (string.IsNullOrWhiteSpace(reply) || !Directory.Exists(WritingFolder)) return false;
+        int newline = reply.Trim().IndexOf('\n');
+        if (newline < 0) return false;
+        HashSet<string> words = new HashSet<string>(KeyWordsOf(Plain(reply.Trim().Substring(newline + 1))));
+        if (words.Count < 12) return false;
+        try
+        {
+            string[] files = Directory.GetFiles(WritingFolder, "blog-*.md");
+            Array.Sort(files, (x, y) => File.GetLastWriteTimeUtc(y).CompareTo(File.GetLastWriteTimeUtc(x)));
+            for (int i = 0; i < Math.Min(8, files.Length); i++)
+            {
+                Project old = ReadProject(files[i]);
+                if (old != null && old.Kind == "blog post" && Overlap(words, new HashSet<string>(KeyWordsOf(string.Join(" ", old.Written.ToArray()))), 0.65)) return true;
+            }
+        }
+        catch (IOException ex) { neonApp.Log("Neoni: couldn't compare recent posts: " + ex.Message); }
+        return false;
+    }
+
+    // One retry only, changing subject as well as title whenever possible.
     private void BlogPostOn(string again, string turned)
     {
         List<string[]> posts = BlogPosts();
         List<string> recent = new List<string>(), had = new List<string>(), past = new List<string>();
         for (int i = Math.Max(0, posts.Count - 5); i < posts.Count; i++) recent.Add(posts[i][0]);
-        string topic = again ?? FreshTopic(TopTopics(), recent, chance);
+        if (again != null) recent.Add(again);
+        string topic = FreshTopic(TopTopics(true), recent, chance);
         foreach (string[] row in posts) { had.Add(row[1]); if (string.Equals(row[0], topic, StringComparison.OrdinalIgnoreCase)) past.Add(row[1]); }
         if (past.Count > 10) past.RemoveRange(0, past.Count - 10);
         string ask = "Write a post about " + topic + "."
@@ -13070,7 +13611,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
         {
             asking = false;
             string title = TitleOf(reply);
-            if (title != null && TooClose(title, had))
+            if (title != null && (TooClose(title, had) || RepeatsPost(reply)))
             {
                 neonApp.Log("Neoni: her blog post " + title + " was too like one she has, turned away" + (turned == null ? ", asking once more." : "."));
                 if (turned == null) BlogPostOn(topic, title);
@@ -14799,6 +15340,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes
             int learned = KeepLessons(kind, reply, true);
             if (learned == 0) { neonApp.Log("Neoni: no brain taught her about " + kind + " this time."); return; }
             neonApp.Store.Set("told new " + kind, 0);
+            CauseMet("learn:" + kind, Today);
             neonApp.Log("Neoni: she studied " + kind + " and learned " + learned + " things.");
             AddToDay("studied " + kind);
         });

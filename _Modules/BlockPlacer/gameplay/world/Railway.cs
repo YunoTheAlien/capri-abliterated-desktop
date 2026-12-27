@@ -12,12 +12,27 @@ public sealed partial class Valley
     public sealed partial class Route
     {
         internal int Gauge;
+        internal bool Circuit;
+        internal readonly List<Section> Blocks=[];
+        internal void SetCircuitBlocks(){
+            Blocks.Clear();
+            if(!Circuit || !RunsForward || RunsBack)return;
+            float start=-HalfLength-.35f;
+            foreach(var post in Fittings.OrderBy(m=>m.Part.Along)){
+                float pos=post.Part.Along;
+                if(post.Part.Kind!=FittingKind.Signal || pos-start<Spacing+6 || Length-pos<Spacing+5 ||
+                    Signals.Any(s=>s.Start-Spacing<pos && s.End+Spacing>pos))continue;
+                Blocks.Add(new(this,start){End=pos});
+                start=pos;
+            }
+            if(Blocks.Count!=0)Blocks.Add(new(this,start){End=Length+HalfLength+.35f});
+        }
         public bool Heavy=>Gauge==2;
         public bool Siding {get;internal set;}
         public bool Fleet {get;internal set;}
         public bool Relay {get;internal set;}
         // An idle relay train waits off the shared platform, not across the approach.
-        public bool Stabled=>Home && (Fleet || Siding || Relay);
+        public bool Stabled=>Manual==null && Home && (Fleet || Siding || Relay);
         public bool Hold {get;internal set;}
         public SignalRule? Rule {get;internal set;}
         internal bool Red;
@@ -50,6 +65,7 @@ public sealed partial class Valley
                 zone.End=Math.Max(zone.End,c.End);
                 zone.Links.Add(c);
             }
+            SetCircuitBlocks();
         }
     }
 
@@ -64,17 +80,29 @@ public sealed partial class Valley
         internal readonly List<Conflict> Links=[];
         internal byte? DisplayLights;
         internal Route Owner=>line;
+        internal bool BlockEntry=>start>0 && line.Blocks.Contains(this);
         public float Start=>start;
         public float End {get;internal set;}
         internal bool Contains(float at)=>at>=Start && at<=End;
         internal Route? Claim;
         internal bool Inside;
-        internal bool BlockedFor(Route? train){
-            if(Claim!=null && Claim!=train)return true;
-            foreach(var link in Links)
-                if(link.Opposite.Zone.Claim is {} other && other!=train)return true;
-            return false;
+        Route? PilotInside(Route? train){
+            if(line.Visitors!=null)foreach(var engine in line.Visitors)
+                if(engine!=train && engine.Manual!.Here.At+engine.HalfLength>=Start &&
+                    engine.Manual.Here.At-engine.HalfLength<=End)return engine;
+            return null;
         }
+        internal Route? Blocker(Route? train){
+            if(Claim!=null && Claim!=train)return Claim;
+            if(PilotInside(train) is {} here)return here;
+            foreach(var link in Links){
+                var zone=link.Opposite.Zone;
+                if(zone.Claim is {} other && other!=train)return other;
+                if(zone.PilotInside(train) is {} visitor)return visitor;
+            }
+            return null;
+        }
+        internal bool BlockedFor(Route? train)=>Blocker(train)!=null;
         internal bool Blocked=>BlockedFor(null);
         public RailLight Aspect(bool reverse){
             if(DisplayLights is byte lights)return (RailLight)((lights>>(reverse?2:0))&3);
@@ -161,8 +189,8 @@ public sealed partial class Valley
                 if(!loading && other.Scheduled)return "Wait for the junction to clear";
                 links.Add(hit);continue;
             }
-            if(hit.First<=line.TrainCentre(0)+line.HalfLength+.35f && other.To!=line.From ||
-               hit.TheirFirst<=other.TrainCentre(0)+other.HalfLength+.35f && line.To!=other.From)
+            if((Contents(line.From)!=null || freightStops.ContainsKey(line.From)) && hit.First<=line.TrainCentre(0)+line.HalfLength+.35f && other.To!=line.From ||
+               (Contents(other.From)!=null || freightStops.ContainsKey(other.From)) && hit.TheirFirst<=other.TrainCentre(0)+other.HalfLength+.35f && line.To!=other.From)
                 return "Leave room for a parked train";
             if(!loading && (!other.Home || other.Scheduled))return "Wait for the other train to return";
             links.Add(hit);
@@ -172,7 +200,7 @@ public sealed partial class Valley
 
     readonly Dictionary<Cell,int> railSpace=[];
     string? SurveySupports(Route line){
-        // Station pedestals sit on the terminal chests. Seek a firm bed
+        // The platform carries the terminal. Seek a firm bed
         // beneath a suspended terminal, and skip water but not machinery.
         for(int n=0;;n++){
             float s=Math.Min(line.Length,n*20);
@@ -208,11 +236,12 @@ public sealed partial class Valley
 
     void Register(Route line,List<RailSweep> links){
         if(line.Rail){
-            switches.Clear();TrackChanged();
+            switches.Clear();physicalPoints.Clear();fixturesDirty=true;TrackChanged();
             line.Notify=TrackChanged;
         }
         if(!stops.TryGetValue(line.From,out var lines))stops[line.From]=lines=[];
         lines.Add(line);
+        line.Circuit=TrunkFleet!=0 && line.Heavy;
         Ref(destinations,line.To,1);
         line.Relay=destinations.ContainsKey(line.From);
         if(stops.TryGetValue(line.To,out var next))
@@ -243,10 +272,22 @@ public sealed partial class Valley
             StationName(line.To) is string here && new[]{other.ThroughName,other.Via}.Any(name=>name!=null &&
             string.Equals(name,here,StringComparison.OrdinalIgnoreCase) && Stations(name).Count()==1)));
     public bool Unlink(Route line){
-        if(ThroughStop(line))return false;
+        if(line.Pending.Count!=0 || freightStops.Values.Any(s=>s.From==line.From && s.To==line.To))return false;
+        // Removing a sibling can demote a fleet to one train and hide a
+        // parked engine. Preserve its home, current path and return path.
+        if(Routes.Any(t=>t.QueuedStops?.Any(s=>s.At==line.From || s.At==line.To)==true))return false;
+        if(driven.Any(t=>t.Schedule is {} plan && (plan.Anchor.Line==line || plan.Berth==line.From || plan.Berth==line.To ||
+            plan.Stops.Any(s=>s.At==line.From || s.At==line.To))))return false;
+        if(driven.Any(t=>t.From==line.From || t.Manual!.Here.Line==line ||
+            t.Manual.Trail.Any(s=>s.Start.Line==line) || t.Manual.Goal?.Line==line ||
+            t.Manual.Moves.Any(m=>m.Start.Line==line)))return false;
+        if(line.Kit.Rack!=null || ThroughStop(line))return false;
         if(!HasRoute(line) || !line.Home || !routes[line.From].Home || line.Scheduled ||
             line.Crossings.Any(c=>!c.Opposite.Zone.Owner.Home || c.Opposite.Zone.Owner.Scheduled))return false;
-        if(line.Rail){switches.Clear();TrackChanged();line.Notify=null;}
+        if(line.Rail){
+            switches.Clear();physicalPoints.Clear();fixturesDirty=true;TrackChanged();line.Notify=null;
+            foreach(var at in handoffs.Where(p=>p.Value.Line==line).Select(p=>p.Key).ToArray())handoffs.Remove(at);
+        }
         var lines=stops[line.From];
         foreach(var fitting in line.Extras)ReserveFitting(fitting,-1);
         if(line.Rule!=null)BindSignal(line,null);
@@ -290,17 +331,19 @@ public sealed partial class Valley
 
     string? Lay(Cell from,Cell to,bool rail,Guide[] guides,int kits,int gauge,bool preview,RouteSave? save,out Route? result){
         result=null;
-        if(!Inside(from) || !Inside(to) || Contents(from)==null || Contents(to)==null)
+        if(!Inside(from) || !Inside(to) || (rail?!RailPort(from) || !RailPort(to):Contents(from)==null || Contents(to)==null))
             return "Choose separate loading and delivery chests";
         if(destinations.ContainsKey(from) || stops.ContainsKey(to)){
             if(!rail || Routes.Any(r=>(r.To==from || r.From==to) && (!r.Rail || r.Heavy!=(gauge==2))))
                 return "Use matching rails at a relay";
         }
         bool loading=save!=null;
+        if(rail && !loading && stops.TryGetValue(to,out var arrivals) && arrivals.Any(r=>r.Manual!=null))
+            return "Return the train to automatic before adding a relay";
         bool branch=stops.TryGetValue(from,out var lines);
         if(lines!=null){
             if(!rail || lines.Any(r=>!r.Rail || r.Heavy!=(gauge==2)))return "Use the same rail gauge";
-            if(!loading && !routes[from].Home)return "Wait for the train to return";
+            if(!loading && (!routes[from].Home || lines.Any(r=>r.Manual!=null)))return "Wait for the train to return";
             if(!loading && linksBusy(lines))return "Wait for the junction to clear";
         }
         static bool linksBusy(List<Route> routes)=>routes.Any(r=>r.Scheduled ||
@@ -320,6 +363,11 @@ public sealed partial class Valley
             return "Clear the route first";
         List<RailSweep> links=[];
         if(rail){
+            if(!loading){
+                var issueAtPoint=CheckPoints(line);
+                physicalPoints.Remove(line);
+                if(issueAtPoint!=null)return issueAtPoint;
+            }
             if(SurveyRail(line,links,loading) is string fault)return fault;
             if(gauge!=0 && SurveySupports(line) is string problem)return problem;
             if(branch && !loading){
@@ -355,7 +403,7 @@ public sealed partial class Valley
         bool red=false;
         if(line.Rule is {} rule){
             var stock=Contents(rule.Chest);
-            red=stock==null || DeviceAt(rule.Controller) is not {Paused:false} || !Powered(rule.Controller) ||
+            red=stock==null || DeviceAt(rule.Controller) is not {Paused:false} ||
                 (rule.Match==Air?stock.Count>0:stock.ContainsKey(rule.Match));
         }
         if(red!=line.Red){line.Red=red;TrackChanged();CargoRevision++;}
@@ -366,9 +414,12 @@ public sealed partial class Valley
         line.Hold=stop;TrackChanged();CargoRevision++;return true;
     }
 
-    bool Accepts(Cell target,Tile item,int count){
-        var store=Contents(target)!;
-        return (store.Count<ChestSlots || store.ContainsKey(item)) &&
+    bool Accepts(Cell target,Tile item,int count,bool liquid=false){
+        if(!MayUnload(target))return false;
+        if(liquid)return Vessels(target).Sum(at=>RainCapacity(Block(at))-RainWater(at))>=count;
+        target=CargoAt(target);
+        if(Contents(target) is not {} store)return false;
+        return (store.Count<StorageSlots(target) || store.ContainsKey(item)) &&
             store.GetValueOrDefault(item)<=100000000-count;
     }
 
@@ -377,8 +428,9 @@ public sealed partial class Valley
         var lines=stops[from];
         if(enabled && lines.Count<2)return "Add a second track from this chest";
         if(source.Fleet==enabled)return null;
+        if(!enabled && lines.Any(r=>r.Siding && r.Kit.Rack!=null))return "Remove other train upgrades first";
         if(lines.Any(r=>r.Bound))return "Clear through routes first";
-        if(lines.Any(r=>!r.Home || r.Scheduled))return "Drain and wait for trains to return";
+        if(lines.Any(r=>!r.Home || r.Manual!=null || r.Scheduled))return "Drain and wait for trains to return";
         foreach(var line in lines)line.Fleet=enabled;
         TrackChanged();CargoRevision++;
         return null;
@@ -391,6 +443,7 @@ public sealed partial class Valley
         int start=lines.IndexOf(last)+1;
         for(int i=0;i<lines.Count;i++){
             var line=lines[(start+i)%lines.Count];
+            if(line.Schedule!=null)continue;
             line.Mark();
             bool home=line.Home;
             if(home && line.Bound && (Through(line) is not Cell target || ThroughDeparture(line,target)==null))continue;
@@ -406,15 +459,13 @@ public sealed partial class Valley
         var current=routes[lines[0].From];
         if(current.Home && current.Bound)return Through(current) is Cell target?ThroughDeparture(current,target):null;
         if(lines.Count==1 || !current.Rail || !current.Home || !Running(current))return current;
-        var store=Contents(current.From)!;
-        if(store.Count==0)return current;
-        var item=store.Keys.First();
-        int n=Math.Min(current.Capacity,store[item]);
+        int n=Available(current,out var item,out bool liquid);
+        if(n==0)return current;
         int start=lines.IndexOf(current);
         for(int i=0;i<lines.Count;i++){
             var choice=lines[(start+i+(current.ReturnAt>0?1:0))%lines.Count];
-            if(choice.Scheduled || choice.Stopped || choice.Drain || choice.Sections.Any(s=>s.Blocked) ||
-                !Accepts(choice.To,item,n))continue;
+            if(!choice.RunsForward || choice.Scheduled || choice.Stopped || choice.Drain || choice.Sections.Any(s=>s.Blocked) ||
+                !Accepts(choice.To,item,n,liquid))continue;
             SelectLine(current,choice);
             return choice;
         }

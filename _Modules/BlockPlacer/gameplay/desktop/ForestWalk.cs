@@ -56,7 +56,8 @@ internal sealed partial class ForestWalk:Window
         var top=new DockPanel{Height=57,LastChildFill=false};
         DockPanel.SetDock(top,Dock.Top);page.Children.Add(top);
         static SolidColorBrush Brush(string color)=>new((Color)ColorConverter.ConvertFromString(color));
-        void Label(Panel bar,TextBlock b,string title,int size,string color){
+        void Label(Panel bar,TextBlock b,string title,int size,string color,bool wrap=false){
+            if(wrap)b.TextWrapping=TextWrapping.Wrap;
             b.Text=title;b.FontSize=size;b.Foreground=Brush(color);b.VerticalAlignment=VerticalAlignment.Center;
             b.Margin=new(17,0,10,0);bar.Children.Add(b);
         }
@@ -74,9 +75,9 @@ internal sealed partial class ForestWalk:Window
         places.DropDownClosed+=(_,_)=>{if(places.SelectedIndex>=0)FocusStop(places.SelectedIndex);};
         top.Children.Add(places);
         top.SizeChanged+=(_,_)=>angle.Visibility=top.ActualWidth>=955?Visibility.Visible:Visibility.Collapsed;
-        var bottom=new WrapPanel{Height=32,VerticalAlignment=VerticalAlignment.Center};
+        var bottom=new Grid{MinHeight=32};
         DockPanel.SetDock(bottom,Dock.Bottom);page.Children.Add(bottom);
-        Label(bottom,new(),"WASD  walk    F  use    B  work & trade    Y  talk    K  calendar    T  speed    P  pause    I  bag    F5  save    Space  strike    Drag  rotate    Wheel  zoom    PgUp  PgDn  places",13,"#dfdfce");
+        Label(bottom,new(),"WASD  walk    F  use    B  work & trade    Y  talk    K  calendar    T  speed    P  pause    I  bag    F5  save    Space  strike    Drag  rotate    Wheel  zoom    PgUp  PgDn  places",13,"#dfdfce",wrap:true);
         var strip=new DockPanel{MinHeight=38,Background=Brush("#253732")};
         notes.TextWrapping=TextWrapping.Wrap;
         DockPanel.SetDock(strip,Dock.Bottom);page.Children.Add(strip);

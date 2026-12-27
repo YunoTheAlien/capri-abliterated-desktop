@@ -3,18 +3,75 @@ namespace BlockPlacer.Gameplay;
 
 public sealed partial class VillagePlan
 {
+    static Tile Boards(int style)=>style switch{1=>DecorBirchBoards,2=>DecorStarBoards,_=>DecorOakBoards};
+
+    // Resolve the old footprints after stair openings, stacks and chimneys have
+    // been cut. Wall continuity determines whether the glass runs along X or Z.
+    void FinishTimber(Dictionary<Cell,Tile> blocks,int style){
+        var boards=Boards(style);
+        foreach(var (at,tile) in blocks.ToArray()){
+            if(tile!=boards && tile is not (Planks or Shingle or ShopWindow or TimberFrame))continue;
+            int Along(Cell d)=>(blocks.ContainsKey(at+d)?1:0)+(blocks.ContainsKey(at+new Cell(-d.X,0,-d.Z))?1:0);
+            bool side=Along(new(0,0,1))>Along(new(1,0,0));
+            var choice=tile switch{
+                // Ground-level porch seats and stock racks are joinery, not walkable decks.
+                Planks=>new ColonyChoice(at.Y==0?"E":"G",style),
+                Shingle=>new(at.X<0?"slateL":"slateR",style),
+                ShopWindow=>new(side?"side":"pane",style),
+                TimberFrame when !side && at.X!=0 && at.Y>=3 && Math.Abs(at.X)%2==1 && at.Y%2==0 =>
+                    new(at.X<0?"braceL":"braceR",style,at.Z < -Depth/2?2:0),
+                TimberFrame=>new("H",style),
+                _=>new("E",style)
+            };
+            blocks[at]=CustomBlock;
+            Shapes[at]=ColonyBlocks.Design(choice);
+        }
+    }
+
+    void StraightFlight(Dictionary<Cell,Tile> blocks,int style,int x,int z,int rise)=>
+        Flight(blocks,style,rise,Enumerable.Range(x,rise).Select(i=>(i,z,1)));
+
+    void CottageStair(Dictionary<Cell,Tile> blocks,int style)=>
+        Flight(blocks,style,4,[(1,-3,0),(1,-4,-1),(0,-4,3),(-1,-4,3),(-2,-4,-1),(-2,-3,2)]);
+
+    // One block of rise per pair of half steps. A negative turn is a level landing.
+    void Flight(Dictionary<Cell,Tile> blocks,int style,int rise,IEnumerable<(int X,int Z,int Turn)> path){
+        int y=0;
+        foreach(var (x,z,turn) in path){
+            if(y==rise)break;
+            if(y+3>=rise-1)blocks.Remove(new(x,rise-1,z));
+            if(turn<0)blocks[new(x,y-1,z)]=Planks;
+            else{
+                Cell step=new(x,y++,z);
+                blocks[step]=CustomBlock;
+                Shapes[step]=ColonyBlocks.Design(new("step",style,turn));
+            }
+        }
+        if(y!=rise)throw new InvalidDataException("Incomplete stair flight");
+    }
+
     // All plans look south. Keep the two worker lanes, centre aisle, service
     // chest and work table clear. The common constructor adds the table last.
-    static (int Radius,int Depth) ColonyHouse(int design,int level,Tile beam,Tile roof,Dictionary<Cell,Tile> blocks){
+    (int Radius,int Depth) ColonyHouse(int design,int level,Tile beam,Tile roof,Dictionary<Cell,Tile> blocks,bool access,int style,bool finish){
         int extra=level==3?1:0;
-        Tile wall=level==1?Planks:TimberFrame;
+        Tile wall=level==1?(finish?Boards(style):Planks):TimberFrame;
         Tile foot=level==1?Cobble:Flagstone;
-        void Set(int x,int y,int z,Tile t)=>blocks[new(x,y,z)]=t;
+        void Set(int x,int y,int z,Tile t,string? slope=null){
+            Cell at=new(x,y,z);
+            if(finish && (t==roof || slope is "ridge" or "crossRidge")){
+                blocks[at]=CustomBlock;
+                Shapes[at]=ColonyBlocks.Design(slope=="crossRidge"?new("ridge",style,1):
+                    ColonyBlocks.ForPlot(slope??"roofF",style));
+            }else{
+                blocks[at]=t;
+                Shapes.Remove(at);
+            }
+        }
         void Pillar(int x,int z,int height){
             for(int y=0;y<height;y++)Set(x,y,z,y==0?foot:beam);
         }
-        void Deck(int x1,int x2,int z1,int z2,int y,Tile t){
-            for(int x=x1;x<=x2;x++)for(int z=z1;z<=z2;z++)Set(x,y,z,t);
+        void Deck(int x1,int x2,int z1,int z2,int y,Tile t,string? slope=null){
+            for(int x=x1;x<=x2;x++)for(int z=z1;z<=z2;z++)Set(x,y,z,t,slope);
         }
         void Room(int w,int d,int h,int front=-1){
             for(int x=-w;x<=w;x++)for(int z=-d;z<=front;z++){
@@ -34,7 +91,11 @@ public sealed partial class VillagePlan
             while(x1<=x2 && z1<=z2){
                 bool ridge=x2-x1<2 || z2-z1<2;
                 for(int x=x1;x<=x2;x++)for(int z=z1;z<=z2;z++)
-                    if(x==x1 || x==x2 || z==z1 || z==z2)Set(x,y,z,ridge?beam:roof);
+                    if(x==x1 || x==x2 || z==z1 || z==z2){
+                        string slope=x==x1?(z==z1?"nw":z==z2?"sw":"roofL"):
+                            x==x2?(z==z1?"ne":z==z2?"se":"roofR"):z==z1?"roofB":"roofF";
+                        Set(x,y,z,ridge?beam:roof,ridge?(x2-x1>z2-z1?"crossRidge":"ridge"):slope);
+                    }
                 x1++;x2--;z1++;z2--;y++;
             }
         }
@@ -42,7 +103,7 @@ public sealed partial class VillagePlan
             for(int dx=-half;dx<=half;dx++){
                 int top=y+half-Math.Abs(dx);
                 int x=centre+dx;
-                Deck(x,x,back,front,top,dx==0?beam:roof);
+                Deck(x,x,back,front,top,dx==0?beam:roof,dx==0?"ridge":dx<0?"slateL":"slateR");
                 foreach(int z in new[]{back+1,front-1})for(int row=y;row<top;row++)
                     Set(x,row,z,dx==0 && row==y+1?ShopWindow:dx==0 || row==top-1?beam:wall);
             }
@@ -65,6 +126,12 @@ public sealed partial class VillagePlan
         // A walkable flight starts clear of the service chest. Turn at the
         // rear wall, opening the floor only where the player needs headroom.
         void Stairs(int deck){
+            if(access){
+                // Start beside the chest. Flat corners allow a turn in either direction.
+                Flight(blocks,style,deck+1,[(2,-4,0),(2,-5,-1),(1,-5,3),(0,-5,3),(-1,-5,3),
+                    (-2,-5,-1),(-2,-4,2),(-2,-3,2),(-2,-2,-1),(-1,-2,1),(0,-2,1)]);
+                return;
+            }
             (int x,int z)[] route=[(2,-3),(2,-4),(2,-5),(1,-5),(0,-5),(-1,-5),(-2,-5),(-2,-4),(-2,-3)];
             for(int y=0;y<=deck;y++){
                 var (x,z)=route[y];
@@ -104,8 +171,8 @@ public sealed partial class VillagePlan
                 // Open timber racks sit under asymmetric lean-to roofs.
                 foreach(int s in new[]{-1,1}){
                     Pillar(s*5,-2,3);Pillar(s*5,-6,3);
-                    Deck(s*5,s*5,-7,-1,3,roof);
-                    Deck(s*4,s*4,-7,-1,4,roof);
+                    Deck(s*5,s*5,-7,-1,3,roof,s<0?"slateL":"slateR");
+                    Deck(s*4,s*4,-7,-1,4,roof,s<0?"slateL":"slateR");
                     Stack(s*4,-2,5);
                     if(level>1)Stack(s*5,-3,3);
                 }

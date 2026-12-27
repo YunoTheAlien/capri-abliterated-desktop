@@ -114,6 +114,15 @@ namespace DesktopNeon
                 if (list.Offered.Exists(one => one.File.Id == Mods.OwnModel)) wrong.Add("her pack is offered beside Capri");
                 if (SkinFolder != null) wrong.Add("her pack with no strips was drawn from its folder, not her art: " + SkinFolder);
                 if (list.HerLore == null || !File.Exists(list.HerLore)) wrong.Add("her stories aren't read from her pack");
+                string walking = Path.Combine(list.SkinHome(Mods.OwnModel), Mods.HouseSheet);
+                byte[] originalSheet = File.ReadAllBytes(walking);
+                try
+                {
+                    File.WriteAllBytes(walking, new byte[] { 1 });
+                    if (list.HerPackWorn) wrong.Add("a changed House sheet still counted as her own pack");
+                }
+                finally { File.WriteAllBytes(walking, originalSheet); }
+                if (!list.HerPackWorn) wrong.Add("her restored House sheet was refused");
                 // Laid by an earlier build under the same version: another copy, laid over with this build's.
                 string keptFile = Path.Combine(Path.GetDirectoryName(list.SkinHome(Mods.OwnModel)), Mods.OwnModel + Mods.SkinExtension);
                 byte[] older = HerPackRezipped(carried);
@@ -1243,7 +1252,7 @@ namespace DesktopNeon
                 string opening = Played(panel, FileEditor.OpeningFrames, "opening", false, out rate);
                 for (int i = 1; i < panel.Drawn.Count; i++) if (panel.Drawn[i] <= panel.Drawn[i - 1]) throw new Exception("The opening didn't move forwards at " + panel.Drawn[i] + ".");
                 if (panel.Pacing) throw new Exception("The opening's frames kept coming at rest.");
-                if (panel.FileShown != "me.md" || !panel.Draft.Contains("What Capri remembers about you") || !panel.PageWindow.Visible || Array.IndexOf(panel.Choices, "personality.md") >= 0)
+                if (panel.FileShown != "me.md" || !panel.Draft.Contains("What I remember about you") || !panel.PageWindow.Visible || Array.IndexOf(panel.Choices, "personality.md") >= 0)
                     throw new Exception("The file editor didn't open on me.md, or still lists personality.md: " + panel.FileShown + " / " + string.Join(",", panel.Choices));
                 if (panel.PageBox.Width < 640 * panel.UiScale || panel.BodyPixelsHigh < 400 * panel.UiScale) throw new Exception("The page is too small to edit in: " + panel.PageBox);
                 if (panel.BodyFontName != "Share Tech Mono" || Look.Face(FileEditor.TitleFace) == null || Look.Face(FileEditor.TitleFace).Name != "Capri Mainframe") throw new Exception("The file editor's fonts didn't load: " + panel.BodyFontName);

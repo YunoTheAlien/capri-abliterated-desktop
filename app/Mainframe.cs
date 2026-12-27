@@ -393,6 +393,92 @@ namespace DesktopNeon
         private const int TitleTall = 48;
         // Her title plate's keys and words, mid plate, the plate one row gap under the window's top rail.
         internal const int TitleKeysTop = 23, TitleWordsTop = 18;
+        // A window's own keys on its title line end next to its minimise or close key, one even gap apart, in their
+        // order, centred on the close key's line as its title is.
+        internal const int TitleKeysGap = 6;
+
+        private static void KeysByClose(Control window, float zoom)
+        {
+            Key shut = null;
+            foreach (Control one in window.Controls) { Key key = one as Key; if (key != null && key.Glyph == 2 && (shut == null || key.Left > shut.Left)) shut = key; }
+            if (shut == null) return;
+            int edge = shut.Left, middle = shut.Top + shut.Height / 2;
+            List<Control> line = new List<Control>();
+            foreach (Control one in window.Controls)
+            {
+                Key key = one as Key;
+                if (one == shut || one.Bottom <= shut.Top || one.Top >= shut.Bottom) continue;
+                // A picture on the title line's right half, like Budget's head, goes left of the keys.
+                if (key == null) { if (!(one is Label) && one.Left > window.ClientSize.Width / 2) line.Add(one); continue; }
+                if (key.Glyph != 0) edge = Math.Min(edge, key.Left);
+                else line.Add(key);
+            }
+            line.Sort(delegate(Control a, Control b)
+            {
+                bool keyA = a is Key, keyB = b is Key;
+                return keyA != keyB ? (keyA ? 1 : -1) : a.Left.CompareTo(b.Left);
+            });
+            int gap = (int)Math.Round(TitleKeysGap * zoom), right = edge - gap;
+            for (int i = line.Count - 1; i >= 0; i--)
+            {
+                line[i].Left = right - line[i].Width;
+                line[i].Top = middle - line[i].Height / 2;
+                right = line[i].Left - gap;
+            }
+            // The window's big title, its letters as drawn centred on the close key's middle.
+            foreach (Control one in window.Controls)
+            {
+                Head title = one as Head;
+                if (title == null || title.Span != 0 || title.Left > window.ClientSize.Width / 2 || title.Top > shut.Bottom) continue;
+                int inkTop, inkBottom;
+                if (!Ink(title, out inkTop, out inkBottom)) continue;
+                title.Top = middle - (inkTop + inkBottom + 1) / 2;
+            }
+            BandsInside(window, zoom);
+        }
+
+        // A section band keeps the Mainframe's gap from the window's walls, its words moved in with it, its right end kept.
+        private static void BandsInside(Control window, float zoom)
+        {
+            float rail = Armour.Inside * zoom, wall = window.ClientSize.Width - rail;
+            foreach (Control one in window.Controls)
+            {
+                Head head = one as Head;
+                if (head == null || head.Span <= 0 || head.Plateless) continue;
+                float left = head.Left - 14 * zoom;
+                if (left < rail)
+                {
+                    int shift = (int)Math.Ceiling(rail - left);
+                    head.Left += shift;
+                    head.Span -= (int)Math.Ceiling(shift / zoom);
+                    left += shift;
+                }
+                if (left + head.Span * zoom > wall) head.Span = (int)Math.Floor((wall - left) / zoom);
+            }
+        }
+
+        private static bool InkApart(Color a, Color b) { return Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 96; }
+
+        // The rows a title's words cover when it draws itself, as its own paint lays them.
+        private static bool Ink(Head title, out int top, out int bottom)
+        {
+            top = int.MaxValue;
+            bottom = -1;
+            if (title.Width < 1 || title.Height < 1 || string.IsNullOrEmpty(title.Shown)) return false;
+            using (Bitmap drawn = new Bitmap(title.Width, title.Height))
+            {
+                using (Graphics g = Graphics.FromImage(drawn))
+                {
+                    g.Clear(title.BackColor);
+                    TextRenderer.DrawText(g, title.Shown, title.Font, new Rectangle(Point.Empty, drawn.Size), title.ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | (title.Titled ? TextFormatFlags.NoPadding : 0));
+                }
+                for (int y = 0; y < drawn.Height; y++)
+                    for (int x = 0; x < drawn.Width; x++)
+                        if (InkApart(drawn.GetPixel(x, y), title.BackColor)) { top = Math.Min(top, y); bottom = y; break; }
+            }
+            return bottom >= 0;
+        }
+
         private readonly List<Control> titleRow = new List<Control>();
         private readonly Rim bottomRim = new Rim();
         // Smoke tests pretend the screen's working area is this many px tall, before scaling; 0 uses the real one.
@@ -429,6 +515,7 @@ namespace DesktopNeon
         private readonly Toggle intro;
         private readonly Toggle typing;
         private readonly Toggle listenNeon;
+        private readonly Toggle talkBar;
         private readonly Toggle hdGames;
         // Her voice in your mic: the switch, the line saying to pick CABLE Output, and a line under it that says when it
         // needs VB-CABLE, beside a button to VB-CABLE's page, or what's wrong while it's on. They sit under Free voice in games.
@@ -454,7 +541,7 @@ namespace DesktopNeon
         private const int MixAt = 422 + AnswerRow;
         // The mic meter's two rows under her voice in your mic, which move everything below VOICE down.
         private const int MeterRows = 54;
-        private const int MixRows = 212 + MeterRows;
+        private const int MixRows = 212 + MeterRows + Row;
         private readonly Toggle miniPlayer;
         private readonly Readout sleepName;
         private readonly Readout soundsName;
@@ -552,6 +639,9 @@ namespace DesktopNeon
             provider = Make("Provider", 280, 79, 76, 20, delegate { OpenProvider(); });
             provider.AccessibleName = "OpenAI-compatible provider address and key";
             brainNote = Caption("", 28, 101, Font, Faint);
+            // A note that comes in later and wraps to another line moves the Brain page's rows under it, as laying it
+            // out does.
+            brainNote.SizeChanged += delegate { if (setuped && loaded && !arranging) Arrange(expanded); };
             modelMenu = Dropdown();
             models = Make("", 28, 134, 244, 28, delegate { ShowTimed(modelMenu, models, "BRAIN model"); });
             models.Chevron = true;
@@ -894,8 +984,6 @@ namespace DesktopNeon
             typing.HintFont = small;
             typing.AccessibleName = "Typing sound. A soft typing sound while her text replies type out";
             listenNeon = (Toggle)voiceRows["Listen for Capri"];
-            listenNeon.Hint = "Say her name anywhere";
-            listenNeon.HintFont = small;
             // How long a chat keeps going without her name, from 5 seconds to a minute. A pixel clear of Hearing's key, so
             // rounding at 175% never lays its slider over it.
             listenWindow = (Slider)voiceRows["Listen window"];
@@ -988,6 +1076,7 @@ namespace DesktopNeon
             // Auto in one click, lit while it's on.
             micAuto = Make("Auto", 300, MixAt + 214, 56, 22, delegate { if (!syncing) PressMicAuto(); }, "Mic sensitivity");
             micAuto.AccessibleName = "Mic sensitivity: Auto, the line follows the background noise";
+            talkBar = Switch("Type / Talk bar", 0, MixAt + 242, delegate { if (!syncing) neonApp.ToggleTalkBar(); });
             int afterVoice = Controls.Count;
             // MOVES, from its tree (MovesTree): her mini player shows what's playing while music plays, with her perched on it;
             // Pop-ins is how often Check in on me brings her over to say hi.
@@ -1026,7 +1115,7 @@ namespace DesktopNeon
             micModeMenu = Dropdown();
             micModeMenu.AccessibleName = "Mic mode choices";
             micModeKey = (Key)keyRows["Mic mode"];
-            micModeKey.AccessibleName = "Mic mode: Voice activation or Push to talk";
+            micModeKey.AccessibleName = "Mic mode: Voice activation, Push to talk or On demand";
             gameKeys = (Key)keyRows["Gaming Mode: Ctrl + Alt + G"];
             gameKeys.AccessibleName = "Her Gaming Mode key: she reacts to your game until you close it. Click, press new keys, then Confirm";
             frameKeys = (Key)keyRows["Mainframe: Ctrl + Alt + M"];
@@ -1060,6 +1149,7 @@ namespace DesktopNeon
             }
             foreach (Control mixRow in MixControls) underVoice.Add(new KeyValuePair<Control, int>(mixRow, mixRow.Top));
             underVoice.Add(new KeyValuePair<Control, int>(callMode, callMode.Top));
+            underVoice.Add(new KeyValuePair<Control, int>(talkBar, talkBar.Top));
             // SETTINGS, the top of the right column: how the Mainframe itself opens and looks. Built at the column's top, and
             // CAPRI and everything under it moved down below it once the column is built (SettingsDrop).
             // GENERAL SETTINGS, from its tree (GeneralTree).
@@ -1329,7 +1419,7 @@ namespace DesktopNeon
             banter.AccessibleName = "Banter. A running conversation with you about you and what you're doing, at the pace people talk";
             // Her live reactions, on by default, under Comments since they only run while her comments do.
             liveReactions = (Toggle)games["Live reactions"];
-            liveReactions.AccessibleName = "Live reactions. Quick lines on the right of a full-screen game when something happens, while her game comments run. Mute her keeps them as text";
+            liveReactions.AccessibleName = "Live reactions. Quick game comments in her speech bubble. Mute her keeps them as text";
             // Game sounds, on by default, under Live reactions: off, big bursts of a game's sound stop counting, and hits,
             // deaths and kills still count.
             gameSounds = (Toggle)games["Game sounds"];
@@ -1590,15 +1680,11 @@ namespace DesktopNeon
 
         private void PickClipFolder()
         {
-            using (FolderBrowserDialog picker = new FolderBrowserDialog())
-            {
-                picker.Description = "Choose where future DesktopNeon clips are saved";
-                picker.SelectedPath = neonApp.ClipOptions.Folder;
-                picker.ShowNewFolderButton = true;
-                if (picker.ShowDialog(this) != DialogResult.OK) return;
-                string problem = neonApp.SetClipFolder(picker.SelectedPath);
-                if (problem != null) Notice.Tell(this, problem, "Clips", false);
-            }
+            // Explorer's own window, as a browser's Save as opens, never the old folder tree.
+            string folder = WorkPickers.Folder(this, "Choose where future DesktopNeon clips are saved", neonApp.ClipOptions.Folder);
+            if (folder == null) return;
+            string problem = neonApp.SetClipFolder(folder);
+            if (problem != null) Notice.Tell(this, problem, "Clips", false);
         }
 
         private static Label Heading(string text, int y) { return new Label { Text = text, Bounds = new Rectangle(16, y, 488, 18), ForeColor = Neon.Amber, Font = Look.Mono(9f, FontStyle.Bold, GraphicsUnit.Point) }; }
@@ -3699,6 +3785,16 @@ namespace DesktopNeon
         private static readonly string[] LiqBrains = { Companion.ConvoName };
 
         private Head fallbackHead;
+        private Toggle gameLink;
+
+        // The command for this install, with Factorio's learning folder, on the clipboard.
+        private void CopyGameLink()
+        {
+            string folder = OfflineGame.LinkFolder("Factorio");
+            if (folder == null) return;
+            try { Clipboard.SetText(OfflineGame.LinkCommand(Application.ExecutablePath, folder)); }
+            catch (System.Runtime.InteropServices.ExternalException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
+        }
 
         // SETUP's own parts: Refresh providers across the top, FALLBACK's heading over the rows moved from Settings, and the
         // conversation brain, a small brain on this PC for talk beside an online one.
@@ -3734,6 +3830,25 @@ namespace DesktopNeon
                 bool right = control != refreshAll && control != fallbackHead;
                 setupLeft.Add(new KeyValuePair<Control, int>(control, control.Left + (right ? Column : 0)));
                 setupTop[control] = control.Top;
+                control.Left += Far;
+                Reachable(control, false);
+            }
+            // MCP LINK, under FALLBACK's last row and moving with it: Game link lets a connected AI play a game through
+            // her pilot, and the key under it copies the command that connects one.
+            int last = 0;
+            foreach (int below in fallbackTop.Values) last = Math.Max(last, below);
+            from = Controls.Count;
+            Head linkHead = Section("MCP LINK >", 0, 0);
+            gameLink = Switch("Game link", 0, 0, delegate { if (!syncing) neonApp.ToggleGameLink(); });
+            gameLink.AccessibleName = "Game link: on, an AI connected by its link command can look at and play Factorio through her game pilot";
+            Key copyLink = Make("Copy link command", ValueAt, 0, ValueWide, 28, delegate { CopyGameLink(); });
+            copyLink.AccessibleName = "Copy link command: copies the command that connects an AI to her game link";
+            int[] linkRows = { last + 30, last + 61, last + 91 };
+            for (int i = from; i < Controls.Count; i++)
+            {
+                Control control = Controls[i];
+                setupLeft.Add(new KeyValuePair<Control, int>(control, control.Left));
+                fallbackTop[control] = linkRows[i - from] + control.Top;
                 control.Left += Far;
                 Reachable(control, false);
             }
@@ -4420,9 +4535,6 @@ namespace DesktopNeon
             return false;
         }
 
-        // A pop-out's rail is narrower than the Mainframe's: its bands stop this far in.
-        private const float SheetRail = 12;
-
         private static void DrawBand(Graphics graphics, RectangleF band, float s, Head head = null)
         {
             bool ruled = head == null || !head.Unruled, banded = head == null || !head.RuleOnly, titled = head != null && head.Titled;
@@ -4466,8 +4578,8 @@ namespace DesktopNeon
                 Head head = child as Head;
                 if (head == null || head.Span <= 0 || !head.Visible || head.Plateless || head.Left >= window.ClientSize.Width) continue;
                 RectangleF band = head.Band(s);
-                // The armour's bands stop inside the frame's rails, never under them, on every window of hers.
-                float rail = (frame != null ? Armour.Inside : SheetRail) * s;
+                // The armour's bands stop inside the frame's rails, never under them, the same gap on every window of hers.
+                float rail = Armour.Inside * s;
                 if (Armour.On) band = RectangleF.FromLTRB(Math.Max(band.Left, rail), band.Top, Math.Min(band.Right, window.ClientSize.Width - rail), band.Bottom);
                 if (band.Bottom <= y || band.Top >= y + control.Height || band.Right <= x || band.Left >= x + control.Width || band.Bottom <= covered) continue;
                 if (band.Top >= covered) { DrawBand(graphics, band, s, head); continue; }
@@ -4592,7 +4704,17 @@ namespace DesktopNeon
             MoveControls(Math.Max(0, Math.Min(ScrollNow - pageView, at)));
         }
 
+        private bool arranging;
+
         private void ArrangeNow(bool setupShown)
+        {
+            bool was = arranging;
+            arranging = true;
+            try { ArrangeBrainRows(setupShown); }
+            finally { arranging = was; }
+        }
+
+        private void ArrangeBrainRows(bool setupShown)
         {
             expanded = setupShown;
             // BRAIN's rows as built, before this pass places what it moves; SETUP lifts the lot under Refresh providers.
@@ -4697,6 +4819,7 @@ namespace DesktopNeon
         // rest), so none comes back when it opens again. The Streaming window, an intro and a screensaver aren't its own.
         internal void ClosedByThem()
         {
+            if (pageSheet != null && !pageSheet.IsDisposed && IndependentHouse(pageSheet.ModId)) pageSheet.Close();
             foreach (Form owned in OwnedForms)
             {
                 try { if (!owned.IsDisposed) owned.Close(); }
@@ -4707,6 +4830,7 @@ namespace DesktopNeon
 
         protected override void Dispose(bool disposing)
         {
+            if (disposing && pageSheet != null && !pageSheet.IsDisposed && IndependentHouse(pageSheet.ModId)) pageSheet.Dispose();
             if (disposing) { slideHold.Stop(); slideHold.Dispose(); pictureTimer.Stop(); pictureTimer.Dispose(); pictureForget.Stop(); pictureForget.Dispose(); DropPicture(); }
             if (disposing) { glide.Stop(); glide.Dispose(); pulse.Stop(); pulse.Dispose(); if (languageFont != null) languageFont.Dispose(); if (answerFont != null) answerFont.Dispose(); }
             if (disposing) DisposeHints();
@@ -4879,6 +5003,7 @@ namespace DesktopNeon
             }
             if (localFallback != null) localFallback.Checked = neonApp.LocalFallback;
             if (onlineFallback != null) onlineFallback.Checked = neonApp.OnlineFallbackOn;
+            if (gameLink != null) gameLink.Checked = neonApp.GameLinkOn;
             neonApp.NoteLocalBrain();
             if (fallbackBrain != null) fallbackBrain.Text = neonApp.FallbackBrainName;
             ShowFallbackRefresh();
@@ -4988,6 +5113,7 @@ namespace DesktopNeon
             intro.Checked = neonApp.Intro;
             typing.Checked = neonApp.TypingSound;
             listenNeon.Checked = neonApp.ListenNeonOn;
+            talkBar.Checked = neonApp.TalkBarOn;
             micModeKey.Text = neonApp.MicModeName;
             ShowHdGames();
             ShowCallApp();
@@ -6026,7 +6152,7 @@ namespace DesktopNeon
                 if (textEntry.Visible && textEntry.Top < lastSeen + Scaled(SpaceBetweenRows)) return "the key box (top " + textEntry.Top + ") is crammed against the last rung (shows to " + lastSeen + "), wanted " + Scaled(SpaceBetweenRows) + " clear";
                 if (textEntry.Visible && !Hidden(textConnect) && textConnect.Right > ClientSize.Width) return "Connect (right " + textConnect.Right + ") runs past the Mainframe (" + ClientSize.Width + ")";
                 int end = textEntry.Visible ? textEntry.Bottom : last.Bottom;
-                if (freeWarning.Visible)
+                if (freeWarning.Visible && freeWarning.Text.Length > 0)
                 {
                     if (freeWarning.Top < end + Scaled(6) || freeWarning.Right > Scaled(356)) return "the free-key warning (" + freeWarning.Bounds + ") is crammed against or past the key box (bottom " + end + "), or runs past " + Scaled(356);
                     end = freeWarning.Bottom;
@@ -6952,7 +7078,8 @@ namespace DesktopNeon
         private void ShowMicModes()
         {
             micModeMenu.Items.Clear();
-            micModeMenu.Items.Add(Choice("Voice activation", !neonApp.PushMode, delegate { neonApp.SetMicMode(0); }));
+            micModeMenu.Items.Add(Choice("Voice activation", neonApp.AutoListening, delegate { neonApp.SetMicMode(0, true); }));
+            micModeMenu.Items.Add(Choice("On demand", !neonApp.PushMode && !neonApp.AutoListening && !neonApp.ListenNeonOn, delegate { neonApp.SetOnDemand(); }));
             micModeMenu.Items.Add(Choice("Push to talk", neonApp.PushMode, delegate { neonApp.SetMicMode(1); }));
             micModeMenu.Show(micModeKey, new Point(0, micModeKey.Height));
         }
@@ -9271,6 +9398,7 @@ namespace DesktopNeon
                 base.OnLoad(e);
                 float s = ScaleOf(this);
                 int down = (int)(48 * s);
+                KeysByClose(this, Zoom);
                 WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
@@ -9399,6 +9527,7 @@ namespace DesktopNeon
                 base.OnLoad(e);
                 float s = ScaleOf(this);
                 int down = (int)(48 * s);
+                KeysByClose(this, Zoom);
                 WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
@@ -9862,6 +9991,7 @@ namespace DesktopNeon
                 foreach (Control control in Controls) if (control is Label) control.MaximumSize = new Size((int)Math.Round(328 * s), 0);
                 FitHint();
                 int down = (int)(48 * s);
+                KeysByClose(this, Zoom);
                 WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
@@ -10122,6 +10252,7 @@ namespace DesktopNeon
             {
                 base.OnLoad(e);
                 int down = (int)(48 * ScaleOf(this));
+                KeysByClose(this, Zoom);
                 WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
@@ -10294,6 +10425,7 @@ namespace DesktopNeon
             {
                 base.OnLoad(e);
                 int down = (int)(48 * ScaleOf(this));
+                KeysByClose(this, Zoom);
                 WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
@@ -10855,6 +10987,7 @@ namespace DesktopNeon
             {
                 base.OnLoad(e);
                 int down = (int)(48 * ScaleOf(this));
+                KeysByClose(this, Zoom);
                 WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 
@@ -11176,6 +11309,7 @@ namespace DesktopNeon
             {
                 base.OnLoad(e);
                 int down = (int)(48 * ScaleOf(this));
+                KeysByClose(this, Zoom);
                 WindowPlace.Open(this, delegate { return WindowPlace.Over(this, owner, down); });
             }
 

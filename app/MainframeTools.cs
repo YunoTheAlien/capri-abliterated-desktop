@@ -49,6 +49,8 @@ namespace DesktopNeon
             List<Tool> tiles;
             if (!modTiles.TryGetValue(mod, out tiles)) modTiles[mod] = tiles = new List<Tool>();
             string id = "tile:" + mod + ":" + name.ToLowerInvariant();
+            // Published MapMaker packs request the house icon. Keep their existing tile and saved order.
+            if (id == "tile:mapmaker:mapmaker" && icon == "house") icon = "mapmaker";
             tiles.RemoveAll(one => one.Id == id);
             tiles.Add(new Tool { Id = id, Short = name, Full = name, Icon = icon, On = delegate { return true; }, Open = open });
             neonApp.SectionsChanged();
@@ -177,7 +179,7 @@ namespace DesktopNeon
                 string id = mod.File.Id;
                 all.Add(new Tool
                 {
-                    Id = "mod:" + id, Short = mod.File.Name ?? id, Full = mod.File.Name ?? id, Section = mod.File.Section, Icon = "plugin",
+                    Id = "mod:" + id, Short = mod.File.Name ?? id, Full = mod.File.Name ?? id, Section = mod.File.Section, Icon = id == "mapmaker" ? "mapmaker" : "plugin",
                     On = delegate { return each.On && !AddsTiles(id); },
                     Open = delegate
                     {
@@ -215,8 +217,6 @@ namespace DesktopNeon
         {
             int at = order.IndexOf(id);
             if (at < 0 && id == "project_planner" && order.IndexOf("planner") >= 0) return order.IndexOf("planner") * 2L + 1;
-            if (at < 0 && id == "tile:neoni:neoni dive" && order.Contains("tile:neoni:neoni"))
-                return order.IndexOf("tile:neoni:neoni") * 2L + 1;
             if (at < 0 && id == "tile:neoni:neoni house")
                 foreach (string was in new[] { "tile:neoni:neoni", "tile:neoni-house:house desk" })
                     if (order.Contains(was)) return order.IndexOf(was) * 2L;
@@ -262,8 +262,9 @@ namespace DesktopNeon
             return sections;
         }
 
-        // MAIN keeps the bottom of today's front page; the tiles fill what's above it, three to a row.
-        private int NeonTop { get { return MainTall(false) - NeonBlock; } }
+        // TOOLS has its own grid. Hidden setup rows (a mic warning, an install or a key)
+        // must never resize the launcher or move the needs strip away from the pager.
+        private int NeonTop { get { return PagerAt + PagerRoom - RowGap + (RingStripShown ? StripRoom : 0); } }
 
         private int NeonBlock
         {
@@ -277,10 +278,10 @@ namespace DesktopNeon
 
         // The pager's keys sit one row gap above the band under TOOLS (TAMAGOTCHI's, or MAIN's taller one), and the tiles end
         // one row gap above the pager.
-        private int PagerAt { get { return ToolsBottom - (RingStripShown ? 3 : 3 + MainBandTaller) - RowGap - (22 - KeyFoot); } }
-        private int PagerRoom { get { return ToolsBottom - PagerAt + RowGap; } }
+        private int PagerAt { get { return TileTop + TilesShown / TileColumns * (Tile + TileGap) - TileGap + RowGap; } }
+        private int PagerRoom { get { return RowGap + (22 - KeyFoot) + RowGap + (RingStripShown ? 3 : 3 + MainBandTaller); } }
 
-        private int TilesShown { get { return TileColumns * Math.Max(1, Math.Min(MostTileRows, (ToolsBottom - PagerRoom - TileTop + TileGap) / (Tile + TileGap))); } }
+        private int TilesShown { get { return TileColumns * (RingStripShown ? 3 : 4); } }
 
         private void BuildTools()
         {
@@ -761,8 +762,9 @@ namespace DesktopNeon
                 SwipePress(mid, 0);
                 SwipeMove(new Point(mid.X - Scaled(60), mid.Y), 200);
                 bool followed = toolTiles[0].Left != leftBefore;
-                SwipeDragged(new Point(mid.X - Scaled(80), mid.Y));
-                bool upElsewhere = (MouseButtons & MouseButtons.Left) == 0 && !swipePressed && toolTiles[0].Left == leftBefore && toolFirst == 0;
+                // A release outside the tile. The user's real mouse may be down on another desktop.
+                SwipeDragged(new Point(mid.X - Scaled(80), mid.Y), false);
+                bool upElsewhere = !swipePressed && toolTiles[0].Left == leftBefore && toolFirst == 0;
                 // Windows' own press on a tile: its capture taken by another control mid-swipe, then the button up, opens
                 // nothing and leaves the tiles in place; the right button let go mid-press ends nothing, the left then clicks.
                 IntPtr onTile = new IntPtr((onFirst.Y << 16) | (onFirst.X & 0xFFFF));
@@ -987,7 +989,7 @@ namespace DesktopNeon
                 Func<bool> stripWas = RingStripFor;
                 try
                 {
-                    foreach (int percent in new[] { 100, 150 })
+                    foreach (int percent in new[] { 100, 125, 150 })
                         foreach (bool strip in new[] { false, true })
                         {
                             RingStripFor = delegate { return strip; };
@@ -997,6 +999,12 @@ namespace DesktopNeon
                             Place();
                             Application.DoEvents();
                             int shownCount = ToolsShowing().Count, perPage = TilesShown, pages = (shownCount + perPage - 1) / perPage;
+                            if (strip && percent == 125)
+                                using (Bitmap full = new Bitmap(Width, Height))
+                                {
+                                    DrawToBitmap(full, new Rectangle(Point.Empty, full.Size));
+                                    full.Save(System.IO.Path.Combine(output, "tools-full-125.png"), System.Drawing.Imaging.ImageFormat.Png);
+                                }
                             string at = (strip ? "strip on" : "strip off") + " at " + percent + "%";
                             // The slide at this size: the next page a page's width beside, its tiles the size of these.
                             if (pages > 1)
@@ -1011,6 +1019,16 @@ namespace DesktopNeon
                             int lastShown = -1;
                             for (int i = 0; i < toolTiles.Length; i++) if (toolTiles[i].Visible) lastShown = i;
                             if (lastShown < 0 || toolTiles[lastShown].Bottom > Scaled(ToolsBottom) || toolBack.Bottom > Scaled(ToolsBottom)) wrong.Add(at + ": the tiles or the pager run past " + (strip ? "the strip" : "CAPRI"));
+                            if (lastShown == perPage - 1 && Math.Abs(toolBack.Top - toolTiles[lastShown].Bottom - Scaled(RowGap)) > 2)
+                                wrong.Add(at + ": a gap opened below the tools");
+                            int launcherHeight = NeonTall();
+                            float installWas = voiceFilled;
+                            try
+                            {
+                                voiceFilled = installWas < 0 ? 0 : -1;
+                                if (NeonTall() != launcherHeight) wrong.Add(at + ": hidden voice setup resized the launcher");
+                            }
+                            finally { voiceFilled = installWas; }
                             string rings = RingStripText;
                             if (strip != (rings != null)) wrong.Add(at + ": the strip " + (strip ? "isn't" : "is") + " shown");
                             if (strip && (stripRings[0].Top < Scaled(StripTop) || stripRings[0].Bottom > Scaled(NeonTop) || stripRings[stripRings.Count - 1].Right > Scaled(Wide))) wrong.Add(at + ": the rings sit outside the strip (" + stripRings[0].Bounds + ")");
@@ -1130,6 +1148,7 @@ namespace DesktopNeon
                 // Two mods' own tiles in Fun, as the block placer and Neoni add theirs: one asks for an icon she hasn't got.
                 AddModTile("standin-blocks", "Block placer", "cube", delegate { });
                 AddModTile("standin-neoni", "Neoni", "house", delegate { });
+                AddModTile("standin-map", "MapMaker", "mapmaker", delegate { });
                 foreach (string section in new[] { "capri", "learning", "productivity", "fun", "utility" })
                 {
                     PickSection(section);
@@ -1283,6 +1302,7 @@ namespace DesktopNeon
                 ExtraTools.Clear();
                 DropModTiles("standin-blocks");
                 DropModTiles("standin-neoni");
+                DropModTiles("standin-map");
                 for (int i = 0; i < onWas.Length; i++) neonApp.SetToolOn(OwnTools[i, 0], onWas[i]);
                 neonApp.ToolSection = sectionWas;
                 neonApp.ToolOrder = orderWas;
@@ -1349,7 +1369,7 @@ namespace DesktopNeon
             // plug mark rather than an empty tile.
             internal static readonly string[] Kinds =
             {
-                "planner", "project_planner", "house", "neoni_dive", "store", "coop", "books", "chip", "mail", "code", "pet",
+                "planner", "project_planner", "mapmaker", "house", "store", "coop", "books", "chip", "mail", "code", "pet",
                 "feed", "fullness", "gift", "pat", "play", "energy", "stimulation", "social", "comfort", "cleanliness",
                 "music", "chess", "connect_four", "tic_tac_toe", "rock_paper_scissors", "toggles", "colours", "personality",
                 "growth", "security", "md", "memory", "modding", "streaming", "budget", "languages", "workspace", "plugin"

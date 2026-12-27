@@ -1176,11 +1176,11 @@ namespace DesktopNeon
             {
                 remoteSink = tap;
                 preferences.Silent = true;
-                Think = delegate { return "Hi from Capri."; };
+                Think = delegate { return "Hi there."; };
                 RemoteHear("phoneA", "m1", "hello from my phone");
                 WaitVoice(delegate { return reply != null && tap.Count > 0; }, "A phone's message got no answer.");
                 string got = tap.Take();
-                if (got != "reply phoneA m1 done: Hi from Capri.") throw new Exception("A phone's message got " + got + ".");
+                if (got != "reply phoneA m1 done: Hi there.") throw new Exception("A phone's message got " + got + ".");
                 CloseTalk();
                 Hands.Animate = delegate(string move) { return move == "grin" ? "Grinned." : "Couldn't do that just now."; };
                 Think = delegate

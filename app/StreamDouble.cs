@@ -9,6 +9,34 @@ namespace DesktopNeon
 {
     internal sealed partial class Companion
     {
+        // Compare the actual window to one copy of the composited model and overlays. A stale smaller
+        // figure in the green area must fail even if saving the screenshot itself succeeded.
+        private void CheckStreamPicture(Bitmap took)
+        {
+            Bitmap source = streamWindow.Picture;
+            if (source == null) throw new Exception("No stream picture");
+            double scale = Math.Min(1, Math.Min((double)took.Width / source.Width, (double)took.Height / source.Height));
+            int w = (int)Math.Round(source.Width * scale), h = (int)Math.Round(source.Height * scale);
+            using (Bitmap expected = new Bitmap(took.Width, took.Height))
+            {
+                using (Graphics paint = Graphics.FromImage(expected))
+                {
+                    paint.Clear(streamWindow.BackColor);
+                    paint.DrawImage(source, (took.Width - w) / 2, took.Height - h, w, h);
+                }
+                int different = 0, drawn = 0;
+                for (int y = 0; y < took.Height; y += 3)
+                    for (int x = 0; x < took.Width; x += 3)
+                    {
+                        Color a = expected.GetPixel(x, y), b = took.GetPixel(x, y);
+                        if (a.ToArgb() != streamWindow.BackColor.ToArgb()) drawn++;
+                        if (Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 36) different++;
+                    }
+                if (drawn == 0 || different > Math.Max(4, drawn / 100))
+                    throw new Exception("Stream window differs from one copy: " + different + " samples, " + drawn + " foreground");
+            }
+        }
+
         // Her capture window with Green screen, Streaming mode (on camera) and Lock her in place on, with her real
         // frames: what its picture holds and what the window shows, saved to look at.
         private void SmokeStreamDouble(List<string> checks, string output)
@@ -39,6 +67,7 @@ namespace DesktopNeon
                         finally { into.ReleaseHdc(dc); }
                     }
                     took.Save(System.IO.Path.Combine(folder, "window.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    CheckStreamPicture(took);
                 }
                 // Big, as on a large screen: past the box's room she is fitted down.
                 int sizeWas = preferences.Size;
@@ -59,6 +88,7 @@ namespace DesktopNeon
                             finally { into.ReleaseHdc(dc); }
                         }
                         took.Save(System.IO.Path.Combine(folder, "window-big.png"), System.Drawing.Imaging.ImageFormat.Png);
+                        CheckStreamPicture(took);
                     }
                     Rectangle seen = Rectangle.Union(streamWindow.Bounds, mainframe.StreamingSide.Bounds);
                     using (Bitmap screen = new Bitmap(seen.Width, seen.Height))
