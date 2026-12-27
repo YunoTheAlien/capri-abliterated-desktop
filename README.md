@@ -6,6 +6,18 @@
 
 Talk by voice or text, point to something on your screen, or invite her into a game.
 
+<img src="assets/readme/kapri/idle.png" alt="Kapri standing in her neon boots" width="10%">
+<img src="assets/readme/kapri/perch.png" alt="Kapri sitting with one knee up" width="17%">
+<img src="assets/readme/kapri/perch_crossed.png" alt="Kapri sitting cross-legged" width="17%">
+<img src="assets/readme/kapri/perch_front.png" alt="Kapri sitting facing forward" width="17%">
+<br>
+<img src="assets/readme/kapri/laydown.png" alt="Kapri lying down" width="25%">
+<img src="assets/readme/kapri/sleep.png" alt="Kapri curled up asleep" width="12%">
+<img src="assets/readme/kapri/dangle.png" alt="Kapri hanging by both hands" width="12%">
+<img src="assets/readme/kapri/grin.png" alt="Kapri waving" width="12%">
+
+<sub>Meet <a href="https://github.com/YunoTheAlien/desktopNeon-Mods/tree/main/mods/kapri">Kapri</a>. Find her in <strong>Mods</strong> to preview and install her.</sub>
+
 <a href="https://github.com/YunoTheAlien/capri-abliterated-desktop/releases/latest"><img src="https://img.shields.io/badge/Latest%20release%20for%20Windows-05d9e8?style=for-the-badge" alt="Download the latest release of this overhaul for Windows"></a>
 <a href="https://github.com/lachydotmcg/capri-desktop"><img src="https://img.shields.io/badge/The%20original%20by%20Lachy-ff2a6d?style=for-the-badge" alt="Lachy's original Capri Desktop"></a>
 
