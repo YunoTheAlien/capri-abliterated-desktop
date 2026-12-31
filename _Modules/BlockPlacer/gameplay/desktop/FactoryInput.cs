@@ -35,9 +35,9 @@ public sealed partial class WorkshopWindow
         var pointer=RailUnderPointer(out var bay);
         if(bay!=null)return "RMB freight stop";
         if(pointer is {} railHit){
-            int gain=Valley.FuelDistance(Walker.Held());
+            if(!railHit.Train && Walker.Held() is PackedCart or PackedTrain)return "RMB place vehicle";
             if(!railHit.Train && hit is {} pad && Land.StopAt(pad.Target)!=null)return "RMB freight stop";
-            return !railHit.Train?"RMB train map":gain>0?$"RMB refuel · +{gain:N0} blocks":"RMB board train";
+            return railHit.Train?"RMB board · Shift + RMB inventory · Hit to drop":"RMB map · Shift + RMB track · Hit to drop";
         }
         if(hit is {} baseHit && Land.StopAt(baseHit.Target)!=null && hammerRail==null && routeStart==null && Walker.Held()!=FreightRail)return "RMB freight stop";
         if(printActor!=null){
@@ -109,6 +109,7 @@ public sealed partial class WorkshopWindow
         if(state.Left>0)return state.Work>0?$"Grinding · {(state.Work+999)/1000}s · {Land.ShaftHint(h.Target)}":
             $"RMB collect {state.Left} × {Label(state.Output)}";
         if(h.Kind==TripHammer)return null;
+        if(h.Kind==RotaryQuern)return "Rotary quern · Wheat";
         if(h.Kind==PoweredGrinder)return "Powered grinder · RMB feed · "+Land.ShaftHint(h.Target);
         if(h.Kind is MechanicalArm or ProgramBlock)return Label(h.Kind)+" · "+(state.Paused?"Paused":Land.ShaftHint(h.Target))+
             $" · {state.Steps.Count}/{Valley.LinkLimit(h.Kind)} links · RMB teach · Shift pause · Ctrl undo";
@@ -148,10 +149,7 @@ public sealed partial class WorkshopWindow
         }
         if(pointer is {} hit){
             if(hit.Train){
-                if(Valley.FuelDistance(held)>0){
-                    if(Walker.RefuelTrain(Land,hit.Line,held) is {} error)Notice(error);
-                    else{Changed();DrawBelt();Notice($"Range · {hit.Line.FuelRange:N0} blocks");}
-                }else if(!Walker.BoardTrain(Land))Notice("Train in use");
+                if(!Walker.BoardTrain(Land))Notice("Train in use");
                 else{railFocus=hit.Line;railDock=hit.Line.From;}
                 return true;
             }
@@ -205,7 +203,7 @@ public sealed partial class WorkshopWindow
                 int stock=Walker.Creative?int.MaxValue:Walker.Bag.GetValueOrDefault(kit);
                 if(Land.BuildRoute(from,end.Target,kit==FreightRail,guides.ToArray(),stock,wideRail) is string issue){Notice(issue);return true;}
                 var run=Land.Routes.Last(r=>r.From==from);
-                if(!Walker.Creative)Walker.PayRoute(kit,run.Cost);
+                if(!Walker.Creative)Walker.PayRoute(kit,run);
                 Notice($"{run.Length:0.0} blocks · {run.Capacity} slots");CancelProgramming();return true;
             }
             if(guides.Count>=32 || Land.Block(end.Before)!=Air){Notice("Choose clear space");return true;}
@@ -247,10 +245,14 @@ public sealed partial class WorkshopWindow
         var state=Land.DeviceAt(h.Target);
         if(state==null)return false;
         if(state.Left>0){
-            if(!Land.CollectOutput(h.Target,Walker))Notice(state.Work>0?Land.ShaftHint(h.Target):"Check pack space and mode");
+            if(!Land.CollectOutput(h.Target,Walker))Notice(state.HandTurn?"Grinding":state.Work>0?Land.ShaftHint(h.Target):"Check pack space and mode");
             return true;
         }
         if(h.Kind==TripHammer)return false;
+        if(h.Kind==RotaryQuern){
+            if(!Walker.FeedGrinder(Land,h.Target))Notice("Use wheat");
+            return true;
+        }
         if(h.Kind==PoweredGrinder){
             if(!Walker.FeedGrinder(Land,h.Target))Notice("Use a powered shaft and stone, rubble, raw ore or wheat");
             return true;
@@ -278,7 +280,8 @@ public sealed partial class WorkshopWindow
         return true;
     }
     void RemoveRoute(Valley.Route run){
-        var part=run.Rail?FreightRail:CoveredRun;
+        if(run.Rail){RecoverVehicle(new(run,false));return;}
+        var part=CoveredRun;
         if(!Walker.Creative && Walker.Bag.GetValueOrDefault(part)>100000000-run.Cost)Notice("Pack full");
         else if(Land.ThroughStop(run))Notice("Clear the through destination first");
         else if(!Land.Unlink(run))Notice("Drain and wait for trains to return");

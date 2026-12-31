@@ -10,7 +10,12 @@ public sealed partial class Valley
     // A side trail wraps around the bluff. Both arms meet on the same
     // landing, even when the drop is an odd number of blocks.
     public readonly record struct Bluff(int Origin,int Top,int Bottom,int Span,int Offset){
-        public int Reach=>(Top-Bottom+1)/2;
+        public uint Landings {get;init;}
+        public int Reach=>(Top-Bottom+1)/2+System.Numerics.BitOperations.PopCount(Landings);
+        public int Steps(int u){
+            u=Math.Clamp(u,0,Reach);
+            return u-System.Numerics.BitOperations.PopCount(Landings&((1u<<u)-1));
+        }
         public int Arm(int u)=>Span-(Span-5)*Math.Clamp(u,0,Reach)/Reach;
         public int Edge=>Origin-Reach-9;
         public bool Trail(int x){
@@ -20,7 +25,8 @@ public sealed partial class Valley
         }
         public int Ground(int x,double noise){
             int u=Math.Clamp(Origin-x,0,Reach);
-            int upper=Top-Math.Min(u,(Top-Bottom)/2),lower=Bottom+u;
+            int steps=Steps(u);
+            int upper=Top-Math.Min(steps,(Top-Bottom)/2),lower=Bottom+steps;
             int arm=Arm(u);
             if(Offset< -arm-2)return Math.Min(Top,upper+(-Offset-arm-2)*5);
             if(Offset>arm+2)return Math.Max(Bottom,lower-(Offset-arm-2)*5);
@@ -200,8 +206,22 @@ public sealed partial class Valley
             int first=f.Lip-span-3,last=f.Lip+span+3;
             int origin=int.MaxValue;
             for(int d=first;d<=last;d++)origin=Math.Min(origin,route[d].X-3);
+            // Uneven stretches of flat trail between drops. Keep both arms
+            // connected and leave the landing itself level across its full width.
+            uint rests=0;
+            if(RegionalTerrain){
+                int half=(f.Drop+1)/2;
+                for(int u=1,leg=0;u<half;leg++){
+                    u+=1+(int)(4*Profile.Hash(i,leg,0,2731));
+                    if(u>=half)break;
+                    int length=1+(int)(3*Profile.Hash(i,leg,0,2732));
+                    int at=u+System.Numerics.BitOperations.PopCount(rests);
+                    if(at+length+half-u>30)break;
+                    rests|=((1u<<length)-1)<<at;
+                }
+            }
             for(int d=first;d<=last;d++)
-                route[d]=route[d] with {Cliff=new Bluff(origin,f.Top,f.Bottom,span,d-f.Lip)};
+                route[d]=route[d] with {Cliff=new Bluff(origin,f.Top,f.Bottom,span,d-f.Lip){Landings=rests}};
         }
         PlaceSprings(route,falls);
         return route;
@@ -223,7 +243,9 @@ public sealed partial class Valley
         bool bluff=p.Cliff.HasValue && x<p.X;
         var cliff=p.Cliff.GetValueOrDefault();
         int width=bluff?Math.Max(p.Radius,p.X-cliff.Edge):p.Radius;
-        double r=side/(width+2*noise);
+        double jag=RegionalTerrain && d>32 && side>width-9 && !p.Path(x)?
+            Profile.GroveNoise(x/5d,z/8d,2781)*2.4+Profile.GroveNoise(x/3d,z/3d,2782):0;
+        double r=side/(width+2*noise+jag);
         double distance=WellDistance(x,z);
         if(d<32)r=Math.Min(d<0?2:r,distance/(30+2*noise));
         if(r>=1)return default;
@@ -238,7 +260,8 @@ public sealed partial class Valley
         double rock=Profile.GroveNoise(x/22d,z/51d,2772);
         int floor=p.Shelves.Bed(p.Floor,x<p.X,lane);
         if(!path && across>0){
-            int ripple=(int)Math.Round((noise*2+rock*4)*Math.Min(1,across*5));
+            double pits=RegionalTerrain?Math.Max(0,Profile.GroveNoise(x/6d,z/9d,2783)-.26)*4:0;
+            int ripple=(int)Math.Round((noise*2+rock*4-pits)*Math.Min(1,across*5));
             floor=Math.Max(GroveLake,floor+ripple);
         }
         if(bluff && x<=cliff.Origin){
@@ -282,6 +305,28 @@ public sealed partial class Valley
         return new(floor,roof,rise,bowl || stream,soil){Surface=p.Stream,WaterTop=top};
     }
 
+    // Cut blind pockets from the exposed face. Each depth samples the
+    // same mouth, so a pocket cannot begin as a sealed void in solid rock.
+    void CutRecess(ChunkData data,int x,int y0,int z,Passage row,Shelf here){
+        int sx=here.Roof==0?Math.Sign(row.X-x):0;
+        int sz=sx==0?-1:0;
+        for(int depth=1;depth<=3;depth++){
+            int a=x+depth*sx,b=z+depth*sz;
+            var mouth=DescentShelf(a,b);
+            if(mouth.Roof==0 || here.Roof!=0 && mouth.Bed>=here.Bed-4)continue;
+            if(mouth.Wet || mouth.Mineral || mouth.Roof<=y0+1)return;
+            int bottom=Math.Max(y0,mouth.Bed+2);
+            int top=Math.Min(y0+15,mouth.Roof-2);
+            if(here.Roof!=0)top=Math.Min(top,here.Bed-3);
+            for(int y=bottom;y<=top;y++){
+                double pocket=Profile.GroveNoise((a+b*.47)/6d,(y-b*.23)/4d,2784)
+                    +.39*Profile.GroveNoise((b-a*.31)/3d,(y+a*.19)/2d,2785);
+                if(pocket>.12+.23*(depth-1))data.Put(x,y,z,Air);
+            }
+            return;
+        }
+    }
+
     bool GlowingBank(int x,int z,int d){
         if(d<=94)return false;
         const int deep=DescentLength*73/100;
@@ -298,12 +343,17 @@ public sealed partial class Valley
             var p=DescentAt(Math.Max(0,d));
             int lining=p.Low-7;
             int ceiling=Math.Max(p.Floor+p.Height+6,p.High+61);
-            if(y0>ceiling || y0+15<lining-7 || x0>p.X+p.Radius+2 ||
-               x0+15<Math.Min(p.X-p.Radius,p.Cliff?.Edge??p.X)-2)continue;
+            int border=RegionalTerrain?10:2;
+            if(y0>ceiling || y0+15<lining-7 || x0>p.X+p.Radius+border ||
+               x0+15<Math.Min(p.X-p.Radius,p.Cliff?.Edge??p.X)-border)continue;
             for(int x=x0;x<x0+16;x++){
                 var shelf=DescentShelf(x,z);
                 var (floor,roof,rise,wet,soil)=shelf;
-                if(roof==0)continue;
+                if(roof==0){
+                    if(RegionalTerrain && d>32 && Math.Abs(p.X-x)<=p.Radius+10)
+                        CutRecess(data,x,y0,z,p,shelf);
+                    continue;
+                }
                 double distance=WellDistance(x,z);
                 bool opening=distance<=30 && Rim(x,z).Lip<0;
                 bool waterfall=distance<=19 && Rim(x,z) is (>=0 and <1.4,<RiverProfile.Sea);
@@ -320,8 +370,23 @@ public sealed partial class Valley
                     if(y>=roof && roof<=GroveRoof)continue;
                     Tile t=y<floor?GrottoStone:y==floor?wet?GrottoStone:soil:
                         wet && y<=shelf.WaterTop?Water:y==floor+1?sprout:y>=roof?GrottoStone:Air;
+                    // Project irregular ribs from the high bank towards the
+                    // plunge pool. Leave space below and never bridge a stream.
+                    if(RegionalTerrain && t==Air && !wet && !shelf.Mineral && p.Run is >=0 and <4 &&
+                        y>=floor+5 && y<roof-1 && p.Cliff is {} edge && y<edge.Top-1){
+                        int lip=z+p.Run+1;
+                        double rib=Profile.GroveNoise(x/7d,(y+lip*.17)/5d,2786)
+                            +.46*Profile.GroveNoise((x+y*.24)/3d,(y-lip*.21)/3d,2787);
+                        if(rib>.02+.24*p.Run){
+                            var back=DescentShelf(x,lip);
+                            if(back.Bed>=y+1 && back.Roof!=0 && !back.Wet && !back.Mineral)t=GrottoStone;
+                        }
+                    }
                     data.Put(x,y,z,t);
                 }
+                // Excavate after the lining pass so the solid bank cannot refill its pockets.
+                if(RegionalTerrain && d>32 && !shelf.Mineral && !wet && floor>=y0+3 && floor<y0+56)
+                    CutRecess(data,x,y0,z,p,shelf);
             }
         }
         DescentTrees(data,x0,y0,z0);

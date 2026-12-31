@@ -18,7 +18,17 @@ public sealed partial class WorkshopWindow
     };
     static string RuleText(Condition c)=>RuleName(c.Rule)+(c.Value==0?"":" "+c.Value+
         (c.Rule is Departure.Seconds or Departure.Idle?"s":""));
-    static string ScheduleStatus(Route train){
+    // Evaluate queued paths on hover only, never for the entire roster each frame.
+    void ArrivalTip(FrameworkElement target,TextBlock label,Func<Route?> current){
+        var tip=new ToolTip();
+        tip.Opened+=(_,_)=>{
+            var train=current();
+            tip.Content=train is {Waiting:true} && Land.ArrivalSeconds(train) is int seconds?
+                $"{label.Text} · ETA {seconds}s":label.Text;
+        };
+        target.ToolTip=tip;
+    }
+    string ScheduleStatus(Route train){
         if(train.OrdersPending)return "Changes at home";
         if(train.Schedule is not {} plan)return "";
         if(plan.Gridlocked(train))return "Gridlock";
@@ -26,6 +36,7 @@ public sealed partial class WorkshopWindow
         string prefix=$"{plan.Index+1}/{plan.Stops.Count} · ";
         if(plan.Wait is TrainWait.Queue or TrainWait.NoRoute or TrainWait.Signal or TrainWait.Block or TrainWait.Held)
             return prefix+RailState(plan.Wait);
+        if(plan.EnRoute && Land.ArrivalSeconds(train) is int seconds)return prefix+$"ETA {seconds}s";
         if(plan.EnRoute)return prefix+(train.Speed==0?"Departing":"En route");
         return prefix+plan.Current.Action+" · "+plan.Elapsed/1000+"s";
     }
@@ -52,11 +63,12 @@ public sealed partial class WorkshopWindow
 
     // Reuse the map inspector and its scrolling column. A draft stays local
     // until every member's round trip passes validation.
-    Action ScheduleMenu(Route train,Cell[] docks,StackPanel controls,ScrollViewer scroll,
+    Action ScheduleMenu(Route train,Cell[] docks,StackPanel controls,
         Func<Cell,string> place,Func<Route,string> title,Action back,Action<string?,string> report){
         var draft=Land.ScheduleDraft(train).ToList();
         var members=Land.ScheduleMembers(train);
         var progress=Compact("",13,gold,true);
+        ArrivalTip(progress,progress,()=>train);
         var markers=new List<(int Row,TextBlock Text)>();
         void Update(){
             progress.Text=train.Schedule is {BlockedBy:{} blocker}? "Held by "+title(blocker):
@@ -66,7 +78,7 @@ public sealed partial class WorkshopWindow
         }
         void Add(UIElement item)=>controls.Children.Add(item);
         void Start(string caption,Action action){
-            controls.Children.Clear();markers.Clear();scroll.ScrollToTop();
+            controls.Children.Clear();markers.Clear();
             Add(VillageButton("‹ "+caption,action));
         }
         Button Button(string label,Action click,bool selected=false){
@@ -96,7 +108,7 @@ public sealed partial class WorkshopWindow
             if(issue!=null)Add(Text(issue,13,gold));
             else{
                 Add(Compact($"Round trip · {Math.Ceiling(distance):N0} blocks",12,muted));
-                if(distance>train.FuelRange)Add(Text("Check fuel on route",12,gold));
+                if(distance>train.TotalRange)Add(Text("Check fuel on route",12,gold));
             }
             if(members.Length>1){
                 Add(SectionBand("GROUP · "+members.Length));

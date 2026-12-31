@@ -216,7 +216,7 @@ public sealed partial class WorkshopWindow
     }
     bool AnimalInput(MouseButton button,bool hold=false){
         if(throwing!=null)return true;
-        if(button==MouseButton.Right && Walker.Trace(Land)?.Kind is Tile target && (Valley.Station(target) || target is Tile.Pedestal or Tile.Chest) &&
+        if(button==MouseButton.Right && Walker.Trace(Land)?.Kind is Tile target && (Valley.Station(target) || target is Tile.Pedestal or Tile.SoulConverter or Tile.Chest) &&
             HeldPet==null && LookingAt()==null)return false;
         if(button==MouseButton.Right && Land.Animals.Throw(Land,Walker,Seat) is { } cast){
             throwing=cast;flight=0;heldArt.Visibility=Visibility.Hidden;Animate();return true;

@@ -121,9 +121,10 @@ sealed partial class LandView
         return fields[key]=result;
     }
     int Radiance(int x,int y,int z)=>LightField(x>>5,y>>5,z>>5)[((y&31)*Core+(z&31))*Core+(x&31)]&~Wall;
-    internal int LightAt(Cell c)=>Radiance(c.X,c.Y,c.Z)&255;
+    internal int LightAt(Cell c)=>LocalLight(c.X,c.Y,c.Z)&255;
     static int Gap(int v,int a,int size)=>Math.Max(0,Math.Max(a-v,v-(a+size-1)));
     void LightChanged(Cell p){
+        Relight(p);
         if(buffer==null || p.Y<Valley.GroveLake-10-Margin || p.Y>Valley.GroveRoof+1+Margin)return;
         foreach(var d in sides)emitters.Remove((p+d).Region);
         emitters.Remove(p.Region);
@@ -133,6 +134,9 @@ sealed partial class LandView
             if(Gap(p.X,k.X*16,16)+Gap(p.Y,k.Y*16,16)+Gap(p.Z,k.Z*16,16)<=Reach+1)invalid.Add(k);
     }
     void TrimLight((int X,int Y,int Z) here){
+        foreach(var k in lamps.Keys)
+            if(Math.Abs(k.X-here.X)>horizontal+1 || Math.Abs(k.Y-here.Y)>vertical+1 ||
+                Math.Abs(k.Z-here.Z)>horizontal+1)lamps.Remove(k);
         foreach(var k in fields.Keys)
             if(Math.Abs(k.X*2-here.X)>horizontal+3 || Math.Abs(k.Y*2-here.Y)>vertical+3 ||
                 Math.Abs(k.Z*2-here.Z)>horizontal+3)fields.Remove(k);
@@ -148,15 +152,24 @@ sealed partial class LandView
         if(litMaterials.TryGetValue((name,code),out var cached))return cached;
         var diffuse=basis as DiffuseMaterial ?? (basis as MaterialGroup)?.Children.OfType<DiffuseMaterial>().FirstOrDefault();
         if(diffuse==null)return basis;
+        // Negative codes are contact shade on outdoor cliff faces.
+        // Reuse the original pixel brush and leave cave emissions alone.
+        if(code<0){
+            byte level=(byte)(255+code*15);
+            var tone=Color.FromRgb(level,level,level);
+            var shade=new DiffuseMaterial(diffuse.Brush){Color=tone,AmbientColor=tone};
+            shade.Freeze();return litMaterials[(name,code)]=shade;
+        }
         var tint=LightTint(code);
         var group=new MaterialGroup{Children={basis,new EmissiveMaterial(diffuse.Brush){Color=tint}}};
         group.Freeze();return litMaterials[(name,code)]=group;
     }
     static Color LightTint(int code){
         (int r,int g,int b)=(code&~255) switch{
-            FireHue=>(219,128,64),Rose=>(187,108,162),Mint=>(82,176,166),Violet=>(146,113,199),_=>(97,151,197)
+            LampHue=>(255,160,68),FireHue=>(219,128,64),Rose=>(187,108,162),Mint=>(82,176,166),Violet=>(146,113,199),_=>(97,151,197)
         };
-        double f=(code&255)/(double)Reach;
+        double f=(code&255)/(double)((code&~255)==LampHue?LampReach:Reach);
+        if((code&~255)==LampHue)f*=.18+.65*f;
         return Color.FromRgb((byte)(r*f),(byte)(g*f),(byte)(b*f));
     }
 }

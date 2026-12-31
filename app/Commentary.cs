@@ -120,6 +120,7 @@ namespace DesktopNeon
         {
             int pace = Pace;
             if (pace == Off || string.IsNullOrEmpty(kind)) return false;
+            if (Reactions.KindOf(kind) == "sound") detail = null;
             if (!Sees())
             {
                 if (string.IsNullOrEmpty(detail)) return false;
@@ -173,6 +174,12 @@ namespace DesktopNeon
                 if (after != null) frames.Add(Shrunk(after));
                 moments = Moments();
                 line = Line(See(Brain.Character + RulesFor(moments), Ask(kind, detail, game, recent, pace, frames.Count, died) + Avoid(game), frames.ToArray()), recent, out flagged);
+                if (Reactions.KindOf(kind) == "sound" && VolumeComplaint.IsMatch(line))
+                {
+                    Brain.Log("audio trace", took.ElapsedMilliseconds, "stage=game-look-dropped topic=volume");
+                    line = "";
+                    flagged = false;
+                }
                 if (!Computer.ScreenNames(line, game)) { line = ""; flagged = false; }
             }
             catch (Exception error)
@@ -263,6 +270,11 @@ namespace DesktopNeon
             return ask + ")";
         }
 
+        // This only suppresses unsolicited comments triggered by a burst. Direct questions still get answers.
+        internal static readonly Regex VolumeComplaint = new Regex(
+            @"\b(?:(?:слишком|очень|так)\s+громко|уши\s+(?:болят|заложило)|(?:too|so|really|very)\s+loud|(?:blast|blow|bust|burst|hurt|kill|rip|destroy)(?:s|ing|ed)?\s+(?:my|her|our)\s+ear(?:s|drums?)|my\s+ear(?:s|drums?)\s+(?:hurt|bleed|are\s+(?:ringing|bleeding))|turn\s+(?:it|that|the\s+volume)\s+down)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         private static string What(string kind, string detail)
         {
             if (!string.IsNullOrEmpty(detail)) return "This just happened: " + Voice.Quote(detail) + ".";
@@ -274,10 +286,7 @@ namespace DesktopNeon
                 case "win": return "They may have just won; check the pictures.";
                 case "loss": return "They may have just lost; check the pictures.";
                 case "dark": return "The screen just went dark; check the pictures for why.";
-                // Every other kind sends her to the pictures; this one described the noise, so she talked about the
-                // noise and it read as her complaining their audio was too loud. The sound is only what noticed the
-                // moment, never the thing worth saying.
-                case "sound": case "noise": return "Something loud just happened; check the pictures for what it was. React to what you can see, not to the sound, and never say anything about their volume or your ears.";
+                case "sound": case "noise": return "Check for a visible event in the game. If you can't see one, reply with just SKIP.";
                 case "flash": return "The screen just went bright for a moment; check the pictures for why.";
                 case "motion": return "Something on screen just moved fast.";
                 case "red": return "The edges of the screen just went red.";
@@ -320,14 +329,23 @@ namespace DesktopNeon
         // a word or two swapped. "That" or "you" alone isn't an opening, since most lines could start with one.
         internal static bool Shaped(string line, string old)
         {
+            return ShapeRepeat(line, old) != Repetition.None;
+        }
+
+        internal enum Repetition { None, Opening, Other }
+
+        // Only identify the opening when the ending and word overlap checks are clear.
+        internal static Repetition ShapeRepeat(string line, string old)
+        {
             string[] one = Words(line), two = Words(old);
-            if (one.Length == 0 || two.Length == 0) return false;
-            bool ordinary = Array.IndexOf(Ordinary, one[0]) >= 0;
-            if (one[0] == two[0] && (!ordinary || (one.Length > 1 && two.Length > 1 && one[1] == two[1]))) return true;
-            if (one[one.Length - 1] == two[two.Length - 1] && Math.Abs(one.Length - two.Length) <= 1 && one[one.Length - 1].Length > 3) return true;
+            if (one.Length == 0 || two.Length == 0) return Repetition.None;
+            if (one[one.Length - 1] == two[two.Length - 1] && Math.Abs(one.Length - two.Length) <= 1 && one[one.Length - 1].Length > 3) return Repetition.Other;
             int shared = 0;
             foreach (string word in one) if (Array.IndexOf(two, word) >= 0) shared++;
-            return shared * 2 > Math.Min(one.Length, two.Length) + 1;
+            if (shared * 2 > Math.Min(one.Length, two.Length) + 1) return Repetition.Other;
+            bool ordinary = Array.IndexOf(Ordinary, one[0]) >= 0;
+            if (one[0] == two[0] && (!ordinary || (one.Length > 1 && two.Length > 1 && one[1] == two[1]))) return Repetition.Opening;
+            return Repetition.None;
         }
 
         private static string[] Words(string line)

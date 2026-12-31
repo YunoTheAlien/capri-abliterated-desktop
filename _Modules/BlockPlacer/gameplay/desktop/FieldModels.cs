@@ -96,19 +96,20 @@ sealed partial class LandView
                     break;
                 case RipeBush:case BerryBush:
                     var bush=PlantRamp("plant-berry-bush");
-                    Box("bark",13,0,13,5,10,5);
-                    Box(bush[1],5,3,6,22,10,20);
-                    Box(bush[3],2,7,6,11,10,14);Box(bush[3],17,8,4,13,9,15);
-                    Box(bush[3],6,6,16,18,11,12);Box(bush[3],9,12,3,13,8,10);
-                    Box(bush[3],8,13,13,12,9,10);Box(bush[3],18,11,16,9,8,9);
+                    Box("bark",13,0,13,5,4,5);
+                    Box(bush[1],5,4,6,22,5,20);
+                    Box(bush[3],2,9,6,11,7,14);Box(bush[2],13,9,4,16,7,15);
+                    Box(bush[3],6,9,20,7,7,8);Box(bush[3],13,9,19,12,7,9);
+                    Box(bush[4],9,16,5,13,4,8);
+                    Box(bush[3],7,16,13,13,6,10);Box(bush[4],20,16,15,6,3,8);
                     Box(bush[5],12,22,14,6,2,6);
                     if(kind==RipeBush){
                         var berry=PlantRamp("plant-ripe-bush");
                         for(int i=0;i<4;i++){
-                            int a=i==0?1:i==1?25:i==2?13:9;
-                            int c=i==0?13:i==1?18:i==2?25:1;
-                            Box(berry[2],a,13,c,5,5,5);Box(berry[4],a+2,16,c+1,4,4,4);
-                            Box(berry[8],a+1,18,c+2,2,2,2);Box(berry[7],a+3,20,c+1,2,1,3);
+                            int a=i==0?2:i==1?25:i==2?13:9;
+                            int c=i==0?13:i==1?10:i==2?24:1;
+                            Box(berry[2],a,16,c,4,2,4);Box(berry[4],a,18,c,4,2,4);
+                            Box(berry[8],a+1,20,c+1,2,1,2);
                         }
                     }
                     break;
@@ -128,11 +129,24 @@ sealed partial class LandView
                     string leaf=wood+"leaves";
                     Box(wood+"bark",14,0,14,4,17,4);
                     if(kind is PineSapling or CedarSapling){
-                        Box(leaf,6,5,9,20,5,14);Box(leaf,9,5,6,14,5,20);
+                        // A single cruciform canopy. The two arms share a centre,
+                        // with no inner walls showing through transparent leaves.
+                        void Panel(int face,int a,int c,int w,int d)=>
+                            Quad(leaf,face,x+a/32d,y+5/32d,z+c/32d,w/32d,5/32d,d/32d);
+                        for(int face=0;face<4;face++){
+                            Panel(face,6,9,20,14);
+                            Panel(face,9,6,14,3);
+                            Panel(face,9,23,14,3);
+                        }
+                        for(int face=4;face<6;face++){
+                            Panel(face,9,6,14,20);
+                            Panel(face,6,9,3,14);
+                            Panel(face,23,9,3,14);
+                        }
                         Box(leaf,10,11,10,12,5,12);Box(leaf,13,16,13,6,5,6);
                     }else{
-                        int spread=kind==AspenSapling?4:7;
-                        Box(leaf,12-spread,7,10,10,6,9);Box(leaf,10+spread,10,14,10,6,9);
+                        int spread=kind==AspenSapling?5:7;
+                        Box(leaf,12-spread,7,10,10,6,9);Box(leaf,10+spread,10,13,10,6,10);
                         Box(leaf,10,14,10,12,6,12);Box(leaf,12,19,12,6,2,6);
                     }
                     break;

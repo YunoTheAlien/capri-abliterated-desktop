@@ -71,17 +71,18 @@ sealed partial class LandView
                 int count=(int)kind-(int)StarPip+1;
                 for(int i=0;i<count;i++){
                     int a=7+i*5,b=12+7*(i%2);
-                    Box("grove-wood",a,0,b,2,6,2);
+                    Box("grove-wood",a,0,b,2,4,2);
                     Box("grove-leaf",a-1,4,b-3,5,3,5);
                     Box("!5AFFF3",a-3,6,b-2,3,2,3);
                 }
                 return;
             }
-            if(kind is StarAppleBush or StarBerryBush){
-                Box("grove-wood",13,0,12,5,22,5);
+            if(kind is StarAppleBush or StarBerryBush or BareStarAppleBush or BareStarBerryBush){
+                Box("grove-wood",13,0,12,5,7,5);
                 Box("grove-leaf",3,7,3,25,10,18);
-                Box("grove-leaf",6,16,3,19,7,13);
-                Box("grove-leaf",10,21,7,11,5,10);
+                Box("grove-leaf",6,17,4,19,6,12);
+                Box("grove-leaf",10,23,7,11,3,10);
+                if(kind is BareStarAppleBush or BareStarBerryBush)return;
                 var fruit=kind==StarAppleBush?CrystalApple:CrystalBerries;
                 Fruit(fruit,8,5,23,.51);Fruit(fruit,23,12,21,.58);Fruit(fruit,12,20,16,.46);
             }else{

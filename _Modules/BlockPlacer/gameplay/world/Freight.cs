@@ -53,7 +53,17 @@ public sealed partial class Valley
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         TrainStop[]? QueuedStops=null,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        RailFitting[]? PendingPosts=null);
+        RailFitting[]? PendingPosts=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        int BareKits=0,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        TrainBody? Body=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        bool Vacant=false,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        FuelStack? Reserve=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        string? VehicleName=null);
     public sealed partial class Route(Cell from,Cell to,bool rail,Guide[] guides,Vector3[] points,float[] distance)
     {
         public Cell From=>from;
@@ -93,7 +103,7 @@ public sealed partial class Valley
         internal RouteSave Save(Dictionary<Route,int> ids)=>new(from,to,rail,guides,Drain,Clock,ReturnAt,Freight.ToArray(),Gauge,Siding,Hold,Rule,
             Extras.Count==0?null:Extras.Select(f=>f.Part).ToArray(),Siding && !Fleet?null:ThroughTo,Trip?.Save(ids),Fleet,
             Siding && !Fleet?null:ThroughName,Leave,LeaveAfter,!Siding || Fleet?RoundRobin:false,
-            Siding && !Fleet?null:Via,Siding && !Fleet?null:Group,Kit.Rack==null?null:Kit,Manual?.Save(ids),SaveGoal(ids),Recalling || InCab && HasSchedule,Rail?FuelRange:null,EngineOff,Leave==LeaveWhen.Timer && Home?Waited:0,SaveSchedule(ids),QueuedStops,Pending.Count==0?null:Pending.Select(m=>m.Part).ToArray());
+            Siding && !Fleet?null:Via,Siding && !Fleet?null:Group,Kit.Rack==null?null:Kit,Manual?.Save(ids),SaveGoal(ids),Recalling || InCab && HasSchedule,Rail?FuelRange:null,EngineOff,Leave==LeaveWhen.Timer && Home?Waited:0,SaveSchedule(ids),QueuedStops,Pending.Count==0?null:Pending.Select(m=>m.Part).ToArray(),BareKits,Body,Vacant,Reserve,VehicleName);
     }
     readonly Dictionary<Cell,Route> routes=[];
     readonly Dictionary<Cell,List<Route>> stops=[];
@@ -267,6 +277,18 @@ public sealed partial class Valley
             data.FuelRange is double range && !(range>=0 && range<=MaxTrainRange))
             throw new InvalidDataException("Invalid train fuel");
         run.FuelRange=data.FuelRange??0;run.EngineOff=data.EngineOff;
+        if(data.Reserve!=null && (!run.Rail || !data.Reserve.Valid(run.FuelRange)))throw new InvalidDataException("Invalid fuel stack");
+        run.Reserve=data.Reserve;
+        if(data.BareKits<0 || data.BareKits>run.Cost || !data.Vacant && data.BareKits==run.Cost || !run.Rail && data.BareKits!=0 || data.Vacant &&
+            (data.BareKits==0 || data.FuelRange>0 || !run.Home || data.Freight.Length!=0 || data.Equipment!=null ||
+             data.Driven!=null || data.Schedule!=null || data.QueuedStops!=null || data.Journey!=null || data.Body!=null))
+            throw new InvalidDataException("Invalid empty track");
+        run.BareKits=data.BareKits;run.Vacant=data.Vacant;
+        if(data.Body!=null && (!run.Locomotive || !data.Body.Valid()))throw new InvalidDataException("Invalid custom train");
+        run.Body=data.Body;
+        if(data.VehicleName!=null && (!run.Rail || run.Vacant || !ValidLabel(data.VehicleName)))
+            throw new InvalidDataException("Invalid vehicle name");
+        run.VehicleName=data.VehicleName;
         if(data.Waited<0 || data.Waited>data.LeaveAfter*(1000/PulseMs))throw new InvalidDataException("Invalid elapsed wait");
         run.Leave=data.Leave;run.LeaveAfter=data.LeaveAfter;run.Waited=data.Waited;
         if(data.Fittings!=null){

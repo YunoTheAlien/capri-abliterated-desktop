@@ -20,31 +20,37 @@ public sealed partial class WorkshopWindow
     bool tameWalking;
     double tameAngle;
     string Loadout(long id)=>$"tame-outfit-{Land.Seed}-{Seat}-{id}.json";
-    // Keep the twelve legacy indices in place. The optional last value
-    // stores visibility without losing a fitted item or changing its stats.
+    readonly Dictionary<int,double> tameOffsets=new();
+    // Twelve fittings, then optional visibility mask and non-base skin.
+    // Keep old files byte-compatible until a separate skin is selected.
+    const int maskIndex=12;
+    int BodySkin=>fittingSet.Length==14?fittingSet[13]:0;
+    static int[] SavedChoices(int[] set)=>set.Length==13 && set[maskIndex]==0?set[..maskIndex]:set;
     static int[] EmptyFitting()=>[..Enumerable.Repeat(-1,tameZones.Length),0];
     internal static int[]? ReadFitting(int[]? saved){
         int count=tameZones.Length;
-        if(saved==null || saved.Length<count || saved.Length>count+1)return null;
+        if(saved==null || saved.Length<count || saved.Length>count+2)return null;
+        if(saved.Length==count+2 && (saved[^1]<=0 || saved[^1]>=AnimalHarness.Skins.Count))return null;
         for(int i=0;i<count;i++)if(saved[i]<-1 || saved[i]>=TameCount(i))return null;
         if(saved.Length==count)return [..saved,0];
         return saved[count]>=0 && saved[count]<(1<<count)?saved:null;
     }
-    sealed class AppearanceState(int[] set){
+    sealed class AppearanceState(Species kind,int[] set){
         public readonly int[] Set=set;
-        public readonly TameLook Look=TameLook.From(set);
+        public readonly TameLook Look=TameLook.For(kind,set);
     }
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<Animal,AppearanceState> tameLooks=new();
     internal TameLook LookFor(Animal pet){
-        if(pet.Owner<0 || pet.Owner!=Seat || !TameLook.Supported(pet.Kind))return default;
+        if(pet.Owner<0 || pet.Owner!=Seat || !TameLook.HasOutfit(pet.Kind))return default;
         if(!tameLooks.TryGetValue(pet,out var state)){
-            state=new(ReadFitting(LoadLocal<int[]>(Loadout(pet.Id)))??EmptyFitting());
+            state=new(pet.Kind,ReadFitting(LoadLocal<int[]>(Loadout(pet.Id)))??EmptyFitting());
             tameLooks.Add(pet,state);
         }
         return state.Look;
     }
     static int TameCount(int zone)=>zone<armourSlots?coats.Length:1;
     void OpenFitting(Animal pet){
+        tameOffsets.Clear();
         savedFitting=ReadFitting(LoadLocal<int[]>(Loadout(pet.Id)));
         fittingSet=tameLooks.TryGetValue(pet,out var active)?[..active.Set]:
             savedFitting==null?EmptyFitting():[..savedFitting];
@@ -54,12 +60,20 @@ public sealed partial class WorkshopWindow
     void TameEquipment(){
         var pet=Land.Animals.Tames(Seat).FirstOrDefault(a=>a.Id==selectedAnimal);
         if(pet==null){OpenTames();return;}
-        var look=TameLook.Supported(pet.Kind)?TameLook.From(fittingSet):default;
+        var look=TameLook.For(pet.Kind,fittingSet);
+        var left=new DockPanel();var centre=new DockPanel();var rail=new DockPanel();
+        var choices=new ScrollViewer{Content=rail,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        int zoneId=tameZone;
+        choices.ScrollToVerticalOffset(tameOffsets.GetValueOrDefault(zoneId));
+        choices.ScrollChanged+=(_,e)=>{
+            if(e.OriginalSource==choices && choices.IsVisible)tameOffsets[zoneId]=choices.VerticalOffset;
+        };
         var body=new StackPanel{Width=698};
         var head=new DockPanel{Margin=new Thickness(0,0,0,6)};body.Children.Add(head);
         var close=CloseScreen();DockPanel.SetDock(close,Dock.Right);head.Children.Add(close);
         var save=PictureButton(Sprite("common-actions",6,23),"Save current",()=>{
-            if(!SaveLocal(Loadout(pet.Id),fittingSet[^1]==0?fittingSet[..^1]:fittingSet))return;
+            if(!SaveLocal(Loadout(pet.Id),SavedChoices(fittingSet)))return;
             savedFitting=[..fittingSet];TameEquipment();Notice("Outfit saved");
         });
         OutfitControls(head,save,EmptyFitting(),savedFitting,"Saved",set=>{
@@ -67,8 +81,7 @@ public sealed partial class WorkshopWindow
         });
         head.Children.Add(Heading("EQUIPMENT","Equipment",true));
         var columns=TableLine(151,0,176);columns.Height=396;body.Children.Add(columns);
-        var left=new DockPanel();var centre=new DockPanel();var rail=new DockPanel();
-        At(columns,0,WornPanel(left));At(columns,1,WornPanel(centre));At(columns,2,WornPanel(rail));
+        At(columns,0,WornPanel(left));At(columns,1,WornPanel(centre));At(columns,2,WornPanel(choices));
         void Top(DockPanel panel,UIElement element){DockPanel.SetDock(element,Dock.Top);panel.Children.Add(element);}
         Top(left,Text("ZONES",15,bright,true));
         var zones=new StackPanel();
@@ -76,15 +89,16 @@ public sealed partial class WorkshopWindow
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         static Image Art(int i,int finish,int size)=>LandView.FittingIcon(tameZones[i],i<armourSlots?finish:1,size);
         void ApplyChoice(){
-            if(TameLook.Supported(pet.Kind))tameLooks.AddOrUpdate(pet,new([..fittingSet]));
+            if(TameLook.HasOutfit(pet.Kind))tameLooks.AddOrUpdate(pet,new(pet.Kind,[..fittingSet]));
             ClearChoice();
         }
         void Fit(int slot,int item){
             fittingSet[slot]=item;
-            fittingSet[^1]&=~(1<<slot);
+            fittingSet[maskIndex]&=~(1<<slot);
             ApplyChoice();
         }
         void ClearChoice(){
+            tameOffsets[zoneId]=choices.VerticalOffset;
             tameSample=null;
             if(tameTab==GearPage.Compare)tameTab=GearPage.Gear;
             TameEquipment();
@@ -152,8 +166,8 @@ public sealed partial class WorkshopWindow
             info.Children.Add(Compact(Name(current),13,bright,true));
             if(TameLook.HasVisual(pet.Kind,(TameSlot)tameZone)){
                 var show=new CheckBox{Content="Show",Foreground=bright,FontSize=13,
-                    Margin=new Thickness(5,2,0,0),IsChecked=(fittingSet[^1] & 1<<tameZone)==0};
-                show.Click+=(_,_)=>{fittingSet[^1]^=1<<tameZone;ApplyChoice();};
+                    Margin=new Thickness(5,2,0,0),IsChecked=(fittingSet[maskIndex] & 1<<tameZone)==0};
+                show.Click+=(_,_)=>{fittingSet[maskIndex]^=1<<tameZone;ApplyChoice();};
                 info.Children.Add(show);
             }
             entry.Children.Add(info);
@@ -161,11 +175,31 @@ public sealed partial class WorkshopWindow
         var card=Plate(entry,2);Slots.GearTarget(card);Top(rail,card);
         if(current>=0)Top(rail,Small("Stow",Stow));
         var offers=new StackPanel{Background=Brushes.Transparent};
-        Slots.GearTarget(offers,true);rail.Children.Add(offers);
+        Slots.GearTarget(offers,true);Top(rail,offers);
+        bool skins=tameZone==(int)TameSlot.Body && AnimalHarness.Fits(pet.Kind);
+        if(skins){
+            var shelf=new StackPanel{VerticalAlignment=VerticalAlignment.Bottom};
+            shelf.Children.Add(Compact("SKINS",11,muted,true));
+            var dyes=new UniformGrid{Columns=2};
+            for(int i=0;i<AnimalHarness.Skins.Count;i++){
+                int id=i;
+                var skin=AnimalHarness.Skins[id];
+                var icon=Art(tameZone,id==0?Math.Max(0,current):skin.Icon,30);
+                var button=Pick(icon,()=>{
+                    fittingSet=id==0?fittingSet[..13]:[..fittingSet[..13],id];
+                    ApplyChoice();
+                },BodySkin==id);
+                button.ToolTip=skin.Name;button.Padding=new Thickness(1);button.Margin=new Thickness(2);
+                System.Windows.Automation.AutomationProperties.SetName(button,skin.Name+", body skin");
+                dyes.Children.Add(button);
+            }
+            shelf.Children.Add(dyes);
+            rail.Children.Add(shelf);
+        }
         for(int i=0;i<TameCount(tameZone);i++){
             int item=i;
             if(item==current)continue;
-            var option=GearChoice(ImageAt(item,36),Name(item),Name(item),tameSample==item,()=>{
+            var option=GearChoice(ImageAt(item,skins?32:36),Name(item),Name(item),tameSample==item,()=>{
                 tameSample=item;tameTab=GearPage.Compare;tameWalking=false;TameEquipment();
             });
             Slots.GearAction(option,false,()=>Fit(tameZone,item));

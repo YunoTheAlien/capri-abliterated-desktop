@@ -15,6 +15,12 @@ namespace DesktopNeon
         internal const int Thin = 6;
         private const int Least = 24;
 
+        private readonly bool horizontal;
+        internal bool FollowVisibility;
+        private int Length { get { return horizontal ? Width : Height; } }
+        private int PageSize { get { return horizontal ? watching.ClientSize.Width : watching.ClientSize.Height; } }
+        private int ContentSize { get { return horizontal ? watching.DisplayRectangle.Width : watching.DisplayRectangle.Height; } }
+
         private ScrollableControl watching;
         private TextBoxBase typing;
         private bool dragging;
@@ -25,10 +31,13 @@ namespace DesktopNeon
         private int grabbed;
         private int grabbedAt;
 
-        internal SlimBar()
+        internal SlimBar() : this(false) { }
+
+        internal SlimBar(bool across)
         {
+            horizontal = across;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            Width = Thin;
+            if (horizontal) Height = Thin; else Width = Thin;
             TabStop = false;
         }
 
@@ -125,7 +134,7 @@ namespace DesktopNeon
             get
             {
                 if (typing != null) return Math.Max(0, Lines - Showing);
-                return watching == null ? 0 : Math.Max(0, watching.DisplayRectangle.Height - watching.ClientSize.Height);
+                return watching == null ? 0 : Math.Max(0, ContentSize - PageSize);
             }
         }
 
@@ -134,7 +143,7 @@ namespace DesktopNeon
             get
             {
                 if (typing != null) return Math.Max(0, Top);
-                return watching == null ? 0 : Math.Max(0, -watching.AutoScrollPosition.Y);
+                return watching == null ? 0 : Math.Max(0, horizontal ? -watching.AutoScrollPosition.X : -watching.AutoScrollPosition.Y);
             }
         }
 
@@ -144,7 +153,12 @@ namespace DesktopNeon
         // Always shown beside what it watches, the same in every list: with nothing to scroll, its blue fills the track.
         internal void Sync()
         {
-            if (!Visible) Visible = true;
+            if (FollowVisibility)
+            {
+                Control target = (Control)watching ?? typing;
+                Visible = target != null && target.Visible;
+            }
+            else if (!Visible) Visible = true;
             Invalidate();
         }
 
@@ -153,7 +167,7 @@ namespace DesktopNeon
             get
             {
                 if (typing != null) { int all = Math.Max(1, Lines); return Math.Max(Least, (int)((long)Height * Math.Min(all, Showing) / all)); }
-                return watching == null ? Least : Math.Max(Least, (int)((long)Height * watching.ClientSize.Height / Math.Max(1, watching.DisplayRectangle.Height)));
+                return watching == null ? Least : Math.Max(Least, (int)((long)Length * PageSize / Math.Max(1, ContentSize)));
             }
         }
 
@@ -161,14 +175,14 @@ namespace DesktopNeon
         {
             get
             {
-                int room = Height - Thumb, reach = Reach;
+                int room = Length - Thumb, reach = Reach;
                 return reach <= 0 || room <= 0 ? 0 : (int)((long)room * At / reach);
             }
         }
 
         private void ScrollTo(int top)
         {
-            int room = Height - Thumb;
+            int room = Length - Thumb;
             int want = room <= 0 ? 0 : (int)((long)Math.Max(0, Math.Min(room, top)) * Reach / room);
             if (typing != null)
             {
@@ -178,7 +192,19 @@ namespace DesktopNeon
                 return;
             }
             if (watching == null) return;
-            watching.AutoScrollPosition = new Point(0, want);
+            SetPosition(want);
+        }
+
+        private void SetPosition(int want)
+        {
+            ScrollPanel panel = watching as ScrollPanel;
+            if (!horizontal && panel != null)
+            {
+                panel.PanBy(want - At);
+                return;
+            }
+            Point current = watching.AutoScrollPosition;
+            watching.AutoScrollPosition = horizontal ? new Point(want, -current.Y) : new Point(-current.X, want);
             Invalidate();
         }
 
@@ -189,9 +215,8 @@ namespace DesktopNeon
         private void PageBy(bool down)
         {
             if (typing != null || watching == null) { ScrollTo(down ? ThumbTop + Thumb : ThumbTop - Thumb); return; }
-            int step = Math.Max(1, watching.ClientSize.Height - Math.Max(8, watching.ClientSize.Height / 8));
-            watching.AutoScrollPosition = new Point(0, Math.Max(0, Math.Min(Reach, At + (down ? step : -step))));
-            Invalidate();
+            int step = Math.Max(1, PageSize - Math.Max(8, PageSize / 8));
+            SetPosition(Math.Max(0, Math.Min(Reach, At + (down ? step : -step))));
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -200,23 +225,24 @@ namespace DesktopNeon
             // A text box bar has no panel. Testing only for the panel meant no text box bar could be clicked or
             // dragged at all, the log's included.
             if (e.Button != MouseButtons.Left || (watching == null && typing == null)) return;
-            int top = ThumbTop, tall = Thumb;
-            if (e.Y >= top && e.Y < top + tall)
+            int top = ThumbTop, tall = Thumb, at = horizontal ? e.X : e.Y;
+            if (at >= top && at < top + tall)
             {
+                if (!horizontal && watching is ScrollPanel) ((ScrollPanel)watching).StopGlide();
                 dragging = true;
-                grabbed = e.Y;
+                grabbed = at;
                 grabbedAt = top;
                 Capture = true;
                 return;
             }
             // Anywhere else on the bar jumps a page that way, the way her sliders move by a step.
-            PageBy(e.Y >= top);
+            PageBy(at >= top);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (dragging) ScrollTo(grabbedAt + (e.Y - grabbed));
+            if (dragging) ScrollTo(grabbedAt + (horizontal ? e.X : e.Y) - grabbed);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -238,9 +264,8 @@ namespace DesktopNeon
             }
             if (watching == null) return;
             ScrollPanel gliding = watching as ScrollPanel;
-            if (gliding != null && SystemInformation.UIEffectsEnabled) { gliding.GlideBy(-e.Delta); return; }
-            watching.AutoScrollPosition = new Point(0, Math.Max(0, Math.Min(Reach, At - e.Delta)));
-            Invalidate();
+            if (!horizontal && gliding != null && SystemInformation.UIEffectsEnabled) { gliding.GlideBy(-e.Delta); return; }
+            SetPosition(Math.Max(0, Math.Min(Reach, At - e.Delta)));
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -248,7 +273,8 @@ namespace DesktopNeon
             if (watching == null && typing == null) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (Brush track = new SolidBrush(Neon.Field)) Rounded(e.Graphics, track, new Rectangle(0, 0, Width, Height));
-            Rectangle thumb = Reach <= 0 ? new Rectangle(0, 0, Width, Height) : new Rectangle(0, ThumbTop, Width, Thumb);
+            Rectangle thumb = Reach <= 0 ? new Rectangle(0, 0, Width, Height) :
+                horizontal ? new Rectangle(ThumbTop, 0, Thumb, Height) : new Rectangle(0, ThumbTop, Width, Thumb);
             using (Brush bar = new SolidBrush(dragging ? Neon.Rose : Neon.Cyan)) Rounded(e.Graphics, bar, thumb);
         }
 
@@ -259,8 +285,16 @@ namespace DesktopNeon
             if (round < 3) { graphics.FillRectangle(brush, box); return; }
             using (GraphicsPath path = new GraphicsPath())
             {
-                path.AddArc(box.Left, box.Top, round, round, 180, 180);
-                path.AddArc(box.Left, box.Bottom - round, round, round, 0, 180);
+                if (box.Width > box.Height)
+                {
+                    path.AddArc(box.Left, box.Top, round, round, 90, 180);
+                    path.AddArc(box.Right - round, box.Top, round, round, -90, 180);
+                }
+                else
+                {
+                    path.AddArc(box.Left, box.Top, round, round, 180, 180);
+                    path.AddArc(box.Left, box.Bottom - round, round, round, 0, 180);
+                }
                 path.CloseFigure();
                 graphics.FillPath(brush, path);
             }
@@ -384,10 +418,15 @@ namespace DesktopNeon
             if (handled != null) handled.Handled = true;
         }
 
-        internal void PanBy(int delta)
+        internal void StopGlide()
         {
             glide.Stop();
             heading = -1;
+        }
+
+        internal void PanBy(int delta)
+        {
+            StopGlide();
             int limit = DisplayRectangle.Height - ClientSize.Height;
             AutoScrollPosition = new Point(-AutoScrollPosition.X, Math.Max(0, Math.Min(limit, delta - AutoScrollPosition.Y)));
             Moved();
@@ -410,12 +449,14 @@ namespace DesktopNeon
 
         private void Glided(object sender, EventArgs e)
         {
+            if (IsDisposed || heading < 0) return;
+            // Resizing or shortening a list can bring its end closer during a glide.
+            heading = Math.Min(heading, Math.Max(0, DisplayRectangle.Height - ClientSize.Height));
             int now = -AutoScrollPosition.Y, gap = heading - now;
-            if (heading < 0 || Math.Abs(gap) <= 1 || IsDisposed)
+            if (Math.Abs(gap) <= 1)
             {
-                if (heading >= 0 && !IsDisposed) AutoScrollPosition = new Point(-AutoScrollPosition.X, heading);
-                heading = -1;
-                glide.Stop();
+                AutoScrollPosition = new Point(-AutoScrollPosition.X, heading);
+                StopGlide();
             }
             else
             {
@@ -484,6 +525,13 @@ namespace DesktopNeon
                 if (-list.AutoScrollPosition.Y != reach) throw new Exception("Pan overran the end.");
                 list.PanBy(-99999);
                 if (list.AutoScrollPosition.Y != 0) throw new Exception("Pan overran the start.");
+                list.GlideBy(reach);
+                list.Controls[0].Height = 80;
+                list.PerformLayout();
+                list.Glided(null, EventArgs.Empty);
+                if (list.Gliding || list.AutoScrollPosition.Y != 0)
+                    throw new Exception("The wheel kept chasing the former end of a shorter list.");
+                checks.Add("PASS shrinking a list stops the wheel at its new end");
                 checks.Add("PASS finger panning takes over a glide, carries fractional movement, resets and stops at both ends");
                 checks.Add("PASS her lists glide on the wheel: " + down.Count + " frames to 360 px in " + ms.ToString("0") + " ms (" + rate.ToString("0") + " a second, the clock on 1 ms waits while it moved), and they stop exactly at the end and the top");
             }

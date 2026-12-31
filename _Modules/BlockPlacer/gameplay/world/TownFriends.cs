@@ -1,3 +1,5 @@
+using DesktopNeon.Choices;
+
 namespace BlockPlacer.Gameplay;
 
 public enum SharedMoment { Table,Bread,Fishing,Star,Leaf,Trout }
@@ -50,6 +52,33 @@ public sealed partial class Valley
             int index=best.Count;
             while(index>0 && best[index-1].Score<score)index--;
             best.Insert(index,(i,j,score));
+        }
+        // Give close matches a turn without displacing a clear favourite. Rebuild
+        // from this settlement's last completed visit. A mirrored entry is one pair.
+        if(best.Count>1&&best[0].Score-best[1].Score<=3){
+            var seed=new Seed();
+            int goal=festival?3:fishing?2:1;
+            seed.Begin(goal,MarketDay);
+            List<DesktopNeon.Choices.Idea> offers=[];
+            for(int k=0;k<best.Count;k++){
+                var pair=best[k];
+                int gap=best[0].Score-pair.Score;
+                if(gap>3)break;
+                if(offers.Any(o=>best[o.Id-1].Left==pair.Right&&best[o.Id-1].Right==pair.Left))continue;
+                var a=nearby[pair.Left].Person;
+                var b=nearby[pair.Right].Person;
+                bool last=a.Identity==town.LastWest&&b.Identity==town.LastEast ||
+                    b.Identity==town.LastWest&&a.Identity==town.LastEast;
+                offers.Add(new(k+1,4-gap,last?3:1));
+                if(last)seed.Note(goal,MarketDay,1,k+1,Feedback.Used);
+            }
+            int draw=new Random(unchecked((int)(MarketDay*521+town.SharedTables*127+goal))).Next();
+            int first=(seed.Pick(goal,MarketDay,offers,draw)?.Id??1)-1;
+            if(first>0){
+                var pair=best[first];
+                best.RemoveAt(first);
+                best.Insert(0,pair);
+            }
         }
         return best;
     }

@@ -45,6 +45,14 @@ for grocery in sorted(groceries):
     # Cells run three a row, as item-atlas.js cuts them.
     rows.append((grocery, name.replace('/', '-'), at % 3 * size, at // 3 * size, size))
 
+# The public source build needs the same sheets as the starter, including those the game does not draw.
+if out == '--list-inputs':
+    for name in sorted(sheets):
+        if not re.fullmatch(r'(food|resources|tools)/[a-zA-Z0-9_-]+', name):
+            sys.exit('Unexpected house sheet name')
+        print('BlockPlacer/src/block-placer-web/textures/items/' + name + '.png')
+    sys.exit(0)
+
 digest = hashlib.sha256()
 for name in sorted(sheets):
     digest.update(name.encode('utf-8'))

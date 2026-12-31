@@ -149,11 +149,13 @@ public sealed partial class WorkshopWindow
     }
     void OutdoorLayout(){
         fitting=null;previewHeld.Clear();overlay.Child=null;pending=null;
-        storageChest=null;storageQuery="";catalogue=false;
+        storageChest=null;storageComputer=null;storageQuery="";catalogue=false;
         storageBelt=State.Page==Page.Storage?Land.AimBelt(Walker):null;
         if(storageBelt is {} mid && mid.Port==null && Land.Line(mid.Belt).Closed)storageBelt=null;
-        if(storageBelt==null && State.Page==Page.Storage && Walker.Trace(Land) is {} target && Valley.StorageBlock(target.Kind) && !Walker.Creative)
+        if(storageBelt==null && State.Page==Page.Storage && Walker.Trace(Land) is {} target && Valley.StorageBlock(target.Kind) && !Walker.Creative &&
+            Land.Contents(target.Target)!=null)
             storageChest=target.Target;
+        else if(State.Page==Page.Storage && Walker.Trace(Land) is {Kind:Tile.ComputerCase} pc){storageBelt=null;storageComputer=pc.Target;}
         var play=State.Page==Page.Play;
         overlay.Visibility=play?Visibility.Collapsed:Visibility.Visible;
         outdoorHud.Visibility=play?Visibility.Visible:Visibility.Collapsed;
@@ -194,6 +196,7 @@ public sealed partial class WorkshopWindow
         else if(panel==PanelId.Tames)TamePanel();
         else if(panel==PanelId.Craft)CraftPanel();
         else if(panel==PanelId.Blueprinting)PrintEditor();
+        else if(panel==PanelId.RailVehicle)VehiclePanel();
         else if(State.Page==Page.Storage || panel==PanelId.Build)OutdoorStorage();
         else if(panel is PanelId.Player or PanelId.PlayerSettings or PanelId.Keys or PanelId.Video or PanelId.Skins or PanelId.Sound or PanelId.Company or PanelId.Creative or PanelId.Checkpoint or PanelId.Wear or PanelId.Maker)ShowPanel();
         else DirectoryPanel();
@@ -299,6 +302,7 @@ public sealed partial class WorkshopWindow
         ReadPointer();
         EndMining();StopStream();
         if(Walker.Driving!=null){
+            if(button==MouseButton.Right && RailShift){OpenVehicle(new(Walker.Driving,true));return;}
             if(button==MouseButton.Right){
                 if(!Walker.LeaveTrain(Land))Notice("No safe footing · drive to a platform");
                 Changed();DrawBelt();OutdoorAim();
@@ -315,7 +319,7 @@ public sealed partial class WorkshopWindow
             else if(button==MouseButton.Left)BeginStroke(work);
             return;
         }
-        if(button==MouseButton.Left && Land.RailTarget(Walker)!=null)return;
+        if(button is MouseButton.Left or MouseButton.Right && RailInteraction(button))return;
         if(button==MouseButton.Right && HeldPet!=null){AnimalInput(button);return;}
         if(button==MouseButton.Right && Walker.Held()==Tile.ChestTrolley){
             if(Walker.PlacementTarget(Land) is not Contact hit)Notice("Out of reach");
@@ -365,7 +369,7 @@ public sealed partial class WorkshopWindow
         if(button==MouseButton.Right && contact is Contact station && Valley.Station(station.Kind)){
             if(practice)BackToPractice();else OpenCraft();return;
         }
-        // Food in hand still picks up a flower, rock or branch it's aimed at; elsewhere a right-click eats it.
+        // Aiming at a plant or loose object should not accidentally eat the held food.
         if(button==MouseButton.Right && !(contact is Contact aimed && Valley.Loose(aimed.Kind)) &&
             !(Valley.CosmicFood(Walker.Held()) && down.Contains(keys["run"])) && Walker.Eat()){
             DrawBelt();Changed();return;
@@ -380,7 +384,15 @@ public sealed partial class WorkshopWindow
             Notice("Out of reach");return;
         }
         if(button==MouseButton.Right){
-            if(h.Kind==Tile.Pedestal){OpenTames(null,h.Target);return;}
+            if(h.Kind==Tile.Pedestal && (Land.PedestalCharge(h.Target)>0 || Walker.Held()==Tile.ChargedCrystal)){
+                var error=Land.PedestalCharge(h.Target)>0?Land.TakeCrystal(Walker,h.Target):Land.InsertCrystal(Walker,h.Target);
+                if(error!=null)Notice(error);else{Changed();DrawBelt();OutdoorAim();}
+                return;
+            }
+            if(h.Kind is Tile.Pedestal or Tile.SoulConverter){OpenTames(null,h.Target);return;}
+            if(h.Kind==Tile.ComputerCase){
+                Navigate(ActionId.Storage);return;
+            }
             if(h.Kind==Tile.Chest && CapacityRack.IsRack(Walker.Held())){
                 if(Walker.FitChest(Land,h.Target,Walker.Held()) is string error)Notice(error);
                 else{DrawBelt();Changed();Notice($"Chest · {Land.StorageSlots(h.Target)} slots");}
@@ -522,7 +534,7 @@ public sealed partial class WorkshopWindow
         Tile.Gem=>"Diamond gem",Tile.Shard=>"Glass shard",Tile.IceShard=>"Ice shard",Tile.Bone=>"Bone fragments",
         Tile.LooseBrick=>"Loose brick",Tile.LooseGravel=>"Loose gravel",Tile.Flagstone=>"Cut flagstone",
         Tile.Iron=>"Iron ore",Tile.Copper=>"Copper ore",Tile.Gold=>"Gold ore",Tile.Coal=>"Coal ore",
-        Tile.Sprout=>"Wheat shoots",Tile.GreenWheat=>"Young wheat",Tile.RipeWheat=>"Ripe wheat",
+        Tile.WoodAsh=>"Wood ash",Tile.BurntLog=>"Burnt log",Tile.Sprout=>"Wheat shoots",Tile.GreenWheat=>"Young wheat",Tile.RipeWheat=>"Ripe wheat",
         Tile.Seeds=>"Wheat seeds",Tile.RipeBush=>"Ripe berries",Tile.BerryBush=>"Berry bush",
         Tile.Sapling=>"Oak sapling",Tile.BirchSapling=>"Birch sapling",Tile.Mushrooms=>"Mushroom patch",
         Tile.Oven=>"Stone oven",Tile.BerryTart=>"Berry tart",Tile.ApplePie=>"Apple pie",Tile.MushroomPie=>"Mushroom pie",
@@ -568,18 +580,21 @@ public sealed partial class WorkshopWindow
         Tile.MillFront=>"Decorative mill wheel",Tile.TimberFrame=>"Timber frame",
         Tile.ShopWindow=>"Shop window",Tile.MarketShade=>"Market shade",
         Tile.AnimalFat=>"Animal fat",Tile.AnimalTooth=>"Animal tooth",Tile.AnimalClaw=>"Animal claw",
-        Tile.RunnerSkull=>"Crest runner skull",Tile.AnimalBone=>"Animal bone",Tile.RawMeat=>"Raw meat",Tile.Roast=>"Roast meat",Tile.Pedestal=>"Rune pedestal",
+        Tile.RunnerSkull=>"Crest runner skull",Tile.AnimalBone=>"Animal bone",Tile.RawMeat=>"Raw meat",Tile.Roast=>"Roast meat",Tile.Pedestal=>"Rune pedestal",Tile.SoulConverter=>"Soul converter",
         Tile.FoxSkull=>"Fox skull",Tile.RabbitSkull=>"Rabbit skull",Tile.FerretSkull=>"Ferret skull",
         Tile.SquirrelSkull=>"Squirrel skull",Tile.DuckSkull=>"Duck skull",Tile.ChickenSkull=>"Chicken skull",
         _ when Wildlife.Crystals.TryGetValue(t,out var tier)=>tier.Name,
         Tile.Diamond=>"Diamond ore",_=>AnimalFood.Label(t)
     };
     internal static FrameworkElement ItemArt(Tile t,int size){
+        if(t is Tile.PackedTrain or Tile.PackedCart)return LandView.Framed(t==Tile.PackedTrain?
+            LandView.StandingStock(false,true):LandView.RailSample("cart"),size,new(3,2,6));
         // A mod item's own icon, else its block as a cube, else "?" (ModArt.cs).
         if(Items.IsMod(t)){
             if(ModArt.Icon(t) is {} picture)return ModIcon(picture,size);
             return ModArt.Block(t)?LandView.Cube(t,size):Text("?",18,muted);
         }
+        if(t is Tile.Pedestal or Tile.SoulConverter)return LandView.Cube(t,size);
         if(InventoryPixels.Items.Contains(t))return InventoryPixels.Icon(t,size);
         if(BoundaryParts.Supports(t))return BlockArt(BoundaryParts.Icon(t),size);
         if(ColonyBlocks.Decor(t))return BlockArt(ColonyBlocks.Shape(t),size);
@@ -592,14 +607,14 @@ public sealed partial class WorkshopWindow
             if(t is Tile.Shard or Tile.IceShard)icon.OpacityMask=LandView.ShardVeil(t==Tile.IceShard);
             return icon;
         }
-        if(t is Tile.MillFront or Tile.MillCasting or Tile.Wheel3 or Tile.Wheel5 or Tile.Wheel7 or Tile.CastGear)
+        if(t is Tile.WindRotor or Tile.MillRotor or Tile.TowerRotor or Tile.VerticalShaft or Tile.BevelGear or Tile.SailFrame or Tile.SailSheet or Tile.MillFront or Tile.MillCasting or Tile.Wheel3 or Tile.Wheel5 or Tile.Wheel7 or Tile.CastGear)
             return LandView.InventoryModel(t,size);
         if(Valley.Detail(t))return LandView.Cube(t,size);
         if(t is >=Tile.Funnel and <=Tile.GoldGrit)return LandView.Cube(t,size);
         if(t is Tile.CustomBlock or Tile.WoodWheel or Tile.SandMould or Tile.GearMould or Tile.PouredGear or Tile.BuildSite
             or Tile.HotCrucible or Tile.Etchant or Tile.EtchingTank or Tile.EtchedBoard)return LandView.PartIcon(t,size);
         if(LandView.StockName(t) is string stock)return LandView.StockIcon(stock,size,t==Tile.CastGear);
-        if(t is Tile.FlintAxeHead or Tile.FlintPickHead or Tile.IronPickHead or Tile.Motherboard or Tile.SolderIron
+        if(t is Tile.CpuCard or Tile.MemoryCard or Tile.MagiDrive or Tile.FlintAxeHead or Tile.FlintPickHead or Tile.IronPickHead or Tile.Motherboard or Tile.SolderIron
             or Tile.ChipCore or Tile.GearCasting or Tile.ChiselBlank or Tile.IronBlade or Tile.SwordGuard or Tile.Pommel or Tile.SwordGrip)
             return LandView.PartIcon(t,size);
         if(Wildlife.Crystals.TryGetValue(t,out var tier))return CrystalIcon(tier,size);
@@ -607,7 +622,7 @@ public sealed partial class WorkshopWindow
         if(AnimalFood.Feeds.TryGetValue(t,out var feed))return FeedIcon(t,feed.Diet,size);
         if(AnimalFood.Infuse.ContainsKey(t) || AnimalFood.Grind.ContainsKey(t) ||
             t is Tile.StarShard or Tile.Carrot or Tile.Potato or >=Tile.Perch and <=Tile.PrimeMeat or >=Tile.WildTreat and <=Tile.CrystalTreat ||
-            t is Tile.GlowingSeaCucumber or Tile.Snowball or Tile.Seeds or Tile.Litter or Tile.Berries)return LandView.GatheredIcon(t,size);
+            t is Tile.GlowingSeaCucumber or Tile.Snowball or Tile.Seeds or Tile.Litter or Tile.VineScraps or Tile.WoodAsh or Tile.Chalk or Tile.Berries)return LandView.GatheredIcon(t,size);
         if(t==Tile.Apple || Valley.CanPlace(t) || t is not (Tile.Air or Tile.Flint) && Valley.WorldTile(t))return LandView.Cube(t,size);
         if(t==Tile.Air)return Text("–",18,muted);
         if(LandView.IsTool(t))return LandView.ToolIcon(t,size);

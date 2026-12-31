@@ -47,7 +47,7 @@ namespace DesktopNeon
             {
                 var idle = unfuelled.First();
                 unfuelled.Remove(idle.Key);
-                fuel = inventory.ContainsKey("coal") || Total("coal") > 0 ? "coal" : inventory.ContainsKey("wood") ? "wood" : null;
+                fuel = AvailableFuel();
                 if (fuel != null)
                 {
                     building = idle.Key;
@@ -220,7 +220,7 @@ namespace DesktopNeon
                 string ore = DrillOre(Goal);
                 if (ore != null && oreAt.ContainsKey(ore)) GoalDone(Goal.id, "Placed on " + ore + " just mined, then seen standing there");
                 // Coal she has just mined is fuel too, though the last stock read came before it.
-                fuel = inventory.ContainsKey("coal") || Total("coal") > 0 ? "coal" : inventory.ContainsKey("wood") ? "wood" : null;
+                fuel = AvailableFuel();
                 buildStage = Burners.Contains(building) && fuel != null ? "fuel" : null;
                 if (buildStage == null) Done();
             }

@@ -23,7 +23,7 @@ namespace DesktopNeon
 
         internal static string FileFor(string folder, DateTime day)
         {
-            return Path.Combine(folder, "capri-" + day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".log");
+            return Path.Combine(folder, "neon-" + day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".log");
         }
 
         // Her data folder from a log's path: two up from personalSettings\Logs, or the folder an older errors.txt sits in.
@@ -101,11 +101,16 @@ namespace DesktopNeon
             try
             {
                 if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
-                    foreach (string file in Directory.GetFiles(folder, "capri-*.log")) if (Day(file) != null) files.Add(file);
+                    foreach (string file in Directory.GetFiles(folder, "*.log")) if (Day(file) != null) files.Add(file);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-            files.Sort(StringComparer.OrdinalIgnoreCase);
+            // Days straddling the rename can have both files. Keep the earlier part first.
+            files.Sort(delegate(string a, string b)
+            {
+                int order = DateTime.Compare(Day(a).Value, Day(b).Value);
+                return order == 0 ? StringComparer.OrdinalIgnoreCase.Compare(a, b) : order;
+            });
             return files;
         }
 
@@ -113,8 +118,10 @@ namespace DesktopNeon
         {
             string name = Path.GetFileNameWithoutExtension(file ?? "");
             DateTime day;
-            if (name.Length != 16 || !name.StartsWith("capri-", StringComparison.Ordinal)) return null;
-            return DateTime.TryParseExact(name.Substring(6), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day) ? day : (DateTime?)null;
+            int offset = name.StartsWith("neon-", StringComparison.Ordinal) ? 5 :
+                name.StartsWith("capri-", StringComparison.Ordinal) ? 6 : 0;
+            if (offset == 0 || name.Length != offset + 10 || !string.Equals(Path.GetExtension(file), ".log", StringComparison.OrdinalIgnoreCase)) return null;
+            return DateTime.TryParseExact(name.Substring(offset), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day) ? day : (DateTime?)null;
         }
 
         private static long Size(string file)
@@ -144,11 +151,14 @@ namespace DesktopNeon
                 long total = 0;
                 foreach (string file in files) total += Size(file);
                 int keep = total > TooBig ? KeepWhenBig : Keep;
-                while (files.Count > keep)
+                // Retention is measured in days, even across a same-day upgrade.
+                while (Days(files) > keep)
                 {
                     string oldest = Oldest(files, inUse);
-                    if (oldest == null || !Delete(oldest)) break;
-                    total -= Size(oldest);
+                    if (oldest == null) break;
+                    long bytes = Size(oldest);
+                    if (!Delete(oldest)) break;
+                    total -= bytes;
                     files.Remove(oldest);
                     gone.Add(oldest);
                 }
@@ -159,6 +169,13 @@ namespace DesktopNeon
                 }
             }
             return gone;
+        }
+
+        private static int Days(List<string> files)
+        {
+            var dates = new HashSet<DateTime>();
+            foreach (string file in files) dates.Add(Day(file).Value);
+            return dates.Count;
         }
 
         private static string Oldest(List<string> files, string inUse)

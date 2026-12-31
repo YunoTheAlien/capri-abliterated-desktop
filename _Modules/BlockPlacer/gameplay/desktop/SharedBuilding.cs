@@ -47,13 +47,14 @@ public sealed partial class WorkshopWindow
         }
         static string ProgressText(SiteView site){
             var pick=site.Plan;
-            var plan=VillagePlan.For(pick.Design,pick.Style,pick.Level,site.TierPlan,site.AccessPlan,site.FinishPlan);
+            var plan=VillagePlan.For(pick.Design,pick.Style,pick.Level,site.TierPlan,site.AccessPlan,site.FinishPlan,site.WindPlan);
             return $"{site.Completed} / {plan.Steps.Length} blocks";
         }
         void Building(SiteChoice pick,string? message=null){
             if(siteView is not {} site)return;
             bool placing=site.Phase==null;
-            var plan=VillagePlan.For(pick.Design,pick.Style,pick.Level,placing || site.TierPlan,placing || site.AccessPlan,placing || site.FinishPlan);
+            var plan=VillagePlan.For(pick.Design,pick.Style,pick.Level,placing || site.TierPlan,placing || site.AccessPlan,placing || site.FinishPlan,
+                Parcel.UseWindPlan(pick.Design,site.Plan.Design,site.WindPlan));
             var body=new StackPanel{Width=668};
             var head=new DockPanel();
             var back=ButtonFor("Back to game",Resume);

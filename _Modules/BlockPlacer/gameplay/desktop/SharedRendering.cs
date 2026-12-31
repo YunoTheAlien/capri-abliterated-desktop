@@ -112,7 +112,8 @@ public sealed partial class WorkshopWindow
                 world.Background=landscape!.Daylight(sun/20d,gradual:lastSun!=null,depth:depth*.01);
                 lastSun=sun;
             }
-            landscape!.Look(self);
+            landscape!.Look(self,v.Self.Held==Tile.Torch && (v.Creative || (uint)v.Selected<v.BarCounts.Length && v.BarCounts[v.Selected]>0));
+            if(landscape.ShowingDrops)landscape.AdvanceDrops((int)Math.Clamp(v.Tick-(drawn?.Tick??v.Tick),0,250));
             ProjectGuide(v);
             if(v.Rail?.From!=drawn?.Rail?.From || v.Rail?.Guides.Length!=drawn?.Rail?.Guides.Length)
                 landscape.Preview(v.Rail?.From,v.Rail?.Guides.ToList()??[]);

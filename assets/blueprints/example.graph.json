@@ -1,0 +1,12 @@
+{
+  "name": "Worked example",
+  "lesson": { "start": "", "success": "", "failure": "" },
+  "pages": [{
+    "name": "Main",
+    "nodes": [
+      { "id": 1, "type": "seen", "set": { "label": "" } },
+      { "id": 2, "type": "press", "set": { "key": "" } }
+    ],
+    "wires": [{ "from": [1, ""], "to": [2, ""] }]
+  }]
+}

@@ -748,6 +748,53 @@ namespace DesktopNeon
         // zoomed in, or one column of stills (front, back, left, right).
         internal const string HouseSheet = "house_her.png";
 
+#if !CROSS
+        // Resolve an enabled model by catalogue identity. The caller cannot
+        // choose a path, an accessory, a private document or the worn model.
+        private string GuestPicture(Mod pack, string current)
+        {
+            if (pack == null || !pack.Skin || !pack.On || pack.File == null || pack.File.Accessory ||
+                string.Equals(current, pack.File.Id, StringComparison.OrdinalIgnoreCase) ||
+                !Regex.IsMatch(pack.File.Id ?? "", @"\A[a-zA-Z0-9_-]{1,80}\z")) return null;
+            string home = SkinHome(pack.File.Id), file = Path.Combine(home, HouseSheet);
+            if (!File.Exists(file)) return null;
+            foreach (string part in new[] { Path.GetDirectoryName(home), home, file })
+                if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) return null;
+            if (new FileInfo(file).Length > LargestPicture) return null;
+            CheckWearPicture(file, HouseSheet);
+            return file;
+        }
+
+        internal string[] GuestLooks()
+        {
+            string current = ModelNow();
+            var looks = new List<string>();
+            foreach (Mod pack in All)
+            {
+                try { if (GuestPicture(pack, current) != null) looks.Add(pack.File.Id); }
+                catch (Exception) { } // A missing or damaged sheet affects just this candidate.
+            }
+            return looks.ToArray();
+        }
+
+        internal Bitmap GuestSheet(string id)
+        {
+            try
+            {
+                Mod pack = All.Find(m => m.Skin && m.File != null && m.File.Id == id);
+                string file = GuestPicture(pack, ModelNow());
+                if (file == null) return null;
+                using (var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    if (input.Length > LargestPicture) return null;
+                    CheckWearPicture(file, HouseSheet);
+                    using (Image image = Image.FromStream(input, false, true)) return new Bitmap(image);
+                }
+            }
+            catch (Exception) { return null; }
+        }
+#endif
+
         private static void CheckWearPicture(string file, string name)
         {
             byte[] head = new byte[24];
@@ -876,8 +923,8 @@ namespace DesktopNeon
         internal const string OwnModel = "capri";
 
         // Her own model pack, as every model pack is a mod: carried in the exe for now and laid in, or a newer one.
-        internal const string HerPackResource = "Neon.Skin.capri.neon-skin";
-        private const string HerPackFile = "capri-pack.txt";
+        internal const string HerPackResource = "Neon.Skin.starter.neon-skin";
+        private const string HerPackFile = "neon-pack.txt";
 
         private static bool Hers(Mod mod) { return mod != null && mod.Skin && !mod.File.Accessory && string.Equals(mod.File.Id, OwnModel, StringComparison.OrdinalIgnoreCase); }
 
@@ -935,7 +982,15 @@ namespace DesktopNeon
         // Her stories in her pack, for her own lore file to take new pieces from; null without her pack in truth.
         internal string HerLore { get { return HerPackOurs ? Path.Combine(SkinHome(OwnModel), Lore.PackName) : null; } }
 
-        private static bool OursBytes(byte[] bytes) { return Sha(bytes) == CarriedHash || OnTrustedList(OwnModel, bytes); }
+        // Exact prior full model archive from the installed 0.10.809 core.
+        // A local version marker alone is never evidence of ownership.
+        private const string PreviousFullModel = "60ef661f8238119d9122634059018e8d10bba1c29505cb93c982833c3ef8a813";
+
+        private static bool OursBytes(byte[] bytes)
+        {
+            string hash = Sha(bytes);
+            return hash == CarriedHash || hash == PreviousFullModel || OnTrustedList(OwnModel, bytes);
+        }
 
         private static string Stamp(string kept, string home)
         {
@@ -1035,9 +1090,10 @@ namespace DesktopNeon
             string version = PackVersion(carried), hash = CarriedHash, record = Path.Combine(folder, HerPackFile), laidVersion = null, laidHash = null;
             try
             {
-                if (File.Exists(record))
+                string prior = File.Exists(record) ? record : Path.Combine(folder, "capri-pack.txt");
+                if (File.Exists(prior))
                 {
-                    string[] kept = File.ReadAllText(record).Trim().Split(' ');
+                    string[] kept = File.ReadAllText(prior).Trim().Split(' ');
                     laidVersion = kept[0];
                     if (kept.Length > 1) laidHash = kept[1];
                 }
@@ -1056,17 +1112,23 @@ namespace DesktopNeon
                 none = false;
             }
             if (HerPulled) return;
+            // Installed model files survive even if registration failed. This
+            // prevents replacement only. It grants no trust to the existing pack.
+            string home = SkinHome(OwnModel);
+            if (File.Exists(Path.Combine(home, Brain.PersonalityName)) ||
+                File.Exists(Path.Combine(home, Lore.PackName))) return;
             if (pack == null) lay = laidVersion == null || NewerVersion(version, laidVersion) || none;
             else
             {
                 byte[] installed = ReadIf(HerKept);
                 string installedHash = installed == null ? "" : Sha(installed);
+                if (installedHash == PreviousFullModel) return;
                 if (installed == null || !OursBytes(installed)) lay = true;
                 else if (installedHash == laidHash) lay = hash != laidHash;
                 else lay = NewerVersion(version, pack.File.Version);
             }
             if (!lay) return;
-            string file = Path.Combine(Path.GetTempPath(), "capri-pack-" + Guid.NewGuid().ToString("N"), OwnModel + SkinExtension);
+            string file = Path.Combine(Path.GetTempPath(), "neon-pack-" + Guid.NewGuid().ToString("N"), OwnModel + SkinExtension);
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file));

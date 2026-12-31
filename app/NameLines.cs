@@ -13,7 +13,13 @@ namespace DesktopNeon
         private void SmokePausedMeme(List<string> checks)
         {
             const string npc = Sayings.MemeMark + "NPC Capri brain, will... remember that #wait20s# NPC Capri brain, will..... remember that #wait5s# NPC Capri brain, will......... remember that";
-            if (Sayings.Text.IndexOf(npc, StringComparison.Ordinal) < 0) throw new Exception("The NPC Capri brain meme isn't in her funny pool.");
+            string shared = npc.Replace("Capri", "Neon"), section = Sayings.InContextPrefix + "you ask her to remember";
+            string taskbar = "I'm Neon, and this is my favourite taskbar on the Citadel.";
+            string stock = Sayings.Text;
+            if (!stock.Contains(shared) || !stock.Contains(taskbar) || stock.Contains(npc)
+                || Sayings.ForSpeaker(section, shared) != npc || Sayings.ForSpeaker("funny", taskbar) != taskbar.Replace("Neon", "Capri")
+                || Sayings.ForSpeaker(section, shared + "!") != shared + "!" || Sayings.ForSpeaker("other", taskbar) != taskbar)
+                throw new Exception("Shared lines lost their speaker or changed an edited line.");
             List<KeyValuePair<double, string>> parts = Sayings.Parts(npc);
             if (parts.Count != 3 || parts[0].Key != 0 || parts[1].Key != 20 || parts[2].Key != 5 || !parts.TrueForAll(one => Sayings.IsMeme(one.Value))
                 || Sayings.Unmeme(parts[2].Value) != "NPC Capri brain, will......... remember that" || Sayings.Parts("one line").Count != 1)
@@ -68,7 +74,7 @@ namespace DesktopNeon
                 if (!timed || !cut) throw new Exception("A line in parts wasn't timed, or went on while they were typing to her: timed " + timed + ", cut " + cut);
             }
             finally { partSaid = saidWas; typer.Visible = false; }
-            checks.Add("PASS a line in parts: \"NPC Capri brain, will... remember that\" is in her funny pool, said in three parts 20 s and then 5 s apart, each said as written and never translated; a plain line's parts carry no pause into a translation, and #wait 2,5s# reads as 2.5 s; a part waits its pause, and the rest is dropped once they're typing or talking to her");
+            checks.Add("PASS a line in parts: \"NPC Neon brain, will... remember that\" is in her funny pool, said in three parts 20 s and then 5 s apart, each said as written and never translated; a plain line's parts carry no pause into a translation, and #wait 2,5s# reads as 2.5 s; a part waits its pause, and the rest is dropped once they're typing or talking to her");
         }
 #endif
 

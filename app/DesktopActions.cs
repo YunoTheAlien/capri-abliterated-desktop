@@ -93,6 +93,14 @@ namespace DesktopNeon
             internal Target Target;
             internal string Tool, Text;
             internal bool Enter, Visible;
+            internal Func<bool> Site, Instruction;
+            // Copy delegates before dispatch. The job clears its arguments
+            // after a timeout, even if an automation provider is still busy.
+            internal void Bind(ToolArguments args)
+            {
+                Site = args.WebCurrent;
+                Instruction = InstructionCurrent;
+            }
             internal volatile bool Cancelled;
             internal DirectResult Result = DirectResult.Stale;
             private bool sent;
@@ -126,7 +134,12 @@ namespace DesktopNeon
             private bool Current()
             {
                 return !Cancelled && !interrupted && !closing && !MenuOpen && !RunSeal.On && Security.On(Security.Mouse)
-                    && InFront();
+                    && InFront() && !Cancelled && !interrupted && (Instruction == null || Instruction());
+            }
+
+            private bool BeforeSend()
+            {
+                return Current() && (Site == null || Site() && Current());
             }
 
             // Resolve the original hit again instead of retaining a provider from the scan thread.
@@ -179,9 +192,13 @@ namespace DesktopNeon
                 if (original != Target.Value && System.Text.RegularExpressions.Regex.Replace(original, @"\s+", " ").Trim() == Target.Value)
                     return DirectResult.Unsupported;
                 if (original != Target.Value) return DirectResult.Stale;
-                if (!Current()) return DirectResult.Stale;
-                if (!MatchesFocus()) e.SetFocus();
-                if (!WaitUntil(MatchesFocus) || edit.Current.Value != original || !MatchesFocus()) return DirectResult.Stale;
+                if (!MatchesFocus())
+                {
+                    if (!BeforeSend()) return DirectResult.Stale;
+                    e.SetFocus();
+                }
+                if (!WaitUntil(MatchesFocus) || edit.Current.Value != original || !MatchesFocus() || !BeforeSend())
+                    return DirectResult.Stale;
                 sent = true;
                 Stage("set value");
                 edit.SetValue(Text);
@@ -191,7 +208,7 @@ namespace DesktopNeon
                 {
                     if (!MatchesFocus() || edit.Current.Value != Text) return DirectResult.Uncertain;
                     DesktopWait wait = BeforeInput(View);
-                    if (!MatchesFocus() || !Submit()) return DirectResult.Uncertain;
+                    if (edit.Current.Value != Text || !MatchesFocus() || !BeforeSend() || !Submit()) return DirectResult.Uncertain;
                     wait.After(700);
                 }
                 return DirectResult.Done;
@@ -204,7 +221,11 @@ namespace DesktopNeon
                 {
                     TogglePattern toggle = (TogglePattern)pattern;
                     ToggleState before = toggle.Current.ToggleState;
-                    if (!Current()) return DirectResult.Stale;
+                    // A named lesson can be withdrawn while the pointer travels.
+                    // Check its previous step, window and current state again.
+                    var selection = Target.SelectionCurrent;
+                    if (!Current() || selection != null && (!selection() || toggle.Current.ToggleState != before) ||
+                        !BeforeSend()) return DirectResult.Stale;
                     sent = true;
                     toggle.Toggle();
                     return WaitUntil(delegate { return toggle.Current.ToggleState != before; }) ? DirectResult.Done : DirectResult.Uncertain;
@@ -215,7 +236,10 @@ namespace DesktopNeon
                     || !e.TryGetCurrentPattern(InvokePattern.Pattern, out pattern))
                     return DirectResult.Unsupported;
                 DesktopWait wait = BeforeInput(View);
-                if (!Current()) return DirectResult.Stale;
+                // The pointer animation may outlast a pause, a profile change
+                // or the last verified label. Repeat the guarded selection here.
+                var verify = Target.SelectionCurrent;
+                if (!Current() || verify != null && !verify() || !BeforeSend()) return DirectResult.Stale;
                 sent = true;
                 ((InvokePattern)pattern).Invoke();
                 wait.After(700);
@@ -235,7 +259,7 @@ namespace DesktopNeon
                         {
                             double before = pane.Current.VerticalScrollPercent;
                             bool up = Text == "up";
-                            if (!Current()) return DirectResult.Stale;
+                            if (!BeforeSend()) return DirectResult.Stale;
                             if (up ? before <= 0 : before >= 100) return DirectResult.Done;
                             sent = true;
                             pane.Scroll(ScrollAmount.NoAmount, up ? ScrollAmount.LargeDecrement : ScrollAmount.LargeIncrement);
@@ -286,6 +310,7 @@ namespace DesktopNeon
                 return DirectResult.Unsupported;
             var request = new DesktopRequest { View = view, Target = target, Tool = tool,
                 Text = tool == "scroll" ? args.Direction : args.Text, Enter = args.Enter == "yes", Visible = ShowPointer() };
+            request.Bind(args);
             return Dispatch(request);
         }
 
@@ -323,7 +348,12 @@ namespace DesktopNeon
                 foreach (AutomationElement e in all) if (FieldId(e) == Target.Id) return item = e;
                 return null;
             }
-            protected override AutomationElement FocusedField() { return item; }
+            internal Action ReadingFocus;
+            protected override AutomationElement FocusedField()
+            {
+                if (ReadingFocus != null) ReadingFocus();
+                return item;
+            }
         }
 
         internal static void CheckDesktopActions(System.Collections.Generic.List<string> checks)
@@ -335,6 +365,14 @@ namespace DesktopNeon
             {
                 interrupted = false;
                 Security.Pick(Security.Trusted);
+                Job.CheckSettingResults();
+                checks.Add("PASS a named setting needs a stable final state and never toggles again on an uncertain result");
+                Job.CheckControlPurpose();
+                checks.Add("PASS a doubtful control can be withheld before input");
+                Job.CheckDesktopOutcomes();
+                checks.Add("PASS a failed desktop action cannot become a claim of completion");
+                Job.CheckRevisions();
+                checks.Add("PASS a correction invalidates previous instructions and approvals, and ordinary asides preserve them");
                 ShowPointer = delegate { return false; };
                 var wait = new DesktopWait { Window = new IntPtr(1), Focus = new IntPtr(10) };
                 for (int i = 0; i < 13; i++) if (wait.Settled(new IntPtr(10))) throw new Exception("Unchanged focus shortened a wait.");
@@ -437,6 +475,30 @@ namespace DesktopNeon
                         if (result != DirectResult.Done)
                             throw new Exception(request.Tool + " " + request.Target.Role + " " + result + " stage=" + request.Diagnostic + " timeout=" + request.Cancelled);
                     };
+                    // Same window and control ID, but the bound destination
+                    // has changed since the job handed off its arguments.
+                    foreach (var switched in new[] { make(field, "type", "wrong"), make(toggle, "click", null),
+                        make(action, "click", null), make(pane, "scroll", "down") })
+                    {
+                        int checkedSite = 0;
+                        var bound = new ToolArguments { WebCurrent = () => { checkedSite++; return false; } };
+                        switched.Bind(bound);
+                        bound.WebCurrent = null;
+                        if (Dispatch(switched) != DirectResult.Stale || checkedSite == 0)
+                            throw new Exception("A delayed control ignored its destination.");
+                    }
+                    var revised = make(action, "click", null);
+                    bool valid = true;
+                    revised.Instruction = () => valid;
+                    revised.Site = () => { valid = false; return true; };
+                    if (Dispatch(revised) != DirectResult.Stale || valid)
+                        throw new Exception("A correction during the destination check escaped.");
+                    var duringFocus = make(field, "type", "stale");
+                    bool samePage = true;
+                    duringFocus.Site = () => samePage;
+                    duringFocus.ReadingFocus = () => samePage = false;
+                    if (Dispatch(duringFocus) != DirectResult.Stale || samePage)
+                        throw new Exception("A destination change during a focus read escaped.");
                     run(make(field, "type", args.Text));
                     field.Value = args.Text;
                     var failedReturn = make(field, "type", "new text");
@@ -444,6 +506,17 @@ namespace DesktopNeon
                     if (Dispatch(failedReturn) != DirectResult.Uncertain || failedReturn.Attempts != 1)
                         throw new Exception("Unconfirmed Return reported success or allowed a retry.");
                     run(make(action, "click", null));
+                    bool checkedAgain = false;
+                    toggle.SelectionCurrent = () => { checkedAgain = true; return false; };
+                    if (Dispatch(make(toggle, "click", null)) != DirectResult.Stale || !checkedAgain)
+                        throw new Exception("A revoked checkbox lesson reached direct input.");
+                    var withdrawn = make(toggle, "click", null);
+                    bool permitted = true;
+                    withdrawn.Instruction = () => permitted;
+                    toggle.SelectionCurrent = () => { permitted = false; return true; };
+                    if (Dispatch(withdrawn) != DirectResult.Stale || permitted)
+                        throw new Exception("A queued checkbox survived withdrawal during review.");
+                    toggle.SelectionCurrent = null;
                     run(make(toggle, "click", null));
                     run(make(pane, "scroll", "down"));
                     action.Id += ".stale";

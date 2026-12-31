@@ -62,14 +62,14 @@ public sealed partial class Wildlife(bool crystal=false)
     };
     public static Tile Required(Breed breed)=>Crystals.First(p=>p.Value.Power>=breed.Mass+breed.Resistance).Key;
     // KilledIds and KilledDays: each wild kill and the in-game day of it, so its spot is filled again on a later day.
-    public sealed record Archive(long[] Removed,Animal[] Kept,double Time=0,long ActiveTicks=0,long[]? KilledIds=null,long[]? KilledDays=null);
+    public sealed record Archive(long[] Removed,Animal[] Kept,double Time=0,long ActiveTicks=0,long[]? KilledIds=null,long[]? KilledDays=null,Cell[]? AreaDrains=null);
     readonly HashSet<long> removed=[];
     readonly Dictionary<long,long> killedOn=[];
     readonly Dictionary<long,Animal> kept=[];
     readonly Dictionary<(int X,int Z,Band Band),List<Animal>> groups=[];
     readonly List<Animal> active=[];
     public IReadOnlyList<Animal> Nearby=>active;
-    public IEnumerable<Animal> Tames(int seat)=>kept.Values.Where(a=>a.Owner==seat);
+    public IEnumerable<Animal> Tames(int seat)=>kept.Values.Where(a=>a.Owner==seat && a.Converter==null);
     public Animal? Displayed(Cell cell)=>kept.Values.FirstOrDefault(a=>a.Stand==cell);
     public bool Occupied(Cell cell)=>active.Any(a=>a.Out &&
         cell.Y<a.Feet.Y+a.Form.Height && cell.Y+1>a.Feet.Y &&
@@ -77,13 +77,16 @@ public sealed partial class Wildlife(bool crystal=false)
     // Animals of a mod creature whose mod is gone wait here, out of the world, and save back as they were.
     readonly List<Animal> waiting=[];
     public int Waiting=>waiting.Count;
-    public Archive Save()=>new(removed.ToArray(),kept.Values.Concat(waiting).ToArray(),Time,activeTicks,killedOn.Keys.ToArray(),killedOn.Values.ToArray());
+    public Archive Save()=>new(removed.ToArray(),kept.Values.Concat(waiting).ToArray(),Time,activeTicks,killedOn.Keys.ToArray(),killedOn.Values.ToArray(),drains.Count==0?null:drains.ToArray());
     internal void Restore(Valley land,Archive? archive){
         if(archive==null)return;
         if(archive.Removed==null || archive.Kept==null)throw new InvalidDataException("Invalid wildlife");
         if(archive.Time is not (>=0 and <CycleSeconds))throw new InvalidDataException("Invalid world time");
         if(archive.ActiveTicks is <0 or >long.MaxValue/2)throw new InvalidDataException("Invalid wildlife clock");
         activeTicks=archive.ActiveTicks;
+        foreach(var at in archive.AreaDrains??[])
+            if(!Valley.Inside(at) || land.Block(at)!=SoulConverter || !drains.Add(at))
+                throw new InvalidDataException("Invalid soul converter");
         Time=archive.Time;
         removed.UnionWith(archive.Removed);
         if(archive.KilledIds!=null && archive.KilledDays?.Length==archive.KilledIds.Length)
@@ -100,7 +103,7 @@ public sealed partial class Wildlife(bool crystal=false)
                     if(!removed.Contains(a.Id) || !ids.Add(a.Id) || !Breeds.ContainsKey(a.Kind))throw new InvalidDataException("Invalid animal");
                     // Off its pedestal into storage, so the pedestal can change while it waits.
                     if(a.Mode==Behaviour.Display){a.Mode=Behaviour.Stored;a.Stand=null;}
-                    waiting.Add(a);continue;
+                    a.Converter=null;waiting.Add(a);continue;
                 }
             }
             if(a!=null && Breeds.ContainsKey(a.Kind) && Creatures.Modded(a.Kind,a.Creature) && a.Health>a.MaxHealth)a.Health=a.MaxHealth;
@@ -109,8 +112,10 @@ public sealed partial class Wildlife(bool crystal=false)
                 a.SecondPalette is CoatPalette other && (!Enum.IsDefined(other) || other<=a.Palette) ||
                 a.BreedAfter<0 || a.BreedAfter>activeTicks+CycleSeconds*10 || a.Owner is <-1 or >1 ||
                 !a.ValidTraining(activeTicks) || (a.Mode==Behaviour.Wild)!=(a.Owner<0 && a.Handler==null) ||
+                a.Converter is Cell device && (!Valley.Inside(device) || a.Owner<0 || a.Mode!=Behaviour.Stored ||
+                    land.Block(device)!=SoulConverter || CrystalsAt(device).Count()>ConverterSlots) ||
                 (a.Mode==Behaviour.Display)!=a.Stand.HasValue ||
-                a.Stand is Cell stand && (!stands.Add(stand) || land.Block(stand)!=Pedestal) ||
+                a.Stand is Cell stand && (!stands.Add(stand) || land.Block(stand)!=Pedestal || land.PedestalCharge(stand)>0) ||
                 a.Name is not {Length:>0 and <=24} || a.Health<1 || a.Health>a.MaxHealth ||
                 (a.Runes & ~(Rune.Vitality|Rune.Stride))!=0 || a.Owner<0 && (a.Runes!=Rune.None || a.Fed || a.HasTreat) ||
                 !float.IsFinite(a.Feet.X+a.Feet.Y+a.Feet.Z+a.Heading) || !Valley.Inside(Cell.At(a.Feet)) ||
@@ -279,7 +284,7 @@ public sealed partial class Wildlife(bool crystal=false)
             if(wasNight!=Night)SetHabitats(land,true);
         }
         activeTicks++;
-        if(activeTicks%10==0)land.CollectRain();
+        if(activeTicks%10==0){land.CollectRain();DrainNearby(land);}
         turn++;
         var first=p;int firstSeat=seat;
         foreach(var a in active){
@@ -423,7 +428,7 @@ public sealed partial class Wildlife(bool crystal=false)
     public const float Reach=10,HandReach=3.5f;
     public static float WeaponReach(Tile item)=>item switch{MatterSpewer=>Reach,Spear=>5f,_=>HandReach};
     public Animal? Bound(ExplorerState p,int seat,int slot)=>p.SoulAt(slot) is long id &&
-        kept.TryGetValue(id,out var pet) && pet.Owner==seat && pet.Stand==null?pet:null;
+        kept.TryGetValue(id,out var pet) && pet.Owner==seat && pet.Stand==null && pet.Converter==null?pet:null;
     public sealed record Cast(Vector3 From,Vector3 Direction,Tile Item,int Owner,float Range,long? Occupant=null,bool Recall=false);
     public Cast? Throw(Valley land,ExplorerState p,int seat){
         if(Bound(p,seat,p.Selected) is {} pet){
@@ -464,11 +469,11 @@ public sealed partial class Wildlife(bool crystal=false)
         return a.Name+"   ·   Added to Tames";
     }
     public string? Order(Valley land,ExplorerState p,int seat,long id,Behaviour order,Cell? stand=null,bool call=false){
-        if(land.Animals!=this || !kept.TryGetValue(id,out var a) || seat!=a.Owner || a.Owner<0 || !Enum.IsDefined(order))return "Choose your tame";
+        if(land.Animals!=this || !kept.TryGetValue(id,out var a) || seat!=a.Owner || a.Owner<0 || a.Converter!=null || !Enum.IsDefined(order))return "Choose your tame";
         if(a.Stand is Cell current && (current!=stand || p.Trace(land)?.Target!=current))return "Take the crystal from its pedestal first";
         if(order==Behaviour.Display){
             if(stand is not Cell at || p.Trace(land) is not {Kind:Pedestal} h || h.Target!=at)return "Choose a pedestal";
-            if(Displayed(at)!=null)return "Pedestal occupied";
+            if(land.PedestalOccupied(at))return "Pedestal occupied";
             p.UnbindSoul(id);a.Stand=at;
         }else{
             if(order is not Behaviour.Stored && (!a.Out || call)){
@@ -489,7 +494,7 @@ public sealed partial class Wildlife(bool crystal=false)
     }
     public bool Rename(int seat,long id,string name){
         name=name.Trim();
-        if(name.Length is <1 or >24 || name.Any(char.IsControl) || !kept.TryGetValue(id,out var a) || a.Owner!=seat || a.Owner<0)return false;
+        if(name.Length is <1 or >24 || name.Any(char.IsControl) || !kept.TryGetValue(id,out var a) || a.Owner!=seat || a.Owner<0 || a.Converter!=null)return false;
         a.Name=name;return true;
     }
 }

@@ -1,0 +1,124 @@
+{
+  "type": "visit",
+  "title": "Visit landmarks",
+  "group": "Map",
+  "about": "Result + after node check for a new image. Context is optional (0 = off).",
+  "ins": [],
+  "outs": [
+    [
+      "enter",
+      "true/false"
+    ],
+    [
+      "between",
+      "point"
+    ],
+    [
+      "respond",
+      "true/false"
+    ],
+    [
+      "at",
+      "point"
+    ],
+    [
+      "left",
+      "true/false"
+    ],
+    [
+      "review",
+      "true/false"
+    ],
+    [
+      "changed",
+      "true/false"
+    ]
+  ],
+  "set": [
+    {
+      "key": "first",
+      "type": "number",
+      "def": 1,
+      "min": 1,
+      "max": 100000
+    },
+    {
+      "key": "second",
+      "type": "number",
+      "def": 2,
+      "min": 1,
+      "max": 100000
+    },
+    {
+      "key": "prompt",
+      "type": "number",
+      "def": 3,
+      "min": 1,
+      "max": 100000
+    },
+    {
+      "key": "departure",
+      "type": "number",
+      "def": 4,
+      "min": 1,
+      "max": 100000
+    },
+    {
+      "key": "look seconds",
+      "type": "number",
+      "def": 2,
+      "min": 0,
+      "max": 600
+    },
+    {
+      "key": "wait seconds",
+      "type": "number",
+      "def": 0.5,
+      "min": 0,
+      "max": 600
+    },
+    {
+      "key": "timeout",
+      "type": "number",
+      "def": 15,
+      "min": 0,
+      "max": 600
+    },
+    {
+      "key": "minutes",
+      "type": "number",
+      "def": 20,
+      "min": 0,
+      "max": 1440
+    },
+    {
+      "key": "result",
+      "type": "number",
+      "min": 0,
+      "max": 100000,
+      "def": 0
+    },
+    {
+      "key": "context",
+      "type": "number",
+      "min": 0,
+      "max": 100000,
+      "def": 0
+    },
+    {
+      "key": "after node",
+      "type": "number",
+      "min": 0,
+      "max": 100000,
+      "def": 0
+    },
+    {
+      "key": "result seconds",
+      "type": "number",
+      "min": 0.25,
+      "max": 60,
+      "def": 6
+    }
+  ],
+  "uses": "map.visit"
+}

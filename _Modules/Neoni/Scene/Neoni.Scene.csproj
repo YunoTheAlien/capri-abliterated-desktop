@@ -15,6 +15,7 @@
   <!-- Source reuse only. No game project, game launcher, web page or installed mod is loaded. -->
   <ItemGroup>
     <Using Include="System.IO" />
+    <Compile Include="../../_Shared/src/choices/Choice.cs" Link="Choice.cs" />
     <Compile Include="../../_Shared/Residents/ResidentAssets.cs" Link="ResidentAssets.cs" />
     <Compile Include="$(World)/Commands.cs;$(World)/world/*.cs" />
     <EmbeddedResource Include="$(World)/world/Carvings.txt" LogicalName="Carvings.txt" />

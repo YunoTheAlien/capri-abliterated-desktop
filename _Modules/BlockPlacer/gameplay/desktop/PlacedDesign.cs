@@ -75,10 +75,44 @@ sealed partial class LandView
         return ExplorerModel.Make(d.Parts.Select(p=>new Explorer.Box("base","block",
             Matrix4x4.CreateFromQuaternion(p.Rotation)*Matrix4x4.CreateTranslation(p.Centre),p.Size,Colour(p),(BlockShape)p.Form)),finish);
     });
+    static readonly ConditionalWeakTable<BlockDesign,Dictionary<int,GeometryModel3D>> illuminated=new();
+    static GeometryModel3D LitDesign(BlockDesign design,int code){
+        var model=DesignModel(design);
+        if(code==0 || model.Material is not DiffuseMaterial surface)return model;
+        var levels=illuminated.GetOrCreateValue(design);
+        if(levels.TryGetValue(code,out var found))return found;
+        var material=new MaterialGroup{Children={surface,new EmissiveMaterial(surface.Brush){Color=LightTint(code)}}};
+        var result=new GeometryModel3D(model.Geometry,material);
+        result.Freeze();
+        return levels[code]=result;
+    }
+    // Share the original vertices and UVs. Only the triangles of the face
+    // looking into lit air get its emissive material, even on a thin wall.
+    static readonly ConditionalWeakTable<BlockDesign,Dictionary<(int Face,int Light),GeometryModel3D>> wallFaces=new();
+    internal static GeometryModel3D DesignFace(BlockDesign design,int face,int code){
+        var faces=wallFaces.GetOrCreateValue(design);
+        if(faces.TryGetValue((face,code),out var result))return result;
+        var model=LitDesign(design,code);
+        if(code==0){
+            var whole=(MeshGeometry3D)model.Geometry;
+            var part=new MeshGeometry3D{Positions=whole.Positions,Normals=whole.Normals,TextureCoordinates=whole.TextureCoordinates};
+            var d=sides[face];
+            foreach(int i in whole.TriangleIndices){
+                var n=whole.Normals[i];
+                if(n.X*d.X+n.Y*d.Y+n.Z*d.Z>.99)part.TriangleIndices.Add(i);
+            }
+            result=new(part,model.Material);
+        }else result=new(DesignFace(design,face,0).Geometry,model.Material);
+        result.Freeze();
+        return faces[(face,code)]=result;
+    }
     sealed partial class Batch
     {
+        public void WallFace(BlockDesign design,int face,int code,int x,int y,int z){
+            (produce??=[]).Add(new Model3DGroup{Children={DesignFace(design,face,code)},Transform=new TranslateTransform3D(x,y,z)});
+        }
         public void Design(BlockDesign design,int x,int y,int z){
-            (produce??=[]).Add(new Model3DGroup{Children={DesignModel(design)},Transform=new TranslateTransform3D(x,y,z)});
+            (produce??=[]).Add(new Model3DGroup{Children={LitDesign(design,light)},Transform=new TranslateTransform3D(x,y,z)});
         }
     }
 }

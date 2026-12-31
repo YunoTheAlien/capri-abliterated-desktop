@@ -1,0 +1,13 @@
+{
+  "type": "goal_resume",
+  "title": "Check return",
+  "group": "Objectives",
+  "about": "On a timer, check the matching parent and need. Return one level when the label was absent then seen twice. Ends this branch even when waiting.",
+  "ins": [],
+  "outs": [],
+  "set": [
+    { "key": "parent", "type": "text", "def": "" },
+    { "key": "need", "type": "text", "def": "" }
+  ],
+  "uses": "goal.resume"
+}

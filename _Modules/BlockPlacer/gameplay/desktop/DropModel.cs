@@ -36,16 +36,28 @@ sealed partial class LandView
     readonly List<Pickup> pickups=[];
     readonly List<ModelVisual3D> groundModels=[];
     // Where each ground drop sits and faces: it turns slowly about its spot and bobs, as the drops of 3D block games do.
-    readonly List<(Point3D At,double Yaw)> groundPlaces=[];
+    readonly List<(Point3D At,double Yaw,GroundDrop Drop,long Start)> groundPlaces=[];
+    long groundTime;
     double groundSpin;
     int groundRevision=-1;
     Cell groundEye;
     internal int GroundModelCount=>groundModels.Count;
+    internal Point3D GroundPosition(Cell cell){
+        int i=groundPlaces.FindIndex(place=>place.Drop.At==cell);
+        return groundModels[i].Transform.Transform(new Point3D());
+    }
     // Static loot only needs rebuilding on a cell change or a pile edit.
     // Keep distant piles in the world without keeping their WPF models alive.
     void SyncGroundDrops(){
         var eye=Cell.At(CameraEye);
         if(groundRevision==land.DropRevision && groundEye==eye)return;
+        // Keep only active flights across a camera or pile rebuild. A fresh local
+        // drop gets its first frame even when producing the art took a long time.
+        var previous=groundRevision;
+        Dictionary<GroundDrop,long>? flights=null;
+        foreach(var place in groundPlaces)
+            if(groundTime-place.Start<GroundDrop.HopMs)
+                (flights??=new(ReferenceEqualityComparer.Instance))[place.Drop]=place.Start;
         groundRevision=land.DropRevision;
         groundEye=eye;
         foreach(var model in groundModels)drops.Children.Remove(model);
@@ -60,18 +72,50 @@ sealed partial class LandView
                 double offset=(n%2==0?-1:1)*((n+1)/2)*.34;
                 var at=new Point3D(pos.X+Math.Cos(angle)*offset,pos.Y-.43,pos.Z-Math.Sin(angle)*offset);
                 var model=ShowDrop(d.Part.Item,Air,at,angle*180/Math.PI+12,finish:d.Part.Finish);
-                groundModels.Add(model);groundPlaces.Add((at,angle*180/Math.PI+12));
+                long start=groundTime-GroundDrop.HopMs;
+                if(d.Launch.HasValue){
+                    if(flights!=null && flights.TryGetValue(d,out long active))start=active;
+                    else if(previous>=0 && d.LaunchRevision>previous)start=groundTime;
+                    else if(d.LaunchRevision==0)start=groundTime-(Environment.TickCount64-d.Started);
+                }
+                groundModels.Add(model);groundPlaces.Add((at,angle*180/Math.PI+12,d,start));
                 if(++n==3)break;
             }
         }
+        SpinGroundDrops(0);
     }
     internal bool ShowingDrops=>pickups.Count!=0 || chips.Count!=0 || groundModels.Count!=0 || StreamingMatter;
+    internal static Point3D HopPosition(Point3D from,Point3D to,double t){
+        // Accelerate the fall so even loot from a high block rises at first.
+        var pos=from+(to-from)*t;
+        pos.Y=from.Y+(to.Y-from.Y)*t*t+2.1*t*(1-t);
+        return pos;
+    }
     void SpinGroundDrops(int ms){
         if(groundModels.Count==0)return;
+        groundTime+=ms;
         groundSpin=(groundSpin+ms*.09)%360;
         double bob=.05+.05*Math.Sin(groundSpin*Math.PI/90);
         for(int i=0;i<groundModels.Count;i++){
-            var (at,yaw)=groundPlaces[i];
+            var (at,yaw,drop,launched)=groundPlaces[i];
+            if(drop.Launch is {} start && groundTime-launched is >=0 and <GroundDrop.HopMs and var elapsed){
+                double t=elapsed/(double)GroundDrop.HopMs;
+                var from=new Point3D(start.X,start.Y,start.Z);
+                // A straight vertical hop disappears when looking down at the
+                // ground. Kick same-cell loot sideways, then return to its cell.
+                bool vertical=Math.Abs(from.X-at.X)<.01 && Math.Abs(from.Z-at.Z)<.01;
+                // Close ground finds start at the feet of the model. Launching
+                // from the block centre sends them above the first-person view.
+                if(vertical && from.Y-at.Y is >0 and <.5)at.Y+=1.55*t*(1-t);
+                else at=HopPosition(from,at,t);
+                if(vertical){
+                    double angle=(yaw-12)*Math.PI/180;
+                    double kick=.24*4*t*(1-t);
+                    at.X+=Math.Cos(angle)*kick;
+                    at.Z-=Math.Sin(angle)*kick;
+                }
+                yaw+=180*(1-t);
+            }
             var m=Matrix3D.Identity;
             m.Rotate(new Quaternion(new Vector3D(0,1,0),yaw+groundSpin));
             m.Translate(new(at.X,at.Y+bob,at.Z));
@@ -178,7 +222,7 @@ sealed partial class LandView
     internal static Model3D DropModel(Tile item,Tile head=Air,SwordHilt hilt=default){
         var key=(item,head,hilt);
         if(dropArt.TryGetValue(key,out var cached))return cached;
-        var model=BlockDrop(item)?BlockMiniature(item):ItemCutout(item,head,hilt);
+        var model=BlockDrop(item) || item is PackedTrain or PackedCart?BlockMiniature(item):ItemCutout(item,head,hilt);
         model.Freeze();
         return dropArt[key]=model;
     }
@@ -186,7 +230,9 @@ sealed partial class LandView
     // and shaped/placeable blocks retain their original proportions.
     static Model3D BlockMiniature(Tile item,BoundaryChoice? finish=null){
         var model=new Model3DGroup();
-        if(finish!=null)model.Children.Add(PartMesh(item,finish));
+        if(item==PackedTrain)model.Children.Add(StandingStock(false,true));
+        else if(item==PackedCart)model.Children.Add(RailSample("cart"));
+        else if(finish!=null)model.Children.Add(PartMesh(item,finish));
         else if(BoundaryParts.Supports(item))model.Children.Add(DesignModel(BoundaryParts.Icon(item)));
         else if(ColonyBlocks.Decor(item))model.Children.Add(DesignModel(ColonyBlocks.Shape(item)));
         else {

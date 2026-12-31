@@ -175,7 +175,7 @@ public sealed partial class WorkshopWindow
                 if(page.BuildingPages>1)body.Children.Add(Pager(page.BuildingPage,page.BuildingPages,n=>RequestRoster(query with{BuildingPage=n})));
                 body.Children.Add(VillageButton("Back",DirectoryBack));
             }else if(page.Linking is {} building && page.Linked is {} current){
-                LinkPanel(body,building,VillagePlan.For(building.Design,building.Style,building.Level,building.TierPlan,building.AccessPlan,building.FinishPlan),page.Villages,
+                LinkPanel(body,building,VillagePlan.For(building.Design,building.Style,building.Level,building.TierPlan,building.AccessPlan,building.FinishPlan,building.WindPlan),page.Villages,
                     current,linkTarget,Distance,id=>{linkTarget=id;ShowDirectory();},
                     id=>RequestRoster(query with{Village=id,Action=RosterAction.Connect}));
                 if(page.Pages>1)body.Children.Add(Pager(page.Page,page.Pages,n=>RequestRoster(new(Page:n,Connect:query.Connect))));

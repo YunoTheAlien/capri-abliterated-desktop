@@ -27,12 +27,17 @@ public sealed partial class WorkshopWindow
             $"{CompanionName}   ·   Watered {job.Watered}/{job.Total}   ·   {water} left   ·   {shortcut} cancel":
             $"{shortcut}   Ask {CompanionName} to water 3×3   ·   {water} left";
     }
+    void CancelOutdoorTasks(){
+        CancelTreeHelp();
+        CancelGarden();
+    }
     void CancelGarden(){
         if(gardenHelp==null)return;
         Partner.ResetPath();gardenHelp=null;
     }
     void AskGarden(){
         if(gardenHelp!=null){CancelGarden();Notice("Watering cancelled");}
+        else if(TreeHelpActive)Notice("Finish chopping first");
         else if(assignment!=null)Notice("Finish construction first");
         else if(Walker.PlacementTarget(Land) is not {} hit)Notice("Aim at a growing crop");
         else if(GardenHelp.Request(Land,journey!.Players,hit.Target,out gardenHelp) is {} problem)Notice(problem);
@@ -50,7 +55,7 @@ public sealed partial class WorkshopWindow
         return true;
     }
     void ClearCompany(){
-        CancelGarden();
+        CancelOutdoorTasks();
         if(company!=null)companyView!.View.Children.Remove(company.Root);
         company=null;companyView=null;
     }
@@ -63,6 +68,11 @@ public sealed partial class WorkshopWindow
         return new Observer(ExplorerModel.Make(wear.Parts(hiddenParts)),wear,hiddenParts,swing);
     }
     internal void UpdateCompany(int ms){
+        if(!TreePlay() || TreeHelpActive)aimOffer.Clear();
+        if(treeLand!=null && treeLand!=journey?.Land)ClearTreeHelpResult();
+        if(TreeHelpActive && !TreePlay())CancelTreeHelp();
+        if(treeWork is {Stalled:true} && (!TreePlay() || Environment.TickCount64>=exampleUntil))ClearTreeHelpResult();
+        if(previousTree!=null && (!Partner.Joined || !previousTree.BelongsTo(journey!)))previousTree=null;
         if(gardenHelp!=null && (NeonSeat || !Partner.Joined || Partner.WaitHere || Walker.Held()!=Tile.WateringCan))CancelGarden();
         if(guideChanged){RefreshGuide();OutdoorAim();}
         if(assignment!=null && (NeonSeat || !Partner.Joined || Partner.WaitHere)){
@@ -76,7 +86,7 @@ public sealed partial class WorkshopWindow
         var friend=Partner;
         if(ms>0){
             var before=friend.Feet;
-            if(!AdvanceHelp(ms) && !AdvanceGarden(ms))friend.FollowExplorer(Land,Walker,ms*.001f);
+            if(!AdvanceHelp(ms) && !AdvanceGarden(ms) && !AdvanceTreeHelp(ms))friend.FollowExplorer(Land,Walker,ms*.001f);
             if(before!=friend.Feet)SaveLater(clock.ElapsedMilliseconds);
         }
         if(Vector3.DistanceSquared(Walker.Feet,friend.Feet)>32*32){
@@ -92,7 +102,9 @@ public sealed partial class WorkshopWindow
         var held=assignment!=null?Tile.BuilderHammer:gardenHelp!=null?Tile.WateringCan:friend.Held();
         var stats=FirstTool(friend,held);
         companyTool.Equip(held,stats?.Head??Tile.Air,stats?.Hilt??default);
-        companyTool.Tick(ms,false);
+        bool chopping=treeWork is {Swinging:true};
+        if(chopping && !companyTool.Active)companyTool.Start();
+        companyTool.Tick(ms,chopping);
         company.Update(friend,companyTool,ms,[],false,assignment==null && gardenHelp==null?HeldLoad(friend,1):default,
             gardenHelp?.Progress);
     }
@@ -125,7 +137,7 @@ public sealed partial class WorkshopWindow
         else{
             var line=Line();
             line.Children.Add(VillageButton(Partner.WaitHere?"Follow me":"Wait here",()=>{
-                CancelGarden();Partner.WaitHere=!Partner.WaitHere;Changed();DrawSettings();
+                CancelOutdoorTasks();Partner.WaitHere=!Partner.WaitHere;Changed();DrawSettings();
             }));
             line.Children.Add(VillageButton("Call beside me",Invite));
             body.Children.Add(line);

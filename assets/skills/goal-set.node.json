@@ -2,7 +2,7 @@
   "type": "goal_set",
   "title": "Set objective",
   "group": "Objectives",
-  "about": "Adds an objective as open, or marks one done or dropped.",
+  "about": "Set to open to queue an objective, done or dropped to close it, or replace to switch the active goal and cancel its detours. A paused parent stays open. Optional output on open or replace requires a fresh cycle before done. Use a detector or word:ready.",
   "ins": [],
   "outs": [
     [
@@ -20,6 +20,11 @@
       "key": "to",
       "type": "text",
       "def": "open"
+    },
+    {
+      "key": "output",
+      "type": "text",
+      "def": ""
     }
   ],
   "uses": "goal.set"

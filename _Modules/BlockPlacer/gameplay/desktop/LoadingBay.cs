@@ -105,8 +105,8 @@ sealed partial class LandView
             }
             // The rotating parts are relative to the mast axis.
             if(piece==BayPiece.Turntable){
-                Panel(ochre,0,187,0,30,6,30,7);
-                Panel(yellow,0,193,0,35,8,34,5);
+                Panel(ochre,0,187,0,30,5,30,7);
+                Panel(yellow,0,192,0,35,9,34,5);
                 C(blue,-17,186,0,20,22,28);
                 for(int j=0;j<4;j++)C(j==3?yellow:mid,-19,187+j*5,0,20,4,30);
                 for(int s=-1;s<=1;s+=2){
@@ -126,14 +126,16 @@ sealed partial class LandView
                 C(gold,16,211,0,32,3,16);
                 for(int s=-1;s<=1;s+=2){
                     C(yellow,16,197,s*7,32,3,3);
-                    C(nickel,16,193,s*8,32,2,4);
+                    // Wheel treads bottom at 193. Seat them on the rail top.
+                    C(nickel,16,191,s*8,32,2,4);
+                    C(ochre,16,193,s*6.5,32,4,2);
                     for(int j=0;j<8;j++)C(yellow,2+4*j,199,s*6,1.25,13,2,0,j%2==0?18:-18);
                     C(iron,16,205,s*6,1.2,37,1.4,0,60);
                 }
                 return;
             }
             if(piece==BayPiece.Winch){
-                C(blue,0,180,0,28,12,23);
+                C(blue,0,180,0,28,11,23);
                 for(int s=-1;s<=1;s+=2){
                     C(yellow,0,183,s*12,30,14,3);
                     for(int axle=-9;axle<=9;axle+=18){
@@ -153,6 +155,8 @@ sealed partial class LandView
             if(piece==BayPiece.Grab){
                 C(blue,0,18,0,11,9,21);
                 for(int s=-1;s<=1;s+=2){
+                    // One common hinge pin instead of two intersecting caps per side.
+                    Drum(nickel,0,8,s*11,2,3);
                     Drum(shadow,0,23,s*10,5,3);
                     Drum(gold,0,23,s*12,2.5,2);
                 }
@@ -170,15 +174,14 @@ sealed partial class LandView
                 return;
             }
             // One half of the grab, hinged at its upper pin.
-            C(ochre,7,-20,0,14,4,22,0,16);
+            C(ochre,7.5,-20,0,13.5,4,22,0,16);
             C(yellow,13,-15,0,4,11,22,0,12);
             for(int s=-1;s<=1;s+=2){
-                C(yellow,7,-13,s*10,4,16,3,0,54);
-                C(ochre,3,-11,s*8,3,12,2,0,20);
+                C(yellow,8,-13,s*10,4,16,3,0,54);
+                C(ochre,3.75,-12,s*8,3,12,2,0,20);
                 C(blue,7,-15,s*8,3,10,2,0,-24);
-                Drum(nickel,1,0,11*s,2,3);
             }
-            for(int j=-2;j<=2;j++)C(edge,0,-23,j*4,5,5,3,0,25);
+            for(int j=-2;j<=2;j++)C(edge,3.5,-23,j*4,5,5,3,0,25);
         }
     }
 
@@ -215,7 +218,7 @@ sealed partial class LandView
             bay.Pose(2.1,-2,3.75,24,4.25);
             return Framed(bay.model,size,new(5,2,9),.98);
         }
-        void Pose(double x,double z,double height,double open,double span,double? freight=null){
+        internal void Pose(double x,double z,double height,double open,double span,double? freight=null){
             double yaw=Math.Atan2(-z,x)*180/Math.PI,reach=Math.Sqrt(x*x+z*z);
             void Place(MatrixTransform3D pose,double at=0,double y=0,double length=1,double rise=1,double roll=0,bool reverse=false){
                 var m=Matrix3D.Identity;

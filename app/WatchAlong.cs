@@ -71,6 +71,15 @@ namespace DesktopNeon
         internal int Answer, Input, Mic;
         internal bool Preparing, VoiceReady;
         internal bool Scrolling, ScrollPressing;
+        internal Action ObservedActivity;
+
+        internal void Observed()
+        {
+            // Called on the UI thread after a real sample, never for a start or error notice.
+            var report = ObservedActivity;
+            ObservedActivity = null;
+            if (report != null && !Scrolling) report();
+        }
         internal double ScrollAt, ScrolledAt, ScrollLostAt = -1;
         internal int Scrolls;
         internal bool ScrollLostSaid;
@@ -274,12 +283,18 @@ namespace DesktopNeon
             mainframe.Sync();
         }
 
-        private string WatchAlongTool(string action)
+        private void LinkWatchRequest(ToolArguments args, string input, int number, int ticket)
         {
-            return InvokeRequired ? (string)Invoke(new Func<string, string>(WatchWith), action) : WatchWith(action);
+            if (args.Action == "start" && watchAlong == null && WatchAlong.Request(input) == "start")
+                args.ObservedActivity = ObserveRequestActivity(HouseWish.Company, number, ticket);
         }
 
-        private string WatchWith(string action)
+        private string WatchAlongTool(string action, Action observed)
+        {
+            return InvokeRequired ? (string)Invoke(new Func<string, Action, string>(WatchWith), action, observed) : WatchWith(action, observed);
+        }
+
+        private string WatchWith(string action, Action observed = null)
         {
             if (action == "stop") { bool wasScrolling = watchAlong != null && watchAlong.Scrolling; EndWatchAlong(); return wasScrolling ? "Done scrolling. that was a lot of videos." : "Done watching with you."; }
             if (CallModeOn) return "Turn call mode off before watching PC audio with me.";
@@ -288,6 +303,7 @@ namespace DesktopNeon
             StopExplore();
             followUp.Drop();
             WatchAlong watching = new WatchAlong();
+            if (action == "start") watching.ObservedActivity = observed;
             watching.Memory.Limit = WatchMemoryLines;
             watching.MovedAt = clock.Elapsed.TotalSeconds;
             watching.AskAt = watching.MovedAt + WatchAlong.AskSeconds;
@@ -326,9 +342,20 @@ namespace DesktopNeon
             return true;
         }
 
+        private bool WatchPictureCurrent(WatchAlong watching, Sight front, Sight current, string title, bool picture, string saw)
+        {
+            if (watching != watchAlong || front != null &&
+                (current == null || current.Window != front.Window || current.Title != title)) return false;
+            // A reaction alone can be invented or based entirely on earlier audio.
+            if (picture && front != null && front.Window != IntPtr.Zero && !string.IsNullOrWhiteSpace(saw))
+                watching.Observed();
+            return true;
+        }
+
         private void WatchHeard(WatchAlong watching, string line)
         {
             if (CallModeOn || watchAlong != watching) return;
+            if (!string.IsNullOrWhiteSpace(line)) watching.Observed();
             KeepWatchFold(watching, watching.Memory.Add(line));
         }
 
@@ -463,7 +490,7 @@ namespace DesktopNeon
                     watching.LastProblem = null;
                     if (answer != asking || input != FollowInput() || mic != micTalked || !WatchFree()) return;
                     Sight current = Computer.Glimpse();
-                    if (askedFront != null && (current == null || current.Window != askedFront.Window || current.Title != title)) return;
+                    if (!WatchPictureCurrent(watching, askedFront, current, title, picture != null, saw)) return;
                     if (!string.IsNullOrEmpty(said) && !Glances.Repeats(said, RecentGlances(clock.Elapsed.TotalSeconds), Brain.Nickname))
                     {
                         watching.Pending = said;

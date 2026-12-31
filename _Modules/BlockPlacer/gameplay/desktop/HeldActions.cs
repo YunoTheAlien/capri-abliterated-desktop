@@ -8,11 +8,11 @@ public sealed partial class WorkshopWindow
 {
     // Repeat the specific work, never the whole click dispatcher. Throws, manual
     // shots, casts, toggles and menus can only run on a fresh press.
-    enum WorkAction { Break, Melee, Gather, Tend, Place, Construct, Fit }
+    enum WorkAction { Break, ClearPlant, Melee, Gather, Tend, Place, Construct, Fit }
     sealed class HeldAction(WorkAction work,Tile item,int delay){
         public readonly WorkAction Work=work;
         public readonly Tile Item=item;
-        public MouseButton Button=>Work is WorkAction.Break or WorkAction.Melee?MouseButton.Left:MouseButton.Right;
+        public MouseButton Button=>Work is WorkAction.Break or WorkAction.ClearPlant or WorkAction.Melee?MouseButton.Left:MouseButton.Right;
         public int Wait=delay;
     }
     HeldAction? heldAction;
@@ -51,8 +51,8 @@ public sealed partial class WorkshopWindow
             return;
         }
         if(LookingAt()!=null)return;
-        if(action.Work==WorkAction.Break){
-            if(Walker.Trace(Land) is Contact block)BeginMining(block);
+        if(action.Work is WorkAction.Break or WorkAction.ClearPlant){
+            if(Walker.Trace(Land) is Contact block && (action.Work==WorkAction.Break || Walker.QuickBreak(Land,block)))BeginMining(block);
             return;
         }
         if(Walker.PlacementTarget(Land) is not Contact h || Land.AimBelt(Walker)!=null)return;
@@ -62,10 +62,10 @@ public sealed partial class WorkshopWindow
             }
             return;
         }
-        if(h.Kind is Pedestal or Gate || Valley.StorageBlock(h.Kind) || Valley.Station(h.Kind) ||
+        if(h.Kind is Pedestal or SoulConverter or Gate || Valley.StorageBlock(h.Kind) || Valley.Station(h.Kind) ||
             Valley.Device(h.Kind) || Walker.FieldTarget(h) || Land.OrderAt(h.Target)!=null ||
             Land.Pulley(h.Target)!=null)return;
-        if(action.Work==WorkAction.Gather && !Valley.Loose(h.Kind) && !(action.Item==Clippers && Land.VineAt(h)) ||
+        if(action.Work==WorkAction.Gather && !ExplorerState.Ripe(h.Kind) ||
             action.Work==WorkAction.Place && Valley.Loose(h.Kind))return;
         action.Wait=UseDelay();
         if(UseAt(h,false)!=null)action.Wait=80;
@@ -74,6 +74,8 @@ public sealed partial class WorkshopWindow
     string? UseAt(Contact h,bool build){
         var item=Walker.Held();
         int duration=UseDelay();
+        if(item is not (Hoe or WateringCan or Lightvine or JungleVine) &&
+            (Land.VineAt(h) || Valley.Loose(h.Kind) && !ExplorerState.Ripe(h.Kind)))return null;
         // What this right-click gathers lands on the ground for walk-over pickup.
         string? message;
         Walker.HandToGround=true;
@@ -93,13 +95,22 @@ public sealed partial class WorkshopWindow
         if(Land.TransportBusy(h.Target))return "Collect output or disconnect the route first";
         if(Land.Pulley(h.Target) is {} line && Land.Line(line).Loaded)return "Take the items off first";
         if(Land.OrderAt(h.Target)!=null || Land.SiteAt(h.Target)!=null)return "Cancel the order first";
-        if(Land.Animals.Displayed(h.Target)!=null)return "Take the crystal first";
+        if(Land.PedestalOccupied(h.Target))return "Take the crystal first";
         if(Land.Contents(h.Target)?.Count>0)return Valley.Cabinet(h.Kind)?"Empty the cabinet first":"Empty the chest first";
         var source=Land.Original(h.Target);
         if(Walker.Held()==MatterSpewer && !Walker.Creative && !Walker.Bag.ContainsKey(MatterCharge))
             return "Needs a matter charge";
         int duration=Walker.Milliseconds(source);
-        if(duration==0)return source is Starwood or Log or Birch or Planks or Table or Tile.Chest or Shingle?"Needs a hatchet":"Needs a pick";
+        if(duration==0)return null;
+        if(Walker.QuickBreak(Land,h)){
+            // A quick sweep cannot keep drilling into a tree once its vine is gone.
+            if(heldAction!=null)Hold(WorkAction.ClearPlant,UseDelay());
+            if(!Walker.Harvest(Land,h))return null;
+            toolHand.Start(150);
+            if(Walker.Particles)field!.BreakChips(h.Target,Land.Block(h.Target)==JungleTrunk?JungleVine:source);
+            mapKey=null;Changed();DrawBelt();OutdoorAim();Animate();
+            return null;
+        }
         worked=(int)Math.Round(Walker.Progress(Land,h)*duration);
         mining=h;toolHand.Start(duration);Animate();
         if(Walker.Held()==MatterSpewer){StopStream();BeamAtBlock(h);}

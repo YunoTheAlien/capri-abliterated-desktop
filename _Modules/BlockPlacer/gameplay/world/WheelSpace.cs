@@ -5,8 +5,9 @@ public sealed partial class Valley
 {
     // Original one-cell drives remain valid in old worlds. New construction
     // starts at the bottom centre. The drive always connects at the hub.
-    public static int WheelRadius(Tile t)=>t switch{Wheel3=>1,Wheel5=>2,Wheel7=>3,_=>0};
-    public static bool Wheel(Tile t)=>t is Watermill or Wheel3 or Wheel5 or Wheel7;
+    public static int WheelRadius(Tile t)=>t switch{Wheel3=>1,Wheel5=>2,Wheel7 or WindRotor=>3,MillRotor=>8,TowerRotor=>10,_=>0};
+    public static bool Wind(Tile t)=>t is WindRotor or MillRotor or TowerRotor;
+    public static bool Wheel(Tile t)=>Wind(t) || t is Watermill or Wheel3 or Wheel5 or Wheel7;
     readonly Dictionary<Cell,Cell> wheelCells=[];
     readonly Dictionary<Cell,Tile> wheelSizes=[];
     public Cell Hub(Cell p)=>wheelCells.GetValueOrDefault(p,p);

@@ -21,6 +21,36 @@ namespace DesktopNeon
             try
             {
                 Mods.Stock(fresh);
+                string starters = Path.Combine(fresh, "mods");
+                string starter = Path.Combine(Mods.HomeIn(starters, "neoni"), "neoni" + Mods.CodeExtension);
+                string held = Path.Combine(fresh, "held-starter");
+                string off = Path.Combine(starters, Mods.OffFile);
+                if (!File.Exists(starter) || Array.IndexOf(File.ReadAllLines(off), "neoni") >= 0)
+                    throw new Exception("House did not default on.");
+                File.Move(starter, held);
+                string stockFile = Path.Combine(starters, "stocked.txt");
+                string stocked = File.ReadAllText(stockFile);
+                File.WriteAllText(stockFile, System.Text.RegularExpressions.Regex.Replace(stocked, @"(?m)^neoni [^\r\n]+", "neoni 1.0.0"));
+                Mods.Stock(fresh);
+                if (File.Exists(starter)) throw new Exception("A version change reinstated a removed House.");
+                File.Move(held, starter);
+                File.WriteAllText(stockFile, stocked);
+                string initial = File.ReadAllText(off);
+                File.AppendAllText(off, Environment.NewLine + "neoni" + Environment.NewLine);
+                Mods.Stock(fresh);
+                if (Array.IndexOf(File.ReadAllLines(off), "neoni") < 0) throw new Exception("House opt-out lost");
+                File.WriteAllText(off, initial);
+                string manual = Path.Combine(fresh, "manual");
+                string manualMods = Path.Combine(manual, "mods");
+                string manualHome = Mods.HomeIn(manualMods, "neoni");
+                Directory.CreateDirectory(manualHome);
+                string copy = Path.Combine(manualHome, "neoni" + Mods.CodeExtension);
+                File.Copy(starter, copy);
+                Mods.Stock(manual);
+                File.Move(copy, Path.Combine(manual, "removed-house"));
+                Mods.Stock(manual);
+                if (File.Exists(copy)) throw new Exception("A manual install came back after removal.");
+                checks.Add("PASS House starts enabled, explicit Off survives restart and both manual removal and removal before an upgrade stay removed.");
                 string art = Path.Combine(Mods.DoorFolder(fresh, "neoni"), "art");
                 if (!File.Exists(Path.Combine(art, "house.jpg"))) { checks.Add("LIMIT Neoni's house: this build doesn't carry her pictures"); return; }
                 if (Directory.GetFiles(art, "dive-*").Length != 0 || File.Exists(Path.Combine(art, "ui-craft-dive.png")))
@@ -78,8 +108,19 @@ namespace DesktopNeon
             Directory.CreateDirectory(hers);
             string[] kept = { "dive-v1.json", "dive-v1.json.bak", "dive-v1.json.new", "dive-v1.json.recover", "art/dive-layout.txt" };
             foreach (string key in kept) File.WriteAllText(Path.Combine(legacy, key), "preserve " + key);
-            Mods.Stock(root);
             string town = Path.Combine(Mods.HomeIn(Path.Combine(fresh, "mods"), "neoni"), "neoni" + Mods.CodeExtension);
+            // Other sections explicitly uninstall their pet. Verify removal, then restore
+            // the code as a reinstall before exercising the separate art repair path.
+            string current = Path.Combine(Mods.HomeIn(mods.Folder, "neoni"), "neoni" + Mods.CodeExtension);
+            if (!File.Exists(current))
+            {
+                Mods.Stock(root);
+                if (File.Exists(current) || File.Exists(Path.Combine(hers, "market-produce.png")))
+                    throw new Exception("A removed House came back on restart.");
+                File.Copy(town, current);
+            }
+            Mods.Stock(root);
+            if (!File.Exists(Path.Combine(hers, "market-produce.png"))) throw new Exception("House reinstall did not restore the shelves.");
             Func<ModFile, string, bool> askWas = mainframe.ModAsk;
             mainframe.ModAsk = delegate { return true; };
             try
@@ -90,11 +131,20 @@ namespace DesktopNeon
                 for (int i = 0; i < 200 && mods.PetId != "neoni"; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                 object pet = mods.Pet;
                 if (pet == null) throw new Exception("Neoni didn't start");
+                var activity = pet.GetType().GetMethod("OptionalActivity", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                if (activity == null) throw new Exception("The House is missing the host's optional activity chooser.");
+                var offers = new Dictionary<string, double> { { "rest", 0 }, { "read", 0.5 }, { "draw", 1 } };
+                Func<string[], int, string> pick = (among, draw) => (string)activity.Invoke(null, new object[] { offers, among, draw });
+                if (pick(new[] { "rest" }, 0) != null || pick(new[] { "read" }, int.MaxValue - 1) != "read" ||
+                    pick(null, 0) != "read" || pick(null, int.MaxValue - 1) != "draw" || offers["read"] != 0.5)
+                    throw new Exception("An optional activity ignored eligibility, changed its weights or missed a valid choice.");
+                checks.Add("PASS House optional activities keep zero weights and follow-up restrictions, using a separate draw.");
                 string data = Path.Combine(mods.HomeOf("neoni"), "neoni-data");
                 if (!string.Equals(Path.GetFullPath(data), Path.GetFullPath(Mods.DoorFolder(root, "neoni")), StringComparison.OrdinalIgnoreCase))
                     wrong.Add("her Neoni's data folder " + data + " isn't where her pictures are laid");
                 string painted = Path.Combine(Path.Combine(data, "art"), "house.jpg");
                 CheckKitchenArt(pet,output);
+                CheckHouseLife(checks, output, pet, mods);
                 const System.Reflection.BindingFlags privateMember = System.Reflection.BindingFlags.NonPublic;
                 var walk = (Bitmap)pet.GetType().GetProperty("HerSheet", privateMember | System.Reflection.BindingFlags.Instance).GetValue(pet, null);
                 if (walk == null || walk.Size != new Size(512, 2048)) throw new Exception("Default House chibi missing or cropped");
@@ -179,6 +229,126 @@ namespace DesktopNeon
                 }
             }
             finally { for (int i = 0; i < keys.Length; i++) store.Set(keys[i], saved[i]); }
+        }
+
+        // Deterministic mutual invitations for the real House minute scheduler.
+        private sealed class ChooseCompany : Random { public override int Next() { return 0; } }
+
+        private static void CheckHouseLife(List<string> checks, string output, object pet, Mods mods)
+        {
+            var hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            Type type = pet.GetType();
+            Func<string, object[], object> run = (name, args) => type.GetMethod(name, hidden).Invoke(pet, args);
+            Func<string, object> field = name => type.GetField(name, hidden).GetValue(pet);
+            var host = (INeonHost)field("neonApp");
+            DateTime today = DateTime.Today;
+            var index = new SeedRequests(output, "guest-check", false);
+            string line = "ASK inspiration | Could you show me an interesting leaf?";
+            bool note;
+            HouseWish wish = ReadRequest(ref line, out note);
+            if (note || wish != HouseWish.Inspiration || line != "Could you show me an interesting leaf?" ||
+                !index.Record(wish, today) || index.Record(HouseWish.Company, today) || index.Available(today.AddDays(-1)) ||
+                !new SeedRequests(output, "guest-check", true).Available(today) ||
+                !new SeedRequests(output, "guest-other", false).Available(today)) throw new Exception("Private request isolation");
+            line = "NOTE studio";
+            wish = ReadRequest(ref line, out note);
+            if (!note || line != null || wish != HouseWish.Studio || !index.Record(wish, today.AddDays(1))) throw new Exception("Silent request");
+            line = "ASK studio | publish this";
+            if (ReadRequest(ref line, out note) != HouseWish.None || line != null) throw new Exception("Invalid request protocol");
+            DateTime[] days = new SeedRequests(output, "guest-check", false).Days();
+            var subjectsByPart = new Dictionary<int, HouseWish>();
+            object view = run("RequestView", new object[] { null, days, subjectsByPart });
+            if (subjectsByPart.Count != 2 || subjectsByPart[0] != HouseWish.Inspiration || subjectsByPart[1] != HouseWish.Studio)
+                throw new Exception("Request cards lost the original subjects.");
+            var parts = (List<string>)view.GetType().GetField("Parts").GetValue(view);
+            if (parts.Count != 2 || !parts[0].Contains("inspiration") || !parts[1].Contains("creative project"))
+                throw new Exception("Private book did not show both subjects");
+            checks.Add("PASS Seed request and silent note, restart, side and model isolation, duplicate limit and Desires projection.");
+
+            var art = (INeonHouseArt)host;
+            const string id = "visitor-check";
+            var pack = new Mod { On = true, Skin = true, File = new ModFile { Id = id }, Path = Path.Combine(output, id + ".neon-skin") };
+            mods.All.Add(pack);
+            string key = host.Personality.Senpai ? "friend b" : "friend a";
+            string before = host.Store.Get(key);
+            try
+            {
+                string folder = mods.SkinHome(id);
+                Directory.CreateDirectory(folder);
+                using (var pic = new Bitmap(128, 512))
+                using (var g = Graphics.FromImage(pic))
+                {
+                    g.Clear(Color.Fuchsia);
+                    pic.Save(Path.Combine(folder, Mods.HouseSheet), System.Drawing.Imaging.ImageFormat.Png);
+                }
+                if (Array.IndexOf(art.GuestLooks, id) < 0 || art.GuestSheet("../visitor-check") != null ||
+                    art.GuestSheet(mods.ModelNow()) != null) throw new Exception("Visitor catalogue boundary");
+                pack.File.Accessory = true;
+                if (art.GuestSheet(id) != null) throw new Exception("Accessory counted as a visitor");
+                pack.File.Accessory = false;
+                string identity = "0123456789abcdef0123456789abcdef|" + id;
+                host.Store.Set(key, identity + "|3|5000|1");
+                DateTime now = DateTime.UtcNow;
+                run("VisitMinute", new object[] { now });
+                if (field("guest") == null || field("friend") == null) throw new Exception("Missing resident while closed");
+                Point at = (Point)field("guestAt");
+                using (Bitmap plan = (Bitmap)run("Plan", null))
+                {
+                    int found = 0;
+                    for (int y = at.Y - 65; y < at.Y; y++)
+                        for (int x = at.X - 30; x < at.X + 30; x++)
+                            if (plan.GetPixel(x, y).ToArgb() == Color.Fuchsia.ToArgb()) found++;
+                    if (found < 50) throw new Exception("Guest missing from the live plan");
+                }
+                var f = field("friend");
+                var daysField = f.GetType().GetField("Days", hidden);
+                for (int i = 1; i <= 8; i++) run("Meet", new object[] { 5001, now.AddMinutes(i), true });
+                if ((int)daysField.GetValue(f) != 4) throw new Exception("Repeated credit in a day");
+                run("Meet", new object[] { 5002, now.AddDays(1), true });
+                if ((int)daysField.GetValue(f) != 4) throw new Exception("Offline credit");
+                pack.On = false;
+                run("VisitMinute", new object[] { now.AddMinutes(1) });
+                if (field("guest") != null || !host.Store.Get(key).StartsWith(identity + "|4|5001|1"))
+                    throw new Exception("Hidden pack or lost resident");
+                var draw = type.GetField("activityDraw", hidden);
+                var original = draw.GetValue(pet);
+                var saved = new Dictionary<string, string>();
+                foreach (string name in new[] { key + " visit", "picked", "busy until", "no friends" }) saved[name] = host.Store.Get(name);
+                try
+                {
+                    pack.On = true;
+                    draw.SetValue(pet, new ChooseCompany());
+                    host.Store.Set("picked", "music");
+                    host.Store.Set("busy until", now.AddDays(4).Ticks.ToString());
+                    host.Store.Set("no friends", false);
+                    host.Store.Set(key, identity + "|0|0|0");
+                    host.Store.Remove(key + " visit");
+                    for (int day = 0; day < 3; day++)
+                    {
+                        DateTime start = now.Date.AddDays(day).AddHours(12);
+                        for (int minute = 0; minute < 8; minute++)
+                            run("VisitMinute", new object[] { start.AddMinutes(minute) });
+                        var partsNow = host.Store.Get(key).Split('|');
+                        if (partsNow[2] != (day + 1).ToString() || partsNow[4] != (day == 2 ? "1" : "0"))
+                            throw new Exception("Visit progression at day " + day + ", days " + partsNow[2] +
+                                ", energy " + host.Pet.Stat("energy") + ", fullness " + host.Pet.Stat("fullness") +
+                                ", guest " + field("guestAt") + ", target " + field("herTarget"));
+                    }
+                    checks.Add("PASS Three days of mutual visits during music through the closed House minute scheduler, permanent on day three.");
+                }
+                finally
+                {
+                    draw.SetValue(pet, original);
+                    foreach (var pair in saved) if (pair.Value == null) host.Store.Remove(pair.Key); else host.Store.Set(pair.Key, pair.Value);
+                }
+                checks.Add("PASS House loads an independent resident with its window closed, draws a guest on the plan, preserves identity on disable and excludes offline or duplicate credit.");
+            }
+            finally
+            {
+                run("EndVisit", null);
+                if (before == null) host.Store.Remove(key); else host.Store.Set(key, before);
+                mods.All.Remove(pack);
+            }
         }
 
         private static void CheckKitchenArt(object pet,string output)

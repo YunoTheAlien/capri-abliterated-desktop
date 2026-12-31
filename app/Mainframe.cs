@@ -1404,7 +1404,7 @@ namespace DesktopNeon
             miniGames = (Key)games["Play..."];
             NameWords();
             gameNotes = (Key)games["Controls"];
-            gameNotes.AccessibleName = "Game controls: teach her the keys before she plays";
+            gameNotes.AccessibleName = "Game controls, blueprints, goals and notes";
             // What she says about a game they're playing, from what happens in it rather than on a timer.
             comments = (Slider)games["Comments"];
             comments.AccessibleName = "How chatty she is. Off stops game comments, in Gaming Mode too; Events only waits for game events. Chatty talks every 0 to 3 minutes and Annoying every minute, outside games too, through Watch my screen or Check in on me";
@@ -1588,60 +1588,7 @@ namespace DesktopNeon
 
         private void ShowGameNotes()
         {
-            using (Form dialog = new FramedWindow())
-            {
-                dialog.Text = "Game controls";
-                dialog.AutoScaleMode = AutoScaleMode.Dpi;
-                dialog.StartPosition = FormStartPosition.CenterParent;
-                dialog.ShowInTaskbar = false;
-                dialog.MaximizeBox = dialog.MinimizeBox = false;
-                dialog.BackColor = Ground;
-                dialog.ForeColor = White;
-                dialog.Font = Look.Mono(10f, FontStyle.Regular, GraphicsUnit.Point);
-                dialog.ClientSize = new Size(480, 172);
-                Label label = new Label { Text = "Game name", Bounds = new Rectangle(16, 16, 448, 20) };
-                // Her trained games to pick from; any other game is typed in.
-                ComboBox game = new ComboBox { Bounds = new Rectangle(16, 42, 448, 24), DropDownStyle = ComboBoxStyle.DropDown, FlatStyle = FlatStyle.Flat, BackColor = Field, ForeColor = White, AccessibleName = "Game name for controls" };
-                game.Items.AddRange(GameNotes.Trained().ToArray());
-                game.Text = GameNotes.Name(Hands.GameOpen());
-                Label note = new Label { Text = "She reads these controls before each game job.", Bounds = new Rectangle(16, 78, 448, 30), ForeColor = Faint };
-                Button edit = DialogButton("Edit controls", 16, 122, 128, Cyan);
-                Button add = DialogButton("Add app", 152, 122, 100, Cyan);
-                Button close = DialogButton("Close", 364, 122, 100, Edge);
-                add.Click += delegate
-                {
-                    if (GameNotes.Name(game.Text).Length == 0) { note.Text = "Enter the game's name first."; return; }
-                    try
-                    {
-                        string named = GameNotes.Add(game.Text);
-                        bool listed = false;
-                        foreach (object one in game.Items) listed |= string.Equals(one as string, named, StringComparison.OrdinalIgnoreCase);
-                        if (!listed) game.Items.Add(named);
-                        game.Text = named;
-                        note.Text = named + " is on her list.";
-                    }
-                    catch (System.IO.IOException) { note.Text = "Couldn't add this game. Check its name and folder."; }
-                    catch (UnauthorizedAccessException) { note.Text = "Couldn't add this game. Check access to its folder."; }
-                };
-                edit.Click += delegate
-                {
-                    if (GameNotes.Name(game.Text).Length == 0) { note.Text = "Enter the game's name first."; return; }
-                    try
-                    {
-                        string before = GameNotes.Controls(game.Text);
-                        using (NoteWindow page = new NoteWindow(GameNotes.OpenControls(game.Text), "Game controls")) page.ShowDialog(dialog);
-                        // Saved with a change: her brain organises it so she reads it better.
-                        GameNotes.AfterEdit(game.Text, before);
-                    }
-                    catch (System.IO.IOException) { note.Text = "Couldn't read these controls. Check the game's name and folder."; }
-                    catch (UnauthorizedAccessException) { note.Text = "Couldn't read these controls. Check access to their folder."; }
-                };
-                close.Click += delegate { dialog.Close(); };
-                dialog.AcceptButton = edit;
-                dialog.CancelButton = close;
-                dialog.Controls.AddRange(new Control[] { label, game, note, edit, add, close });
-                dialog.ShowDialog(this);
-            }
+            using (var dialog = new GameBlueprints(GameNotes.Name(Hands.GameOpen()), false)) dialog.ShowDialog(this);
         }
 
         internal ContextMenuStrip MiniChoices()
@@ -1707,13 +1654,13 @@ namespace DesktopNeon
                 dialog.ForeColor = Neon.SheetInk;
                 dialog.Font = Look.Mono(9f, FontStyle.Regular, GraphicsUnit.Point);
                 dialog.ClientSize = new Size(520, 170);
-                // Their own Obsidian vaults, read from Obsidian's list on this PC: picking one keeps her memories in its Capri Memories note.
+                // Their own Obsidian vaults, read from Obsidian's list on this PC: reuse an existing note when picking a vault.
                 List<KeyValuePair<string, string>> vaults = Companion.ObsidianVaults();
                 List<string> vaultNotes = new List<string> { "" };
                 ComboBox vault = new ComboBox { Bounds = new Rectangle(16, 44, 368, 24), DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Field, ForeColor = Neon.SheetInk };
                 vault.AccessibleName = "Which Obsidian vault her memories go in";
                 vault.Items.Add("Her own notes (no vault)");
-                foreach (KeyValuePair<string, string> found in vaults) { vault.Items.Add("Vault: " + found.Key); vaultNotes.Add(System.IO.Path.Combine(found.Value, Companion.VaultNote)); }
+                foreach (KeyValuePair<string, string> found in vaults) { vault.Items.Add("Vault: " + found.Key); vaultNotes.Add(Companion.SuggestedVaultNote(found.Value)); }
                 Action showVault = delegate
                 {
                     string current = Companion.NotesIn(neonApp.Vault);
@@ -1747,7 +1694,7 @@ namespace DesktopNeon
                     using (SaveFileDialog picker = new SaveFileDialog { Title = "Pick the note her memories go in", Filter = "Notes (*.md)|*.md", DefaultExt = "md", AddExtension = true, OverwritePrompt = false, CheckPathExists = true, FileName = Companion.VaultNote })
                     {
                         string current = Companion.NotesIn(neonApp.Vault);
-                        if (current == null && vaults.Count > 0) current = System.IO.Path.Combine(vaults[0].Value, Companion.VaultNote);
+                        if (current == null && vaults.Count > 0) current = Companion.SuggestedVaultNote(vaults[0].Value);
                         if (current != null && System.IO.Directory.Exists(System.IO.Path.GetDirectoryName(current))) { picker.InitialDirectory = System.IO.Path.GetDirectoryName(current); picker.FileName = System.IO.Path.GetFileName(current); }
                         if (picker.ShowDialog(dialog) == DialogResult.OK) useVault(picker.FileName);
                     }
@@ -3787,10 +3734,10 @@ namespace DesktopNeon
         private Head fallbackHead;
         private Toggle gameLink;
 
-        // The command for this install, with Factorio's learning folder, on the clipboard.
+        // The neutral server command. Game info can also copy one pinned to a reviewed profile.
         private void CopyGameLink()
         {
-            string folder = OfflineGame.LinkFolder("Factorio");
+            string folder = GameLinkProfiles.Root;
             if (folder == null) return;
             try { Clipboard.SetText(OfflineGame.LinkCommand(Application.ExecutablePath, folder)); }
             catch (System.Runtime.InteropServices.ExternalException caughtOne) { DesktopNeon.Brain.Caught(caughtOne); }
@@ -3840,9 +3787,9 @@ namespace DesktopNeon
             from = Controls.Count;
             Head linkHead = Section("MCP LINK >", 0, 0);
             gameLink = Switch("Game link", 0, 0, delegate { if (!syncing) neonApp.ToggleGameLink(); });
-            gameLink.AccessibleName = "Game link: on, an AI connected by its link command can look at and play Factorio through her game pilot";
+            gameLink.AccessibleName = "Game link: allow MCP clients to connect. Choose the game and permissions in Game info";
             Key copyLink = Make("Copy link command", ValueAt, 0, ValueWide, 28, delegate { CopyGameLink(); });
-            copyLink.AccessibleName = "Copy link command: copies the command that connects an AI to her game link";
+            copyLink.AccessibleName = "Copy link command: copy the MCP server command with no game selected";
             int[] linkRows = { last + 30, last + 61, last + 91 };
             for (int i = from; i < Controls.Count; i++)
             {
@@ -7394,10 +7341,11 @@ namespace DesktopNeon
             bool same = hearingNote.Text == status.Text && hearingNote.ForeColor == (status.Problem ? Hot : Faint) && hearingActions.Length == status.Actions.Length;
             if (same) for (int i = 0; i < hearingActions.Length; i++) if (hearingActions[i] != status.Actions[i]) { same = false; break; }
             if (same) return;
+            bool wasEmpty = hearingNote.Text.Length == 0;
             hearingNote.Text = status.Text;
             hearingNote.AccessibleName = status.Text;
             hearingNote.ForeColor = status.Problem ? Hot : Faint;
-            bool wasFolded = hearingActions.Length == 0;
+            int previousCount = hearingActions.Length;
             hearingActions = status.Actions;
             for (int i = 0; i < hearingFixes.Length; i++)
             {
@@ -7405,7 +7353,9 @@ namespace DesktopNeon
                 hearingFixes[i].Visible = shown;
                 if (shown) hearingFixes[i].AccessibleName = hearingFixes[i].Text = HearingStatus.Name(status.Actions[i]);
             }
-            if (loaded && wasFolded != (hearingActions.Length == 0)) Arrange(expanded);
+            // EvenSetup only moves visible controls. A second action becoming visible
+            // needs the same layout pass as opening the row for the first action.
+            if (loaded && (previousCount != hearingActions.Length || setuped && wasEmpty != (hearingNote.Text.Length == 0))) Arrange(expanded);
         }
 
         internal string HearingText { get { return hearingNote.Text; } }
@@ -7418,6 +7368,13 @@ namespace DesktopNeon
 
         internal bool HearingActionsFit { get { return HearingActionsMisfit == null; } }
 
+#if CHECKS
+        internal Rectangle HearingPicture
+        {
+            get { return Rectangle.Intersect(ClientRectangle, Rectangle.Inflate(Rectangle.Union(mics.Bounds, voiceNote.Bounds), Scaled(8), Scaled(5))); }
+        }
+#endif
+
         // What keeps the hearing note and its fixes from fitting, or null when they do.
         internal string HearingActionsMisfit
         {
@@ -7425,14 +7382,18 @@ namespace DesktopNeon
             {
                 if (string.IsNullOrEmpty(hearingNote.AccessibleName)) return "the note has no name";
                 if (hearingNote.Bottom > muteShortcut.Top) return "the note's bottom " + hearingNote.Bottom + " is under the mute key's top " + muteShortcut.Top;
-                if (hearingActions.Length > 0 && hearingNote.Bottom > hearingFixes[0].Top) return "the note's bottom " + hearingNote.Bottom + " is under the first fix's top " + hearingFixes[0].Top;
-                if (hearingActions.Length > 0 && hearingFixes[0].Bottom > muteShortcut.Top) return "the first fix's bottom " + hearingFixes[0].Bottom + " is under the mute key's top " + muteShortcut.Top;
                 for (int i = 0; i < hearingFixes.Length; i++)
                 {
                     if (hearingFixes[i].Visible != (i < hearingActions.Length)) return "fix " + i + " shown " + hearingFixes[i].Visible + " with " + hearingActions.Length + " action(s)";
-                    if (i < hearingActions.Length && (string.IsNullOrEmpty(hearingFixes[i].AccessibleName) || hearingFixes[i].Text != HearingStatus.Name(hearingActions[i]))) return "fix " + i + " reads " + hearingFixes[i].Text;
+                    if (i >= hearingActions.Length) continue;
+                    Key fix = hearingFixes[i];
+                    if (string.IsNullOrEmpty(fix.AccessibleName) || fix.Text != HearingStatus.Name(hearingActions[i])) return "fix " + i + " reads " + fix.Text;
+                    if (fix.Top != hearingFixes[0].Top || hearingNote.Bottom > fix.Top || fix.Bottom > muteShortcut.Top ||
+                        fix.Bounds.IntersectsWith(shortcut.Bounds) || voiceNote.Text.Length > 0 && fix.Bounds.IntersectsWith(voiceNote.Bounds))
+                        return fix.Text + " leaves the hearing row " + fix.Bounds + " between " + hearingNote.Bottom + " and " + muteShortcut.Top;
+                    if (setuped && !ClientRectangle.Contains(fix.Bounds)) return fix.Text + " leaves the Brain page";
                 }
-                return hearingFixes[0].Bounds.IntersectsWith(hearingFixes[1].Bounds) ? "the two fixes overlap, " + hearingFixes[0].Bounds + " and " + hearingFixes[1].Bounds + " in " + (hearingFixes[0].Parent == null ? "nothing" : hearingFixes[0].Parent.GetType().Name + " " + hearingFixes[0].Parent.Bounds) : null;
+                return hearingActions.Length == 2 && hearingFixes[0].Right > hearingFixes[1].Left ? "the two hearing fixes overlap" : null;
             }
         }
 
@@ -7443,10 +7404,12 @@ namespace DesktopNeon
         // Windows' Online speech recognition switch is hard to find (Baguettboy couldn't), so a note that asks for it opens its page.
         internal void VoiceNote(string text, bool problem)
         {
+            bool wasEmpty = voiceNote.Text.Length == 0;
             speechFix = text != null && text != hearingNote.Text && text.IndexOf("Online speech recognition", StringComparison.Ordinal) >= 0;
             voiceNote.Text = speechFix ? text + OpenSpeech : text;
             voiceNote.ForeColor = problem ? Hot : Faint;
             voiceNote.Cursor = speechFix ? Cursors.Hand : Cursors.Default;
+            if (loaded && setuped && !arranging && wasEmpty != (voiceNote.Text.Length == 0)) Arrange(expanded);
         }
 
         internal const string OpenSpeech = " Click to open it.";

@@ -820,6 +820,11 @@ namespace DesktopNeon
         // A code mod's own page, opened from the mod: one at a time, in a sheet like its options, bigger if it wants.
         private ModOptionsSheet pageSheet;
 
+        // A pet and its public facts can survive the end of a visible visit.
+        // Only the UI replaces this marker. A pending draft can compare it off-thread.
+        private volatile object houseVisit = new object();
+        internal object HouseVisit { get { return houseVisit; } }
+
         // House stays at the desk while Mainframe is tucked. Its joined drawers still belong to its page.
         internal static bool IndependentHouse(string id)
         {
@@ -844,6 +849,11 @@ namespace DesktopNeon
             pageSheet.At = was;
             if (IndependentHouse(id))
             {
+                houseVisit = new object();
+                var room = pageSheet;
+                room.VisibleChanged += delegate { if (!room.Visible) houseVisit = new object(); };
+                room.Resize += delegate { if (room.WindowState == FormWindowState.Minimized) houseVisit = new object(); };
+                room.FormClosed += delegate { houseVisit = new object(); };
                 pageSheet.ShowInTaskbar = true;
                 pageSheet.Show();
             }

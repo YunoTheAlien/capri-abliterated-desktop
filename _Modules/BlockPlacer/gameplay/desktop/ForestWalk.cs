@@ -77,7 +77,7 @@ internal sealed partial class ForestWalk:Window
         top.SizeChanged+=(_,_)=>angle.Visibility=top.ActualWidth>=955?Visibility.Visible:Visibility.Collapsed;
         var bottom=new Grid{MinHeight=32};
         DockPanel.SetDock(bottom,Dock.Bottom);page.Children.Add(bottom);
-        Label(bottom,new(),"WASD  walk    F  use    B  work & trade    Y  talk    K  calendar    T  speed    P  pause    I  bag    F5  save    Space  strike    Drag  rotate    Wheel  zoom    PgUp  PgDn  places",13,"#dfdfce",wrap:true);
+        Label(bottom,new(),"WASD  walk    RMB  use    B  work & trade    Y  talk    K  calendar    T  speed    P  pause    I  bag    F5  save    Space  strike    Drag  rotate    Wheel  zoom    PgUp  PgDn  places",13,"#dfdfce",wrap:true);
         var strip=new DockPanel{MinHeight=38,Background=Brush("#253732")};
         notes.TextWrapping=TextWrapping.Wrap;
         DockPanel.SetDock(strip,Dock.Bottom);page.Children.Add(strip);
@@ -115,7 +115,6 @@ internal sealed partial class ForestWalk:Window
                 case Key.E:case Key.Right:Rotate(Math.PI/2);break;
                 case Key.C:Cycle();break;
                 case Key.M:Overview();break;
-                case Key.F:Use();break;
                 case Key.Space:Strike();break;
                 case Key.Home:FocusStop(0);break;
                 case Key.PageDown:FocusStop((stop+1)%ForestDistrict.Stops.Length);break;
@@ -141,7 +140,7 @@ internal sealed partial class ForestWalk:Window
         view.MouseRightButtonDown+=(_,e)=>{
             if(decorating){PreviewPiece(e.GetPosition(view),2);return;}
             if(ledger.Visibility==Visibility.Visible)return;
-            SelectBed(e.GetPosition(view));Tend();
+            SelectBed(e.GetPosition(view));Use();
         };
         view.MouseLeave+=(_,_)=>{sample.Content=null;cursorPiece=null;SelectBed(new(-1,-1));};
         view.MouseWheel+=(_,e)=>Zoom(Math.Pow(.82,e.Delta/120d));
@@ -172,7 +171,7 @@ internal sealed partial class ForestWalk:Window
         if(selected!=next){
             selected=next;
             marker.Content=next<0?null:ForestDistrict.Paint(KyotoKitchen.Crop(next,-1).Parts);
-            if(next>=0)location.Text=$"Bed {next+1}   /   F tend";
+            if(next>=0)location.Text=$"Bed {next+1}   /   RMB tend";
             else {int at=world.AtLot();location.Text=at>=0?world.Lots[at].Name:"Timber Road";}
         }
         return next;
@@ -301,8 +300,8 @@ internal sealed partial class ForestWalk:Window
         hero.Transform=transform;
         location.Text=inside<0?"Timber Road":world.Lots[inside].Name;
         if(selected>=0)SelectBed(Mouse.GetPosition(view));
-        if(selected>=0)location.Text=$"Bed {selected+1}   /   F tend";
-        else if(p.X is >=-62 and <=-51 && p.Z is >=8 and <=16)location.Text="Hover bed   /   F tend";
+        if(selected>=0)location.Text=$"Bed {selected+1}   /   RMB tend";
+        else if(p.X is >=-62 and <=-51 && p.Z is >=8 and <=16)location.Text="Hover bed   /   RMB tend";
         mode.Text=walls switch{0=>"Automatic",1=>"Cutaway",_=>"Exterior"};
         angle.Text=$"45° raised    /    {(yaw*180/Math.PI%360+360)%360:0}°";
         if(Route is {} r)RegionView(r);

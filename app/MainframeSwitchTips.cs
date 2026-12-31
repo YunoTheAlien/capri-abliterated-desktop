@@ -46,7 +46,7 @@ namespace DesktopNeon
             { "Game link", "Lets an AI connected by its link command look at and play Factorio through her game pilot, within her limits." },
             { "Start with Windows", "DesktopNeon starts when you sign in to Windows." },
             { "Show on Discord", "Discord shows you playing DesktopNeon, with the time. No songs or job details are shown." },
-            { "Use her cursor", "YouTube searches, Apple Music and Spotify's volume use her visible pointer instead of quick background tools." },
+            { "Use her cursor", "Let her use the pointer for Apple Music and Spotify's volume slider. Web searches and YouTube playback go straight to the browser." },
             { "Remember our chats", "Keeps daily chat transcripts on this PC and folds older chats into her memories of you." },
             { "Keep PC awake for jobs", "Your PC and screen stay awake while she runs a job or waits for your answer, then sleep as normal." },
             { "Hide in full screen", "She hides while a full-screen window is in front and comes back after." },

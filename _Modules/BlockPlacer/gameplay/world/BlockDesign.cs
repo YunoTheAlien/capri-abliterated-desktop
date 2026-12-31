@@ -123,14 +123,19 @@ public sealed partial class BlockDesign : IEquatable<BlockDesign>
 public sealed partial class Valley
 {
     readonly Dictionary<Cell,BlockDesign> designs=[];
-    public BlockDesign? DesignAt(Cell p)=>designs.GetValueOrDefault(p);
-    public bool HasDesigns=>designs.Count>0;
+    public BlockDesign? DesignAt(Cell p){
+        if(designs.TryGetValue(p,out var shape))return shape;
+        if(districts.Count==0 || !districts.TryGetValue((p.X>>9,p.Z>>9),out var district) ||
+           district.Plan==null || Touched(p))return null;
+        return district.Plan.ShapeAt(p);
+    }
+    public bool HasDesigns=>designs.Count>0 || districts.Values.Any(d=>d.Plan!=null);
     public void SetDesign(Cell p,BlockDesign design,Tile kind=Tile.CustomBlock){
         if(kind!=Tile.CustomBlock){
             if(!ColonyBlocks.Matches(kind,design))throw new InvalidDataException("Invalid decorative block");
             Set(p,kind);designs[p]=design;return;
         }
-        if(!Inside(p) || Animals.Displayed(p)!=null || Contents(p)?.Count>0)throw new InvalidOperationException("Occupied cell");
+        if(!Inside(p) || PedestalOccupied(p) || Contents(p)?.Count>0)throw new InvalidOperationException("Occupied cell");
         designs[p]=design;
         Set(p,Tile.CustomBlock);
     }

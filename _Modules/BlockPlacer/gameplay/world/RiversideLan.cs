@@ -82,9 +82,9 @@ public sealed partial class RiversideHost
 
     // Both transports share exactly one guest slot. Give the previous
     // connection a moment to release it when a guest reconnects.
-    async Task ServeGuest(Stream stream,CancellationToken cancel){
+    async Task ServeGuest(Stream stream,CancellationToken cancel,object? connection=null){
         if(!await guestSeat.WaitAsync(400,cancel))return;
-        try{await room.ServePlay(stream,1,cancel);}
+        try{await room.ServePlay(stream,1,cancel,connection);}
         finally{guestSeat.Release();}
     }
 

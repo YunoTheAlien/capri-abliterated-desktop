@@ -49,8 +49,115 @@ namespace DesktopNeon
         // With the pet game on, her fullness ring is what hunger is: over its low mark she is fed, whatever the clock says.
         private static bool FullRing { get { return DesktopNeon.PetStats.Running() && !DesktopNeon.PetStats.Low("fullness"); } }
 
-        private sealed partial class ModHost : INeonPetHost
+        private sealed partial class ModHost : INeonPetHost, INeonHouseArt, INeonRequestBook, INeonRequestReplies, INeonRequestActivities, INeonRequestCorrection
         {
+            HouseReply INeonRequestReplies.ReplyTo(HouseWish wish, DateTime day)
+            {
+                Need("requests");
+                return neonApp.FromWindow(() => over || Id != "neoni" ? HouseReply.Unknown :
+                    neonApp.RecentReply(neonApp.PrivateRequests(), wish, day));
+            }
+
+            bool INeonRequestActivities.ActivityStarted(HouseWish wish, DateTime day)
+            {
+                Need("requests");
+                return neonApp.FromWindow(() => !over && Id == "neoni" &&
+                    neonApp.RequestActivity(neonApp.PrivateRequests(), wish, day));
+            }
+
+            bool INeonRequestCorrection.ActivityUnlinked(HouseWish wish, DateTime day)
+            {
+                Need("requests");
+                return neonApp.FromWindow(() => !over && Id == "neoni" &&
+                    neonApp.ActivityRevision(neonApp.PrivateRequests(), wish, day) < 0);
+            }
+
+            Control INeonRequestCorrection.ActivityKey(HouseWish wish, DateTime day, Action refresh)
+            {
+                Need("requests");
+                return neonApp.FromWindow<Control>(delegate
+                {
+                    if (over || Id != "neoni" || refresh == null) return null;
+                    long revision = neonApp.ActivityRevision(neonApp.PrivateRequests(), wish, day);
+                    if (revision == 0) return null;
+                    Func<bool> current = ((INeonRequestBook)this).RequestGuard();
+                    Func<string> label = () => revision < 0 ? "Undo unlink" : "Unlink activity";
+                    Control key = null;
+                    key = neonApp.mainframe.ModButton(label(), delegate
+                    {
+                        if (over || key.IsDisposed || !key.Visible || !key.Enabled || key.FindForm() == null ||
+                            !current()) return;
+                        long changed = neonApp.ChangeActivityLink(wish, day, revision);
+                        if (changed == 0) return;
+                        revision = changed;
+                        current = ((INeonRequestBook)this).RequestGuard();
+                        key.Text = key.AccessibleName = label();
+                        refresh();
+                    }, Failed);
+                    return key;
+                });
+            }
+
+            Func<bool> INeonRequestBook.RequestGuard()
+            {
+                Need("requests");
+                return neonApp.FromWindow<Func<bool>>(delegate
+                {
+                    var book = over ? null : neonApp.PrivateRequests();
+                    int generation = SkillsExamples.Generation;
+                    var days = book == null ? new DateTime[0] : book.Days();
+                    bool house = Id == "neoni";
+                    var seen = new HouseReply[days.Length];
+                    var versions = new long[days.Length];
+                    for (int i = 1; house && i < days.Length; i++)
+                    {
+                        seen[i] = neonApp.RecentReply(book, (HouseWish)i, days[i]);
+                        versions[i] = neonApp.ActivityRevision(book, (HouseWish)i, days[i]);
+                    }
+                    return delegate
+                    {
+                        if (over || book == null || generation != SkillsExamples.Generation) return false;
+                        return neonApp.FromWindow(delegate
+                        {
+                            var now = neonApp.PrivateRequests();
+                            if (over || now == null || generation != SkillsExamples.Generation || now.PathName != book.PathName) return false;
+                            for (int i = 1; house && i < days.Length; i++)
+                                if (seen[i] != neonApp.RecentReply(now, (HouseWish)i, days[i]) ||
+                                    versions[i] != neonApp.ActivityRevision(now, (HouseWish)i, days[i])) return false;
+                            return true;
+                        });
+                    };
+                });
+            }
+
+            DateTime[] INeonRequestBook.RequestDays
+            {
+                get
+                {
+                    Need("requests");
+                    return neonApp.FromWindow(delegate
+                    {
+                        var book = over ? null : neonApp.PrivateRequests();
+                        return book == null ? new DateTime[0] : book.Days();
+                    });
+                }
+            }
+
+            string[] INeonHouseArt.GuestLooks
+            {
+                get
+                {
+                    Need("houseart");
+                    return neonApp.FromWindow(() => over ? new string[0] : neonApp.ModList.GuestLooks());
+                }
+            }
+
+            Bitmap INeonHouseArt.GuestSheet(string look)
+            {
+                Need("houseart");
+                return neonApp.FromWindow(() => over ? null : neonApp.ModList.GuestSheet(look));
+            }
+
             internal Action<string> fed;
             internal Action statsChanged;
             private ModMenu petMenu;
@@ -599,9 +706,9 @@ namespace DesktopNeon
 
         // Neoni, Tamagotchi grown into her home: switched on, it takes Tamagotchi's place, and lays and reads her groceries
         // and recipes.
-        private void SmokeNeoniMod(List<string> checks, string output, bool settingsOnly = false)
+        private void SmokeNeoniMod(List<string> checks, string output, bool settingsOnly = false, bool banterOnly = false)
         {
-            string fresh = System.IO.Path.Combine(output, settingsOnly ? "laid-house-settings" : "laid-house-practice");
+            string fresh = System.IO.Path.Combine(output, banterOnly ? "laid-house-banter" : settingsOnly ? "laid-house-settings" : "laid-house-practice");
             System.IO.Directory.CreateDirectory(fresh);
             Mods.LayAsShipped = true;
             try { Mods.Stock(fresh); }
@@ -625,6 +732,7 @@ namespace DesktopNeon
                 ModHost.NewsStandIn = () => new[] { "Library opens late: Its doors stay open until nine on weekdays (Stand-in News)", "Bridge repainted: Work finishes ahead of the holidays (Stand-in News)" };
                 mods.Clear();
                 mods.LayHerPack();
+                if (banterOnly) CheckPrivateRequests(checks, output, true);
                 if (!mainframe.ImportMod(tama)) throw new Exception("Tamagotchi was refused: " + mainframe.ModStatusText);
                 for (int i = 0; i < 200 && mods.PetId != TamagotchiMod; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
                 // Points she had in Tamagotchi carry into Neoni as it takes its place.
@@ -653,6 +761,12 @@ namespace DesktopNeon
                 if (tamaMod == null || tamaMod.On || townMod == null || !townMod.On || mods.PetId != "neoni" || rows < 60 || books < 20 || points != "Points: 123")
                     throw new Exception("Neoni didn't take Tamagotchi's place with her groceries and recipes: Tamagotchi on " + (tamaMod != null && tamaMod.On) + ", Neoni on " + (townMod != null && townMod.On) + ", pet " + mods.PetId + ", groceries " + rows + ", recipes " + books + ", " + points);
                 checks.Add("PASS Neoni takes Tamagotchi's place as her pet game, with Tamagotchi's points carried over, and lays her groceries (" + rows + ") and recipes (" + books + ") as files of hers");
+                if (banterOnly)
+                {
+                    CheckVisibleHouseBanter(checks);
+                    CheckPrivateRequests(checks, output);
+                    return;
+                }
                 mainframe.CheckInlineOptions("neoni", output);
                 checks.Add("PASS Neoni's six need rates appear under its switches in Settings and changing Energy updates the pet");
                 if (settingsOnly)

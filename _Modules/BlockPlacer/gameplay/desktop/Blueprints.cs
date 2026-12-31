@@ -49,8 +49,7 @@ public sealed partial class WorkshopWindow
         var search=new TextBox{Text=blueprintQuery,Width=180,Padding=new Thickness(7),Margin=new Thickness(4),ToolTip="Find a blueprint",
             Background=earth,Foreground=bright,CaretBrush=gold,VerticalAlignment=VerticalAlignment.Center};
         var find=new Grid();find.Children.Add(search);
-        var hint=Line();hint.Margin=new Thickness(10,0,0,0);hint.IsHitTestVisible=false;
-        hint.Children.Add(Sprite("build-directory",8,18));hint.Children.Add(Compact("Search plans",13,muted));
+        var hint=SearchHint("Search plans");
         find.Children.Add(hint);DockPanel.SetDock(find,Dock.Right);head.Children.Add(find);
         if(mapping)find.Visibility=Visibility.Collapsed;
         head.Children.Add(Heading(mapping?"TRAIN MAP":"BUILD","Build"));body.Children.Add(head);
@@ -185,7 +184,7 @@ public sealed partial class WorkshopWindow
         }
         void MultiblockChoices(){
             items.Children.Clear();details.Children.Clear();
-            var plans=ExplorerState.Plans.Where(t=>t is not (Tile.Watermill or Tile.Chest or Tile.Pedestal)).Where(kind=>blueprintCategory=="" ||
+            var plans=ExplorerState.Plans.Where(t=>t is not (Tile.Watermill or Tile.Chest)).Where(kind=>blueprintCategory=="" ||
                 (blueprintCategory=="Stations")==Valley.Station(kind)).Where(kind=>planOwner==0 &&
                 Label(kind).Contains(blueprintQuery.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
             if(plans.Length==0){items.Children.Add(Text("No matching plans",14,muted));return;}

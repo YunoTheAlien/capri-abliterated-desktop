@@ -20,7 +20,7 @@ public sealed class StationOrder
            ExplorerState.Plans.Contains(Product) || ExplorerState.Resolve(Product,Choices) is not {} r ||
            !Valley.Station(station) || r.Station==Air || !ExplorerState.Supports(station,r.Station,Product))return false;
         if(!Stock.All(s=>s.Value is >0 and <=10000 && r.Parts.Any(p=>p.Choices.Contains(s.Key))) ||
-           !r.Parts.All(p=>p.Choices.Sum(t=>Stock.GetValueOrDefault(t))<=p.Count*Count))return false;
+           !r.Parts.All(p=>(p.Addition==Air || Stock.GetValueOrDefault(p.Addition)<=Count) && p.Choices.Sum(t=>Stock.GetValueOrDefault(t))<=p.Count*Count))return false;
         if(ToolRows==null)return true;
         if(!ToolStats.Modular(Product) || ToolRows.Length!=r.Parts.Length)return false;
         for(int i=0;i<ToolRows.Length;i++){

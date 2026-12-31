@@ -34,6 +34,14 @@ sealed partial class LandView
             if(families.Count>=familyLimit)rigs.Remove(families.Dequeue());
             families.Enqueue(key);
         }
+        if(!ghost && !mechanical && AnimalHarness.Fits(species) &&
+                (look.Has(TameSlot.Body) || look.Has(TameSlot.Harness))){
+            // Attach after height fitting and coat selection. Share the frozen
+            // animal geometry, never tint the hardware or mutate the naked rig.
+            var dressed=(Joint[])Rig(species,merged:merged,crystal:crystal,palette:palette).Clone();
+            AnimalHarness.Attach(dressed,species,crystal,merged,look);
+            return rigs[key]=dressed;
+        }
         if(palette!=CoatPalette.Original){
             // Reuse the approved geometry, joint transforms and UVs for all siblings.
             var original=Rig(species,merged:merged,crystal:crystal,look:look);
@@ -284,20 +292,22 @@ sealed partial class LandView
         if(merged)joints.Add(new("Body",-1,new(),combined.Build().Terrain));
         // Use a single bind-pose measurement for the whole animal, so the
         // Joints, distant mesh, rendering and gameplay use the full-grown height.
-        if(species>=CrestRunner || crystal){
-            double rise=joints.Max(j=>j.Mesh.Bounds.Y+j.Mesh.Bounds.SizeY);
-            double sole=joints.Min(j=>j.Mesh.Bounds.Y);
-            double size=Wildlife.FormOf(species,crystal).Height/(rise-sole);
-            var scale=new MatrixTransform3D(new Matrix3D(size,0,0,0,0,size,0,0,0,0,size,0,0,-sole*size,0,1));
-            scale.Freeze();
-            for(int i=0;i<joints.Count;i++){
-                var j=joints[i];
-                var model=new Model3DGroup{Transform=scale,Children={j.Mesh}};
-                model.Freeze();
-                joints[i]=j with {Mesh=model,Pivot=scale.Transform(j.Pivot)};
-            }
-        }
+        if(species>=CrestRunner || crystal)FitAdultHeight(joints,Wildlife.FormOf(species,crystal).Height);
         return joints.ToArray();
+    }
+
+    static void FitAdultHeight(List<Joint> joints,double height){
+        double rise=joints.Max(j=>j.Mesh.Bounds.Y+j.Mesh.Bounds.SizeY);
+        double sole=joints.Min(j=>j.Mesh.Bounds.Y);
+        double size=height/(rise-sole);
+        var scale=new MatrixTransform3D(new Matrix3D(size,0,0,0,0,size,0,0,0,0,size,0,0,-sole*size,0,1));
+        scale.Freeze();
+        for(int i=0;i<joints.Count;i++){
+            var j=joints[i];
+            var model=new Model3DGroup{Transform=scale,Children={j.Mesh}};
+            model.Freeze();
+            joints[i]=j with {Mesh=model,Pivot=scale.Transform(j.Pivot)};
+        }
     }
 
     sealed partial class Batch

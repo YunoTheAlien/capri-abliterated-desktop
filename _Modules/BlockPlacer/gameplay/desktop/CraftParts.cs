@@ -16,15 +16,18 @@ public sealed partial class WorkshopWindow
     string partQuery="";
     readonly Dictionary<int,Tile> selectedParts=[];
     void ChooseMaterial(int index,Tile kind){
+        if(kind!=Air && index<ExplorerState.Recipes[product].Parts.Length && ExplorerState.Recipes[product].Parts[index].Addition==kind)return;
+        if(CapacityRack.IsRack(selectedParts.GetValueOrDefault(0)))selectedParts.Clear();
         if(kind==Air)selectedParts.Remove(index);
         else selectedParts[index]=kind;
         CraftPanel();
     }
     void PartTarget(FrameworkElement target,int index){
         DropOn(target,value=>{
-            var choices=ExplorerState.Recipes[product].Parts[index].Choices;
+            if(CapacityRack.IsRack(selectedParts.GetValueOrDefault(0)))return null;
+            var slot=ExplorerState.Recipes[product].Parts[index];
             if(value is MaterialDrag option && option.Part==index)return ()=>ChooseMaterial(index,option.Kind);
-            if(value is SlotItem {Carried:true} source && choices.Contains(source.Kind))
+            if(value is SlotItem {Carried:true} source && slot.Addition!=source.Kind && slot.Choices.Contains(source.Kind))
                 return ()=>ChooseMaterial(index,source.Kind);
             return null;
         });
@@ -36,9 +39,6 @@ public sealed partial class WorkshopWindow
         }
         product=item;quantity=1;
     }
-    internal FrameworkElement SourceIcon(bool chest)=>chest
-        ?ItemArt(Tile.Chest,32):Sprite("directory-icons",1,29,5);
-
     internal static FrameworkElement ModeLabel(bool parts){
         var row=Line();
         var label=Compact(parts?"PARTS":"CRAFT",16,bright,true);
@@ -69,6 +69,7 @@ public sealed partial class WorkshopWindow
         if(slot.Heat)return "Fuel";
         var material=slot.Choices[0];
         return (product,material) switch{
+            _ when slot.Choices.Length>1 && slot.Choices.All(t=>Items.Has(t,"organic_waste"))=>"Organic waste",
             (Spear,FlintPoint)=>"Point",
             (WateringCan,StandingBucket)=>"Vessel",(WateringCan,CopperIngot)=>"Spout",
             (StandingBucket or RainBarrel,Planks)=>"Staves",
@@ -86,7 +87,9 @@ public sealed partial class WorkshopWindow
     }
     // Locked: every crafting station uses the Work Table tree. See chapter 60, Locked Parts tree.
     void PartsList(DockPanel left,StackPanel right,Tile surface,ExplorerState.Sources stock){
-        var slots=ExplorerState.Recipes[product].Parts;
+        bool upgrade=CapacityRack.IsRack(selectedParts.GetValueOrDefault(0));
+        var slots=upgrade?ExplorerState.AtStation(surface,product,selectedParts).Parts:ExplorerState.Recipes[product].Parts;
+        partIndex=Math.Clamp(partIndex,0,Math.Max(0,slots.Length-1));
         var (finder,search,hint)=RecipeSearch(partQuery,"Search parts");
         var filters=new UniformGrid{Rows=1};
         foreach(var e in new FrameworkElement[]{finder,filters}){
@@ -105,7 +108,7 @@ public sealed partial class WorkshopWindow
             RecipeFilters(filters,partFilter,g=>{partFilter=g;Refresh(true);});
             var names=slots.Select(PartName).ToArray();
             bool Contains(string s)=>s.Contains(term,StringComparison.OrdinalIgnoreCase);
-            var matches=slots.Select((s,i)=>s.Choices.Where(t=>(partFilter==0 || GroupOf(t)==partFilter)
+            var matches=slots.Select((s,i)=>s.Choices.Where(t=>t!=s.Addition && (partFilter==0 || GroupOf(t)==partFilter)
                 && (Contains(names[i]) || Contains(Label(t)))).ToArray()).ToArray();
             // A filter can reveal another branch but never chooses its material.
             int first=Array.FindIndex(matches,m=>m.Length>0);
@@ -169,7 +172,7 @@ public sealed partial class WorkshopWindow
             var count=Compact(have.ToString(),14,ChangeColour(have>=need?1:-1),true);
             count.HorizontalAlignment=HorizontalAlignment.Right;At(row,2,count);
             int index=partIndex;
-            var choice=Pick(row,()=>ChooseMaterial(index,kind),current);
+            var choice=Pick(row,()=>{if(!upgrade)ChooseMaterial(index,kind);},current);
             DragFrom(choice,new MaterialDrag(index,kind));
             choice.ToolTip=auto?"Allow mixed materials":$"{title} only   ·   Need {need}";
             if(ToolStats.Modular(product)){

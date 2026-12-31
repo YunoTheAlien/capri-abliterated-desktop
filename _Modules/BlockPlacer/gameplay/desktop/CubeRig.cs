@@ -14,7 +14,8 @@ sealed partial class LandView
         public TameSlot Zone {get;}=Slot==null?default:Enum.Parse<TameSlot>(Slot.TrimStart('!'));
         public bool Visible(TameLook look)=>Slot==null || look.Has(Zone)!=Slot.StartsWith('!');
     }
-    sealed record RigPart(string Name,string? Parent,double[] Pivot,BlockSpec[] Boxes);
+    sealed record WingSpec(string Profile,bool Basin,double Scale,double Height,string[] Palette);
+    sealed record RigPart(string Name,string? Parent,double[] Pivot,BlockSpec[] Boxes,WingSpec? Wings=null);
 
     static void CubeRig(string name,MakeBone bone,TameLook look=default){
         using var stream=typeof(LandView).Assembly.GetManifestResourceStream(name+".json")!;
@@ -26,17 +27,52 @@ sealed partial class LandView
     internal static Joint[] ReviewRig(System.IO.Stream stream,TameLook look=default){
         List<Joint> joints=[];
         var edges=new CreatureEdges();
-        ReadCubeRig(stream,(name,parent,x,y,z,draw)=>{
+        var wings=ReadCubeRig(stream,(name,parent,x,y,z,draw)=>{
             edges.BeginBone();
             var batch=new Batch{joint=name,edges=edges};
             draw(batch);
             joints.Add(new(name,parent,new(x/32,y/32,z/32),batch.Build().Terrain));
             return joints.Count-1;
         },look);
+        if(wings!=null){
+            // Reuse the articulated drake rig. Map both geometry and joint pivots
+            // to the proposal's spine so the two folding seams stay welded.
+            var m=Matrix3D.Identity;
+            double scale=wings.Scale;
+            m.Scale(new(scale,scale,scale));
+            m.Translate(new(0,joints[0].Pivot.Y-17*scale/32,0));
+            int Attach(string name,int parent,double x,double y,double z,Action<Batch> draw){
+                edges.BeginBone();
+                var batch=new Batch{joint=name,edges=edges};
+                draw(batch);
+                var group=new Model3DGroup{Transform=new MatrixTransform3D(m)};
+                group.Children.Add(batch.Build().Terrain);
+                joints.Add(new(name,parent,m.Transform(new Point3D(x/32,y/32,z/32)),group));
+                return joints.Count-1;
+            }
+            new Carver(Species.Drake,wings.Basin,Attach).ReviewWings(wings);
+            FitAdultHeight(joints,wings.Height);
+        }
         return joints.ToArray();
     }
 
-    static void ReadCubeRig(System.IO.Stream stream,MakeBone bone,TameLook look=default){
+    sealed partial class Carver
+    {
+        public void ReviewWings(WingSpec wings){
+            var c=wings.Palette;
+            // Keep the middle finger on the shared folding axis.
+            (double D,double R)[] fingers=wings.Profile switch{
+                "Spring"=>[(4,37),(14,36),(24,32),(26,17),(22,4)],
+                "Mangrove"=>[(-1,44),(9,43),(24,32),(29,23),(31,11),(29,0)],
+                "Cliff"=>[(-7,68),(9,47),(24,32),(24,13)],
+                _=>throw new ArgumentException(wings.Profile)
+            };
+            foreach(int s in sides)
+                DragonWing(0,s,DragonShape.River,c[0],c[1],c[2],c[3],c[4],c[5],c[6],c[7],c[8],c[9],fingers);
+        }
+    }
+
+    static WingSpec? ReadCubeRig(System.IO.Stream stream,MakeBone bone,TameLook look=default){
         var parts=JsonSerializer.Deserialize<RigPart[]>(stream)!;
         Dictionary<string,int> parents=[];
         foreach(var part in parts){
@@ -56,6 +92,7 @@ sealed partial class LandView
                 }
             }));
         }
+        return parts[0].Wings;
     }
     internal ModelVisual3D TechPreview(Animal actor,double time){
         var puppet=new Puppet(actor.Kind,mechanical:true);

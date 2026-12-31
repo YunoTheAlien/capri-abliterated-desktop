@@ -3,7 +3,7 @@ namespace BlockPlacer.Gameplay;
 
 public sealed partial class Valley
 {
-    public static bool IsShaft(Tile t)=>t is Axle or WoodGear or IronGear or CastGear;
+    public static bool IsShaft(Tile t)=>t is VerticalShaft or BevelGear or Axle or WoodGear or IronGear or CastGear;
     static bool Cog(Tile t)=>t is WoodGear or IronGear or CastGear;
     readonly Dictionary<Cell,Tile> machines=[];
     public IReadOnlyDictionary<Cell,Tile> Mechanisms=>machines;
@@ -21,7 +21,7 @@ public sealed partial class Valley
             if(kind!=Axle && Pulley(at) is {} belt)UnfitBelt(belt);
             links.Clear();
         }
-        if(IsShaft(kind) || Wheel(kind) || kind is DoubleBellows or TripHammer or PoweredGrinder or MechanicalArm or ProgramBlock){
+        if(IsShaft(kind) || Wheel(kind) || kind is RotaryQuern or DoubleBellows or TripHammer or PoweredGrinder or MechanicalArm or ProgramBlock){
             if(machines.GetValueOrDefault(at)==kind)return;
             machines[at]=kind;
         }else if(!machines.Remove(at))return;
@@ -47,15 +47,28 @@ public sealed partial class Valley
                     if(net.Source!=null)net.Conflict=true;
                     net.Source=at;
                 }
-                if(tile is DoubleBellows or TripHammer or PoweredGrinder or MechanicalArm or ProgramBlock)net.Machines.Add(at);
+                if(tile is RotaryQuern or DoubleBellows or TripHammer or PoweredGrinder or MechanicalArm or ProgramBlock)net.Machines.Add(at);
                 bool alongX=ShaftAlongX(at);
+                // A crown gear turns the horizontal axle downwards. A vertical
+                // shaft can only meet a runner below or a drive above.
+                if(tile is BevelGear or VerticalShaft){
+                    var below=at+new Cell(0,-1,0);
+                    if(machines.GetValueOrDefault(below) is VerticalShaft or RotaryQuern)
+                        Join(below,tile==BevelGear?-sign:sign);
+                }
+                if(tile is RotaryQuern or VerticalShaft){
+                    var above=at+new Cell(0,1,0);
+                    if(machines.GetValueOrDefault(above) is BevelGear or VerticalShaft)
+                        Join(above,machines[above]==BevelGear?-sign:sign);
+                }
+                if(tile==VerticalShaft)continue;
                 foreach(var d in shaft){
                     var delta=alongX?new Cell(d.Z,0,0):d;
                     var next=at+delta;
                     if(d.Z>0 && WheelRadius(tile)>1)next+=delta;
                     next=Hub(next);
                     // A paddle cell resolves to the hub. Only a coaxial neighbour can take power.
-                    if(machines.ContainsKey(next) && ShaftAlongX(next)==alongX && next.Y==at.Y &&
+                    if(machines.ContainsKey(next) && machines[next]!=VerticalShaft && ShaftAlongX(next)==alongX && next.Y==at.Y &&
                        (alongX?next.Z==at.Z:next.X==at.X))Join(next,sign);
                 }
                 if(Pulley(at) is {} belt && BeltClear(belt)){
@@ -71,11 +84,12 @@ public sealed partial class Valley
     }
     // Game load units. One hammer and one blower share a ten-unit drive.
     public const int HammerLoad=8,BlowerLoad=2;
-    public static int Capacity(Tile t)=>t switch{Watermill or Wheel3=>10,Wheel5=>20,Wheel7=>40,_=>0};
+    public static int Capacity(Tile t)=>t switch{Watermill or Wheel3=>10,Wheel5=>20,Wheel7 or WindRotor or MillRotor or TowerRotor=>40,_=>0};
     int Demand(Circuit c){
         int load=0;
         foreach(var at in c.Machines){
             if(machines[at]==PoweredGrinder){if(devices[at].Work>0)load+=4;}
+            else if(machines[at]==RotaryQuern){if(devices[at].Work>0 && !devices[at].HandTurn)load+=2;}
             else if(machines[at] is MechanicalArm or ProgramBlock){
                 if(devices[at].Steps.Count>0 || signalPorts.ContainsKey(at))load++;
             }
@@ -88,7 +102,7 @@ public sealed partial class Valley
     public bool Powered(Cell at,int extra=0){
         Connect();
         return links.TryGetValue(at,out var link) && !link.Net.Conflict && link.Net.Source is Cell m &&
-            mills[m].Engaged && mills[m].Turns(Wet(m)) && Demand(link.Net)+extra<=Capacity(machines[m]);
+            mills[m].Engaged && mills[m].Turns(DriveReady(m)) && Demand(link.Net)+extra<=Capacity(machines[m]);
     }
     public string ShaftHint(Cell at){
         Connect();
@@ -99,9 +113,10 @@ public sealed partial class Valley
         int load=Demand(link.Net),capacity=Capacity(machines[source]);
         if(load>capacity)return $"Overloaded shaft · {load}/{capacity}";
         if(mills[source].Braked)return $"Brake on · {load}/{capacity}";
-        return Powered(at)?$"12 rpm · {load}/{capacity}":"Check the waterwheel";
+        return Powered(at)?$"12 rpm · {load}/{capacity}":Wind(machines[source])?"Expose sails to sky":"Check the waterwheel";
     }
     public double ShaftTurns(Cell at){
+        if(DeviceAt(at) is {HandTurn:true,Work:>0} manual)return 1-manual.Work/(double)HandCycle;
         if(displayedMotors!=null)return displayedMotors.GetValueOrDefault(at)/(double)CycleMs;
         Connect();
         var link=links[at];

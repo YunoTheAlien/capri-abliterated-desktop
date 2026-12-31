@@ -19,6 +19,7 @@ public sealed partial class WorkshopWindow
         public string Zone=Chest;
         public GearPage Page;
         public int? Candidate;
+        public readonly Dictionary<string,double> Offsets=new();
     }
     readonly GearSelection playerGear=new();
     GearSelection residentGear=new();
@@ -259,7 +260,13 @@ public sealed partial class WorkshopWindow
 
         // The same rows stay at the same coordinates in all three views.
         var rail=new DockPanel();
-        Put(rail,2);
+        var choices=new ScrollViewer{Content=rail,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        choices.ScrollToVerticalOffset(selection.Offsets.GetValueOrDefault(zone));
+        choices.ScrollChanged+=(_,e)=>{
+            if(e.OriginalSource==choices && choices.IsVisible)selection.Offsets[zone]=choices.VerticalOffset;
+        };
+        Put(choices,2);
         var title=Text(active.Name.ToUpperInvariant()+"  ·  "+Count(zone),15,bright,true);
         DockPanel.SetDock(title,Dock.Top);rail.Children.Add(title);
         var entry=new DockPanel{Height=50};
@@ -302,8 +309,11 @@ public sealed partial class WorkshopWindow
             var edit=Pick("Edit",()=>Local().EnterEditor(zone),true);
             DockPanel.SetDock(edit,Dock.Bottom);rail.Children.Add(edit);
         }
+        var offers=new StackPanel{Background=Brushes.Transparent};
+        slots.GearTarget(offers,true);
+        DockPanel.SetDock(offers,Dock.Top);rail.Children.Add(offers);
         if(zone==Chest){
-            var shelf=new StackPanel();
+            var shelf=new StackPanel{VerticalAlignment=VerticalAlignment.Bottom};
             shelf.Children.Add(Compact("SKINS",11,muted,true));
             var dyes=new UniformGrid{Columns=2};
             string[] names=["Base","Leather","Iron grey","Forest"];
@@ -321,11 +331,8 @@ public sealed partial class WorkshopWindow
                 dyes.Children.Add(button);
             }
             shelf.Children.Add(dyes);
-            DockPanel.SetDock(shelf,Dock.Bottom);rail.Children.Add(shelf);
+            rail.Children.Add(shelf);
         }
-        var offers=new StackPanel{Background=Brushes.Transparent};
-        slots.GearTarget(offers,true);
-        rail.Children.Add(offers);
         for(int i=0;i<Count(zone);i++){
             int index=i;
             if(worn && index==current)continue;

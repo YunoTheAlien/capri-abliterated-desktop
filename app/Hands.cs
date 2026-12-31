@@ -33,6 +33,8 @@ namespace DesktopNeon
         // What to write before typing it, for a job asked to write something rather than type given words.
         public string Compose;
         internal bool Dictate;
+        // Local dispatch only. Never a tool parameter or part of the wire contract.
+        internal Action ObservedActivity;
         [DataMember(Name = "search")] public string Search;
         [DataMember(Name = "browser")] public string Browser;
         [DataMember(Name = "action")] public string Action;
@@ -69,6 +71,76 @@ namespace DesktopNeon
         // correction to her job falls among the others they made.
         internal int Reply;
         internal int? Ticket;
+        // Set by the actual player or browser route, never read from a model's tool arguments.
+        internal string MusicProvider;
+        internal string SearchDestination, SearchBrowser;
+        internal Uri OpenedPage;
+        internal Func<bool> WebCurrent;
+        internal string MusicSearch;
+        internal bool SiteRetry, NewSearchTab, SessionSearch;
+        // Local foreground choices only. Never deserialised from model output.
+        internal string SelectionSite, SelectionAction, SelectionWords;
+        internal object SelectionApproval;
+        internal bool DirectLook;
+        internal bool SelectionChanged, SelectionLesson;
+#if !CROSS
+        // One local turn only. Neither field is part of the model schema.
+        internal Hands.SwitchQuestion SwitchOffer;
+        internal Func<string> SwitchReply;
+        internal Hands.SwitchedPage Switched;
+        internal Websites.SearchExample SearchExample;
+        internal string ExampleWords;
+        internal Func<bool> CheckSearchTab, CheckSearchPrivacy;
+        internal bool CanReviewSearch
+        {
+            get
+            {
+                return SearchInput != Websites.SearchStep.None && CheckSearchPrivacy != null &&
+                    PrivateSearchAllowed != null && PrivateSearchAllowed() && CheckSearchPrivacy();
+            }
+        }
+
+        internal string UnverifiedSearch()
+        {
+            SearchUncertain = true;
+            if (CanReviewSearch) return Websites.SearchStop(SearchInput);
+            // A later change back to private cannot recreate this evidence.
+            SearchInput = Websites.SearchStep.None;
+            return "That private search has ended.";
+        }
+
+        internal bool AskNewTab, ChangeSearchHere, SearchUncertain;
+        internal Websites.SearchStep SearchInput;
+        internal IntPtr SearchWindow;
+        internal string SearchTab;
+        internal string SearchProfile;
+        internal Guid SearchAttempt;
+        internal bool SelectionIssued, CheckPlayback, AskedPlayback, PlaybackObserved;
+        internal Job.ResultVisit Visit;
+        internal Choices.SeedAttempts EarlierChoices;
+        internal string ChoiceIdentity, ChoiceDescription;
+        internal bool RepeatedChoice;
+        internal Websites.SelectionSource ExpectedSource, ObservedSource;
+        internal SiteLessons.Progress SelectionProgress;
+        internal SiteLessons.ReviewSession SelectionSession;
+        internal bool SelectionCurrent
+        {
+            get
+            {
+                if (!SelectionLesson && SelectionProgress == null && string.IsNullOrEmpty(SelectionAction)) return true;
+                return SelectionSession != null && SelectionSession.Current &&
+                    (SelectionProgress == null || SelectionProgress.Session == SelectionSession);
+            }
+        }
+        internal SiteLessons.ItemScope ItemRestriction;
+        internal bool CanClarifyItem;
+        internal string ItemQuestion;
+        internal int CorrectedPosition = -1;
+        internal SiteLessons.ExampleRead Study;
+#endif
+        internal string SelectionDestination, SelectionProfile, ExpectedDestination, ExpectedProfile;
+        internal Func<bool> ResumeAllowed, PrivateSearchAllowed;
+        internal int? MusicEpoch;
         internal long? Sequence;
         [DataMember(Name = "target")] public string Target;
         [DataMember(Name = "text")] public string Text;
@@ -152,6 +224,7 @@ namespace DesktopNeon
         [DataMember(Name = "name")] public string Name;
         [DataMember(Name = "id")] public string Id;
         [DataMember(Name = "seen")] public string Seen;
+        [DataMember(Name = "lastUsedByHer", EmitDefaultValue = false)] public string LastUsedByHer;
     }
 
     [DataContract]
@@ -233,6 +306,16 @@ namespace DesktopNeon
 #endif
         };
         private static int mask = 0x7F | (1 << Personal) | (1 << ModTools) | PluginBit;
+        private static object permissionRevision = new object();
+        internal static object PermissionRevision { get { lock (gate) return permissionRevision; } }
+
+        // Called under the settings lock. Restoring earlier permissions cannot revive a pending observation.
+        // The wake word is a separate setting and does not grant tool access.
+        private static void ReplaceMask(int next)
+        {
+            if (((mask ^ next) & ~(1 << Wake)) != 0) permissionRevision = new object();
+            mask = next;
+        }
         private static readonly object gate = new object();
         // Toggle 11 is her wake word's own setting on Windows, read and set through these. Elsewhere it's kept here with the rest.
         internal static Func<bool> HeyOn;
@@ -283,7 +366,7 @@ namespace DesktopNeon
         {
             if (On(toggle) == on) return;
             if (toggle == Wake && SetHey != null) SetHey(on);
-            else lock (gate) mask = on ? mask | (1 << toggle) : mask & ~(1 << toggle);
+            else lock (gate) ReplaceMask(on ? mask | (1 << toggle) : mask & ~(1 << toggle));
             Action changed = Changed;
             if (changed != null) changed();
             Action moved = Moved;
@@ -306,7 +389,7 @@ namespace DesktopNeon
         {
             if (preset < 0 || preset >= Masks.Length) return;
             bool wake = (Masks[preset] & (1 << Wake)) != 0;
-            lock (gate) mask = Masks[preset];
+            lock (gate) ReplaceMask(Masks[preset]);
             if (SetHey != null && On(Wake) != wake) SetHey(wake);
             Action changed = Changed;
             if (changed != null) changed();
@@ -316,11 +399,11 @@ namespace DesktopNeon
 
         // Toggles 1 to 10 the way Blackwall mode's switch used to set them, leaving "Hey Capri" and the toggles after it alone.
         // Nothing is saved.
-        internal static void Jobs(bool blackwall) { lock (gate) mask = (mask & ((1 << Wake) | (1 << Friends) | (1 << Personal) | (1 << ModTools) | PluginBit
+        internal static void Jobs(bool blackwall) { lock (gate) ReplaceMask((mask & ((1 << Wake) | (1 << Friends) | (1 << Personal) | (1 << ModTools) | PluginBit
 #if CROSS
             | (1 << Terminal)
 #endif
-        )) | (Masks[blackwall ? Blackwall : Trusted] & 0x3FF); }
+        )) | (Masks[blackwall ? Blackwall : Trusted] & 0x3FF)); }
 
         // The preset their toggles match, or Custom. "Hey Capri" only counts where there's a wake word.
         internal static int Preset
@@ -419,7 +502,7 @@ namespace DesktopNeon
                 if (saved.Length > Terminal ? saved[Terminal] == '1' : !Kept(bits)) bits |= 1 << Terminal;
 #endif
             }
-            lock (gate) mask = bits | (wake ? 1 << Wake : 0);
+            lock (gate) ReplaceMask(bits | (wake ? 1 << Wake : 0));
         }
 
         // Which toggle one of her tools needs, or -1 for one that never asks: looking at the screen, checking what's open, what's
@@ -476,6 +559,22 @@ namespace DesktopNeon
         // stopped, with her question while she asks. HoldingId is the hold a phone's answer has to match.
         internal static Action<object, string, string> HeldChanged;
         internal static object HoldingId { get { lock (gate) return held.Count == 0 ? null : held[0]; } }
+
+        // Voice and UI run on different queues. The held list can only append
+        // or clear, so its first identity and count identify the exact question.
+        internal sealed class VoiceHold
+        {
+            internal readonly object First;
+            internal readonly int Count;
+            internal readonly string Tool;
+            internal VoiceHold(object first, int count, string tool) { First = first; Count = count; Tool = tool; }
+        }
+
+        internal static VoiceHold PendingVoice()
+        {
+            lock (gate) return held.Count == 0 ? null : new VoiceHold(held[0], held.Count, held[0].Tool);
+        }
+
         // Every call she's holding while id is still the first, as tool and arguments, so a phone's JOBS question names them.
         internal static List<KeyValuePair<string, ToolArguments>> HeldCalls(object id)
         {
@@ -693,7 +792,14 @@ namespace DesktopNeon
             {
                 // A code mod's Chat.Send never answers her asking first, so what she holds waits for their own yes or no.
                 // A phone's answer from JOBS never comes through chat: it names the hold it saw, and only that hold counts.
-                if (held.Count == 0 || (expected != null ? held[0] != expected : TakeFromMod(text))) return null;
+                if (held.Count == 0) return null;
+                var voice = expected as VoiceHold;
+                if (voice != null)
+                {
+                    if (held[0] != voice.First || TakeFromMod(text)) return null;
+                    if (held.Count != voice.Count && !Declines(text)) return null;
+                }
+                else if (expected != null ? held[0] != expected : TakeFromMod(text)) return null;
                 waiting = new List<Held>(held);
                 held.Clear();
             }
@@ -785,6 +891,10 @@ namespace DesktopNeon
                 case "open_app": return "open " + Plain(a.Name, "that app");
                 case "files": return Hands.Keeper.Asking(a);
                 case "open_website":
+#if !CROSS
+                    if (a.SearchExample != null) return a.ExampleWords == null ?
+                        "run one search in the current tab" : "check a search example in the current tab";
+#endif
                     string site = Plain(a.Site, "that site");
                     return string.IsNullOrWhiteSpace(a.Search) ? "open " + site : "search " + Regex.Replace(site, @"^(https?://)?(www\.)?|\.(com|org|net|tv)(/.*)?$", "", RegexOptions.IgnoreCase) + " for " + Plain(a.Search, "that");
                 case "media":
@@ -1462,7 +1572,7 @@ namespace DesktopNeon
             { "game_comments", "how chatty she is; Chatty and Annoying keep her talking outside games too, through Watch my screen or Check in on me; Off stops game comments, in Gaming Mode too" },
             { "live_reactions", "your quick reactions over their games" }, { "gaming_mode", "you watch their game and react when something happens" }, { "clip_my_games", "keeps their game's video for clips" }, { "save_big_moments", "clips big moments by itself" },
             { "keep_awake", "their PC stays awake for your jobs and watches" }, { "explore_away", "you explore while they're away" },
-            { "cursor", "your visible pointer for YouTube searches, Apple Music and Spotify's volume" }, { "fast_hands", "games on Claude Haiku, faster and cheaper, with a Claude key" },
+            { "cursor", "your visible pointer for Apple Music and Spotify's volume slider" }, { "fast_hands", "games on Claude Haiku, faster and cheaper, with a Claude key" },
             { "listen_for_capri", "voice chat that starts when they say your name, apart from Hey Capri" },
             { "voice_in_mic", "your voice in their mic for Discord or games; it needs a virtual cable that's set up and never installs one" },
             { "discord_presence", "what you're doing on their Discord profile" }, { "startup", "DesktopNeon starts when they log in; off until they ask for it" },
@@ -1607,7 +1717,7 @@ namespace DesktopNeon
             { "play_music", "Play a song, playlist, album or artist they name, on Spotify, YouTube or Apple Music, including open Spotify and play requests. Only for things to listen to: a game, match or board is never this, even when they say play. Use this instead of a clicking job. Don't say the song's or playlist's name back to them; name what's playing only when they ask. For their liked songs, use kind playlist and song Liked Songs. For their own named playlist, keep my before its name so it searches Spotify itself instead of choosing a public playlist URI with that name. If they leave the pick to you, pick a track from the Cyberpunk 2077 or Edgerunners soundtrack.",
               "{\"type\":\"object\",\"properties\":{\"song\":{\"type\":\"string\",\"description\":\"What to play, like a song and its artist or a playlist's name\"},\"kind\":{\"type\":\"string\",\"description\":\"What it is\",\"enum\":[\"song\",\"playlist\",\"album\",\"artist\"]},\"app\":{\"type\":\"string\",\"description\":\"Where to play it, if they said\",\"enum\":[\"spotify\",\"youtube\",\"applemusic\"]}},\"required\":[\"song\"]}", "play songs, playlists, albums and artists on Spotify, YouTube or Apple Music", "play songs on Spotify, YouTube or Apple Music" },
             { "app_window", "Switch to, minimize or close an app or game that's open on their PC, found by its name or a word in its window's title. Naming a site closes that browser tab." + Arranging,
-              "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The app's name or a word from its window's title, or the site in a browser tab\"},\"action\":{\"type\":\"string\",\"description\":\"What to do\",\"enum\":[\"switch_to\",\"minimize\",\"maximize\",\"restore\",\"close\",\"snap_left\",\"snap_right\",\"snap_top\",\"snap_bottom\",\"move_to_screen\",\"move\",\"resize\",\"pin_on_top\",\"unpin\"]}" + Placing + "},\"required\":[\"name\",\"action\"]}",
+              "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The app's name or a word from its window's title, or the site in a browser tab\"},\"browser\":{\"type\":\"string\",\"description\":\"For switch_to only, the browser they specified for this site\"},\"action\":{\"type\":\"string\",\"description\":\"What to do\",\"enum\":[\"switch_to\",\"minimize\",\"maximize\",\"restore\",\"close\",\"snap_left\",\"snap_right\",\"snap_top\",\"snap_bottom\",\"move_to_screen\",\"move\",\"resize\",\"pin_on_top\",\"unpin\"]}" + Placing + "},\"required\":[\"name\",\"action\"]}",
               "switch to, minimize, maximize, snap, move, resize or close your apps' windows and browser tabs, on any of your monitors", "switch to, minimize, maximize, snap, move, resize or close their windows" },
             // Kept short: OpenAI refuses every tool when one description passes 1024 characters.
             { "use_computer", "Use their mouse and keyboard for any job inside an app or website: sending a message or DM, joining, leaving or ending a call, or anything that needs clicking, typing or several steps, like opening an app and searching in it, or in a game: picking a mode, queueing for a match, or waiting for one and accepting it while they're away. This is also how you play a game yourself: when they want you to play one, call this once with their words, open or not. It opens the game, gets into a match or map and keeps playing until they stop you. You always have their mouse and keyboard through this tool. For join the Discord call, hop in the call or join the vc, click a Join button already on screen, or else the server voice channel with people in it; their friends are the people in that call, never Discord's Friends page or DMs. Keep that job to joining; pass messages with call_say and leave their choice to call_errand afterwards. Also jobs in an open app or site, like filling a form: do them, don't just say it's open.",
@@ -1979,7 +2089,7 @@ namespace DesktopNeon
         internal static Func<ToolArguments, string> Remind = delegate { return "Couldn't open your reminders."; };
         internal static Func<ToolArguments, string> WatchFor = delegate { return "Couldn't watch the screen just now."; };
 #if !CROSS
-        internal static Func<string, string> WatchAlong = delegate { return "Couldn't start watching together just now."; };
+        internal static Func<string, Action, string> WatchAlong = delegate { return "Couldn't start watching together just now."; };
 #endif
         internal static Func<ToolArguments, string> Routine = delegate { return "Couldn't open your routines."; };
         // Puts dots over a password she typed into a password box, wherever it would show or be saved.
@@ -2121,16 +2231,17 @@ namespace DesktopNeon
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
         private static readonly Regex Junk =new Regex(@"\b(uninstall\w*|desinstall\w*|readme|read me|lisez moi|help|aide|manual|manuel|documentation|release notes|notes de version|licen[cs]e|website|site web|support|assistance|changelog)\b", RegexOptions.IgnoreCase);
+        // Canonical key, search URL and spoken display name.
         private static readonly string[,] Searches =
         {
-            { "youtube", "https://www.youtube.com/results?search_query=" },
-            { "google", "https://www.google.com/search?q=" },
-            { "twitch", "https://www.twitch.tv/search?term=" },
-            { "reddit", "https://www.reddit.com/search/?q=" },
-            { "wikipedia", "https://en.wikipedia.org/w/index.php?search=" },
-            { "spotify", "https://open.spotify.com/search/" },
-            { "roblox", "https://www.roblox.com/discover/?Keyword=" },
-            { "github", "https://github.com/search?q=" }
+            { "youtube", "https://www.youtube.com/results?search_query=", "YouTube" },
+            { "google", "https://www.google.com/search?q=", "Google" },
+            { "twitch", "https://www.twitch.tv/search?term=", "Twitch" },
+            { "reddit", "https://www.reddit.com/search/?q=", "Reddit" },
+            { "wikipedia", "https://en.wikipedia.org/w/index.php?search=", "Wikipedia" },
+            { "spotify", "https://open.spotify.com/search/", "Spotify" },
+            { "roblox", "https://www.roblox.com/discover/?Keyword=", "Roblox" },
+            { "github", "https://github.com/search?q=", "GitHub" }
         };
         private static readonly object gate = new object();
         private static List<InstalledApp> cached;
@@ -2184,17 +2295,116 @@ namespace DesktopNeon
             }
             if (all.Count > MostKnown) all.RemoveRange(0, all.Count - MostKnown);
             known = all;
-            if (!changed) return;
+            if (changed) SaveCatalog();
+        }
+
+        private static void SaveCatalog()
+        {
             try
             {
                 string temporary = CatalogPath + ".new";
-                using (FileStream data = File.Create(temporary)) new DataContractJsonSerializer(typeof(KnownApps)).WriteObject(data, new KnownApps { Apps = all.ToArray() });
-                File.Copy(temporary, CatalogPath, true);
-                File.Delete(temporary);
+                using (FileStream data = File.Create(temporary)) new DataContractJsonSerializer(typeof(KnownApps)).WriteObject(data, new KnownApps { Apps = known.ToArray() });
+                for (int tries = 0; ; tries++)
+                {
+                    try
+                    {
+                        if (File.Exists(CatalogPath)) File.Replace(temporary, CatalogPath, null);
+                        else File.Move(temporary, CatalogPath);
+                        break;
+                    }
+                    catch (IOException)
+                    {
+                        if (tries == 3) throw;
+                        Thread.Sleep(20 * (tries + 1));
+                    }
+                }
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+
+        // A scan proves installation only. Count a dispatched launch or successful focus by ID.
+        // For protocol launches a single exact product name can also identify the manifest row.
+        private static void UsedApp(string id, string product = null)
+        {
+            if (CatalogPath == null) return;
+            lock (gate)
+            {
+                KnownApp row = id == null ? null : Known().Find(a => string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase));
+                if (row == null && product != null)
+                {
+                    List<KnownApp> matches = Known().FindAll(a => string.Equals(a.Name, product, StringComparison.OrdinalIgnoreCase));
+                    if (matches.Count == 1) row = matches[0];
+                }
+                if (row == null) return;
+                row.LastUsedByHer = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+                SaveCatalog();
+            }
+        }
+
+        private static string LastUse(string id)
+        {
+            if (CatalogPath == null) return "";
+            lock (gate)
+            {
+                KnownApp row = Known().Find(a => string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase));
+                DateTime when;
+                if (row == null || !DateTime.TryParseExact(row.LastUsedByHer, "o", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out when)) return "";
+                return " (I last used it " + when.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) + ")";
+            }
+        }
+
+#if CHECKS && !CROSS
+        internal static void CheckAppUsage(List<string> checks, string output)
+        {
+            string file = Path.Combine(output, "used-test.json");
+            lock (gate)
+            {
+                string path = CatalogPath;
+                bool read = knownRead;
+                List<KnownApp> saved = known;
+                var run = Run;
+                var windows = Windows;
+                var opened = Opened;
+                var browse = Browse;
+                var browser = BrowserPath;
+                try
+                {
+                    CatalogPath = file;
+                    knownRead = false;
+                    var app = new InstalledApp("Example", "fake");
+                    var apps = new List<InstalledApp> { app, new InstalledApp("Brave", "browser"), new InstalledApp("YouTube Playlist Downloader", "helper") };
+                    Remember(apps);
+                    if (LastUse("fake") != "" || Match(apps, "youtube").Count > 0) throw new Exception("Scan counted as use or a downloader became the site.");
+                    Windows = delegate { return new List<OpenWindow>(); };
+                    Opened = delegate { return ""; };
+                    Run = delegate { throw new IOException("Simulated launch failure"); };
+                    try { OpenOrFocus(app, app.Name, null); } catch (IOException) { }
+                    if (LastUse("fake") != "") throw new Exception("Failed launch counted.");
+                    Run = delegate { };
+                    OpenOrFocus(app, app.Name, null);
+                    BrowserPath = delegate { return "browser"; };
+                    string url = null;
+                    Browse = delegate(string exe, string address) { url = address; };
+                    ToolArguments request = new ToolArguments { Site = "youtube", Search = "private example", Browser = "brave" };
+                    Do("open_website", request);
+                    if (url != "https://www.youtube.com/results?search_query=private%20example" || request.MusicProvider != "youtube")
+                        throw new Exception("Site-specific search lost its destination.");
+                    string use = Known()[0].LastUsedByHer;
+                    Remember(apps);
+                    knownRead = false;
+                    if (LastUse("fake") == "" || LastUse("browser") == "" || LastUse("helper") != "" || Known()[0].LastUsedByHer != use ||
+                        File.ReadAllText(file).Contains("private")) throw new Exception("Wrong use history after reload.");
+                    checks.Add("App usage survives a scan and reload. Only launches count. Search text stays out.");
+                }
+                finally
+                {
+                    known = saved; knownRead = read; CatalogPath = path;
+                    Run = run; Windows = windows; Opened = opened; Browse = browse; BrowserPath = browser;
+                }
+            }
+        }
+#endif
 
         // Apps she remembers that this look missed. A real path has to still be on disk, so an uninstall drops out by itself.
         // A Store or shell id can't be checked, so those only stand in when the look itself failed.
@@ -2265,7 +2475,18 @@ namespace DesktopNeon
         }
 
         // Her job is a live stream right now.
-        internal static bool Streaming;
+        private static volatile bool streaming;
+        internal static bool Streaming
+        {
+            get { return streaming; }
+            set
+            {
+#if !CROSS
+                if (value && !streaming) SkillsExamples.EndPrivateReview();
+#endif
+                streaming = value;
+            }
+        }
 
         // Each minute of a stream: 40 seconds locked in on the game, then 20 with chat up close (Lachy). Times are
         // seconds into the job, and a long turn only moves chat along.
@@ -2292,9 +2513,14 @@ namespace DesktopNeon
 
         internal static string Do(string tool, ToolArguments args)
         {
+            return Do(tool, args, null);
+        }
+
+        internal static string Do(string tool, ToolArguments args, Func<bool> stillRequested)
+        {
             tool = NewTool(tool);
-            Brain.ToolSaid(args);
-            string done = DoTool(tool, args);
+            if (args == null || args.ResumeAllowed == null) Brain.ToolSaid(args);
+            string done = DoTool(tool, args, stillRequested);
             try
             {
 #if !CROSS
@@ -2325,7 +2551,7 @@ namespace DesktopNeon
                 + "You did: " + lastDid + ". Don't do it the same way again: work out what they meant from both of their messages and do that, or ask one short question if it is still unclear.";
         }
 
-        private static string DoTool(string tool, ToolArguments args)
+        private static string DoTool(string tool, ToolArguments args, Func<bool> stillRequested = null)
         {
             if (RunSeal.On) return RunSeal.Record("hands " + tool);
             if (args == null) args = new ToolArguments();
@@ -2349,6 +2575,11 @@ namespace DesktopNeon
                 // Her opening it is one use of it on this PC and nothing more. If it counted toward the default,
                 // her first guess would vote for itself and she would never learn she had the wrong one.
                 if (tool == "open_app") { try { Favourites.SheOpened(args.Name); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } return OpenApp(args.Name, args.Current); }
+                if (args.PrivateSearchAllowed != null && !args.PrivateSearchAllowed()) return "That private search has ended.";
+                if (tool == "open_website" && args.ResumeAllowed != null && !args.ResumeAllowed()) return "That search offer has ended.";
+#if !CROSS
+                if (tool == "open_website" && args.SearchExample != null) return args.SearchExample.Run(args);
+#endif
 #if CROSS
                 if (tool == "open_website" && NativeWebsite != null)
                 {
@@ -2356,13 +2587,22 @@ namespace DesktopNeon
                     if (nativeSite != null) return nativeSite;
                 }
 #endif
-                if (tool == "open_website") return OpenSite(SiteMeant(args), SearchMeant(args), args.Browser, AnySearch(args));
+                if (tool == "open_website") return OpenSite(SiteMeant(args), SearchMeant(args), args.Browser, AnySearch(args), args);
                 if (tool == "media") return Media(args);
 #if CROSS
                 if (tool == "look_at_screen" && NativeLook != null) return NativeLook(args);
 #endif
                 if (tool == "look_at_screen") return string.IsNullOrWhiteSpace(args.Screen) ? Look(args.Focus) : LookOn(args.Focus, args.Screen);
-                if (tool == "play_music") return PlayMusic(args.Song, args.App, args.Kind, args.Current, args.SongOnly);
+                if (tool == "play_music")
+                {
+                    Func<bool> active = args.Current;
+                    if (stillRequested != null) active = delegate { return stillRequested() && (args.Current == null || args.Current()); };
+                    // A withdrawn local request and an ended call errand
+                    // have different replies. PlayMusic checks the combined
+                    // guard again before lookup and throughout playback.
+                    if (stillRequested != null && !stillRequested()) return "That request has ended.";
+                    return PlayMusic(args.Song, args.App, args.Kind, active, args.SongOnly, args);
+                }
                 if (tool == "app_window") return Window(args);
 #if CROSS
                 if (tool == "run_terminal") return NativeTerminal == null ? "Native terminal jobs are unavailable." : NativeTerminal(args);
@@ -2546,7 +2786,7 @@ namespace DesktopNeon
                 if (tool == "closeup") { Func<string> close = CloseupFor; string said = close == null ? null : close(); return said ?? "Not a chance."; }
                 if (tool == "mini_game") return Valid(tool, args) ? Mini(args) : "Couldn't find that desktop board action.";
 #if !CROSS
-                if (tool == "watch_along") return WatchAlong(args.Action);
+                if (tool == "watch_along") return WatchAlong(args.Action, args.ObservedActivity);
                 if (tool == "listen")
                 {
                     if (!Valid(tool, args)) return "Couldn't find that listening action or duration.";
@@ -2563,7 +2803,12 @@ namespace DesktopNeon
 #endif
                 return "There's no tool called " + tool + ".";
             }
-            catch (Exception error) { return Problem(error); }
+            catch (Exception error)
+            {
+                // A browser exception can contain the complete search URL.
+                if (tool == "open_website" && args.ResumeAllowed != null) return "Couldn't reopen that search.";
+                return Problem(error);
+            }
         }
 
         internal static string Problem(Exception error) { return "That didn't work: " + (string.IsNullOrWhiteSpace(error.Message) ? "no error details came back." : error.Message); }
@@ -3480,7 +3725,7 @@ namespace DesktopNeon
 #endif
 #if !CROSS
             if (Ink.Request(Asked(said)) != null) return true;
-            if (GameNotes.Request(Asked(said)) != null) return true;
+            if (GameControlDiscovery.MenuRequest(Asked(said)) || GameNotes.Request(Asked(said)) != null) return true;
             // "Put on the song they want" leaves the call a choice, which is call_errand's job.
             if (CallSession.Blank(said) || Regex.IsMatch(said ?? "", @"\b(?:cancel|drop|forget|stop)\b.{0,30}\berrand\b", RegexOptions.IgnoreCase)) return true;
             if (Files.PathIn(said) != null) return true;
@@ -3517,7 +3762,7 @@ namespace DesktopNeon
                 return false;
             }
 #if !CROSS
-            if (Ink.ScreenRequest(said))
+            if (GameControlDiscovery.MenuRequest(text) || Ink.ScreenRequest(said))
             {
                 if (!mouse) return true;
                 calls.Add(new KeyValuePair<string, ToolArguments>("use_computer", new ToolArguments { Task = said }));
@@ -4297,7 +4542,7 @@ namespace DesktopNeon
             @"^(?:vorherige[sr]?(?:\s+(?:lied|song|titel))?|m\u00fasica anterior|musica anterior|volta uma m\u00fasica|volta uma musica|precedente|canzone precedente|la precedente|poprzednia(?:\s+piosenka)?|poprzedni(?:\s+(?:utw\u00f3r|utwor))?|vorige(?:\s+(?:nummer|liedje))?)$" +
             @"|^(?:\u043f\u0440\u0435\u0434\u044b\u0434\u0443\u0449(?:\u0430\u044f|\u0438\u0439|\u0443\u044e)(?:\s+(?:\u043f\u0435\u0441\u043d\u044f|\u043f\u0435\u0441\u043d\u044e|\u0442\u0440\u0435\u043a))?|\u043f\u043e\u043f\u0435\u0440\u0435\u0434\u043d\u044f(?:\s+\u043f\u0456\u0441\u043d\u044f)?|\u043f\u043e\u043f\u0435\u0440\u0435\u0434\u043d\u0456\u0439 \u0442\u0440\u0435\u043a|\u00f6nceki(?: \u015fark\u0131)?|lagu sebelumnya)$" +
             @"|^(?:\u524d\u306e\u66f2(?:\u306b\u3057\u3066|\u306b\u623b\u3057\u3066)?)(?:\u304f\u3060\u3055\u3044)?$|^(?:\u8bf7|\u8acb)?(?:\u4e0a\u4e00\u9996|\u4e0a\u4e00\u66f2)(?:\u6b4c)?$|^(?:\uc774\uc804\s*(?:\uace1|\ub178\ub798)(?:\uc73c\ub85c|\ub85c)?)$", "previous", "",
-            @"^((what('|\u2019)?s|what is) (playing|this song|this track|the song|this playlist|on spotify)|what (song|track)( is|('|\u2019)s)? (this|playing|on)|what am i listening to|what are we listening to)$|^(?:qu[eé] (?:canci[oó]n|m[uú]sica|tema) (?:es (?:esta|esa)|es|suena|est[aá] sonando)|qu[eé] est[aá] sonando|(?:cu[aá]l es|c[oó]mo se llama) (?:esta|esa) canci[oó]n)(?:\s+en\s+spotify)?$" +
+            @"^((?:check )?(what('|\u2019)?s|what is) (playing|this song|this track|the song|this playlist|on spotify)|what (song|track)( is|('|\u2019)s)? (this|playing|on)|what am i listening to|what are we listening to)$|^(?:qu[eé] (?:canci[oó]n|m[uú]sica|tema) (?:es (?:esta|esa)|es|suena|est[aá] sonando)|qu[eé] est[aá] sonando|(?:cu[aá]l es|c[oó]mo se llama) (?:esta|esa) canci[oó]n)(?:\s+en\s+spotify)?$" +
             @"|^(?:c'est quoi (?:cette|la|ce|le) (?:chanson|musique|son|morceau|titre)|(?:c'est )?quelle chanson(?: c'est)?|quelle est (?:cette|la) chanson|quel est (?:ce|le) (?:morceau|titre)|qu'est-ce (?:qu'on |que j')(?:écoute|ecoute)|qu'est-ce qui passe|comment s'appelle (?:cette|la) chanson)$" +
             @"|^(?:was (?:ist das )?für ein (?:lied|song|track)(?: ist das)?|was ist das für (?:ein lied|ein song|ein track|musik)|welche[sr]? (?:lied|song|track|titel) (?:ist das|läuft(?: da| gerade| hier)?|spielt(?: gerade)?)|wie heißt (?:das|dieses|der) (?:lied|song|track)|was hör(?:e|en) (?:ich|wir)(?: gerade| da)?)$" +
             @"|^(?:que (?:música|musica|som) é (?:essa|esta|esse|este)|qual (?:é )?(?:essa|esta|a) (?:música|musica)|qual (?:é )?o nome (?:dessa|desta|da) (?:música|musica)|(?:o )?que (?:música |musica )?(?:está|esta|tá|ta) tocando)$" +
@@ -4564,13 +4809,21 @@ namespace DesktopNeon
             ToolArguments native = NativeDirect == null ? null : NativeDirect(said);
             if (native != null) { tool = "app_window"; args = native; return true; }
 #endif
+#if !CROSS
+            if (GameControlDiscovery.MenuRequest(Asked(said)))
+            {
+                tool = "use_computer";
+                args = new ToolArguments { Task = said };
+                return true;
+            }
+#endif
             if (Planned(said, out tool, out args)) return true;
             tool = null;
             args = new ToolArguments();
             // "again" repeats her last command rather than asking her brain whether it is done. It comes before every
             // other branch, or "run it again" would be claimed by the open/launch/run branch.
             string again = Asked(said).Trim();
-            if (RunAgain != null && !Regreeted.IsMatch(said ?? "") && (Repeated.IsMatch(again) || Pushed.IsMatch(again) && DateTime.UtcNow - CommandAt <= PushWindow))
+            if (RunAgain != null && RepeatRequest(said, again, DateTime.UtcNow - CommandAt <= PushWindow))
             {
                 tool = "do_again";
                 args.Asked = said;
@@ -4590,6 +4843,13 @@ namespace DesktopNeon
             if (Moon.IsMatch(said ?? "")) { tool = "play_music"; args.Song = MoonSong; args.Kind = "song"; return true; }
             string text = Asked(said);
 #if !CROSS
+            if (PlaybackStatus.IsMatch(text))
+            {
+                tool = "media";
+                args.Action = "now_playing";
+                args.Asked = said;
+                return true;
+            }
             Match dictate = Regex.Match(text, @"^use (?:the )?(.{1,80}?) to dictate(?: for me)?$", RegexOptions.IgnoreCase);
             if (dictate.Success)
             {
@@ -4955,6 +5215,21 @@ namespace DesktopNeon
                 }
             }
 
+            // A browser qualifier before a switch names its destination.
+            // Resolve that destination before drafting an answer in an app.
+            string switchText = text;
+            string switchBrowser = TakeBrowser(ref switchText);
+            if (switchBrowser != null && switchText.StartsWith("switch to ", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Regex.IsMatch(switchText, @"\b(?:then|afterwards)\s+|(?:[,;]|\band\b)\s*(?:search|find|play|start|open|click|go|type|write|look|show|switch|select)\b", RegexOptions.IgnoreCase))
+                {
+                    tool = "use_computer";
+                    args.Task = said;
+                    return true;
+                }
+                text = switchText + " in " + switchBrowser;
+            }
+
             // "In Notepad, give me the weather report": a request naming an app first puts its answer in that app. Read
             // after the typing and writing routes, which know better.
             Match inApp = InApp.Match(text);
@@ -4993,8 +5268,11 @@ namespace DesktopNeon
                 return true;
             }
             found = Regex.Match(text, @"^(close|quit|exit|kill|shut down|switch to|go to|bring up|show me|minimi[sz]e)\s+(.+)$", RegexOptions.IgnoreCase);
-            if (!found.Success || Regex.IsMatch(found.Groups[2].Value, @"^(it|this|that|them|this one|that one|everything|all|all of (it|them)|the window|this window|that window)$", RegexOptions.IgnoreCase) || !Showing(found.Groups[2].Value)) return false;
+            if (!found.Success || Regex.IsMatch(found.Groups[2].Value, @"^(it|this|that|them|this one|that one|everything|all|all of (it|them)|the window|this window|that window)$", RegexOptions.IgnoreCase)) return false;
             string verb = found.Groups[1].Value.ToLowerInvariant();
+            if (!Showing(found.Groups[2].Value) && !(verb == "switch to" &&
+                (switchBrowser != null || Site(found.Groups[2].Value) ||
+                    Regex.IsMatch(found.Groups[2].Value, @"\b(?:tab|site|website)$", RegexOptions.IgnoreCase)))) return false;
             tool = "app_window";
             args.Name = found.Groups[2].Value.Trim();
             args.Action = verb.StartsWith("minimi", StringComparison.Ordinal) ? "minimize" : Regex.IsMatch(verb, "^(close|quit|exit|kill|shut down)$") ? "close" : "switch_to";
@@ -5210,7 +5488,7 @@ namespace DesktopNeon
             // Anchored, so "repeat song", "repeat one", "repeat all" and "repeat playlist" stay the playlist's words and
             // never mean run her last command again.
             + @"|^(?:again|redo(?:\s+(?:that|it))?|repeat(?:\s+(?:that|it))?|one\s+more\s+time|once\s+more)[\s.!?]*$"
-            + @"|^(?:do|run|try)\s+(?:that|it)\s+(?:one\s+)?more\s+time",
+            + @"|^(?:do|run|try)\s+(?:that|it)\s+(?:one\s+)?more\s+time[\s.!?]*$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // "hey again" or "hi again" is hello once more: the greeting comes off before the repeat is read, which left "again".
@@ -5219,8 +5497,14 @@ namespace DesktopNeon
         // "do it", "just do it", "come on, do it": pushing through a command she took the wrong way. That only means her last
         // command again soon after it; later it is just chat. While she waits for a yes it is that yes instead (Resume).
         private static readonly Regex Pushed = new Regex(@"^(?:come\s+on,?\s+)?(?:just\s+)?(?:do|run)\s+it[\s.!?]*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        internal static bool RepeatRequest(string original, string words, bool allowPush)
+        {
+            return !Regreeted.IsMatch(original ?? "") &&
+                (Repeated.IsMatch(words) || allowPush && Pushed.IsMatch(words));
+        }
+
         internal static readonly TimeSpan PushWindow = TimeSpan.FromSeconds(60);
-        // When her last repeatable command ran (UTC), set by Capri as it runs one.
+        // When her last repeatable command ran (UTC), set when Neon runs one.
         internal static DateTime CommandAt = DateTime.MinValue;
 
         internal static bool Failed(string result) { return Regex.IsMatch(result ?? "", @"^([^.]* can't see (?:your screen|screens|pictures)\b|The screen capture is black|My eyes are still downloading|I looked, but|Which app|What should I play|No app called|More than one|That didn't work|Couldn't|There's no|That isn't a website|Which job|Should I |Got lost|Ran out of steps|You pressed Esc|You grabbed the mouse|Using the mouse and keyboard isn't)|isn't open\.$|but (couldn't|it's still open)|isn't taking my keys\. Click inside it first\.$"); }
@@ -5631,9 +5915,8 @@ namespace DesktopNeon
                 return args.Action == "now" || Regex.IsMatch(args.Action ?? "", @"\A(set|up|down|mute|unmute)\z") && Named(args.Name) && (args.Action == "set" ? leveled : string.IsNullOrEmpty(args.Level) || leveled);
             }
 #endif
-            // A browser name she doesn't know never costs them the site: OpenSite opens their default and says so. A
-            // site, anything read as one, or search words for a default engine; a browser she doesn't know is no
-            // browser.
+            // A missing named browser may fall back for a plain open. Never
+            // send search words to another browser without asking first.
             if (tool == "open_website") return (Named(args.Site) || Named(args.Search) || Named(args.Name))
                 && (string.IsNullOrWhiteSpace(args.Browser) || BrowserName(args.Browser) != null);
             if (tool == "look_at_screen") return true;
@@ -5914,8 +6197,13 @@ namespace DesktopNeon
             catch (Exception error) { DesktopNeon.Brain.Caught(error); }
             if (current != null && !current()) return "That call errand has ended.";
             if (existing != null)
-                return "Opened " + openedName + (current == null ? FocusOpened(existing) : "") + ".";
+            {
+                string focused = current == null ? FocusOpened(existing) : "";
+                if (current == null && focused.Length == 0) UsedApp(chosen.Id);
+                return "Opened " + openedName + focused + ".";
+            }
             Run(chosen.Id);
+            UsedApp(chosen.Id);
             return "Opened " + openedName + (current == null ? Opened(openedName) : "") + ".";
         }
 
@@ -5970,6 +6258,8 @@ namespace DesktopNeon
             string name = AppName(app);
             if (name.Length == 0) return 0;
             int score = Math.Max(Score(name, want), Score(Plain(app.Name), want));
+            // YouTube Playlist Downloader and similar helpers are not the named service.
+            if (want == "youtube" && score < 4) return 0;
 #if CROSS
             // Mac and Linux list every .app and .desktop name, so part of a word doesn't count there: "minecraft" can't open an app
             // that merely has it inside a longer name (a Bazzite user).
@@ -6489,10 +6779,37 @@ namespace DesktopNeon
             return null;
         }
 
-        private static string OpenSite(string site, string search, string browser = null, bool anyEngine = false)
+        private static string OpenSite(string site, string search, string browser, bool anyEngine, ToolArguments args)
         {
+            args.OpenedPage = null;
+#if !CROSS
+            args.AskNewTab = args.SearchUncertain = false;
+            args.SearchInput = Websites.SearchStep.None;
+            args.SearchWindow = IntPtr.Zero;
+            args.SearchTab = null;
+#endif
             string address = null;
-            string nickname = Websites == null ? null : Websites.Nickname(site);
+            if (!string.IsNullOrWhiteSpace(search) && !string.IsNullOrWhiteSpace(browser) &&
+                (BrowserName(browser) == null || BrowserPath(BrowserName(browser)) == null))
+                return "Couldn't find that browser. Which browser should I search in?";
+            // A confirmed draft names a catalogue entry, never a bookmark
+            // nickname or the default engine. Do not redirect it on failure.
+            bool resuming = args.ResumeAllowed != null;
+#if !CROSS
+            bool bound = args.ExpectedSource != null;
+            if (bound && (args.Guessed || anyEngine || args.CheckSearchTab == null ||
+                args.PrivateSearchAllowed == null || !args.PrivateSearchAllowed() ||
+                BrowserName(browser) != BrowserName(args.ExpectedSource.Browser)))
+                return args.UnverifiedSearch();
+#else
+            const bool bound = false;
+#endif
+            if (resuming || bound)
+            {
+                address = ResumeAddress(site, search);
+                if (address == null) return "That search destination is no longer available.";
+            }
+            string nickname = resuming || bound || Websites == null ? null : Websites.Nickname(site);
             if (nickname != null)
             {
                 site = Websites.Find(nickname);
@@ -6507,6 +6824,7 @@ namespace DesktopNeon
                 if (path != null)
                 {
                     BrowseSearch(path, search);
+                    UsedApp(path, named);
                     return "Searched for " + search.Trim() + " with " + named + "'s own search" + Opened(named) + ".";
                 }
                 address = SearchUrl(Searches[1, 1], search);
@@ -6515,17 +6833,109 @@ namespace DesktopNeon
             if (address == null) return "That isn't a website.";
             string browserName = BrowserName(browser);
             string browserPath = browserName == null ? null : BrowserPath(browserName);
+            if (args.PrivateSearchAllowed != null && !args.PrivateSearchAllowed()) return "That private search has ended.";
+            if (resuming && (!args.ResumeAllowed() || browserName != null && browserPath == null))
+                return "That search offer has ended.";
+#if !CROSS
+            string visible = TryVisibleSite(site, search, browserName, address, nickname == null, args);
+            if (visible != null) return visible;
+            if (bound && (!args.NewSearchTab || !args.CheckSearchTab() ||
+                !args.ExpectedSource.CurrentSwitch(SkillsPaths.Data, SimTime.UtcNow))) return args.UnverifiedSearch();
+#endif
             if (browserPath == null) Run(address);
-            else Browse(browserPath, address);
-            string host = new Uri(address).Host;
-            if (host.StartsWith("www.", StringComparison.Ordinal)) host = host.Substring(4);
+            else
+            {
+                Browse(browserPath, address);
+                UsedApp(browserPath, browserName);
+            }
+            string host = SearchTarget(address, search, browserPath == null ? null : browserName, args);
+            if (resuming) return ResumeResult(site, browserName);
             string result = address.TrimEnd('/') == "https://" + Home ? "Opened your own website, " + Home : string.IsNullOrWhiteSpace(search) ? "Opened " + host : "Searched " + host + " for " + search.Trim();
             if (browserName == null) return result + ".";
             if (browserPath == null) return result + " in your default browser because " + browserName + " isn't installed.";
             return result + " in " + browserName + Opened(browserName) + ".";
         }
 
-        private const string BrowserWords = @"chrome|edge|firefox|opera gx|opera|brave|vivaldi";
+        private static string SearchTarget(string address, string search, string browserName, ToolArguments args)
+        {
+            args.OpenedPage = new Uri(address);
+            string host = args.OpenedPage.IdnHost;
+            if (host.StartsWith("www.", StringComparison.Ordinal)) host = host.Substring(4);
+            if (host == "youtube.com" || host == "m.youtube.com") args.MusicProvider = "youtube";
+            if (host == "open.spotify.com" || host == "spotify.com") args.MusicProvider = "spotify";
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                args.SearchDestination = SearchKey(host);
+                args.SearchBrowser = browserName;
+            }
+            return host;
+        }
+
+#if !CROSS
+        // A null result leaves launching to OpenSite. The observation path
+        // has no ability to start another window or fall back to typing.
+        private static string TryVisibleSite(string site, string search, string browserName, string address,
+            bool mayEdit, ToolArguments args)
+        {
+            bool resuming = args.ResumeAllowed != null;
+            var checkTab = args.CheckSearchTab;
+            var expected = args.ExpectedSource;
+            if (expected != null)
+                checkTab = () => args.CheckSearchTab != null && args.CheckSearchTab() &&
+                    expected.CurrentSwitch(SkillsPaths.Data, SimTime.UtcNow);
+            if (checkTab != null && !args.Guessed)
+            {
+                DesktopNeon.Websites.View observed = null;
+                var allowed = args.PrivateSearchAllowed;
+                var resume = args.ResumeAllowed;
+                Func<bool> permit = () => checkTab() && allowed != null && allowed() && (!resuming || resume());
+                if (args.ChangeSearchHere) args.SearchInput = DesktopNeon.Websites.SearchStep.Inspect;
+                var use = DesktopNeon.Websites.InspectTab(address, !string.IsNullOrWhiteSpace(search),
+                    browserName ?? DefaultBrowser(), args.NewSearchTab, checkTab, Foreground,
+                    Computer.FrontProgram, w => observed = DesktopNeon.Websites.View.Read(w),
+                    delegate(DesktopNeon.Websites.View page)
+                    {
+                        if (!mayEdit || address != ResumeAddress(site, search) || !permit())
+                            return DesktopNeon.Websites.TabUse.Ask;
+                        if (DesktopNeon.Websites.SearchMatches(site, search, page.Address))
+                            return DesktopNeon.Websites.TabUse.AlreadyOpen;
+                        return args.ChangeSearchHere ? DesktopNeon.Websites.TryChangeSearch(page, site, search, address, permit, ref args.SearchInput)
+                            : DesktopNeon.Websites.TabUse.Ask;
+                    }, expected);
+                bool changedHere = use == DesktopNeon.Websites.TabUse.Changed;
+                if (use == DesktopNeon.Websites.TabUse.Uncertain || changedHere && !permit())
+                    return args.UnverifiedSearch();
+                if (!checkTab() || use == DesktopNeon.Websites.TabUse.Stopped || resuming && !args.ResumeAllowed() ||
+                    args.PrivateSearchAllowed != null && !args.PrivateSearchAllowed())
+                    return args.UnverifiedSearch();
+                if (use == DesktopNeon.Websites.TabUse.Ask)
+                {
+                    args.AskNewTab = args.PrivateSearchAllowed != null && !string.IsNullOrWhiteSpace(search) &&
+                        SearchKey(site) != null && address == ResumeAddress(site, search);
+                    return args.AskNewTab ? "I can't verify that it's safe to replace this page. Should I use a new tab?" :
+                        "I left this page alone. Can you show me the right tab or ask for a new tab?";
+                }
+                if (!changedHere && use != DesktopNeon.Websites.TabUse.AlreadyOpen) return null;
+                if (changedHere)
+                {
+                    var after = DesktopNeon.Websites.View.Read(observed.Window);
+                    if (after == null || after.Tab != observed.Tab || !permit() ||
+                        !DesktopNeon.Websites.SearchMatches(site, search, after.Address))
+                        return args.UnverifiedSearch();
+                    observed = after;
+                }
+                args.SearchWindow = observed.Window;
+                args.SearchTab = observed.Tab;
+                string host = SearchTarget(string.IsNullOrWhiteSpace(search) ? address : observed.Address, search, browserName, args);
+                if (changedHere) return "Searched " + host + " in the current tab.";
+                return string.IsNullOrWhiteSpace(search) ? "That site is already open in front." :
+                    "The matching search page is already open in front.";
+            }
+            return null;
+        }
+#endif
+
+        internal const string BrowserWords = @"chrome|edge|firefox|opera gx|opera|brave|vivaldi";
 
         // The maker's name, a trailing "browser" and extra spaces come off first, so "Brave Browser" is Brave. Opera GX
         // is checked before Opera.
@@ -6547,7 +6957,7 @@ namespace DesktopNeon
         }
 
         // "open youtube in chrome", "in firefox open reddit", "search for cats on youtube in edge". Only the end or the start of what they said can name a browser, so "chrome hearts" stays a search.
-        private static ToolArguments WebsiteRequest(string text)
+        internal static string TakeBrowser(ref string text)
         {
             string browser = null;
             // "in", "on", "using", "with" or "via" a browser all name the same request.
@@ -6555,6 +6965,105 @@ namespace DesktopNeon
             if (before.Success) { browser = before.Groups[1].Value.ToLowerInvariant(); text = before.Groups[2].Value; }
             Match after = Regex.Match(text, @"^(.+?)\s+(?:in|on|using|with|via) (?:the )?(" + BrowserWords + @")(?: browser)?$", RegexOptions.IgnoreCase);
             if (after.Success && browser == null) { browser = after.Groups[2].Value.ToLowerInvariant(); text = after.Groups[1].Value; }
+            return browser;
+        }
+
+        private static int SearchIndex(string key)
+        {
+            for (int i = 0; i < Searches.GetLength(0); i++)
+                if (key == Searches[i, 0]) return i;
+            return -1;
+        }
+
+        internal static string SearchPrefix(string key)
+        {
+            int index = SearchIndex(key);
+            if (index < 0) return null;
+            string template = Searches[index, 1];
+            return template.IndexOf("{searchTerms}", StringComparison.Ordinal) < 0 ? template : null;
+        }
+
+        internal static string ResumeAddress(string key, string query)
+        {
+            int index = SearchIndex(key);
+            return index < 0 || string.IsNullOrWhiteSpace(query) ? null : SearchUrl(Searches[index, 1], query);
+        }
+
+        internal static string SearchLabel(string key)
+        {
+            int index = SearchIndex(key);
+            return index < 0 ? null : Searches[index, 2];
+        }
+
+        internal static string ResumeResult(string site, string browser)
+        {
+            return "Searched " + SearchLabel(site) + (browser == null ? "" : " in " + browser) + ".";
+        }
+
+        // Read the stored option ID. An unfinished search can contain the same words as an option.
+        internal static string MusicSuffix(int option)
+        {
+            return option == 1 ? " similar songs" : option == 2 ? " mix" : null;
+        }
+
+        internal static bool HasMusicPlayer(string key)
+        {
+            return key == "youtube" || key == "spotify";
+        }
+
+        // Keep the query separate. Match the full catalogue host, including its subdomain.
+        // A similar app name or a browser default search cannot identify the intended site.
+        internal static string SearchKey(string name)
+        {
+            for (int i = 0; i < Searches.GetLength(0); i++)
+            {
+                string host = new Uri(Searches[i, 1]).Host;
+                string bare = host.StartsWith("www.", StringComparison.Ordinal) ? host.Substring(4) : host;
+                if (name == Searches[i, 0] || name == host || name == bare ||
+                    host.StartsWith("open.", StringComparison.Ordinal) && name == host.Substring(5))
+                    return Searches[i, 0];
+            }
+            return null;
+        }
+
+        internal static ToolArguments SpokenSearch(string text, string browser)
+        {
+            string unused;
+            return SpokenSearch(text, browser, out unused);
+        }
+
+        internal static ToolArguments SpokenSearch(string text, string browser, out string unclearQuery)
+        {
+            unclearQuery = null;
+            if (!Regex.IsMatch(text, @"\b(find|search|look (?:up|for))\b", RegexOptions.IgnoreCase)) return null;
+            const string verb = @"(?:find|search(?: for)?|look (?:up|for))(?: me)?[ ,]+(?:(?:some|um+|uh+)[ ,]+)*";
+            const string site = @"(?<site>[\w.]+)";
+            Match match = Regex.Match(text, @"^(?:(?:on|in|back to|open|go to|search) )?" + site +
+                @"[ ,]+(?:(?:and|then|um+|uh+|please|can you)[ ,]+)*" + verb + @"(?<query>.+)$", RegexOptions.IgnoreCase);
+            if (!match.Success) match = Regex.Match(text, "^" + verb + @"(?<query>.+?)[ ,]+(?:on|in) " + site + "$", RegexOptions.IgnoreCase);
+            if (!match.Success) return null;
+            string key = match.Groups["site"].Value.ToLowerInvariant();
+            string query = match.Groups["query"].Value.Trim();
+            string supported = SearchKey(key);
+            // A near name can justify a question only. Do not return the
+            // guessed site, make an alias or send the query anywhere.
+            if (supported == null && NearSearchName(key)) unclearQuery = query;
+            return supported == null ? null : new ToolArguments { Site = supported, Search = query, Browser = browser };
+        }
+
+        internal static bool NearSearchName(string key)
+        {
+            if (!Regex.IsMatch(key, @"^[a-z]{4,24}$")) return false;
+            for (int i = 0; i < Searches.GetLength(0); i++)
+                if (Websites.Distance(key, Searches[i, 0]) == 1) return true;
+            return false;
+        }
+
+        private static ToolArguments WebsiteRequest(string text)
+        {
+            string browser = TakeBrowser(ref text);
+            ToolArguments search = SpokenSearch(text, browser);
+            if (search != null) return search;
             Match nickname = Regex.Match(text, @"^(?:open|launch|start|go to|take me to|check out)\s+(.+)$", RegexOptions.IgnoreCase);
             if (Websites != null)
             {
@@ -6907,7 +7416,24 @@ namespace DesktopNeon
                 if (!SetMute(muting)) { Press(0xAD); return "Toggled mute."; }
                 return muting ? "Muted the PC." : "Unmuted the PC.";
             }
-            if (action == "now_playing") return Playing();
+            if (action == "now_playing")
+            {
+#if !CROSS
+                if (args.Asked != null && PlaybackStatus.IsMatch(Asked(args.Asked)))
+                {
+                    // An open tab, window title or successful search cannot prove playback.
+                    var players = Sessions();
+                    if (players != null)
+                    {
+                        Tune active = players.Find(t => t.Playing);
+                        if (active != null) return Tunes.AppName(active.App) + " reports that it's playing.";
+                        if (players.Count > 0) return "I can see a player, but none are reporting playback.";
+                    }
+                    return "I can't verify playback from Windows right now.";
+                }
+#endif
+                return Playing();
+            }
             // How loud the PC is set, so her brain can check before and after it changes the volume.
             if (action == "volume_now")
             {
@@ -6944,6 +7470,12 @@ namespace DesktopNeon
             }
             return last.HasValue && Math.Abs(last.Value - before.Value) >= 0.005 ? last : null;
         }
+
+#if !CROSS
+        private static readonly Regex PlaybackStatus = new Regex(
+            @"^is (?:(?:(?:my|the|any|some) )?(?:audio|music)|anything|a song|a track) (?:still |currently )?playing(?: (?:now|right now))?$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+#endif
 
         private static string Playing()
         {
@@ -7342,8 +7874,9 @@ namespace DesktopNeon
 
         internal const string Home = "github.com/YunoTheAlien/capri-abliterated-desktop";
 
-        private static string PlayMusic(string song, string app, string kind, Func<bool> current = null, bool songOnly = false)
+        private static string PlayMusic(string song, string app, string kind, Func<bool> current = null, bool songOnly = false, ToolArguments trace = null)
         {
+            if (current != null && !current()) return "That call errand has ended.";
             if (string.IsNullOrWhiteSpace(song)) return "What should I play?";
             song = song.Trim();
             bool ownPlaylist = !songOnly && Regex.IsMatch(song, @"^my\s+", RegexOptions.IgnoreCase) && (kind == "playlist" || Regex.IsMatch(song, @"\s+playlist$", RegexOptions.IgnoreCase));
@@ -7370,7 +7903,7 @@ namespace DesktopNeon
             {
                 string opened = AppleMusic(kind == "song" ? song : asked, kind == "song" ? "song" : askedKind, look, songOnly, current);
                 if (opened != null) return opened;
-                string played = PlayMusic(asked, "auto", askedKind, current, songOnly);
+                string played = PlayMusic(asked, "auto", askedKind, current, songOnly, trace);
                 if (played.StartsWith("Opened ", StringComparison.Ordinal) && played.IndexOf(" on YouTube", StringComparison.Ordinal) > 0) return "Apple Music isn't installed, so I opened " + played.Substring(7);
                 return played.StartsWith("Playing now", StringComparison.Ordinal) ? "Apple Music isn't installed, so playing now on " + (played.EndsWith(" on YouTube.", StringComparison.Ordinal) ? "YouTube." : "Spotify.") : played;
             }
@@ -7382,11 +7915,13 @@ namespace DesktopNeon
             {
                 if (liked) named = "their Liked Songs";
                 if (!NetPolicy.Enabled(NetPolicy.Web) && (webPlayer || !liked && !ownPlaylist && known == null)) return "Web access disabled.";
+                if (trace != null) trace.MusicProvider = "spotify";
                 string spotted = liked || ownPlaylist ? null : known ?? SpotifyLink(Fetch("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString("site:open.spotify.com/" + (kind == "song" ? "track" : kind) + " " + song)), kind, song);
                 if (current != null && !current()) return "That call errand has ended.";
                 if (webPlayer)
                 {
                     Run(liked ? "https://open.spotify.com/collection/tracks" : spotted != null ? "https://open.spotify.com/" + (kind == "song" ? "track" : kind) + "/" + spotted : "https://open.spotify.com/search/" + Uri.EscapeDataString(song));
+                    if (trace != null && !liked && spotted == null) trace.MusicSearch = song;
                     return "Opened " + named + " in Spotify's web player, but couldn't press play there. Hit its Play button.";
                 }
 #if CROSS
@@ -7405,28 +7940,47 @@ namespace DesktopNeon
 #else
                 string uri = liked ? "spotify:collection:tracks" : spotted != null ? "spotify:" + (kind == "song" ? "track" : kind) + ":" + spotted : "spotify:search:" + Uri.EscapeDataString(song);
                 string failed = SpotifyPlay(liked ? "Liked Songs" : song, named, kind, uri, current);
+                if (trace != null && !liked && spotted == null && failed != null) trace.MusicSearch = song;
                 return failed ?? PlayingNow("Spotify", sounding);
 #endif
             }
             if (!NetPolicy.Enabled(NetPolicy.Web)) return "Web access disabled.";
+            string browser = trace == null ? null : BrowserName(trace.Browser);
+            if (browser == null && trace != null && !string.IsNullOrWhiteSpace(trace.Browser)) return "Couldn't find that browser. Which browser should I use?";
+            string path = browser == null ? null : BrowserPath(browser);
+            if (browser != null && path == null) return "Couldn't find " + browser + ". Which browser should I use?";
             string where = Searches[0, 1] + Uri.EscapeDataString(look);
+            if (trace != null) trace.MusicProvider = "youtube";
+            if (current != null && !current()) return "That call errand has ended.";
             System.Text.RegularExpressions.Match list = Regex.Match(kind == "song" ? "" : Fetch(where + "&sp=EgIQAw%253D%253D") ?? "", @"""watchEndpoint"":\{""videoId"":""([A-Za-z0-9_-]{11})"",""playlistId"":""([A-Za-z0-9_-]+)""");
+            if (current != null && !current()) return "That call errand has ended.";
             string page = list.Success ? null : Fetch(where) ?? "";
             string video = list.Success ? null : Find(page, "\"videoId\":\"([A-Za-z0-9_-]{11})\"");
             if (current != null && !current()) return "That call errand has ended.";
             if (!list.Success && video == null)
             {
-                Run(where);
+                OpenVideoPage(where, browser, path);
+                if (trace != null) trace.MusicSearch = look;
                 // An empty or consent page isn't a search that found nothing (Lachu).
                 return Unread(page) ? "Couldn't get YouTube's results, so it's open on a search for " + named + ". Pick one there." : "Couldn't find " + named + " to play, so YouTube is open on a search for it.";
             }
             string watch = list.Success ? "https://www.youtube.com/watch?v=" + list.Groups[1].Value + "&list=" + list.Groups[2].Value : "https://www.youtube.com/watch?v=" + video;
 #if CROSS
-            Run(watch);
+            OpenVideoPage(watch, browser, path);
             return app == "spotify" ? "Spotify isn't installed, so playing now on YouTube." : PlayingNow("YouTube", null);
 #else
-            return TubePlay(named, watch, app == "spotify", current);
+            return TubePlay(named, song, watch, app == "spotify", current, browser, path);
 #endif
+        }
+
+        private static void OpenVideoPage(string address, string browser, string path)
+        {
+            if (path == null) Run(address);
+            else
+            {
+                Browse(path, address);
+                UsedApp(path, browser);
+            }
         }
 
         private static bool Unread(string page)
@@ -7435,38 +7989,71 @@ namespace DesktopNeon
         }
 
 #if !CROSS
-        // YouTube is said as playing only once Windows shows its video playing; a paused one gets one press of play, and one
-        // that never starts within 15 seconds, or that Windows can't see, is said as opened (Lachu).
-        private static string TubePlay(string named, string address, bool instead, Func<bool> current)
+        internal static Func<string> VideoBrowser = DefaultBrowser;
+        // Generic player controls can fall back to another tab when their session vanishes.
+        // This one request may only press Play on the exact Windows session it just checked.
+        internal static Action<Tune, Func<bool>> VideoPlay = delegate(Tune tune, Func<bool> current)
         {
-            List<Tune> before = Sessions();
-            HashSet<string> seen = new HashSet<string>(), playing = new HashSet<string>();
+            try
+            {
+                var session = tune.Session as Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
+                if (session == null) return;
+                Tune fresh = Tunes.Refresh(tune);
+                if (fresh == null || fresh.Key != tune.Key || fresh.Playing || fresh.Changing || !fresh.CanPlay || !current()) return;
+                session.TryPlayAsync().AsTask().Wait(1000);
+            }
+            catch (Exception error) { Brain.Caught(error); }
+        };
+
+        private static bool VideoSession(Tune tune, string program)
+        {
+            if (tune == null || tune.Mine || string.IsNullOrWhiteSpace(tune.App) || string.IsNullOrWhiteSpace(tune.Title)) return false;
+            string id = Regex.Replace(tune.App, @"^.*[\\/]|\.exe$", "", RegexOptions.IgnoreCase);
+            return string.Equals(id, program, StringComparison.OrdinalIgnoreCase) ||
+                program == "firefox" && string.Equals(id, "308046B0AF4A39CB", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string TubePlay(string named, string song, string address, bool instead, Func<bool> current, string browser, string path)
+        {
+            string program = BrowserProgram(browser ?? VideoBrowser());
+            List<Tune> before = program.Length == 0 ? null : Sessions();
+            HashSet<string> seen = new HashSet<string>();
             if (before != null)
                 foreach (Tune tune in before)
-                {
-                    seen.Add(tune.Key);
-                    if (tune.Playing) playing.Add(tune.Key);
-                }
-            Run(address);
+                    if (VideoSession(tune, program)) seen.Add(Plain(tune.Title));
+            if (current != null && !current()) return "That call errand has ended.";
+            OpenVideoPage(address, browser, path);
             string opened = (instead ? "Spotify isn't installed, so I opened " : "Opened ") + named + " on YouTube";
+            if (current != null && !current()) return "That call errand has ended.";
             if (before == null) return opened + ".";
             long began = MusicNow();
-            bool pressed = false;
+            string paused = null, pressed = null;
+            Func<bool> active = () => (current == null || current()) && MusicNow() - began < 15000;
             while (true)
             {
                 if (current != null && !current()) return "That call errand has ended.";
                 List<Tune> now = Sessions();
+                if (current != null && !current()) return "That call errand has ended.";
+                if (MusicNow() - began >= 15000) break;
+                Tune match = null;
                 if (now != null)
                     foreach (Tune tune in now)
                     {
-                        if (tune.Spotify || tune.Title.Length == 0) continue;
-                        if (tune.Playing && !playing.Contains(tune.Key)) return instead ? "Spotify isn't installed, so playing now on YouTube." : PlayingNow("YouTube", null);
-                        if (!tune.Playing && !pressed && tune.CanPlay && !seen.Contains(tune.Key))
-                        {
-                            pressed = true;
-                            SessionPress(tune, "play");
-                        }
+                        if (!VideoSession(tune, program) || tune.Changing || seen.Contains(Plain(tune.Title)) ||
+                            !Within(Words(song), Plain(tune.Title).Split(' ')) || !SongStarted(song, tune.Title, tune.Artist, true)) continue;
+                        if (match != null) return opened + ", but couldn't tell which player to use.";
+                        match = tune;
                     }
+                if (match != null && match.Playing && (pressed == null || pressed == match.Key) && active())
+                    return instead ? "Spotify isn't installed, so playing now on YouTube." : PlayingNow("YouTube", null);
+                string pending = match != null && !match.Playing && match.CanPlay ? match.Key : null;
+                if (pending != null && pending == paused && pressed == null && active())
+                {
+                    pressed = pending;
+                    VideoPlay(match, active);
+                }
+                paused = pending;
+                if (current != null && !current()) return "That call errand has ended.";
                 long left = began + 15000 - MusicNow();
                 if (left <= 0) break;
                 MusicWait((int)Math.Min(250, left));
@@ -7565,6 +8152,7 @@ namespace DesktopNeon
             if (found == null) return null;
             if (current != null && !current()) return "That call errand has ended.";
             Run(found.Id);
+            UsedApp(found.Id);
             return "Opened " + found.Name + ". Search for " + named + " there and press play, since I need my cursor to play it for you.";
 #endif
         }
@@ -7587,6 +8175,7 @@ namespace DesktopNeon
             if (current != null && !current()) return "That call errand has ended.";
             Run(uri);
             long began = MusicNow(), pressedAt = 0;
+            UsedApp(null, "Spotify");
             requested.PlayAt = began + (uri.StartsWith("spotify:track:", StringComparison.Ordinal) ? 12000 : 0);
             bool pressed = false, restored = false;
             string failure = uri.StartsWith("spotify:search:", StringComparison.Ordinal) ? "Couldn't find " + named + " to play, so Spotify is open on a search for it." : NoPlay(named);
@@ -7822,8 +8411,187 @@ namespace DesktopNeon
         // the front, where Windows lets her (Lachy).
         private static readonly string[] WindowActions = { "switch_to", "minimize", "close", "maximize", "restore", "snap_left", "snap_right", "snap_top", "snap_bottom", "move_to_screen", "move", "resize", "pin_on_top", "unpin" };
 
+#if !CROSS
+        // No domain guesses or network lookups. Keep the authority only.
+        private static Uri SwitchOrigin(string name)
+        {
+            TakeBrowser(ref name);
+            string raw = WindowSubject(name);
+            var sites = Websites;
+            string alias = sites == null ? null : sites.Nickname(raw);
+            int index = SearchIndex(SearchKey(raw));
+            string address = alias != null ? sites.Find(alias) : index >= 0 ? Searches[index, 1] :
+                Regex.IsMatch(raw, @"^[a-z0-9-]+(?:\.[a-z0-9-]+)+$") ? "https://" + raw : null;
+            Uri uri;
+            return Uri.TryCreate(address, UriKind.Absolute, out uri) && uri.UserInfo.Length == 0 &&
+                (uri.Scheme == "https" || uri.Scheme == "http") ? new Uri(uri.GetLeftPart(UriPartial.Authority)) : null;
+        }
+
+        internal sealed class SwitchedPage
+        {
+            private readonly Uri origin;
+            internal Websites.SelectionSource Source { get; private set; }
+            internal static Func<IntPtr, Websites.View> Read = DesktopNeon.Websites.View.Read;
+
+            private Func<bool> nextTurn;
+            internal bool Current { get { return nextTurn != null && nextTurn(); } }
+
+            internal SwitchedPage(string name) { origin = SwitchOrigin(name); }
+
+            // Resolve the actual origin, never a lookalike caption or a
+            // nickname that happens to use a catalogue name.
+            internal string SearchSite
+            {
+                get
+                {
+                    if (origin == null) return null;
+                    string key = SearchKey(origin.IdnHost);
+                    int index = SearchIndex(key);
+                    return index >= 0 && new Uri(Searches[index, 1]).GetLeftPart(UriPartial.Authority) ==
+                        origin.GetLeftPart(UriPartial.Authority) ? key : null;
+                }
+            }
+
+            internal bool AppliesTo(string named)
+            {
+                if (string.IsNullOrEmpty(named)) return true;
+                // An independently named destination has its own check in SelectHere.
+                return origin != null && (Companion.MatchesDestination(origin.IdnHost, named) ||
+                    Regex.Replace(origin.IdnHost, @"^www\.", "") == Regex.Replace(named, @"^www\.", ""));
+            }
+
+            private static bool MayObserve(Func<bool> current)
+            {
+                return current() && Security.On(Security.Windows) && Security.On(Security.Open) &&
+                    Security.On(Security.Mouse) && !LearnFromMe.Running;
+            }
+
+            internal string Focus(OpenWindow match, string name, Func<bool> current, Func<bool> next)
+            {
+                if (!current()) return "That window choice has ended.";
+                if (!Steer(match, "switch_to")) return "Couldn't bring " + name + " to the front.";
+                const string unknown = "I brought the window forward, but couldn't verify the page.";
+                if (origin == null || !MayObserve(current) || Foreground() != match.Handle) return unknown;
+                var view = Read(match.Handle);
+                Uri page;
+                if (view == null || view.Window != match.Handle || !Uri.TryCreate(view.Address, UriKind.Absolute, out page) ||
+                    page.UserInfo.Length != 0 || page.Scheme != origin.Scheme || page.Port != origin.Port ||
+                    Regex.Replace(page.IdnHost, @"^www\.", "") != Regex.Replace(origin.IdnHost, @"^www\.", "") ||
+                    !MayObserve(current) || !Windows().Exists(w => w.Handle == match.Handle && w.Program == match.Program &&
+                        w.Title == match.Title) || Foreground() != match.Handle || !MayObserve(current)) return unknown;
+                string browser = match.Program.ToLowerInvariant() == "msedge" ? "edge" :
+                    MatchesBrowser(match, "Opera GX") ? "opera gx" : match.Program.ToLowerInvariant();
+                Source = new Websites.SelectionSource(SkillsPaths.Data, SimTime.UtcNow, match.Handle, view, browser);
+                nextTurn = next;
+                return "Switched to " + name + ".";
+            }
+        }
+
+        // Only the direct caller can offer this choice. A window caption stays
+        // out of the transcript and the retained comparison expires with the turn.
+        internal sealed class SwitchQuestion
+        {
+            private readonly Dictionary<string, string> candidates = new Dictionary<string, string>();
+            private SwitchedPage originalPage;
+            private readonly Func<int, bool> current;
+            private string target;
+            private int spent;
+            internal readonly int Turn;
+
+            internal SwitchQuestion(int turn, Func<int, bool> currentTurn)
+            {
+                Turn = turn;
+                current = currentTurn;
+            }
+
+            private static string Identity(OpenWindow window)
+            {
+                using (var digest = System.Security.Cryptography.SHA256.Create())
+                    return Convert.ToBase64String(digest.ComputeHash(System.Text.Encoding.UTF8.GetBytes(
+                        window.Handle + "\n" + window.Program + "\n" + window.Title)));
+            }
+
+            internal bool Current { get { return current(Turn); } }
+            internal bool Next { get { return current(Turn + 1); } }
+            internal bool Ready { get { return target != null && Current; } }
+            private readonly HashSet<string> shown = new HashSet<string>();
+            internal bool Shown { get { return shown.Count >= 2; } }
+
+            internal void Presented(string words)
+            {
+                // The voice model may paraphrase or offer fewer choices.
+                // A different question after a report cannot authorise a switch.
+                shown.Clear();
+                if (!Ready || string.IsNullOrWhiteSpace(words)) return;
+                foreach (string clause in Regex.Split(words, @"(?<=[!?？])|\.(?=\s|$)"))
+                {
+                    if (!Regex.IsMatch(clause, @"\b(?:which|or)\b.*[?？]|" +
+                        @"^\s*(?:(?:please|can you|could you|would you)[, ]+)?(?:which|choose|pick)\b",
+                        RegexOptions.IgnoreCase)) continue;
+                    foreach (string browser in candidates.Keys)
+                    {
+                        string pattern = browser == "Opera" ? @"Opera(?!\s+GX\b)" : Regex.Escape(browser);
+                        if (Regex.IsMatch(clause, @"\b" + pattern + @"\b", RegexOptions.IgnoreCase)) shown.Add(browser);
+                    }
+                    if (Shown) return;
+                    shown.Clear();
+                }
+            }
+
+            internal string Offer(string name, List<OpenWindow> matches)
+            {
+                if (target != null || !current(Turn) || matches.Count > 20) return null;
+                var labels = new List<string>();
+                foreach (var window in matches)
+                {
+                    string label = string.Equals(window.Program, "msedge", StringComparison.OrdinalIgnoreCase) ?
+                        "Edge" : BrowserName(window.Program);
+                    if (label == "Opera" && MatchesBrowser(window, "Opera GX")) label = "Opera GX";
+                    if (label == null || !MatchesBrowser(window, label)) continue;
+                    if (candidates.ContainsKey(label)) candidates[label] = null;
+                    else
+                    {
+                        candidates.Add(label, Identity(window));
+                        labels.Add(label);
+                    }
+                }
+                if (labels.Count < 2 || !labels.Exists(label => candidates[label] != null)) return null;
+                target = name;
+                originalPage = new SwitchedPage(name);
+                return "Which browser should I switch to for " + name + ", " +
+                    string.Join(" or ", labels.ToArray()) + "?";
+            }
+
+            internal ToolArguments Answer(string label, Func<bool> allowed)
+            {
+                string identity;
+                if (!Shown || !shown.Contains(label) || !current(Turn + 1) || !allowed() ||
+                    !candidates.TryGetValue(label, out identity) || identity == null)
+                    return null;
+                string name = target + " in " + label;
+                return new ToolArguments { Name = name, Action = "switch_to", Browser = label, Switched = originalPage,
+                    SwitchReply = delegate
+                    {
+                        if (System.Threading.Interlocked.Exchange(ref spent, 1) != 0 ||
+                            !current(Turn + 1) || !allowed()) return "That window choice has ended.";
+                        bool site;
+                        var found = WindowTarget(Windows(), name, out site);
+                        if (!site || found == null || found.Count != 1 || Identity(found[0]) != identity)
+                            return "The window changed. Please tell me which window to switch to now.";
+                        return originalPage.Focus(found[0], name, () => current(Turn + 1) && allowed(), () => current(Turn + 2));
+                    } };
+            }
+        }
+#endif
+
         private static string Window(ToolArguments args)
         {
+#if !CROSS
+            if (args.SwitchReply != null)
+                return args.Action == "switch_to" ? args.SwitchReply() : "That window choice has ended.";
+#endif
+            if (!string.IsNullOrWhiteSpace(args.Browser) && args.Action != "switch_to")
+                return "I can only use that browser choice to switch windows. Which window should I use?";
 #if CROSS
             string native = NativeWindow == null ? null : NativeWindow(args);
             if (native != null) return native;
@@ -7836,11 +8604,71 @@ namespace DesktopNeon
             if (action == "close" && (want == "task" || want == "end task" || want == "end the task")) return "Which app, choom?";
             wanted = wanted.Trim();
             int best;
-            List<OpenWindow> top = Best(want, out best, action == "close", asked);
+            var snapshot = Windows();
+            if (action == "switch_to")
+            {
+                bool site;
+                string target = wanted;
+                string qualifier = TakeBrowser(ref target);
+                string original = (asked ?? "").Trim().TrimEnd('.', '!', '?');
+                string spoken = TakeBrowser(ref original);
+                if (spoken != null && Regex.IsMatch(original, @"\bswitch to\s+", RegexOptions.IgnoreCase))
+                {
+                    if (qualifier != null && qualifier != spoken) return "Which browser did you mean?";
+                    qualifier = spoken;
+                    // Keep the site even when the model supplied just the browser.
+                    if (Regex.IsMatch(original, @"^switch to\s+", RegexOptions.IgnoreCase))
+                        target = Regex.Replace(original, @"^switch to\s+", "", RegexOptions.IgnoreCase);
+                }
+                if (!string.IsNullOrWhiteSpace(args.Browser))
+                {
+                    string named = BrowserName(args.Browser);
+                    if (named == null || qualifier != null && BrowserName(qualifier) != named) return "Which browser did you mean?";
+                    qualifier = named;
+                }
+                if (qualifier != null)
+                {
+                    if (TakeBrowser(ref target) != null) return "Which browser did you mean?";
+                    target += " in " + qualifier;
+                }
+                var matches = WindowTarget(snapshot, target, out site);
+#if !CROSS
+                if (site && args.SwitchOffer != null) args.Switched = new SwitchedPage(target);
+                if (args.SwitchOffer != null && !args.SwitchOffer.Current) return "That window choice has ended.";
+#endif
+                if (matches != null)
+                {
+                    if (matches.Count == 0) return "I couldn't identify a visible window for " + target + ". Which window should I use?";
+                    if (site && matches.Count > 1)
+                    {
+#if !CROSS
+                        if (qualifier == null && args.SwitchOffer != null)
+                        {
+                            string prompt = args.SwitchOffer.Offer(target, matches);
+                            if (!args.SwitchOffer.Current) return "That window choice has ended.";
+                            if (prompt != null) return prompt;
+                        }
+#endif
+                        return "More than one browser window matches " + target + ". Which one did you mean?";
+                    }
+#if !CROSS
+                    if (site && args.Switched != null && args.SwitchOffer != null)
+                    {
+                        var owner = args.SwitchOffer;
+                        return args.Switched.Focus(matches[0], target, () => owner.Current, () => owner.Next);
+                    }
+#endif
+                    return Steer(matches[0], action) ? "Switched to " + target + "." : "Couldn't bring " + target + " to the front.";
+                }
+            }
+            List<OpenWindow> top = Best(snapshot, want, out best, action == "close", asked);
             if (top.Count == 0) return Unlisted() ?? Windowless(wanted, want, action);
             // When several apps match, the one whose own name matches goes first, then the one nearest the front.
             OpenWindow first = top.Find(window => Score(Plain(window.Program), want) == best) ?? top[0];
             top = top.FindAll(window => window.Program == first.Program);
+#if !CROSS
+            if (args.SwitchOffer != null && !args.SwitchOffer.Current) return "That window choice has ended.";
+#endif
             if (action == "switch_to") return Steer(top[0], action) ? "Switched to " + wanted + "." : "Couldn't bring " + wanted + " to the front.";
             if (action == "close" && Array.IndexOf(Browsers, top[0].Program.ToLowerInvariant()) >= 0 && Score(Plain(top[0].Program), want) == 0)
                 return Steer(top[0], "close_tab") ? "Closed the " + wanted + " tab." : "Couldn't reach the " + wanted + " tab to close it.";
@@ -7874,6 +8702,82 @@ namespace DesktopNeon
             return "Couldn't " + verb + " " + wanted + ": it has no window open, but it's running in the background, maybe in the tray." + (action == "close" ? " Quit it from its tray icon." : " Opening it should bring its window back.");
         }
 
+        private static List<OpenWindow> NativeMatches(List<OpenWindow> windows, string want)
+        {
+            var exact = windows.FindAll(w => Score(Plain(w.Program), want) == 4);
+            if (exact.Count != 0 || want.Length == 0) return exact;
+            // Some launchers add a suffix to the program name. Require
+            // corroboration from both the app and its exact window title.
+            return windows.FindAll(w => Plain(w.Title) == want &&
+                Plain(w.Program).StartsWith(want, StringComparison.Ordinal) && !IsWindowBrowser(w));
+        }
+
+        private static string WindowSubject(string name)
+        {
+            return Regex.Replace(name, @"^(?:the|my|our|your|this|that)\s+|(?:\.exe|\s+(?:app|application|window|tab|site|website))$", "", RegexOptions.IgnoreCase).ToLowerInvariant();
+        }
+
+        // Null keeps the ordinary title search. An empty list means a named
+        // target could not be established. Never fall back to an editor then.
+        // A title can nominate a window to focus. It cannot verify a URL or a task.
+        private static List<OpenWindow> WindowTarget(List<OpenWindow> windows, string request, out bool site)
+        {
+            site = false;
+            string name = (request ?? "").Trim();
+            string browser = TakeBrowser(ref name);
+            bool tab = Regex.IsMatch(name, @"\s+(?:tab|site|website)$", RegexOptions.IgnoreCase);
+            bool app = Regex.IsMatch(name, @"(?:\.exe|\s+(?:app|application))$", RegexOptions.IgnoreCase);
+            string raw = WindowSubject(name);
+            string want = Plain(raw);
+            if (want.Length == 0) return browser != null || tab ? new List<OpenWindow>() : null;
+            if (browser == null && !tab)
+            {
+                bool browserApp = Regex.IsMatch(want, @"^(?:(?:microsoft|google|mozilla) )?(?:" + BrowserWords + @")(?: browser)?$");
+                if (browserApp) return windows.FindAll(w => MatchesBrowser(w, want));
+                var native = NativeMatches(windows, want);
+                if (native.Count != 0) return native;
+                if (app && SearchKey(raw) != null) return new List<OpenWindow>();
+                if (app) return null;
+            }
+            var sites = Websites;
+            string alias = sites == null ? null : sites.Nickname(raw);
+            Uri address;
+            string host = alias != null && Uri.TryCreate(sites.Find(alias), UriKind.Absolute, out address) ? address.Host : raw;
+            string known = SearchKey(host);
+            string subject = Plain(known ?? host);
+            bool explicitSite = tab || browser != null || known != null || alias != null ||
+                LooksLikeSite.IsMatch(raw) && !Regex.IsMatch(raw, @"\.(?:txt|md|cs|py|js|json|log|pdf|docx?|xlsx?|png|jpg)$");
+            var found = new List<OpenWindow>();
+            foreach (OpenWindow window in windows)
+            {
+                if (!IsWindowBrowser(window) || browser != null && !MatchesBrowser(window, browser)) continue;
+                string[] parts = Regex.Split(window.Title ?? "", @"\s+[-–—|·•]\s+");
+                // A headline may name a different site or app. Prefer the
+                // site label next to the browser name over words in a headline.
+                int last = parts.Length - 1;
+                if (last > 0 && MatchesBrowser(window, parts[last])) last--;
+                string label = Plain(parts[last]);
+                if (label == subject || alias != null && label == Plain(alias)) found.Add(window);
+            }
+            if (!explicitSite && found.Count == 0) return null;
+            site = true;
+            return found;
+        }
+
+        private static bool MatchesBrowser(OpenWindow window, string browser)
+        {
+            string program = BrowserProgram(browser);
+            if (program.Length == 0 || !string.Equals(program, window.Program, StringComparison.OrdinalIgnoreCase)) return false;
+            // Two editions share the same program. Without a visible edition, ask.
+            return program != "opera" || Regex.IsMatch(window.Title ?? "", @"\s+[-–—|·•]\s+" +
+                Regex.Escape(BrowserName(browser)) + @"\s*$", RegexOptions.IgnoreCase);
+        }
+
+        private static bool IsWindowBrowser(OpenWindow window)
+        {
+            return Array.Exists(Browsers, item => string.Equals(item, window.Program, StringComparison.OrdinalIgnoreCase));
+        }
+
         // The open windows whose program or title matches best, front first.
         internal static int CloseScore(OpenWindow window, string want, string asked)
         {
@@ -7889,11 +8793,11 @@ namespace DesktopNeon
             return Math.Max(Score(program, want), Score(Plain(window.Title), want));
         }
 
-        private static List<OpenWindow> Best(string want, out int best, bool closing = false, string asked = null)
+        private static List<OpenWindow> Best(List<OpenWindow> windows, string want, out int best, bool closing = false, string asked = null)
         {
             List<OpenWindow> top = new List<OpenWindow>();
             best = 0;
-            foreach (OpenWindow window in Windows())
+            foreach (OpenWindow window in windows)
             {
                 int score = closing ? CloseScore(window, want, asked) : Math.Max(Score(Plain(window.Program), want), Score(Plain(window.Title), want));
                 if (score == 0 || score < best) continue;
@@ -7907,9 +8811,33 @@ namespace DesktopNeon
         // name winning. A match under `least` (1 part of a word, 2 a whole word) finds none.
         internal static List<OpenWindow> WindowsNamed(string wanted, int least = 1)
         {
+            return WindowMatches(Windows(), wanted, least, true);
+        }
+
+        // A running "use app" session tracks a program, even if a browser
+        // starts displaying a page named after the same app.
+        internal static List<OpenWindow> AppWindowsNamed(string wanted)
+        {
+            var windows = Windows();
+            string name = Regex.Replace((wanted ?? "").Trim().ToLowerInvariant(), @"^(?:the|my) ", "");
+            var sites = Websites;
+            if (SearchKey(name) != null || sites != null && sites.Nickname(name) != null)
+                return NativeMatches(windows, Plain(name));
+            var apps = windows.FindAll(w => !IsWindowBrowser(w) || MatchesBrowser(w, name));
+            return WindowMatches(apps, wanted, 2, false);
+        }
+
+        private static List<OpenWindow> WindowMatches(List<OpenWindow> snapshot, string wanted, int least, bool includeSites)
+        {
             string want = Regex.Replace(Plain(wanted), @"^(?:the|my|your|ur|our|that|this) |( app| application| game| tab| window)$", "");
+            if (includeSites)
+            {
+                bool site;
+                var targets = WindowTarget(snapshot, wanted, out site);
+                if (targets != null) return site && targets.Count > 1 ? new List<OpenWindow>() : targets;
+            }
             int best = 0;
-            List<OpenWindow> top = want.Length == 0 ? new List<OpenWindow>() : Best(want, out best);
+            List<OpenWindow> top = want.Length == 0 ? new List<OpenWindow>() : Best(snapshot, want, out best);
             if (top.Count == 0 || best < least) return new List<OpenWindow>();
             OpenWindow first = top.Find(window => Score(Plain(window.Program), want) == best) ?? top[0];
             return top.FindAll(window => window.Program == first.Program);
@@ -7973,7 +8901,10 @@ namespace DesktopNeon
             {
                 int best = 0;
                 foreach (OpenWindow window in order) best = Math.Max(best, Math.Max(Score(Plain(window.Program), want), Score(Plain(window.Title), want)));
-                List<OpenWindow> theirs = best == 0 ? new List<OpenWindow>() : order.FindAll(window => Math.Max(Score(Plain(window.Program), want), Score(Plain(window.Title), want)) == best);
+                bool site;
+                var targets = WindowTarget(order, named, out site);
+                List<OpenWindow> theirs = targets ?? (best == 0 ? new List<OpenWindow>() : order.FindAll(window =>
+                    Math.Max(Score(Plain(window.Program), want), Score(Plain(window.Title), want)) == best));
                 if (theirs.Count == 0) return "No window of " + named.Trim() + " is open.";
                 return "Windows of " + named.Trim() + ", nearest the front first: " + string.Join("; ", Described(theirs, open[top], 15, true).ToArray()) + "." + Monitored();
             }
@@ -8052,7 +8983,7 @@ namespace DesktopNeon
 #else
             OpenWindow shown = OpenedWindow(open, name) ?? (name == wanted ? null : OpenedWindow(open, wanted));
 #endif
-            string where = chosen == null ? "No app called " + wanted + " is installed on this PC" : name + " is installed" + Through(chosen);
+            string where = chosen == null ? "No app called " + wanted + " is installed on this PC" : name + " is installed" + Through(chosen) + LastUse(chosen.Id);
             if (shown != null)
             {
                 string state = where + (chosen == null ? ", but a window of it is open: " : " and open: ");

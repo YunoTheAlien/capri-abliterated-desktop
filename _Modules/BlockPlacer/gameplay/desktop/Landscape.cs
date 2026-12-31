@@ -17,11 +17,11 @@ sealed partial class LandView
     readonly record struct Site(int X,int Z,int Top,TerrainKind Kind,double Moisture,double Patch,double Bank,bool Steep);
     Site Sample(int x,int z){
         var profile=land.Profile;
-        int top=profile.Surface(x,z);
+        int top=land.NaturalHeight(x,z);
         var section=profile.Section(z);
         double bank=Math.Abs(x-section.Centre)-section.Width;
-        bool steep=Math.Abs(profile.Surface(x-1,z)-profile.Surface(x+1,z))>=2 ||
-            Math.Abs(profile.Surface(x,z-1)-profile.Surface(x,z+1))>=2;
+        bool steep=Math.Abs(land.NaturalHeight(x-1,z)-land.NaturalHeight(x+1,z))>=2 ||
+            Math.Abs(land.NaturalHeight(x,z-1)-land.NaturalHeight(x,z+1))>=2;
         double heat=profile.Heat(x,z),moisture=profile.Wet(x,z);
         var kind=profile.SurfaceBiome(x,z,top,heat).Kind;
         if(land.ForestEdges && land.VariedForest && !land.CrystalZone && !land.Flat && top>RiverProfile.Sea &&
@@ -37,10 +37,9 @@ sealed partial class LandView
         if(depth<0 || depth>7 || land.Edited(at))return null;
         var patch=site.Patch;
         if(tile==Stone && land.ConeAt(at.X,at.Z))
-            return side==0 && patch>.18?"grove-shale":"grove-basalt";
+            return VolcanicFace(at);
         if(tile==Stone && land.Relief && site.Steep && at.Y>=RiverProfile.Snow){
-            double seam=at.Y+land.Profile.GroveNoise(at.X/60d,at.Z/60d,6190)*4;
-            return (int)Math.Floor(seam)%11 is 0 or 1?"pale-limestone":"limestone";
+            return !land.VolcanicBiome && land.Profile.LimestoneBed(at.X,at.Y,at.Z)?"pale-limestone":"limestone";
         }
         bool woods=site.Kind==TerrainKind.Woodland;
         bool damp=site.Kind==TerrainKind.Wetland || site.Bank is >=-2 and <=4;

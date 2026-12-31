@@ -22,13 +22,17 @@ public sealed partial class StockRoom
         if(cmd.Primary==PrimaryButton.Held)return new(PlayStatus.Applied);
         input.Mining=null;input.Worked=0;input.Melee=null;
         // The original Mine flag is a mining-only command.
-        input.Digging=cmd.Mine;
+        input.Digging=cmd.Mine;input.QuickSweep=false;
         if(cmd.Primary==PrimaryButton.Up)return new(PlayStatus.Applied);
         var weapon=player.Held();
         var land=world.Land;
         var target=land.Animals.Aim(land,player.Eye(),player.Direction(),Wildlife.WeaponReach(weapon)).Target;
         if(target==null){
             input.Digging=cmd.Primary==PrimaryButton.Down;
+            if(cmd.Primary is PrimaryButton.Down or PrimaryButton.Tap && player.Trace(land) is {} plant && player.QuickBreak(land,plant)){
+                input.QuickSweep=true;
+                player.Harvest(land,plant);
+            }
             return new(PlayStatus.Applied);
         }
         if(cmd.Primary==PrimaryButton.Down && target.Owner<0 && weapon is IronSword or Spear)

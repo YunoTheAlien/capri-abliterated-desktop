@@ -27,10 +27,17 @@ public sealed partial class Valley
         if(PowerSource(f)!=blower)return "Check the waterwheel";
         return OrderAt(f)==null?"Bellows idle":"Powered bellows · "+ForgeHeat(f)+"% heat";
     }
+    bool DriveReady(Cell hub){
+        if(!Wind(machines[hub]))return Wet(hub);
+        // Test above the outboard tip, clear of the hub and its support.
+        int rise=WheelRadius(machines[hub])+1;
+        var tip=hub+(ShaftAlongX(hub)?new Cell(1,rise,0):new Cell(0,rise,1));
+        return !Sheltered(tip);
+    }
     public string WheelHint(Cell at){
         var d=mills[at];
         if(!d.Braked){
-            if(!Wet(at))return "Needs water · RMB brake";
+            if(!DriveReady(at))return Wind(machines[at])?"Expose sails to sky":"Needs water · RMB brake";
             if(d.Engaged && !Powered(at))return ShaftHint(at)+" · RMB brake";
             if(d.WoodLeft==TimeSpan.Zero || d.IronLeft==TimeSpan.Zero)return "Missing gear · RMB brake";
             return (d.Engaged?$"Driving {Demand(links[at].Net)}/{Capacity(machines[at])}":"Freewheeling")+" · RMB brake";
@@ -68,7 +75,7 @@ public sealed partial class Valley
     void RunMachines(int ms){
         Connect();
         foreach(var (wheel,drive) in mills){
-            if(!drive.Turns(Wet(wheel)))continue;
+            if(!drive.Turns(DriveReady(wheel)))continue;
             var net=links[wheel].Net;
             if(!drive.Engaged){drive.Phase=(int)((drive.Phase+(long)ms)%CycleMs);continue;}
             if(net.Conflict || net.Source!=wheel)continue;
@@ -83,6 +90,10 @@ public sealed partial class Valley
             if(demand==0)continue;
             DriveTime+=used;
             foreach(var machine in net.Machines){
+                if(machines[machine]==RotaryQuern){
+                    if(!devices[machine].HandTurn)Grind(devices[machine],used);
+                    continue;
+                }
                 if(machines[machine]==PoweredGrinder){Grind(devices[machine],used);continue;}
                 if(machines[machine] is MechanicalArm or ProgramBlock)continue;
                 if(machines[machine]==TripHammer){

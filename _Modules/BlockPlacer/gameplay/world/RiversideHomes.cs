@@ -50,7 +50,7 @@ public sealed record SiteChoice(Cell Front,Guid? Owner,int Design,int Style,int 
 public sealed record SiteView(SiteChoice Plan,BuildPhase? Phase,string? Resident,bool MovingIn,
     int PaidWood,int PaidStone,int Fixtures,int StoneNeeded,int Completed,int Grading,Guid? Village,MarketBoard? Market=null,
     bool Connectable=false,bool TierPlan=false,bool AccessPlan=false,string? VillageName=null,
-    string? Products=null,int Tenants=0,bool Disconnectable=false,bool FinishPlan=false,bool Editable=false,bool Editing=false);
+    string? Products=null,int Tenants=0,bool Disconnectable=false,bool FinishPlan=false,bool Editable=false,bool Editing=false,bool WindPlan=false);
 
 public sealed partial class StockRoom
 {
@@ -69,7 +69,7 @@ public sealed partial class StockRoom
                 site==null?null:land.VillageOf(site).Detached?"Unlinked":land.VillageOf(site).Name,
                 site?.Phase==BuildPhase.Open?land.Production(site,Items.Label):null,site?.Staff.Count??0,
                 site!=null && land.CanDisconnect(site,player==world.Players[0]?0:1),parcel.FinishPlan,
-                site!=null && land.CanEditBuilding(site,player==world.Players[0]?0:1),site?.Editing==true);
+                site!=null && land.CanEditBuilding(site,player==world.Players[0]?0:1),site?.Editing==true,parcel.WindPlan);
         }
         if(hit.Kind is Letterbox or VillageSign && land.Lot(hit.Target) is {} lot &&
             (hit.Target==lot.Mail || hit.Target==lot.Sign))return Describe(lot.Front,lot.Parcel,lot);

@@ -58,7 +58,7 @@ public sealed partial class Valley
         if(!Growth.Valid || !double.IsFinite(time) || time<0)throw new InvalidDataException("Invalid growth settings");
         GrowingTime=time;
         foreach(var p in records??[]){
-            if(p==null || !Inside(p.Root) || !CosmicStarter(p.Kind) && !Tree(p.Kind) && p.Kind is not (Sprout or BerryBush or CarrotTop or PotatoEye) ||
+            if(p==null || !Inside(p.Root) || !CosmicStarter(p.Kind) && !Tree(p.Kind) && p.Kind is not (Sprout or BerryBush or CarrotTop or PotatoEye or BareStarAppleBush or BareStarBerryBush) ||
                 p.Stage<0 || p.Stage>(Tree(p.Kind)?3:p.Kind==Sprout?1:0) ||
                 p.WateredAt is double watered && (!double.IsFinite(watered) || watered<0 || watered>time || Tree(p.Kind)) ||
                 p.Remaining is not (>=0 and <=86400) || p.Last<0 || p.Last>time || !double.IsFinite(p.Last) ||
@@ -114,7 +114,7 @@ public sealed partial class Valley
                 pending.Enqueue(p);continue;
             }
             var soil=Block(p.Root+new Cell(0,-1,0));
-            bool glow=soil is GlowSoil or UnderworldFarmland && (CosmicStarter(p.Kind) || p.Kind==StarSapling);
+            bool glow=soil is GlowSoil or UnderworldFarmland && (CosmicStarter(p.Kind) || p.Kind is StarSapling or BareStarAppleBush or BareStarBerryBush);
             if(!glow && !Soil(soil)){CancelGrowth(p.Root);continue;}
             double light=glow?1:Sky(p);
             double elapsed=GrowingTime-p.Last;
@@ -141,7 +141,7 @@ public sealed partial class Valley
         int next=p.Stage+1;
         if(!Tree(p.Kind)){
             Tile result=p.Kind switch{
-                StarPip=>StarAppleBush,StarCutting=>StarBerryBush,StarTop=>StarCarrots,
+                StarPip or BareStarAppleBush=>StarAppleBush,StarCutting or BareStarBerryBush=>StarBerryBush,StarTop=>StarCarrots,
                 StarEye=>StarPotatoes,StarSpores=>StarCluster,
                 BerryBush=>RipeBush,CarrotTop=>RipeCarrots,PotatoEye=>RipePotatoes,
                 _=>next==1?GreenWheat:RipeWheat

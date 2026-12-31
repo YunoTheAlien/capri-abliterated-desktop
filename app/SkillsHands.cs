@@ -12,6 +12,7 @@ namespace DesktopNeon
     internal static partial class Computer
     {
         private static int herOwn;
+        [ThreadStatic] internal static int RejectedInputs;
 #if CHECKS
         // A check's page stands in for the real keyboard and mouse: while set, reflex acts go to it and never to Windows.
         internal static IReflexReach ReflexReach;
@@ -31,7 +32,12 @@ namespace DesktopNeon
         private sealed class HerTurn : IDisposable
         {
             private int done;
-            public void Dispose() { if (Interlocked.Exchange(ref done, 1) == 0) Interlocked.Decrement(ref herOwn); }
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref done, 1) != 0) return;
+                try { SkillsJobs.EndTakeover(); }
+                finally { Interlocked.Decrement(ref herOwn); }
+            }
         }
 
         // A mouse button they are holding themselves, not one she sent.
@@ -142,13 +148,47 @@ namespace DesktopNeon
         private readonly SkillsJob job;
         private readonly object gate = new object();
         // Each held key or button: when it went down and when it is let go, in seconds on this job's clock.
-        private readonly Dictionary<short, double[]> keys = new Dictionary<short, double[]>();
-        private readonly Dictionary<int, double[]> buttons = new Dictionary<int, double[]>();
+        // A held input may be shared. Cancelling one branch must neither leave
+        // its movement running nor release another graph's independent hold.
+        private sealed class Hold
+        {
+            private readonly double limit;
+            private double direct = double.NegativeInfinity;
+            private readonly Dictionary<SkillsBrain, double> owners = new Dictionary<SkillsBrain, double>();
+
+            internal Hold(double start, double seconds, SkillsBrain owner)
+            {
+                limit = start + HoldMost;
+                Extend(start + seconds, owner);
+            }
+
+            internal void Extend(double end, SkillsBrain owner)
+            {
+                end = Math.Min(end, limit);
+                if (owner == null) direct = Math.Max(end, direct);
+                else
+                {
+                    double previous;
+                    if (!owners.TryGetValue(owner, out previous) || end > previous) owners[owner] = end;
+                }
+            }
+
+            internal bool Ended(double now, SkillsBrain leaving)
+            {
+                if (leaving != null && !owners.Remove(leaving)) return false;
+                if (direct > now) return false;
+                foreach (double end in owners.Values) if (end > now) return false;
+                return true;
+            }
+        }
+        private readonly Dictionary<short, Hold> keys = new Dictionary<short, Hold>();
+        private readonly Dictionary<int, Hold> buttons = new Dictionary<int, Hold>();
         private readonly Func<bool> still;
         private bool lent;
         private int above = -1;
         internal Func<double> Now;
-        internal int Downs, Ups;
+        internal int Downs, Ups, Moves;
+        internal bool IssuedSince(int downs, int moves) { return Downs != downs || Moves != moves; }
         // Every act and every let go, with its time on the job's clock, latest lines kept.
         internal const int ActsMost = 500;
         private readonly List<string> acts = new List<string>();
@@ -198,7 +238,7 @@ namespace DesktopNeon
 
         // A key down for this long (a press is the shortest a game frame sees); held again, it stays down longer, never
         // past HoldMost from when it first went down.
-        internal string Key(string name, double seconds)
+        internal string Key(string name, double seconds, SkillsBrain owner = null)
         {
             short code;
             string why = KeyProblem(name, out code) ?? Ignored() ?? Ally(job.Sides.HitKey(code), null);
@@ -207,52 +247,56 @@ namespace DesktopNeon
             lock (gate)
             {
                 double now = Now();
-                double[] held;
-                if (keys.TryGetValue(code, out held)) { held[1] = Math.Min(held[0] + HoldMost, Math.Max(held[1], now + seconds)); return null; }
+                Hold held;
+                if (keys.TryGetValue(code, out held)) { held.Extend(now + seconds, owner); return null; }
                 if (!Computer.ReflexKey(code, false, still)) return "refused: its window isn't in front";
-                keys[code] = new[] { now, now + seconds };
+                keys[code] = new Hold(now, seconds, owner);
                 Downs++;
             }
             return null;
         }
 
         // A button down for this long, where the cursor is or at a point inside the game. Never while they hold a button.
-        internal string Button(string name, double seconds, double[] at)
+        internal string Button(string name, double seconds, double[] at, SkillsBrain owner = null, Func<double, bool> current = null, Point? borrowed = null)
         {
             int down = ButtonOf(name);
             if (down == 0) return "refused: no button called " + name;
             string why = Ignored();
             if (why != null) return why;
             if (Computer.TheirButton()) return "busy: mouse held";
-            why = Ally(job.Sides.HitButton(down), at == null ? (Point?)null : new Point((int)Math.Round(at[0]), (int)Math.Round(at[1])));
+            // An already aimed target still needs the ally check at the actual point.
+            if (borrowed.HasValue && (at != null || current == null)) return "refused: missing hover check";
+            why = Ally(job.Sides.HitButton(down), at == null ? borrowed : new Point((int)Math.Round(at[0]), (int)Math.Round(at[1])));
             if (why != null) return why;
             seconds = Math.Max(TapFor, Math.Min(HoldMost, seconds));
             lock (gate)
             {
                 double now = Now();
-                double[] held;
+                Hold held;
                 if (buttons.TryGetValue(down, out held))
                 {
-                    if (at != null) return "busy: that button is held";
-                    held[1] = Math.Min(held[0] + HoldMost, Math.Max(held[1], now + seconds));
+                    if (at != null || borrowed.HasValue) return "busy: that button is held";
+                    held.Extend(now + seconds, owner);
                     return null;
                 }
+                Func<bool> allowed = still;
+                if (current != null) allowed = () => still() && current(job.Eyes.Now);
                 if (at != null)
                 {
                     if (buttons.Count > 0) return "busy: a button is held";
                     Point spot = new Point((int)Math.Round(at[0]), (int)Math.Round(at[1]));
                     if (!Computer.ClientArea(job.Window).Contains(spot)) return "refused: outside the game";
                     if (Computer.WindowAt(spot) != job.Window) return "refused: something covers the game there";
-                    if (!still()) return "refused: its window isn't in front";
+                    if (!allowed()) return "refused: window or click target changed";
                     Computer.ReflexBorrow(spot);
                     lent = true;
                 }
-                if (!Computer.ReflexButton(down, false, still))
+                if (!Computer.ReflexButton(down, false, allowed))
                 {
                     GiveBack();
-                    return "refused: its window isn't in front";
+                    return "refused: window or click target changed";
                 }
-                buttons[down] = new[] { now, now + seconds };
+                buttons[down] = new Hold(now, seconds, owner);
                 Downs++;
             }
             return null;
@@ -274,13 +318,18 @@ namespace DesktopNeon
             return null;
         }
 
+        private Point lastMotion;
+
         internal string Nudge(double dx, double dy)
         {
             string why = Ignored();
             if (why != null) return why;
             int x = (int)Math.Round(Math.Max(-NudgeMost, Math.Min(NudgeMost, dx))), y = (int)Math.Round(Math.Max(-NudgeMost, Math.Min(NudgeMost, dy)));
             if (x == 0 && y == 0) return null;
-            return Computer.ReflexNudge(x, y, still) ? null : "refused: its window isn't in front";
+            if (!Computer.ReflexNudge(x, y, still)) return "refused: its window isn't in front";
+            lastMotion = new Point(x, y);
+            Moves++;
+            return null;
         }
 
         // Degrees by the game's measured full turn; refused until her own look has measured it.
@@ -301,7 +350,7 @@ namespace DesktopNeon
             int down = ButtonOf(name);
             lock (gate)
             {
-                double[] held;
+                Hold held;
                 if (code != 0 && keys.TryGetValue(code, out held)) Up(code);
                 if (down != 0 && buttons.TryGetValue(down, out held)) UpButton(down);
                 GiveBack();
@@ -309,14 +358,16 @@ namespace DesktopNeon
         }
 
         // What is due by now; the job's clock calls it before each tick.
-        internal void Due()
+        internal void Due() { Release(null); }
+
+        internal void Release(SkillsBrain leaving)
         {
             lock (gate)
             {
                 if (keys.Count == 0 && buttons.Count == 0) return;
                 double now = Now();
-                foreach (KeyValuePair<short, double[]> key in new List<KeyValuePair<short, double[]>>(keys)) if (key.Value[1] <= now) Up(key.Key);
-                foreach (KeyValuePair<int, double[]> button in new List<KeyValuePair<int, double[]>>(buttons)) if (button.Value[1] <= now) UpButton(button.Key);
+                foreach (KeyValuePair<short, Hold> key in new List<KeyValuePair<short, Hold>>(keys)) if (key.Value.Ended(now, leaving)) Up(key.Key);
+                foreach (KeyValuePair<int, Hold> button in new List<KeyValuePair<int, Hold>>(buttons)) if (button.Value.Ended(now, leaving)) UpButton(button.Key);
                 GiveBack();
             }
         }
@@ -361,31 +412,98 @@ namespace DesktopNeon
         {
             string[] key = { "key", "text" }, button = { "button", "text" }, hold = { "for", "number" };
             string[][] done = { new[] { "done", "true/false" } };
-            rules.Hook(new SkillsHook { Name = "hands.press", Outs = done, Needs = new[] { key }, Act = (c, v) => Do(c, "hands.press", "key " + SkillsData.Text(c.Set("key")), h => h.Key(SkillsData.Text(c.Set("key")), TapFor)) });
-            rules.Hook(new SkillsHook { Name = "hands.hold", Outs = done, Needs = new[] { key, hold }, Act = (c, v) => Do(c, "hands.hold", "key " + SkillsData.Text(c.Set("key")) + " for " + c.Number("for"), h => h.Key(SkillsData.Text(c.Set("key")), c.Number("for"))) });
-            rules.Hook(new SkillsHook { Name = "hands.click", Ins = new[] { new[] { "at", "point" } }, Outs = done, Needs = new[] { button }, Act = (c, v) => Do(c, "hands.click", "button " + SkillsData.Text(c.Set("button")), h =>
+            rules.Hook(new SkillsHook { Name = "hands.press", Outs = done, Needs = new[] { key }, Act = (c, v) => Do(c, "hands.press", "key " + SkillsData.Text(c.Set("key")), (h, current) => h.Key(SkillsData.Text(c.Set("key")), TapFor)) });
+            rules.Hook(new SkillsHook { Name = "hands.hold", Outs = done, Needs = new[] { key, hold }, Act = (c, v) => Do(c, "hands.hold", "key " + SkillsData.Text(c.Set("key")) + " for " + c.Number("for"), (h, current) => h.Key(SkillsData.Text(c.Set("key")), c.Number("for"), c.Brain)) });
+            rules.Hook(new SkillsHook { Name = "hands.click", Ins = new[] { new[] { "at", "point" } }, Outs = done, Needs = new[] { button }, Act = (c, v) =>
             {
-                double[] at = SkillsScreen.Point(c.In("at")) as double[];
-                return at == null ? "refused: no point to click" : h.Button(SkillsData.Text(c.Set("button")), TapFor, at);
-            }) });
-            rules.Hook(new SkillsHook { Name = "hands.mousehold", Outs = done, Needs = new[] { button, hold }, Act = (c, v) => Do(c, "hands.mousehold", "button " + SkillsData.Text(c.Set("button")) + " for " + c.Number("for"), h => h.Button(SkillsData.Text(c.Set("button")), c.Number("for"), null)) });
-            rules.Hook(new SkillsHook { Name = "hands.turn", Outs = done, Needs = new[] { new[] { "right", "number" }, new[] { "up", "number" } }, Act = (c, v) => Do(c, "hands.turn", "right " + c.Number("right") + " up " + c.Number("up"), h => h.Turn(c.Number("right"), c.Number("up"))) });
-            rules.Hook(new SkillsHook { Name = "hands.nudge", Outs = done, Needs = new[] { new[] { "x", "number" }, new[] { "y", "number" } }, Act = (c, v) => Do(c, "hands.nudge", "x " + c.Number("x") + " y " + c.Number("y"), h => h.Nudge(c.Number("x"), c.Number("y"))) });
+                double[] source = SkillsScreen.Point(SkillsData.Field(v, "at")) as double[];
+                double[] at = source == null ? null : (double[])source.Clone();
+                string name = SkillsData.Text(c.Set("button"));
+                return Do(c, "hands.click", "button " + name, (h, current) =>
+                    at == null ? "refused: no point to click" : h.Button(name, TapFor, at, null, current), at);
+            } });
+            rules.Hook(new SkillsHook { Name = "hands.mousehold", Outs = done, Needs = new[] { button, hold }, Act = (c, v) => Do(c, "hands.mousehold", "button " + SkillsData.Text(c.Set("button")) + " for " + c.Number("for"), (h, current) => h.Button(SkillsData.Text(c.Set("button")), c.Number("for"), null, c.Brain)) });
+            rules.Hook(new SkillsHook { Name = "hands.turn", Outs = done, Needs = new[] { new[] { "right", "number" }, new[] { "up", "number" } }, Act = (c, v) => Do(c, "hands.turn", "right " + c.Number("right") + " up " + c.Number("up"), (h, current) => h.Turn(c.Number("right"), c.Number("up"))) });
+            rules.Hook(new SkillsHook { Name = "hands.nudge", Outs = done, Needs = new[] { new[] { "x", "number" }, new[] { "y", "number" } }, Act = (c, v) => Do(c, "hands.nudge", "x " + c.Number("x") + " y " + c.Number("y"), (h, current) => h.Nudge(c.Number("x"), c.Number("y"))) });
             rules.Hook(new SkillsHook { Name = "hands.letgo", Safe = true, Needs = new[] { key }, Act = (c, v) =>
             {
                 SkillsJob job = SkillsJobs.JobOf(c.Brain);
-                if (job != null) { job.Hands.Noted("hands.letgo " + SkillsData.Text(c.Set("key"))); job.Hands.LetGo(SkillsData.Text(c.Set("key"))); }
+                if (job != null)
+                {
+                    job.Hands.Noted("hands.letgo " + SkillsData.Text(c.Set("key")));
+                    int ups = job.Hands.Ups;
+                    job.Hands.LetGo(SkillsData.Text(c.Set("key")));
+                    if (job.Hands.Ups != ups && job.Learning != null) job.Learning.Interrupt(job.Eyes.Now);
+                }
                 return "";
             } });
         }
 
-        private static object Do(SkillsContext context, string hook, string what, Func<SkillsHands, string> act)
+        // The control that went down, or the actual rounded mouse deltas. Never
+        // retain the click location or claim that a requested hold ran to completion.
+        internal static string LessonAction(string hook, string control, Point motion)
+        {
+            string name = (control ?? "").Trim();
+            switch (hook)
+            {
+                case "hands.press":
+                case "hands.hold":
+                    return (hook == "hands.press" ? "Press " : "Hold ") + name.ToUpperInvariant();
+                case "hands.click":
+                case "hands.mousehold":
+                    return (hook == "hands.click" ? "Click " : "Hold ") +
+                        (name == "" ? "left" : name.ToLowerInvariant()) + " mouse button";
+                case "hands.turn":
+                case "hands.nudge":
+                    return (hook == "hands.turn" ? "Turn" : "Move") + " mouse (X " + motion.X + ", Y " + motion.Y + ")";
+                default: return "Unknown";
+            }
+        }
+
+        private static object Do(SkillsContext context, string hook, string what, Func<SkillsHands, Func<double, bool>, string> act, double[] at = null)
         {
             SkillsJob job = SkillsJobs.JobOf(context.Brain);
-            bool learning = job != null && context.Brain.LessonReady != null;
-            if (learning && !job.Learning.Begin(context.Brain, job.Eyes.Now)) return false;
-            string why = job == null ? "refused: no job runs it" : act(job.Hands);
-            if (learning) job.Learning.Dispatch(context.Brain, why == null, job.Eyes.Now);
+            if (job != null && !job.Places.Allows(context))
+            {
+                context.Brain.Refused(hook, "Visit held. Check the current image and result before another input.");
+                return false;
+            }
+            SkillsLessons learning = job == null ? null : job.Learning;
+            bool held = learning != null && job.Hands.Held != 0;
+            Func<double, bool> current = null;
+            if (learning != null && !learning.ReserveInput(context.Brain, context.Run, job.Eyes.Now,
+                context.Brain.LessonReady != null, held, hook, at, out current)) return false;
+            int downs = job == null ? 0 : job.Hands.Downs;
+            int moves = job == null ? 0 : job.Hands.Moves;
+            int rejected = Computer.RejectedInputs;
+            string why = "refused: no job runs it";
+            try
+            {
+                if (job != null) why = act(job.Hands, current);
+                if (Computer.RejectedInputs != rejected) why = "refused: Windows rejected the input";
+            }
+            finally
+            {
+                // Renewing a hold and rounding a movement to zero both return done.
+                if (learning != null)
+                {
+                    bool issued = why == null && job.Hands.IssuedSince(downs, moves);
+                    string action = null;
+                    if (issued && (context.Brain.Graph.Lesson != null || SkillsScreen.InDetour(context.Brain)))
+                    {
+                        string pin = hook == "hands.press" || hook == "hands.hold" ? "key" : "button";
+                        action = LessonAction(hook, SkillsData.Text(context.Set(pin)), job.Hands.lastMotion);
+                    }
+                    learning.Dispatch(context.Brain, issued, job.Eyes.Now, held, action);
+                }
+            }
+            if (job != null)
+            {
+                job.Places.Dispatch(context, why == null && job.Hands.Downs != downs, job.Eyes.Now);
+                context.Brain.LastInput = hook;
+                if (why == null) context.Brain.Sent++;
+                else context.Brain.RefusedCount++;
+            }
             if (job != null) job.Hands.Noted(hook + " " + what + ": " + (why ?? "done"));
             if (why == null) return true;
             context.Brain.Refused(hook, why);

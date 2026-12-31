@@ -29,6 +29,17 @@ namespace DesktopNeon
 
         internal void Add(SkillsBrain brain) { lock (gate) if (brain != null && !brains.Contains(brain)) brains.Add(brain); }
 
+        // Called by the clock between ticks, before taking the list for this tick.
+        internal void Replace(SkillsBrain previous, SkillsBrain next)
+        {
+            lock (gate)
+            {
+                int index = brains.IndexOf(previous);
+                if (index < 0) brains.Add(next);
+                else { previous.Stop(); brains[index] = next; }
+            }
+        }
+
         internal void Start()
         {
             lock (gate)
@@ -87,8 +98,8 @@ namespace DesktopNeon
                     double now = watch.Elapsed.TotalSeconds, seconds = Math.Min(0.1, now - last);
                     last = now;
                     SkillsBrain[] ticking;
-                    lock (gate) ticking = brains.ToArray();
                     Each();
+                    lock (gate) ticking = brains.ToArray();
                     foreach (SkillsBrain brain in ticking)
                     {
                         try { brain.Tick(seconds); }

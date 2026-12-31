@@ -82,6 +82,10 @@ internal sealed partial class ForestWalk
                 throw new InvalidDataException("Practice used a blocked fridge.");
             Life.Furniture.Remove(obstacle);
             BeginPractice();
+            if(!PlanKitchen(720))throw new InvalidDataException("No approach after clearing the fridge.");
+            var firstGoal=goal;
+            if(!PlanKitchen(720)||goal!=firstGoal||Life.Routes.Count!=0||Life.Practice is not {Rice:1,Fetched:false})
+                throw new InvalidDataException("A kitchen suggestion spent food, learned an outcome or changed on replay.");
             for(int i=0;i<800 && practising && Life.Practice?.Plate!=1;i++)PracticeStep(.05f,false);
             if(Life.Practice is not {Plate:1,Rice:0,Prepared:1})
                 throw new InvalidDataException($"Cooking failed at {Local} · {target} goal {goal} · {message} {Life.Practice}");

@@ -30,7 +30,7 @@ sealed partial class LandView
     sealed partial class Batch
     {
         // Angular rings give the cortex an uneven shoulder and the struck
-        // surface a lighter fracture plane. Also used by the ground pickup.
+        // surface a lighter fracture plane.
         public void Nodule(double x,double y,double z,double rx,double h,double rz,int seed,bool stone=false){
             const int count=9;
             Point3D P(int j,double r,double height){

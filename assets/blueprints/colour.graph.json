@@ -1,0 +1,18 @@
+{
+  "name": "Stop on colour",
+  "pages": [{
+    "name": "Main",
+    "nodes": [
+      {
+        "id": 1, "type": "colour", "x": 32, "y": 56,
+        "set": {
+          "left": 0.1, "top": 0.2, "width": 0.2, "height": 0.1,
+          "red": 255, "green": 0, "blue": 0, "tolerance": 20,
+          "at least": 0.5, "below": false
+        }
+      },
+      { "id": 2, "type": "stop", "x": 280, "y": 145 }
+    ],
+    "wires": [{ "from": [1, ""], "to": [2, ""] }]
+  }]
+}

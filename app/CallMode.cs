@@ -369,6 +369,7 @@ namespace DesktopNeon
             try { if (on) ResetCall(); else EndCallView(); }
             finally { callToggling = false; }
             callSession.Change(on);
+            ResetBanterIdeas();
             if (micMix != null) micMix.Call = on;
             lock (waking) { callAudio.Clear(); utterance = null; carrying = false; heldLine = null; heldCall = null; heldUnbroken = false; callWaiting = callBacklog = null; preroll.Clear(); }
             callCaptions.Clear();

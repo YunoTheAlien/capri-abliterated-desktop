@@ -12,7 +12,6 @@ public sealed partial class WorkshopWindow
 {
     static readonly Geometry minusShape=Geometry.Parse("M1,7 H17 V11 H1 Z"),
         plusShape=Geometry.Parse("M7,1 H11 V7 H17 V11 H11 V17 H7 V11 H1 V7 H7 Z");
-    bool chestsFirst;
     Tile product,jobItem,buildingProduct;
     int quantity,remaining,filter;
 
@@ -34,7 +33,7 @@ public sealed partial class WorkshopWindow
         if(work!=null){
             if(!work.BelongsTo(Walker)){Notice("Anvil in use");return;}
             ActiveWork=work;SelectRecipe(work.Product);
-            jobItem=work.Product;remaining=quantity=work.Count;chestsFirst=work.NearbyFirst;
+            jobItem=work.Product;remaining=quantity=work.Count;
             if(work.Choices!=null)foreach(var pair in work.Choices)selectedParts[pair.Key]=pair.Value;
         }else SelectRecipe(Surface() switch{JoinerBench=>DecorOakBoards,Stonecutter=>DecorMasonry,MatterForge=>RunedPickHead,EtchingTank=>EtchedBoard,HandStone=>IronChisel,SolderBench=>MagiChip,Anvil or TripHammer=>IronGear,Oven=>Walker.Held() switch{
             Bark or Retort=>SealingPitch,
@@ -81,9 +80,9 @@ public sealed partial class WorkshopWindow
     static string WhereFound(Tile t)=>t switch{
         GearCasting=>"Pour into a gear mould",CosmicMushroom=>"Crystal Groves",StarShard=>"Star quartz · Basin",Carrot or Potato=>"Plant tuft drops",PrimeMeat=>"Large wildlife",
         Perch or Trout or SilverEel=>"Fish with seeds",Seeds=>"Wheat or tufts",
-        Flint=>"Loose flint",Pebble=>"Loose rocks",Stick=>"Branches",Bark or Fibre or Litter=>"Branches or leaves",
+        Flint=>"Loose flint",Pebble=>"Loose rocks",Stick=>"Branches",Bark or Fibre or Litter=>"Branches or leaves",VineScraps=>"Vines",
         _ when Forest.Trunk(t) || t is Log or Birch or Starwood=>"Fell a tree",LooseGravel=>"Break gravel",Snowball=>"Break snow",
-        LooseBrick=>"Fire clay",Dirt=>"Dig soil",Clay=>"Riverbanks",Wheat=>"Wild wheat",
+        LooseBrick=>"Fire clay",WoodAsh=>"Chop burnt logs",Limestone=>"Pale rock in high cliffs",Dirt=>"Dig soil or compost leaves and vine scraps",Clay=>"Riverbanks",Wheat=>"Wild wheat",
         Flower=>"Wildflowers",AnimalBone or RawMeat=>"Wildlife",Apple=>"Oak leaves",Mushroom=>"Mushroom patch",Berries=>"Berry bushes",Sand=>"Riverbanks",
         RawIron or RawCopper or RawGold or CoalPiece or >=RawTin and <=RawNickel=>"Mine ore",_=>""
     };
@@ -93,11 +92,11 @@ public sealed partial class WorkshopWindow
         At(columns,0,WornPanel(left));At(columns,1,WornPanel(right));body.Children.Add(columns);
         return (left,right);
     }
-    static (Grid,TextBox,TextBlock) RecipeSearch(string query,string label="Search recipes"){
+    static (Grid,TextBox,StackPanel) RecipeSearch(string query,string label="Search recipes"){
         var search=new TextBox{Text=query,Background=Ink("AE110C07"),Foreground=bright,CaretBrush=bright,
             FontSize=14,Padding=new Thickness(6,4,4,4),Margin=new Thickness(3),BorderBrush=rim};
         AutomationProperties.SetName(search,label);
-        var hint=Text("⌕  "+label,13,muted);hint.Margin=new Thickness(10,0,0,0);hint.IsHitTestVisible=false;
+        var hint=SearchHint(label);
         var finder=new Grid();finder.Children.Add(search);finder.Children.Add(hint);
         return (finder,search,hint);
     }
@@ -166,23 +165,12 @@ public sealed partial class WorkshopWindow
     }
     void CraftPanel(){
         Tile surface=Surface();
-        var stock=Walker.Supplies(Land,true,chestsFirst);
+        var stock=Walker.Supplies(Land,true,ActiveWork?.NearbyFirst??false);
         bool powered=surface!=TripHammer || Walker.Trace(Land) is Contact drive && Land.Powered(drive.Target,Valley.HammerLoad);
         var body=new StackPanel{Width=660};
         var head=new DockPanel();
-        void Right(Button b){DockPanel.SetDock(b,Dock.Right);head.Children.Add(b);}
-        Right(CloseScreen());
-        if(stock.NearbyCount>0){
-            string order=chestsFirst?"Chests first":"Bag first";
-            string next=chestsFirst?"Bag first":"Chests first";
-            int chests=stock.NearbyCount-stock.CabinetCount;
-            string links=stock.CabinetCount==0?"":$"   ·   {stock.CabinetCount} linked {(stock.CabinetCount==1?"cabinet":"cabinets")}";
-            var priority=CraftControl(SourceIcon(chestsFirst),order,
-                $"{order}   ·   {chests} nearby {(chests==1?"chest":"chests")}{links}   ·   Switch to {next.ToLowerInvariant()}",
-                ()=>{chestsFirst=!chestsFirst;CraftPanel();});
-            priority.Width=40;
-            priority.IsEnabled=remaining==0;Right(priority);
-        }
+        var close=CloseScreen();
+        DockPanel.SetDock(close,Dock.Right);head.Children.Add(close);
         head.Children.Add(Heading(surface==Spot?"STONE CRAFTING SPOT":StationName(surface).ToUpperInvariant(),"Craft"));
         body.Children.Add(head);
         var (left,right)=StationColumns(body);
@@ -252,6 +240,8 @@ public sealed partial class WorkshopWindow
         Refresh(false);FitPanel(body);
     }
     static string UseOf(Tile t)=>t switch{
+        _ when CapacityRack.IsRack(t)=>$"+{CapacityRack.Level(t)} upgrade slots",
+        CpuCard or MemoryCard or MagiDrive=>"Computer component",
         Charcoal=>"4 firings each · Oven or forge",Coke=>"12 firings each · Oven or forge",
         ChestTrolley=>"Lift and move a full chest",
         Retort=>"Reuse for coke and sealing pitch",SealingPitch=>"Seal buckets and rain barrels",
@@ -317,7 +307,23 @@ public sealed partial class WorkshopWindow
             ("Per craft",$"× {stock.OutputFor(formula,1)}"),("In pack",Walker.Bag.GetValueOrDefault(product).ToString()));
         RecipeCaption(right,"REQUIRED");
         var parts=new StackPanel();
-        int rows=formula.Tools.Length+formula.Parts.Length;
+        var bases=CapacityRack.IsRack(product) && surface==Table
+            ?CapacityRack.Tiers.Where(t=>CapacityRack.Cost(t.Item,product).Length>0).Select(t=>t.Item).ToArray():[];
+        int rows=formula.Tools.Length+formula.Parts.Length+(bases.Length>0?1:0);
+        if(bases.Length>0){
+            var choice=new ComboBox{Style=(Style)Resources["BoundaryPicker"],Height=32,Margin=new(2),MaxDropDownHeight=220,IsEnabled=ActiveWork==null,
+                ItemsSource=new[]{"New"}.Concat(bases.Select(t=>"From "+CapacityRack.Name(t))).ToArray(),
+                SelectedIndex=1+Array.IndexOf(bases,selectedParts.GetValueOrDefault(0))};
+            System.Windows.Automation.AutomationProperties.SetName(choice,"Rack recipe");
+            choice.SelectionChanged+=(_,_)=>{
+                var index=choice.SelectedIndex;
+                if(index<0)return;
+                selectedParts.Clear();
+                if(index>0)selectedParts[0]=bases[index-1];
+                quantity=1;CraftPanel();
+            };
+            parts.Children.Add(choice);
+        }
         if(rows>4 || ActiveWork!=null && rows>3){
             var scroll=new ScrollViewer{Content=parts,Height=ActiveWork==null?179:135,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
@@ -339,7 +345,8 @@ public sealed partial class WorkshopWindow
             var cost=formula.Parts[i];
             int have=stock.Available(cost),bag=stock.Carried(cost),need=cost.Count*quantity;
             var kind=stock.First(cost);
-            string description=cost.Heat?"Fuel":cost.Choices.Length>1 && GroupOf(product)!=4 && !ToolStats.Modular(product)?SlotTitle(cost.Choices[0]):Label(kind);
+            string description=cost.Addition==WoodAsh?"Organic waste":cost.Heat?"Fuel":cost.Choices.Length>1 && cost.Choices.All(t=>Items.Has(t,"organic_waste"))?
+                "Organic waste":cost.Choices.Length>1 && GroupOf(product)!=4 && !ToolStats.Modular(product)?SlotTitle(cost.Choices[0]):Label(kind);
             var row=RequiredRow(ItemArt(kind,33),description,cost.Heat?$"Use {need}":$"Need {need}",have>=need);
             string source=have==0?WhereFound(kind):have==bag?$"{bag} in pack":$"{bag} pack · {have-bag} {(stock.CabinetCount>0?"stored":"chest")}";
             bool sub=ExplorerState.OfferedAt(surface,kind) && need>have && kind!=Stick;
@@ -361,7 +368,7 @@ public sealed partial class WorkshopWindow
                 var line=Plate(row,1);
                 PartTarget(line,i);
                 if(showingParts && partExpanded && partIndex==i)line.BorderBrush=gold;
-                line.ToolTip=cost.Heat?string.Join(" · ",cost.Choices.Select(t=>$"{Label(t)} ×{Fuel.Value(t)}"))+
+                line.ToolTip=cost.Addition==WoodAsh?"4 plant scraps, or 3 + 1 wood ash":cost.Heat?string.Join(" · ",cost.Choices.Select(t=>$"{Label(t)} ×{Fuel.Value(t)}"))+
                     "\nUnused fuel returns to your pack.":string.Join(" or ",cost.Choices.Select(Label));
                 parts.Children.Add(line);
             }
@@ -369,9 +376,9 @@ public sealed partial class WorkshopWindow
         void Start(int n){
             if(remaining>0 || n<1 || n>capacity)return;
             if(formula.Station==Air){
-                if(!Walker.Make(Land,product,n,chestsFirst,selectedParts))return;
+                if(!Walker.Make(Land,product,n,selected:selectedParts))return;
                 Walker.Equip(product);
-            }else if(!Walker.CraftAt(Land,product,n,chestsFirst,selectedParts)){
+            }else if(!Walker.CraftAt(Land,product,n,selected:selectedParts)){
                 CraftPanel();return;
             }
             Changed();Navigate(ActionId.Resume);

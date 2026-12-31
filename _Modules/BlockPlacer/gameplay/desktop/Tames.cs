@@ -44,6 +44,7 @@ public sealed partial class WorkshopWindow
         return pick;
     }
     void TamePanel(){
+        if(openStand is Cell converter && Land.Block(converter)==Tile.SoulConverter){ConverterPanel(converter);return;}
         var animals=Land.Animals;
         var display=openStand is Cell socket?animals.Displayed(socket):null;
         var list=animals.Tames(Seat).OrderBy(a=>!sortByName && a.Out?Vector3.DistanceSquared(a.Feet,Walker.Feet):float.MaxValue)
@@ -63,7 +64,7 @@ public sealed partial class WorkshopWindow
             DockPanel.SetDock(order,Dock.Right);head.Children.Add(order);
             var box=new Grid();box.Children.Add(search);
             System.Windows.Automation.AutomationProperties.SetName(search,"Search tames");
-            var hint=Compact("⌕  Search tames",13,muted);hint.IsHitTestVisible=false;hint.Margin=new Thickness(9,0,0,0);
+            var hint=SearchHint("Search tames");
             void RefreshHint()=>hint.Visibility=search.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
             RefreshHint();search.TextChanged+=(_,_)=>RefreshHint();box.Children.Add(hint);
             DockPanel.SetDock(box,Dock.Right);head.Children.Add(box);

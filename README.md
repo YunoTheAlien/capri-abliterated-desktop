@@ -33,6 +33,8 @@ Talk by voice or text, point to something on your screen, or invite her into a g
 
 ## What this build adds
 
+You can return to a paused desktop task after a conversation, tell Neon where you helped and review the results. In BlockPlacer, try a wind-powered quern or take a torch into a new catacomb. Update DesktopNeon first, then install the matching updates in Mods.
+
 Banter can follow a new subject during a pause. Bring up an earlier conversation to pick it up again. When you ask her to look, point at the detail you mean. A screen you selected takes priority.
 
 With the matching mod updates, DragonStory keeps your party’s objective in view through encounters. BlockPlacer adds train schedules, freight stops and cargo cranes.

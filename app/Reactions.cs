@@ -302,7 +302,6 @@ namespace DesktopNeon
         internal static readonly string[] Ended = { "the streak's over, nooo", "it was fun while it lasted", "they got lucky", "we were COOKING", "rude. so rude" };
         internal static readonly string[] Hits = { "ow ow ow", "careful!!", "you're getting cooked", "heal up!!", "behind you??", "get out of there", "that stung", "they're on you" };
         internal static readonly string[] Flashes = { "my EYES", "who turned the sun on??", "flashbang??", "whoa whoa whoa", "bright!!", "I'm blind, choom" };
-        internal static readonly string[] Sounds = { "what was THAT", "LOUD", "boom!!", "that was huge", "something blew up", "my ears, choom", "who's shooting??" };
         internal static readonly string[] Scenes = { "ooh where are we", "new area??", "wait what's this", "plot twist", "here we go", "ooh fancy", "where'd you take us" };
         internal static readonly string[] Darks = { "uh oh", "lights out", "is that bad", "who turned off the lights", "don't you dare jumpscare me", "hello??" };
         internal static readonly string[] Wins = { "WE WON", "LET'S GOOO", "GG, too easy", "victory, choom!!", "told you we had it", "W. huge W", "that's a dub" };
@@ -396,7 +395,8 @@ namespace DesktopNeon
         {
             string key = KindOf(kind);
             Func<string, string, string> ask = Ask;
-            if (key == null || ask == null || !Running) return false;
+            // A sound can prompt a look. It cannot tell a text-only reaction what happened.
+            if (key == null || key == "sound" || ask == null || !Running) return false;
             string game = Commentary.Game();
             if (game == null) return false;
             int now = Clock();
@@ -539,7 +539,6 @@ namespace DesktopNeon
             {
                 case "win": case "loss": return 10000;
                 case "hit": case "flash": return 5000;
-                case "sound": return 6000;
                 case "scene": case "dark": return 8000;
                 default: return 1500;
             }
@@ -572,7 +571,6 @@ namespace DesktopNeon
                 case "advancement": return Unlocks;
                 case "hit": return Hits;
                 case "flash": return Flashes;
-                case "sound": return Sounds;
                 case "scene": return Scenes;
                 default: return Darks;
             }
@@ -604,7 +602,6 @@ namespace DesktopNeon
             if (pool == Unlocks) return "They just unlocked something, like an achievement.";
             if (pool == Hits) return "They look like they just took a hit.";
             if (pool == Flashes) return "The screen just flashed bright.";
-            if (pool == Sounds) return "The game just went really loud.";
             if (pool == Scenes) return "The scene just changed.";
             return "The screen just went dark.";
         }
@@ -854,12 +851,14 @@ namespace DesktopNeon
             if (!InReaction) return;
             Action<string, bool> test = reactTest;
             if (test != null) test(reply, brain);
-            ReactionVoice(reply);
+            string route = brain ? "game-look-" : "game-quick-";
+            AudioLine(reply, route + "shown", answerTurn, audioTurn);
+            ReactionVoice(reply, route);
         }
 
         // Out loud one every 8 s at most, never over her voice or theirs; mute, voice off, ElevenLabs chat or a call keep
         // them as text. Her voice is picked as for her replies: HD, or her free voice while HD wakes, rests or steps aside.
-        private void ReactionVoice(string line)
+        private void ReactionVoice(string line, string route)
         {
             if (!ReactionVoiceFree()) return;
             Action<string> test = reactVoiceTest;
@@ -889,7 +888,8 @@ namespace DesktopNeon
                     voiceUntil = now + Voice.Seconds(wav) + 0.6;
                     CheckEars(now, true);
                     Played(wav);
-                    PlayVoice(wav);
+                    bool started = PlayVoice(wav);
+                    AudioLine(line, route + OutputState(started, Voice.Loudness <= 0), answerTurn, audioTurn);
                 });
             });
         }

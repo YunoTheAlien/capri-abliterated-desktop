@@ -37,6 +37,9 @@ public sealed class ItemPattern
     public static ItemPattern Parse(string text){
         var parts=text.Split(' ',StringSplitOptions.RemoveEmptyEntries);
         if(parts.Length==0)throw new FormatException("An empty pattern");
+        // @group is shorthand for an ingredient with any ID and one required tag.
+        if(parts.Length==1 && parts[0].StartsWith('@') && Items.Word(parts[0][1..]))
+            parts=["-:-:-:-","#"+parts[0][1..]];
         var s=parts[0].Split(':');
         if(s.Length!=4)throw new FormatException("A pattern has four slots, mod:use:form:variant: "+text);
         var slots=s.Select(raw=>{
@@ -294,6 +297,13 @@ public static class Items
         yield return "item DecorStoneSlab stone:slab:stone";
         yield return "item DecorStoneStairs stone:stairs:stone";
         yield return "item Dirt dirt:block:dirt #raw";
+        yield return "item Litter item:litter:plain #organic_waste";
+        yield return "item VineScraps plant:scraps:vine #organic_waste";
+        yield return "item BurntLog wood:burnt:log #raw";
+        yield return "item WoodAsh item:ash:wood #raw #nouncraft";
+        yield return "item Limestone rock:stone:limestone #raw";
+        yield return "item Chalk item:chalk:plain";
+        yield return "item JungleVine plant:vine:jungle";
         yield return "item RawIron metal:ore:iron #raw";
         yield return "item RawCopper metal:ore:copper #raw";
         yield return "item RawGold metal:ore:gold #raw #precious";
@@ -334,6 +344,8 @@ public static class Items
         yield return "item Coke fuel:coke:plain #fuel #nouncraft";
         yield return "item FuelPortion fuel:portion:plain #fuel #nouncraft";
         yield return "item ChestTrolley tool:trolley:chest";
+        yield return "item PackedTrain rail:vehicle:train";
+        yield return "item PackedCart rail:vehicle:cart";
         yield return "item Retort tool:retort:firebrick";
         yield return "item SealingPitch item:pitch:sealing #nouncraft";
         // Devices: the use they serve, then what they are. A connection's type is this id.
@@ -348,8 +360,14 @@ public static class Items
         yield return "item SolderBench electronics:solder_bench:plain";
         yield return "item EtchingTank electronics:etching_tank:plain";
         yield return "item Chest storage:chest:wood";
-        yield return "item GoldRack storage:rack:gold";
-        yield return "item DiamondRack storage:rack:diamond";
+        foreach(var tier in CapacityRack.Tiers)
+            yield return $"item {tier.Item} storage:rack:{tier.Name.ToLowerInvariant().Replace(' ','_')}";
+        yield return "item FuelSaver engine:upgrade:economiser";
+        yield return "item SoulConverter soul:converter:lantern";
+        yield return "item SoulEngine engine:upgrade:soul";
+        yield return "item ChargedCrystal soul:crystal:charged";
+        yield return "item SoulBattery soul:battery:standard";
+        yield return "item RadiantBattery soul:battery:radiant";
         yield return "item TrainMotor rail:upgrade:motor";
         yield return "item TrainTank rail:upgrade:tank";
         yield return "item ProgramBlock control:program_block:plain";

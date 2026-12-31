@@ -367,6 +367,7 @@ public sealed partial class ExplorerState
         if(packed && (original==null || Bag.GetValueOrDefault(Letterbox)<1))return "Select the packed letterbox";
         if(!packed && Held()!=BuilderHammer)return "Hold the builder hammer";
         var next=new Parcel{Design=design,Style=style,Level=level,Account=original?.Account??new(),
+            WindPlan=Parcel.UseWindPlan(design,original?.Design,original?.WindPlan),
             PackedTreasury=original?.PackedTreasury??0,PaidWood=original?.PaidWood??0,PaidStone=original?.PaidStone??0,
             Relocating=original!=null && original.Design==design && original.Level>=level &&
                 original.PaidWood>=original.Plan.Timber && original.PaidStone>=original.Plan.StoneCost,

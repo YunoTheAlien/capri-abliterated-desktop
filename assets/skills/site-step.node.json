@@ -1,0 +1,13 @@
+{
+  "type": "site_step",
+  "title": "Next control",
+  "group": "Apps and sites",
+  "about": "Use the next control only while the last result is visible.",
+  "ins": [],
+  "outs": [],
+  "set": [
+    { "key": "control label", "type": "text", "def": "" },
+    { "key": "new label", "type": "text", "def": "" }
+  ],
+  "uses": "site.step"
+}

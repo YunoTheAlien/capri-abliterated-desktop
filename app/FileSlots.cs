@@ -619,7 +619,7 @@ namespace DesktopNeon
                 LangCopies.Whole(file, english, "fr");
                 string french = Brain.Personality;
                 LangCopies.Code = delegate { return null; };
-                if (french.IndexOf("[fr] You are Capri", StringComparison.Ordinal) < 0 || french.IndexOf("[fr] How you talk", StringComparison.Ordinal) < 0 || french.IndexOf(part, StringComparison.Ordinal) < 0
+                if (french.IndexOf("[fr] You are " + Brain.DefaultName, StringComparison.Ordinal) < 0 || french.IndexOf("[fr] How you talk", StringComparison.Ordinal) < 0 || french.IndexOf(part, StringComparison.Ordinal) < 0
                     || french.IndexOf("How you act", StringComparison.Ordinal) >= 0 || french.IndexOf("## ", StringComparison.Ordinal) >= 0)
                     throw new Exception("One part didn't land on her French copy by its English heading: " + french);
                 checks.Add("PASS one part from a pack replaces only that part on a missing, older untouched or French file, adds to an edited one, drops a line against her safety lines and sits above them");

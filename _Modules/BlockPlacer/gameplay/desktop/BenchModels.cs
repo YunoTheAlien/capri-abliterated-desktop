@@ -41,6 +41,23 @@ sealed partial class LandView
                 case ComputerCase:b.Case();break;
                 case CustomBlock:
                     b.C("#935931",0,-8,0,22,8,22);b.C("#DFA459",0,0,-5.5,22,8,11);break;
+                case CpuCard:
+                    b.C("#166762",0,0,0,20,2,20);
+                    b.C("#B88643",0,1.4,0,16,.8,16);b.C("#CCD3D2",0,2.4,0,14,1.2,14);
+                    for(int i=-8;i<=8;i+=2)foreach(int sign in new[]{-1,1}){
+                        b.C("#F8CA66",i,1.2,sign*9,1,.4,1);b.C("#F8CA66",sign*9,1.2,i,1,.4,1);
+                    }
+                    b.C("#6D777E",-5,3.2,-5,2,.4,2);break;
+                case MemoryCard:
+                    b.C("#25695A",0,0,0,29,1.6,11);
+                    for(int i=-12;i<=12;i+=5)b.C("#202935",i,1.8,-1,4,2,6);
+                    for(int i=-13;i<=13;i+=2)if(i!=-3)b.C("#E7AD51",i,0,6,1.4,1,1.2);
+                    break;
+                case MagiDrive:
+                    b.C("#404856",0,0,0,24,6,17);b.C("#C6C2AB",0,3.6,0,23,1.2,16);
+                    b.C("#31364D",-3,4.6,0,11,1,10);b.C("#85DEF3",-3,5.5,0,6,1,6);
+                    for(int i=-4;i<=4;i+=2)b.C("#CCA254",12.5,0,i,1,2,1);
+                    break;
                 case GraphicsCard:case Motherboard:
                     b.Circuit(tile,[new(-8,-4),new(4,2),new(9,-4)]);break;
                 case SolderIron:

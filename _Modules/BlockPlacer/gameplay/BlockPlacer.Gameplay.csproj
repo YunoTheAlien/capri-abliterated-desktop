@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Commands.cs" />
+    <Compile Include="../../_Shared/src/choices/Choice.cs" Link="Choice.cs" />
     <Compile Include="../../_Shared/Residents/ResidentAssets.cs" Link="ResidentAssets.cs" />
     <Compile Include="world/*.cs" />
     <EmbeddedResource Include="world/Carvings.txt" LogicalName="Carvings.txt" />

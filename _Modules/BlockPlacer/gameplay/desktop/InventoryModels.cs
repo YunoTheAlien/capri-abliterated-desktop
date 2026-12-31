@@ -21,17 +21,29 @@ sealed partial class LandView
             Camera=new OrthographicCamera(mid+eye*10,-eye,up,Math.Max(Span(right),Span(up))*padding)};
         Light(view);view.Children.Add(new ModelVisual3D{Content=shape});return view;
     }
-    static Model3D? InventoryShape(Tile kind){
+    internal static Model3D? InventoryShape(Tile kind){
         if(!inventoryModels.TryGetValue(kind,out var model)){
             var b=new Batch();
-            if(kind is GoldRack or DiamondRack or TrainMotor or TrainTank or >=TinGrit and <=NickelGrit)b.DeviceArt(kind,0,0,0,0,true);
+            if(Valley.Wind(kind) || kind is SailFrame or SailSheet)
+                return inventoryModels[kind]=LandView.WindPart(Valley.Wind(kind)?WindRotor:kind);
+            if(kind==BevelGear){
+                var pair=new Model3DGroup{Children={driveGear.Value,drivenGear.Value}};
+                pair.Freeze();
+                return inventoryModels[kind]=pair;
+            }
+            if(kind==VerticalShaft){
+                b.Spindle();
+                return inventoryModels[kind]=b.Build().Terrain;
+            }
+            if(kind is PackedTrain or PackedCart)return inventoryModels[kind]=kind==PackedTrain?StandingStock(false,true):RailSample("cart");
+            if(Valley.BatteryCapacity(kind)>0 || UpgradeItems.IsUpgrade(kind) || kind is >=TinGrit and <=NickelGrit)b.DeviceArt(kind,0,0,0,0,true);
             else if(kind==MillFront)b.VillageArt(kind,0,0,0);
             else if(kind==MillCasting){
                 b.CastArt(MillCasting,0,0,0);
                 b.CastArt(Crucible,-5,6.45,-3);
             }
             else if(kind is Wheel3 or Wheel5 or Wheel7)b.WheelIcon(Valley.WheelRadius(kind));
-            else if(Wildlife.Crystals.ContainsKey(kind))b.SoulGem(kind);
+            else if(kind==ChargedCrystal || Wildlife.Crystals.ContainsKey(kind))b.SoulGem(kind);
             else if(!b.WorkshopItem(kind) && !b.Gathering(kind) && !b.FoodIcon(kind))return null;
             inventoryModels[kind]=model=b.Build().Terrain;
         }
@@ -41,7 +53,9 @@ sealed partial class LandView
         var model=InventoryShape(kind)??throw new ArgumentOutOfRangeException(nameof(kind),kind,"Missing inventory model");
         var eye=kind switch{
             Wheel3 or Wheel5 or Wheel7 or MillFront or CastGear=>new Vector3D(1.7,1.1,5),
-            SoulCrystal or BlueCrystal or RadiantCrystal=>new(1,.7,5),
+            BevelGear=>new(3,2.8,-4),
+            SoulBattery or RadiantBattery=>new(1.6,1.5,5),
+            SoulCrystal or BlueCrystal or RadiantCrystal or ChargedCrystal=>new(1,.7,5),
             DriveBelt or BerryTart or ApplePie or RawMeat or Roast or VegetableSoup or MeatStew or MetalPlate=>new(2,4,4),
             Stick or Fibre or Feather or AnimalBone or AnimalTooth or AnimalClaw=>new(1,1,5),
             _=>new(2,2.4,4)
@@ -78,6 +92,7 @@ sealed partial class LandView
             string baseColour=tier==0?"#417177":tier==1?"#1668B7":"#6145AC";
             string facet=tier==0?"#7AC6B8":tier==1?"#20CDFC":"#66FFEB";
             string metal=tier==0?"#96603B":tier==1?"#B1C6D9":"#E6AB41";
+            if(kind==ChargedCrystal){baseColour="#143C69";facet="#34FFCE";metal="#D68045";}
             C("#463342",0,0,0,7,9,7);C(metal,0,1,0,9,3,9);
             C("#233650",0,7,0,14,9,13);
             C(metal,0,7,0,15,2,14);C(metal,0,14,0,16,3,15);

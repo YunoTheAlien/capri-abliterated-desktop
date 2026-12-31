@@ -1,11 +1,11 @@
 // capri-mod: 1
 // id: neoni
 // name: Neoni House
-// version: 2.117.8
+// version: 2.118.3
 // author: Yuno
 // description: Her pet game grown into her home: Tamagotchi as it is, and Neoni House, her home, where she orders her groceries online, keeps a fridge, cooks, keeps hens and her books, and saves her own pocket money for things she wants.
-// permissions: pet, mood, personality, brain, system, models, lines
-// requires: api 39
+// permissions: pet, mood, personality, brain, system, models, lines, houseart, requests
+// requires: api 43
 // replaces: neoni-house, tamagotchi, neon-town
 // kind: app
 // section: fun
@@ -21,7 +21,7 @@ using DesktopNeon;
 
 // Points, prices, gifts and what she remembers of them. She keeps feeding and hunger; this asks her for both through
 // capri.Pet, and its switches are in its Toggles row.
-public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
+public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene, INeonHouseWish
 {
     // A point a minute while she runs, to 999: about 420 on a working day open, so 999 takes two or three of those.
     // As far as either pool goes: shown short past 999 (1.2k, 12k, 1.2m), the real number in the tip.
@@ -52,6 +52,9 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
     private INeonHost neonApp;
     private Color gold = Gold;
     private readonly Random chance = new Random();
+#if NEON_CHOICES
+    private readonly Random activityDraw = new Random();
+#endif
     private readonly List<INeonMenuItem> giftItems = new List<INeonMenuItem>();
     private INeonMenuItem creditsItem;
 
@@ -69,6 +72,11 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
         host.Timers.Every(1800, Remember);
         host.Personality.SenpaiChanged += SideChanged;
         host.Ui.MenuOpening += Priced;
+        neonApp.Toggles.Add("House friends", !neonApp.Store.Flag("no friends", false), delegate(bool on)
+        {
+            neonApp.Store.Set("no friends", !on);
+            if (!on) EndVisit();
+        });
         Part("Feeding", !neonApp.Store.Flag("no feeding", false), "no feeding");
         Part("Gift giving", GiftsOn, "no gifts");
         Part("Points", PointsOn, "no points");
@@ -108,6 +116,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
 
     public void Stop()
     {
+        EndVisit();
         neonApp.Mods.Received -= HearComputer;
         neonApp.Mods.Received -= HearBlocks;
         foreach (INeonTimer timer in openingApps.Values) timer.Cancel();
@@ -298,6 +307,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
         neonApp.Store.Set("alive at", DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
         TimeAtHome(DateTime.Now, HomeVisible());
         if (!neonApp.Brain.FreeOn) return;
+        VisitMinute(DateTime.UtcNow);
         EarnPocket();
         SessionTick();
         WeekGoesBy();
@@ -2565,6 +2575,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
 
     private void SideChanged()
     {
+        EndVisit();
         NotebooksCleanedUp();
         NotebookSideCheck();
         if (!notebookReading) return;
@@ -2573,16 +2584,19 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
     }
 
     // A notebook read aloud, followed until it ends, so a side change after it ends stops nothing.
-    private void NotebookReadAloud(string text)
+    private void NotebookReadAloud(string text, Func<bool> guard = null)
     {
         NotebookReadEnded();
+        if (guard != null && !guard()) return;
+        readingGuard = guard;
         notebookReading = true;
         neonApp.Voice.ReadAloud(text);
-        notebookRead = neonApp.Timers.Every(1, delegate { if (!neonApp.Voice.Reading) NotebookReadEnded(); });
+        notebookRead = neonApp.Timers.Every(0.25, delegate { if (!neonApp.Voice.Reading) NotebookReadEnded(); else if (readingGuard != null && !readingGuard()) StopPrivateReading(); });
     }
 
     private void NotebookReadEnded()
     {
+        readingGuard = null;
         notebookReading = false;
         if (notebookRead != null) notebookRead.Cancel();
         notebookRead = null;
@@ -4614,6 +4628,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
     private sealed class Project
     {
         public string File, Title, Kind, Topic, Blurb = "", State = "writing";
+        internal Func<bool> PrivateView;
         // An article's report: "checked" once matched to what she wrote, "own" when her first passage stands as it;
         // empty for one from before reports were matched.
         public string Report = "", OwnReport = "";
@@ -6395,7 +6410,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
     // a step comes back thin.
     //
     // A request from what she wanted and didn't get, by a free brain: a new one for a cause with none open, else a note on
-    // the oldest open one. Only here, never said to them, so it can't become a stream of asks. Never their words.
+    // the oldest open one. The book remains private. Only a separate category can inspire conversation.
     private void WriteDesire()
     {
         if (NotebooksHeld) return;
@@ -6416,7 +6431,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
     }
 
     // The notes for a request: the first cause with no request open for it, else the one the oldest open request is
-    // for, to add to; null with no cause.
+    // for, to add to after a rest. A new cause can be written at any time.
     private string DesireQuestion(Project desires, List<string> causes, DateTime now, out string cause)
     {
         cause = null;
@@ -6714,9 +6729,15 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
     private string DesiresWait()
     {
         if (NotebooksHeld) return "her notebooks from before haven't left her plain side yet";
-        if (DaysSinceOr("desires", 99) < 2) return "she wrote in them under two days ago";
         if (Resting("desires")) return "her last try came back unusable, so she tries again a little later";
-        if (DesireCauses().Count == 0) return "no unmet need or goal to write about";
+        List<string> causes = DesireCauses();
+        if (causes.Count == 0) return "no unmet need or goal to write about";
+        if (DaysSinceOr("desires", 99) < 2)
+        {
+            Project book = Desires();
+            if (book != null && causes.TrueForAll(cause => book.Areas.Exists(area => !RequestMet(area) && RequestCause(area) == cause)))
+                return "she wrote in them under two days ago";
+        }
         return null;
     }
 
@@ -6816,9 +6837,111 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
     // Ink & Ember > Her dreams: the same, her dreams down the left.
     private Control DreamsPage(Font font) { return NotesPage(font, true); }
 
+    // Only the live cause crosses the boundary. Never read a notebook into Banter.
+    public HouseWish WishNow
+    {
+        get
+        {
+            if (!neonApp.Brain.FreeOn || NotebooksHeld) return HouseWish.None;
+            List<string> causes = DesireCauses();
+            if (causes.Contains("alone:them") || causes.Contains("need:social")) return HouseWish.Company;
+            if (causes.Exists(one => one.StartsWith("learn:", StringComparison.Ordinal))) return HouseWish.Feedback;
+            if (causes.Contains(IncomeGoal)) return HouseWish.Studio;
+            return Drive("Art") > 0.5 && herSpot == "craft room" ? HouseWish.Inspiration : HouseWish.None;
+        }
+    }
+
+    private static readonly string[] RequestTitles = { "", "Company", "Real-world inspiration", "Feedback on my work", "A creative project" };
+
+    private string RequestText(HouseWish wish, DateTime day)
+    {
+        string subject = RequestTitles[(int)wish];
+        var replies = neonApp as INeonRequestReplies;
+        HouseReply status = replies == null ? HouseReply.Unknown : replies.ReplyTo(wish, day);
+        var activities = neonApp as INeonRequestActivities;
+        bool started = activities != null && activities.ActivityStarted(wish, day);
+        var review = neonApp as INeonRequestCorrection;
+        bool unlinked = review != null && review.ActivityUnlinked(wish, day);
+        string detail = unlinked ? "That activity was separate from my request. I've left the request open." :
+            started ? "They invited me to join in. We started an activity. I don't know if that was enough." :
+            status == HouseReply.Noted ? "I wrote this down privately." :
+            status == HouseReply.Open ? "They were open to it. I don't know if it happened." :
+            status == HouseReply.Later ? "They wanted to leave this for later." :
+            status == HouseReply.Declined ? "They declined. I'll leave this alone." :
+            status == HouseReply.Asked ? "I asked. The outcome is unknown." : "Only the subject and date were saved.";
+        return "Private request recorded on " + day.ToString("d MMMM yyyy", CultureInfo.InvariantCulture) +
+            ". " + subject + ". " + detail;
+    }
+
+    // Project a private, host-owned index into this reading copy only. The
+    // part number binds each card to the source, even in a filtered list.
+    private Project RequestView(Project book, DateTime[] days, Dictionary<int, HouseWish> recorded)
+    {
+        string[] titles = RequestTitles;
+        for (int i = 1; i < days.Length && i < titles.Length; i++)
+        {
+            if (days[i] == DateTime.MinValue) continue;
+            if (book == null) book = new Project { Title = "Her desires", Kind = "desires", Topic = "requests" };
+            string title = "Request - " + titles[i] + " - " + days[i].ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+            if (book.Parts.Contains(title)) continue;
+            book.WrittenIn.Add(book.Parts.Count);
+            book.Parts.Add(title);
+            book.Areas.Add(DesireArea(title));
+            recorded.Add(book.Parts.Count - 1, (HouseWish)i);
+            book.Written.Add(RequestText((HouseWish)i, days[i]));
+        }
+        return book;
+    }
+
+    // Keep a displayed summary and its read-aloud bound to the original
+    // private session even if the page stays open during a change of model.
+    private Control WatchRequestPage(Control page, Func<bool> allowed)
+    {
+        if (allowed == null) return page;
+        INeonTimer timer = null;
+        timer = neonApp.Timers.Every(0.25, delegate
+        {
+            if (page.IsDisposed || !allowed())
+            {
+                timer.Cancel();
+                if (!page.IsDisposed)
+                {
+                    page.Hide();
+                    if (page == notebookUp) neonApp.Mainframe.ClosePage();
+                }
+                if (readingGuard == allowed && !allowed()) StopPrivateReading();
+            }
+        });
+        return page;
+    }
+
+    private Func<bool> readingGuard;
+    private void StopPrivateReading()
+    {
+        NotebookReadEnded();
+        neonApp.Voice.StopReading();
+    }
+
     private Control NotesPage(Font font, bool dreams)
     {
         Project book = dreams ? Dreams() : Desires();
+        int original = book == null ? 0 : book.Parts.Count;
+        INeonRequestBook index = neonApp as INeonRequestBook;
+        var review = neonApp as INeonRequestCorrection;
+        var requested = new Dictionary<int, HouseWish>();
+        DateTime[] days = null;
+        Control correction = null;
+        Func<bool> guard = null;
+        if (!dreams && !NotebooksHeld && index != null)
+        {
+            guard = index.RequestGuard();
+            if (guard != null && guard())
+            {
+                days = index.RequestDays;
+                book = RequestView(book, days, requested);
+            }
+            if (book == null || book.Parts.Count == original) guard = null;
+        }
         string title = dreams ? "Ink & Ember > Her dreams" : "Ink & Ember > Her desires";
         List<int> asks = new List<int>();
         if (book != null) for (int i = book.Parts.Count - 1; i >= 0; i--) asks.Add(i);
@@ -6829,11 +6952,36 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
             for (int i = 0; i < book.Written.Count; i++) if (book.WrittenIn[i] == part) said.Add(book.Written[i]);
             return string.Join("\n\n", said.ToArray());
         };
-        return ShelfPage(font, dreams ? "Search her dreams" : "Search her desires", asks.Count, at => book.Parts[asks[at]], at => null, at => null,
+        Control page = ShelfPage(font, dreams ? "Search her dreams" : "Search her desires", asks.Count, at => book.Parts[asks[at]], at => null, at => null,
             delegate(ShelfCard card, int at)
             {
+                if (correction != null) { correction.Dispose(); correction = null; }
+                card.Circles.Clear();
                 card.Title = book.Parts[asks[at]];
-                string words = notes(asks[at]);
+                int source = asks[at];
+                string words = notes(source);
+                HouseWish wish;
+                if (guard != null && guard() && review != null && requested.TryGetValue(source, out wish))
+                {
+                    DateTime day = days[(int)wish];
+                    correction = review.ActivityKey(wish, day, delegate
+                    {
+                        guard = index.RequestGuard();
+                        if (guard == null || !guard()) return;
+                        words = RequestText(wish, day);
+                        book.Written[book.WrittenIn.IndexOf(source)] = words;
+                        card.Invalidate();
+                    });
+                    if (correction != null)
+                    {
+                        // A row selected after zoom uses the already scaled shelf button.
+                        Control open = card.OpenKey;
+                        correction.Font = open.Font;
+                        correction.Bounds = new Rectangle(open.Left - (int)Math.Round(160 * card.S), open.Top,
+                            (int)Math.Round(150 * card.S), open.Height);
+                        card.Parent.Controls.Add(correction);
+                    }
+                }
                 card.Body = delegate(Graphics g, RectangleF area)
                 {
                     float y = area.Top;
@@ -6848,6 +6996,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
                         y += 6;
                     }
                 };
+                if (asks[at] >= original) { card.Foot = "REQUEST"; return; }
                 int part = asks[at], noted = 0;
                 for (int i = 0; i < book.WrittenIn.Count; i++) if (book.WrittenIn[i] == part) noted++;
                 card.Foot = noted + (noted == 1 ? " PART   " : " PARTS   ") + SessionWords() + "   " + neonApp.Pet.Stat("energy") + "% ENERGY";
@@ -6858,8 +7007,18 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
                     new FootMark { Share = next, Colour = Yellow, Words = About(next) + " PART COMPLETION" },
                 };
             },
-            "Open book", delegate(int at) { Project one = NotebookBook((dreams ? Dreams() : Desires()) ?? book, book.Parts[asks[at]]); Open(title, delegate { return PieceBook(font, new List<Project> { one }, 0, title); }); },
+            "Open book", delegate(int at)
+            {
+                if (guard != null && !guard()) return;
+                bool recorded = asks[at] >= original;
+                Project one = NotebookBook(recorded ? book : ((dreams ? Dreams() : Desires()) ?? book), book.Parts[asks[at]]);
+                if (recorded) one.PrivateView = guard;
+                Open(title, delegate { return WatchRequestPage(PieceBook(font, new List<Project> { one }, 0, title), one.PrivateView); });
+            },
             -1, null, null, at => met(at) ? "MET" : null);
+        // Only this shelf follows its own correction. Opened books keep the
+        // immutable guard for the exact words they can display or read aloud.
+        return WatchRequestPage(page, guard == null ? null : (Func<bool>)(() => guard()));
     }
 
     // ---------- Her drawing practice: a course's order, drawn by her own hand as she learns ----------
@@ -8324,7 +8483,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
         page.Controls.Add(book);
         System.Text.StringBuilder aloud = new System.Text.StringBuilder(one.Title + ". ");
         foreach (KeyValuePair<char, string> part in book.Flow) if (part.Key != 'i') aloud.Append(part.Value).Append(part.Key == 'h' ? ". " : " ");
-        Control listen = neonApp.Ui.Button("Read aloud", delegate { if (Notebook(one)) NotebookReadAloud(aloud.ToString()); else neonApp.Voice.ReadAloud(aloud.ToString()); });
+        Control listen = neonApp.Ui.Button("Read aloud", delegate { if (Notebook(one)) NotebookReadAloud(aloud.ToString(), one.PrivateView); else neonApp.Voice.ReadAloud(aloud.ToString()); });
         listen.Bounds = new Rectangle(634 - 100 - 8 - 110, 0, 110, 22);
         page.Controls.Add(listen);
         BackKey(page, delegate
@@ -9141,6 +9300,172 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
 
     private Point herTarget = Spots["living room"];
 
+    // The visitor is a House identity, independent of the borrowed picture. Each
+    // side remembers its own meetings. No time credit between runs or during sleep.
+    private sealed class Friend
+    {
+        internal string Id, Look;
+        internal int Days, LastDay;
+        internal bool Resident;
+        internal int Interest { get { return Convert.ToInt32(Id.Substring(0, 2), 16) % 3; } }
+        internal string Hobby { get { return new[] { "bookshelf", "craft room", "garden" }[Interest]; } }
+        internal string Name { get { return new[] { "Rowan", "Mika", "Fern", "Aria", "Pip", "Jun" }[Convert.ToInt32(Id.Substring(2, 2), 16) % 6]; } }
+        internal string Save()
+        {
+            return string.Join("|", new[] { Id, Look, Days.ToString(CultureInfo.InvariantCulture),
+                LastDay.ToString(CultureInfo.InvariantCulture), Resident ? "1" : "0" });
+        }
+        internal static Friend Read(string value)
+        {
+            string[] fields = value.Split('|');
+            Friend f = new Friend();
+            if (fields.Length != 5 || !Regex.IsMatch(fields[0], @"\A[a-f0-9]{32}\z") ||
+                !Regex.IsMatch(fields[1], @"\A[A-Za-z0-9_-]{1,80}\z") ||
+                !int.TryParse(fields[2], out f.Days) || !int.TryParse(fields[3], out f.LastDay) ||
+                f.Days < 0 || f.LastDay < f.Days || (fields[4] != "0" && fields[4] != "1") ||
+                (fields[4] == "1" && f.Days < 3)) return null;
+            f.Id = fields[0]; f.Look = fields[1]; f.Resident = fields[4] == "1";
+            return f;
+        }
+    }
+
+    private Friend friend;
+    private Bitmap guest;
+    private Point guestAt;
+    private List<Point> guestRoute = new List<Point>();
+    private int guestFacing, guestStep, guestVersion, sharedMinutes;
+    private DateTime visitUntil, lastVisitTick, guestMoved, sharingUntil;
+    private string friendKey;
+    private void EndVisit()
+    {
+        if (guest != null) guest.Dispose();
+        guest = null; friend = null; guestRoute.Clear();
+        sharedMinutes = 0; sharingUntil = lastVisitTick = guestMoved = DateTime.MinValue;
+        guestVersion++;
+    }
+
+    private bool Join(double pull)
+    {
+        return Pick(new Dictionary<string, double> { { "company", pull }, { "own time", 1 } }, null) == "company";
+    }
+
+    private void VisitMinute(DateTime now)
+    {
+        if (neonApp.Store.Flag("no friends", false)) return;
+        INeonHouseArt art = neonApp as INeonHouseArt;
+        if (art == null) return;
+        string key = SenpaiSide ? "friend b" : "friend a";
+        DateTime local = now.ToLocalTime();
+        int day = DayNumber(local);
+        string doing = neonApp.Store.Get("picked", "nothing");
+        bool shareable = now >= BusyUntil || doing == "nothing" || doing == "music" ||
+            doing == "garden" || doing == "game" || doing == "water" || doing == "pick";
+        bool rested = neonApp.Pet.Stat("energy") > 25 && neonApp.Pet.Stat("fullness") > 25 &&
+            herSpot != "bed" && herSpot != "shower" && shareable;
+        double pull = 0.3 + Math.Max(0, (70 - neonApp.Pet.Stat("social")) / 30.0);
+        if (friend != null && (friendKey != key || !friend.Resident && now >= visitUntil)) EndVisit();
+        if (friend == null)
+        {
+            string kept = neonApp.Store.Get(key, "");
+            Friend next = Friend.Read(kept);
+            if (kept.Length != 0 && next == null) return;
+            if (next == null || !next.Resident)
+            {
+                if (!rested || neonApp.Store.Get(key + " visit", "") == Day(local) ||
+                    !Join((pull + (next == null ? 0 : 0.4)) / 12)) return;
+            }
+            if (next == null)
+            {
+                string[] looks = art.GuestLooks;
+                if (looks.Length == 0) return;
+                next = new Friend { Id = Guid.NewGuid().ToString("N"), Look = looks[chance.Next(looks.Length)] };
+            }
+            Bitmap picture = art.GuestSheet(next.Look);
+            if (picture == null) return;
+            if (!SheetFits(picture)) { picture.Dispose(); return; }
+            friend = next; guest = picture; friendKey = key;
+            guestAt = NearestFloor(Spots[friend.Resident ? friend.Hobby : "porch"]);
+            guestMoved = now;
+            visitUntil = now.AddMinutes(25);
+            if (kept.Length == 0) neonApp.Store.Set(key, friend.Save());
+            if (!friend.Resident) neonApp.Store.Set(key + " visit", Day(local));
+            guestVersion++;
+        }
+        else if (Array.IndexOf(art.GuestLooks, friend.Look) < 0) { EndVisit(); return; }
+
+        MoveGuest(now);
+        // Both must choose company. A visit or a visible window alone earns nothing.
+        if (!rested || (now - lastVisitTick).TotalSeconds > 90) sharingUntil = DateTime.MinValue;
+        if (rested && now >= sharingUntil && Join(pull + (herSpot == friend.Hobby ? 1 : 0)) &&
+            Join(1 + Math.Min(4, friend.Days) * 0.4)) sharingUntil = now.AddMinutes(6);
+        bool together = now < sharingUntil;
+        Point here = HomeVisible() ? herAt : herTarget;
+        bool near = Math.Abs(here.X - guestAt.X) <= 100 && Math.Abs(here.Y - guestAt.Y) <= 80 && CanWalkTo(guestAt, here);
+        Meet(day, now, together && near);
+        if (guestRoute.Count == 0 || together)
+        {
+            Point to = together ? new Point(here.X + (guestAt.X < here.X ? -70 : 70), here.Y) : Spots[friend.Hobby];
+            to = NearestFloor(to);
+            if (to != guestAt) guestRoute = FloorRoute(guestAt, to);
+            else guestRoute.Clear();
+        }
+    }
+
+    private void Meet(int day, DateTime now, bool shared)
+    {
+        double gap = (now - lastVisitTick).TotalSeconds;
+        if (gap < 45 || gap > 90) sharedMinutes = 0;
+        else if (shared) sharedMinutes++;
+        if (!shared) sharedMinutes = 0;
+        lastVisitTick = now;
+        if (sharedMinutes < 3 || day <= friend.LastDay) return;
+        sharedMinutes = 0;
+        friend.LastDay = day;
+        friend.Days++;
+        if (!friend.Resident && friend.Days >= 3 && Join(friend.Days) && Join(friend.Days)) friend.Resident = true;
+        neonApp.Store.Set(friendKey, friend.Save());
+        guestVersion++;
+    }
+
+    private void MoveGuest(DateTime now)
+    {
+        if (guest == null) return;
+        int steps = (int)Math.Min(360, (now - guestMoved).TotalMilliseconds / 200);
+        if (steps <= 0) return;
+        guestMoved = now;
+        while (steps-- > 0 && guestRoute.Count > 0)
+        {
+            Point to = guestRoute[0];
+            guestFacing = Facing(to.X - guestAt.X, to.Y - guestAt.Y);
+            guestAt = NextFootstep(guestAt, to);
+            if (guestAt == to) guestRoute.RemoveAt(0);
+            guestStep++; guestVersion++;
+        }
+    }
+
+    private void DrawGuest(Graphics g)
+    {
+        if (guest == null) return;
+        Rectangle box = new Rectangle(guestAt.X - HerDrawn / 2, guestAt.Y - HerDrawn * 88 / 100, HerDrawn, HerDrawn);
+        int across = SheetColumns(guest), cell = guest.Width / across;
+        int frame = guestRoute.Count == 0 ? 0 : guestStep % across;
+        var saved = g.Save();
+        foreach (int[] one in Occluders)
+        {
+            if (guestAt.Y >= one[0]) continue;
+            List<Point> points = new List<Point>();
+            for (int i = 1; i + 1 < one.Length; i += 2) points.Add(new Point(one[i], one[i + 1]));
+            using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+            {
+                path.AddPolygon(points.ToArray());
+                g.SetClip(path, System.Drawing.Drawing2D.CombineMode.Exclude);
+            }
+        }
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        g.DrawImage(guest, box, new Rectangle(frame * cell, guestFacing * cell, cell, cell), GraphicsUnit.Pixel);
+        g.Restore(saved);
+    }
+
     // How far she potters about each spot while she's there: around a room, a step or two at a desk or bed.
     private static readonly Dictionary<string, Size> Potter = new Dictionary<string, Size>
     {
@@ -9475,6 +9800,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
             // Her bought things stay off the plan until they have real art; DrawThings and its spots are where that art goes.
             if (ParcelHere) DrawParcel(g);
             if (art) DrawFlock(g, false, Hens().Count);
+            if (art) DrawGuest(g);
         }
         // What stands in front of her, as it is before she is drawn: each part of it near her, kept to lay again.
         Rectangle her = HerBox;
@@ -9537,8 +9863,19 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
             ticks++;
             bool moved = Step();
             Walk();
-            // Only when she or a hen moved; an opaque picture, so its parent isn't repainted under it.
-            string now = herAt.X + "," + herAt.Y + "," + herFacing + "," + (route.Count > 0 ? herStep % 4 : 0) + "," + (Dancing ? ticks % 4 : -1);
+            if (box is PlanView && ((PlanView)box).Home == this)
+            {
+                MoveGuest(DateTime.UtcNow);
+                string description = friend == null ? "" : friend.Name + (friend.Resident ? ", resident" : ", visiting") +
+                    ". Favourite place: " + friend.Hobby + ". Days together: " + friend.Days;
+                if (box.AccessibleDescription != description)
+                {
+                    box.AccessibleDescription = description;
+                    tips.SetToolTip(box, description);
+                }
+            }
+            // Only when she, a visitor or a hen moved; an opaque picture, so its parent isn't repainted under it.
+            string now = guestVersion + "," + herAt.X + "," + herAt.Y + "," + herFacing + "," + (route.Count > 0 ? herStep % 4 : 0) + "," + (Dancing ? ticks % 4 : -1);
             if (!moved && now == shownState) return;
             shownState = now;
             Image was = box.Image;
@@ -9944,6 +10281,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
         internal string Dates = "";
         // Its key's word for this card, when not the page's.
         internal string Key;
+        internal Control OpenKey;
         internal Action<Graphics, RectangleF> Body;
         internal List<FootMark> Circles = new List<FootMark>();
 
@@ -10015,6 +10353,7 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
         field.Bounds = new Rectangle(0, 0, 146, 22);
         key = neonApp.Ui.Button(card.Key ?? keyWord, delegate { if (card.Picked >= 0) pressed(card.Picked); });
         key.Bounds = new Rectangle(508, 438, 126, 26);
+        card.OpenKey = key;
         foreach (Control part in new[] { field, list, card, key }) page.Controls.Add(part);
         if (tabWord != null)
         {
@@ -12063,8 +12402,32 @@ public class Neoni : INeonMod, INeonPet, INeonPetDishes, INeonPetScene
     }
 
     // One of the weighed choices, by weight; only among those named when given, or null when none of them is there.
+#if NEON_CHOICES
+    // The House has already weighed today's needs, wants, interests and unfinished tasks.
+    // Send only relative weights. Never send names, notes, topics or notebook contents.
+    private static string OptionalActivity(Dictionary<string, double> weights, string[] among, int draw)
+    {
+        List<string> names = new List<string>();
+        double peak = 0;
+        foreach (KeyValuePair<string, double> one in weights)
+        {
+            if (!(one.Value > 0) || double.IsInfinity(one.Value) || among != null && Array.IndexOf(among, one.Key) < 0) continue;
+            names.Add(one.Key);
+            peak = Math.Max(peak, one.Value);
+        }
+        if (names.Count == 0 || names.Count > 128) return null;
+        int[] chances = names.ConvertAll(name => Math.Max(1, (int)Math.Round(weights[name] / peak * 10000))).ToArray();
+        int chosen = DesktopNeon.NeonChoices.Pick(chances, draw);
+        return chosen < 0 ? null : names[chosen];
+    }
+#endif
+
     private string Pick(Dictionary<string, double> weights, string[] among)
     {
+#if NEON_CHOICES
+        string optional = OptionalActivity(weights, among, activityDraw.Next());
+        if (optional != null) return optional;
+#endif
         double total = 0;
         foreach (KeyValuePair<string, double> one in weights) if (among == null || Array.IndexOf(among, one.Key) >= 0) total += one.Value;
         if (total <= 0) return null;

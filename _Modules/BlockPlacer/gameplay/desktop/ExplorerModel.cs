@@ -155,7 +155,7 @@ internal static partial class ExplorerModel
         material.Freeze();
         var result=new Dictionary<string,GeometryModel3D>();
         foreach(var (id,geometry) in geometries){
-            var model=new GeometryModel3D(geometry,material);
+            var model=new GeometryModel3D(LandView.JoinedModel(geometry,ends?.GetValueOrDefault(id)),material);
             model.Freeze();
             result.Add(id,model);
         }

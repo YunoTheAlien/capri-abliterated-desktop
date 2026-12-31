@@ -1,7 +1,7 @@
 // capri-mod: 1
 // id: dragon-story
 // name: DragonStory (beta)
-// version: 0.2.4
+// version: 0.2.6
 // author: Yuno
 // description: A tabletop campaign she runs as your game master, compatible with fifth edition. The free rules are her base set; books you own are read on this PC only.
 // permissions: brain, books, web
@@ -341,8 +341,25 @@ public class DragonStory : INeonMod
         internal string Goal = "", Lead = "";
         internal readonly List<string> Retired = new List<string>();
         internal int GoalStart;
+        internal bool SetbackPending;
         internal readonly List<string> Facts = new List<string>();
-        internal readonly List<string> Checks = new List<string>();
+        internal sealed class PracticeCheck
+        {
+            internal string Value, Scope;
+            internal bool LocalOnly;
+        }
+        internal readonly List<PracticeCheck> Checks = new List<PracticeCheck>();
+        // Keep totals across missions. Suggestions use only the current
+        // objective and mode. A new initiative starts a new encounter.
+        private const string Exploration = "current", Encounter = "encounter";
+        private string CheckScope { get { return Order.Count == 0 ? Exploration : Encounter; } }
+
+        internal void BeginEncounter()
+        {
+            SetbackPending = false;
+            for (int i = 0; i < Checks.Count; i++)
+                if (Checks[i].Scope == Encounter) Checks[i].Scope = null;
+        }
         public List<Creature> Party = new List<Creature>();
         public List<Creature> Foes = new List<Creature>();
         public List<string> Order = new List<string>();
@@ -367,9 +384,11 @@ public class DragonStory : INeonMod
 
         internal bool IsLocal(string value) { return Local.Contains(Flat(value)); }
 
+        internal bool HasPrivateContext { get { return Local.Count != 0 || Checks.Exists(check => check.LocalOnly); } }
+
         internal Game FreeView()
         {
-            if (Local.Count == 0) return this;
+            if (!HasPrivateContext) return this;
             Game view = new Game { Party = Party, Area = Area, Round = Round, Mover = Mover, Feet = Feet, Used = Used };
             if (!IsLocal(Scene)) view.Scene = Scene;
             if (!IsLocal(Goal)) view.Goal = Goal;
@@ -377,7 +396,16 @@ public class DragonStory : INeonMod
             if (!IsLocal(Story)) view.Story = Story;
             view.Foes.AddRange(Foes.FindAll(one => !IsLocal(one.Name)));
             view.Order.AddRange(Order.FindAll(one => !IsLocal(one)));
-            view.Checks.AddRange(Checks);
+            foreach (PracticeCheck check in Checks)
+                if (!check.LocalOnly && !IsLocal(check.Value))
+                    view.RecordCheck(check.Value, view.Goal == Goal && view.CheckScope == CheckScope ? check.Scope : null, false);
+            // A filtered view may still contain the latest public roll.
+            // Never promote an older failure when the last row is private.
+            if (SetbackPending && Order.Count == 0 && view.Goal == Goal && Checks.Count > 0)
+            {
+                PracticeCheck latest = Checks[Checks.Count - 1];
+                view.SetbackPending = !latest.LocalOnly && !IsLocal(latest.Value);
+            }
             view.Facts.AddRange(Facts.FindAll(one => !IsLocal(one)));
             view.Choices.AddRange(Choices.FindAll(one => !IsLocal(one)));
             view.Rolls.AddRange(Rolls.FindAll(one => !IsLocal(one)));
@@ -408,6 +436,9 @@ public class DragonStory : INeonMod
         {
             goal = Short(goal, 160);
             if (goal == Goal) return;
+            SetbackPending = false;
+            if (GoalKey(goal) != GoalKey(Goal))
+                for (int i = 0; i < Checks.Count; i++) Checks[i].Scope = null;
             if (Goal.Length > 0) Retire(Goal);
             Goal = goal;
             Lead = "";
@@ -431,11 +462,30 @@ public class DragonStory : INeonMod
         }
 
         // Only a party check the rules actually rolled can teach a preference for future options.
-        internal void Learn(string name, string skill, bool passed)
+        internal void Learn(string name, string skill, bool passed, bool local = false)
         {
             string key = name + " / " + skill;
-            Checks.Add((passed ? "+" : "-") + key);
+            SetbackPending = !passed && Order.Count == 0;
+            RecordCheck((passed ? "+" : "-") + key, CheckScope, local);
+        }
+
+        private void RecordCheck(string check, string scope, bool local)
+        {
+            Checks.Add(new PracticeCheck { Value = check, Scope = scope, LocalOnly = local });
             if (Checks.Count > 24) Checks.RemoveAt(0);
+        }
+
+        private int LastCheck(string key, int before)
+        {
+            for (int i = before - 1; i >= 0; i--)
+                if (Checks[i].Scope == CheckScope && Checks[i].Value.Substring(1) == key) return i;
+            return -1;
+        }
+
+        private bool RepeatedMiss(int index)
+        {
+            int prior = LastCheck(Checks[index].Value.Substring(1), index);
+            return prior >= 0 && Checks[prior].Value[0] == '-';
         }
 
         internal string Practice()
@@ -443,22 +493,57 @@ public class DragonStory : INeonMod
             List<string> seen = new List<string>(), hints = new List<string>();
             for (int i = Checks.Count - 1; i >= 0 && hints.Count < 3; i--)
             {
-                string key = Checks[i].Substring(1);
+                if (Checks[i].Scope != CheckScope) continue;
+                string key = Checks[i].Value.Substring(1);
                 if (seen.Contains(key)) continue;
                 seen.Add(key);
-                int wins = Checks.FindAll(one => one == "+" + key).Count;
-                int losses = Checks.FindAll(one => one == "-" + key).Count;
+                int wins = Checks.FindAll(one => one.Value == "+" + key).Count;
+                int losses = Checks.FindAll(one => one.Value == "-" + key).Count;
                 string hint = "leave room to use this approach again";
-                if (Checks[i][0] == '-')
+                if (Checks[i].Value[0] == '-')
                 {
-                    int before = i == 0 ? -1 : Checks.FindLastIndex(i - 1, one => one == "+" + key || one == "-" + key);
-                    hint = before >= 0 && Checks[before][0] == '-' ? "suggest a different route before another attempt"
+                    hint = RepeatedMiss(i) ? "suggest a different route before another attempt"
                         : "offer an alternative or a way to prepare";
                 }
-                hints.Add(key + " (" + wins + " passed, " + losses + " failed): " + hint);
+                hints.Add(key + " (campaign total " + wins + " passed, " + losses + " failed): " + hint);
             }
             return string.Join(". ", hints.ToArray());
         }
+
+#if NEON_CHOICES
+        // Only colour the GM's optional suggestion after a setback. No campaign text goes to
+        // the chooser and the independent draw is stable across reloading the same turn.
+        internal string Setback()
+        {
+            if (!SetbackPending || Order.Count != 0 || Checks.Count == 0 || Checks[Checks.Count - 1].Value[0] != '-' || GoalStart >= Turns.Count) return "";
+            int last = Checks.Count - 1;
+            if (Checks[last].Scope != Exploration) return "";
+            bool repeated = RepeatedMiss(last);
+            string failed = Checks[last].Value.Substring(1);
+            int split = failed.LastIndexOf(" / ", StringComparison.Ordinal);
+            if (split <= 0) return "";
+            string actor = failed.Substring(0, split), suffix = failed.Substring(split);
+            int best = -1;
+            bool available = false;
+            string help = "invite a different party member to help";
+            foreach (Creature ally in Party)
+            {
+                if (!Up(ally) || string.IsNullOrWhiteSpace(ally.Name) || IsLocal(ally.Name) ||
+                    string.Equals(actor, ally.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                int prior = LastCheck(ally.Name + suffix, last);
+                if (prior >= 0 && Checks[prior].Value[0] == '-') continue;
+                available = true;
+                if (prior <= best) continue;
+                best = prior;
+                help = "ask whether " + Short(ally.Name, 60) + " can help after passing the same kind of check on this mission";
+            }
+            int draw = new Random(unchecked(Turns.Count * 397 ^ Checks.Count * 7919 ^ GoalStart)).Next();
+            int index = NeonChoices.Pick(new[] { repeated ? 0 : 3, Lead.Length > 0 ? 4 : 0,
+                best >= 0 ? 8 : available ? 3 : 0, 2 }, draw);
+            string[] ideas = { "prepare before trying again", "pursue the open lead another way", help, "look for a different way around the obstacle" };
+            return index < 0 ? "" : "\nIf still relevant to the goal, offer a chance to " + ideas[index] + ". Leave it to the player. Do not resolve it.";
+        }
+#endif
 
         // Kept as lines of tab-separated words: a scene, a round, an order, the log and turns, and each creature.
         internal static Game Load(string file)
@@ -481,9 +566,11 @@ public class DragonStory : INeonMod
                         case "goal-start": int.TryParse(cells[1], out read.GoalStart); break;
                         case "lead": read.Lead = Short(cells[1], 160); break;
                         case "fact": read.Remember(cells[1]); break;
-                        case "practice":
+                        case "practice": case "private-practice":
                             if (cells[1].Length > 1 && "+-".Contains(cells[1][0].ToString()) && read.Checks.Count < 24)
-                                read.Checks.Add(Short(cells[1], 120));
+                                read.RecordCheck(Short(cells[1], 120), cells.Length == 3 &&
+                                    (cells[2] == Exploration || cells[2] == Encounter) ? cells[2] : null,
+                                    cells[0] == "private-practice" || cells.Length >= 3 && cells[2] == "local");
                             break;
                         case "round": int.TryParse(cells[1], out read.Round); break;
                         case "movement":
@@ -572,7 +659,10 @@ public class DragonStory : INeonMod
             if (GoalStart > 0) lines.Add("goal-start\t" + GoalStart);
             if (Lead.Length > 0) lines.Add("lead\t" + Flat(Lead));
             foreach (string fact in Facts) lines.Add("fact\t" + Flat(fact));
-            foreach (string check in Checks) lines.Add("practice\t" + Flat(check));
+            // Older readers skip private rows instead of treating them as public practice.
+            foreach (PracticeCheck check in Checks)
+                lines.Add((check.LocalOnly || IsLocal(check.Value) ? "private-practice\t" : "practice\t") +
+                    Flat(check.Value) + (check.Scope == null ? "" : "\t" + check.Scope));
             foreach (string one in Log) lines.Add("log\t" + Flat(one));
             foreach (string one in Turns) lines.Add("turn\t" + Flat(one));
             foreach (Creature one in Party) lines.Add("party\t" + one.Write());
@@ -2035,7 +2125,11 @@ public class DragonStory : INeonMod
             if (map.Events.Count > 0) text.Append("\nLatest map events: " + Short(string.Join(" / ", map.Events.ToArray()), 440));
             if (game.Strikes.Count > 0) text.Append("\nRecent map attacks (already resolved): " + Short(string.Join(" / ", game.Strikes.ToArray()), 500));
         }
-        if (game.Checks.Count > 0) text.Append("\nOptions from past checks: " + game.Practice());
+        string practice = game.Practice();
+        if (practice.Length > 0) text.Append("\nOptions from past checks: " + practice);
+#if NEON_CHOICES
+        if (!freshGoal) text.Append(game.Setback());
+#endif
         int count = game.Turns.Count, recent = Math.Max(game.GoalStart, count - 6);
         string recall = Recall(game, action, recent);
         if (game.Facts.Count > 0) text.Append("\nStory so far: " + Milestones(game, action));
@@ -2351,7 +2445,7 @@ public class DragonStory : INeonMod
                 StartCombat();
                 if (line.Equals("INITIATIVE", StringComparison.OrdinalIgnoreCase)) continue;
             }
-            string result = Request(line);
+            string result = RequestFor(line, local);
             if (result == null) story.Add(line);
             else if (result.Length > 0) { results.Add(result); game.Note(result); }
         }
@@ -2476,6 +2570,7 @@ public class DragonStory : INeonMod
             if (results.Count > 0)
                 follow = Data("campaign", Context(local ? game : game.FreeView(), action), 4900) + player + Data("setup", said, 600) + Data("results", rolled, 1250);
             game.Story = said;
+            game.SetbackPending = false;
             game.Turns.Add("Player: " + Short(action, 600));
             game.Turns.Add("");
             while (game.Turns.Count > 200)
@@ -2521,11 +2616,12 @@ public class DragonStory : INeonMod
                 answered(null, false);
                 return;
             }
-            string safe = game.Local.Count == 0 ? question : Question(game.FreeView(), action, player, reminder);
+            Game permitted = game.FreeView();
+            string safe = ReferenceEquals(permitted, game) ? question : Question(permitted, action, player, reminder);
             sent = References(free, Math.Min(6000, 7900 - safe.Length)) + safe;
             neonApp.Brain.AskFree(master, sent, answer => answered(answer, false));
         };
-        if (own.Length == 0 && game.Local.Count == 0) freeTurn();
+        if (own.Length == 0 && !game.HasPrivateContext) freeTurn();
         else
         {
             sent = References(free, space / 2) + own + question;
@@ -2582,7 +2678,9 @@ public class DragonStory : INeonMod
 
     // One of her lines that asks the game for something, made and said as its result; empty for one with nothing to
     // say (a new scene), null for a line of story.
-    internal string Request(string line)
+    internal string Request(string line) { return RequestFor(line, false); }
+
+    private string RequestFor(string line, bool local)
     {
         Match asked = RequestLine.Match(line ?? "");
         if (!asked.Success) return null;
@@ -2606,9 +2704,9 @@ public class DragonStory : INeonMod
                 if (kind == "CHECK" && who.Character && dc > 0)
                 {
                     int ability = AbilityIndex(skill);
-                    if (ability >= 0) game.Learn(who.Name, Abilities[ability], passed);
+                    if (ability >= 0) game.Learn(who.Name, Abilities[ability], passed, local);
                     else if (SkillAbility.ContainsKey(skill))
-                        game.Learn(who.Name, new List<string>(SkillAbility.Keys).Find(one => string.Equals(one, skill, StringComparison.OrdinalIgnoreCase)), passed);
+                        game.Learn(who.Name, new List<string>(SkillAbility.Keys).Find(one => string.Equals(one, skill, StringComparison.OrdinalIgnoreCase)), passed, local);
                 }
                 return result;
             }
@@ -2684,6 +2782,7 @@ public class DragonStory : INeonMod
                 if (game.Mover.Length > 0) return "Initiative round " + game.Round + " continues. Order: " + string.Join(", ", game.Order.ToArray()) + ".";
                 List<Creature> all = new List<Creature>(game.Party);
                 all.AddRange(game.Foes);
+                game.BeginEncounter();
                 game.Order = Initiative(all, dice, said);
                 game.Round = 1;
                 return "Initiative: " + string.Join(", ", said.ToArray()) + ". Order: " + string.Join(", ", game.Order.ToArray()) + ".";

@@ -71,6 +71,38 @@ namespace DesktopNeon
             return null;
         }
 
+        // Only the active job calls this. Plain is also used by idle voice and listening
+        // commands, where mentioning another screen should never act as a stop.
+        internal static bool WrongWindow(string said)
+        {
+            if (string.IsNullOrWhiteSpace(said) || said.Length > 240 ||
+                !Regex.IsMatch(said, @"\b(screen|monitor|display|window|app|application)\b", RegexOptions.IgnoreCase)) return false;
+            string text = Hands.Asked(Hands.WithoutName(said)).ToLowerInvariant();
+            // A correction can name the previous model or lose its punctuation in speech.
+            text = Regex.Replace(text, @"^\p{L}{2,24},\s+(?=you(?:'re|re| are) )", "");
+            text = Regex.Replace(text, @"[\s,.:;!-]+", " ").Trim();
+            text = Regex.Replace(text, @"^(?:no|nope|wait|stop|hey|please|actually) +", "");
+            const string surface = @"(?:screen|monitor|display|window|app|application)";
+            return Regex.IsMatch(text,
+                @"^(?:(?:(?:you(?:'re|re| are) (?:still )?(?:on|in|using|looking at|clicking on)|(?:that|this|it)(?:'s|s| is)|you (?:picked|opened|clicked|chose)) )?(?:the )?wrong " +
+                surface + @"|(?:look at|use|switch to|try|click on) (?:(?:the |my )?other|another|a different) " + surface + @"|not (?:that|this) " + surface + @")$") ||
+                Regex.IsMatch(text, @"^\p{L}{2,24} wrong " + surface + @"$") && Regex.IsMatch(said, @"^no[\s,]+", RegexOptions.IgnoreCase);
+        }
+
+#if CHECKS
+        internal static void CheckWrongWindow()
+        {
+            foreach (string correction in new[] { "Delta, you're on the wrong screen", "No delta wrong screen",
+                "wrong window!", "Look at another app", "Switch to a different screen", "Look at the other screen.", "No, you're looking at the wrong monitor",
+                "You're still on the wrong display", "Please switch to the other window", "That's the wrong screen." })
+                if (!WrongWindow(correction)) throw new Exception("A correction didn't stop the job: " + correction);
+            foreach (string chat in new[] { "How do you know it's the wrong window?", "Are you on the wrong screen?",
+                "What's on the other monitor?", "What does this screen say?", "I was on the wrong screen yesterday.",
+                "Tell me to look at the other screen", "Use Firefox instead", "Put the notes on the other screen" })
+                if (WrongWindow(chat)) throw new Exception("A comment stopped the job: " + chat);
+        }
+#endif
+
         // What they said after her name, the way her shortcuts read it, or null when her name isn't in it.
         private static string AfterName(string said)
         {
@@ -311,7 +343,8 @@ namespace DesktopNeon
         {
             BargeIn();
             heard = text;
-            if (chatting && !local && agent != null && agent.Ready) { AgentMidJob(text, running); agent.Say(text); return; }
+            if (StopWrongWindow(text, running)) { Brain.Transcribe(local ? "You (voice)" : "You", text); return; }
+            if (chatting && !local && agent != null && agent.Ready) { if (!AgentMidJob(text, running)) agent.Say(text); return; }
             string held = Security.Holding;
             if (held != null && (Security.Agrees(text) || Security.Declines(text)))
             {
@@ -331,7 +364,18 @@ namespace DesktopNeon
             string tool;
             ToolArguments args;
             AsideKind? plain = Asides.Plain(text, out tool, out args, brain.Model != null);
-            if (plain == AsideKind.Stop) { Brain.Transcribe(local ? "You (voice)" : "You", text); StopJob(Lines.Pick(Lines.Stopped)); return; }
+            if (plain == AsideKind.Stop) { running.WithdrawTeaching(); Brain.Transcribe(local ? "You (voice)" : "You", text); StopJob(Lines.Pick(Lines.Stopped)); return; }
+            if (running.ObserveInstead(text))
+            {
+                Brain.Transcribe(local ? "You (voice)" : "You", text);
+                AsideSay(Lines.Pick(Lines.GotIt), running, text);
+                return;
+            }
+            if (running.TeachingAside(text, plain == null || plain == AsideKind.Add))
+            {
+                Brain.Transcribe(local ? "You (voice)" : "You", text);
+                return;
+            }
             if (plain == AsideKind.Status) { AsideStatus(text, running); return; }
             if (plain == AsideKind.Screen) { AsideScreen(text, args, running); return; }
             if (plain == AsideKind.Tool) { AsideTool(text, tool, args, running); return; }
@@ -339,9 +383,23 @@ namespace DesktopNeon
             AsideHead(text, running);
         }
 
+        // Stop the hands before a correction can become another instruction for the same
+        // coordinates. Arm clears the shared interrupt, so cancel this particular job too.
+        private bool StopWrongWindow(string text, Job running)
+        {
+            if (!MidJob(running) || job != running || !Asides.WrongWindow(text) || Security.FromMod(text)) return false;
+            running.Cancelled = delegate { return true; };
+            escAsk = asking;
+            StopJob("I stopped. Show me the right window before we try again.");
+            Security.Drop();
+            if (stopTest == null) brain.Cancel();
+            return true;
+        }
+
         // Their "stop" ends the job like Esc does, and her line is the job's own last word.
         private void StopJob(string line)
         {
+            if (job != null) job.WithdrawTeaching();
             Action<string> test = stopTest;
             if (test != null) { test(line); return; }
             Computer.Interrupt(line);
@@ -405,6 +463,7 @@ namespace DesktopNeon
         // Volume, a dance, a clone or a setting runs beside the job. One that would need the mouse goes to the job instead.
         private void AsideTool(string text, string tool, ToolArguments args, Job running)
         {
+            if (StopWrongWindow(text, running)) { Brain.Transcribe(local ? "You (voice)" : "You", text); return; }
             AsideTools(text, new List<KeyValuePair<string, ToolArguments>> { new KeyValuePair<string, ToolArguments>(tool, args) }, running);
         }
 
@@ -526,7 +585,7 @@ namespace DesktopNeon
                 if (kind != AsideKind.Stop && !empty) AsideSay(line, running, text);
                 return;
             }
-            if (kind == AsideKind.Stop) { Brain.Transcribe(local ? "You (voice)" : "You", text); StopJob(empty ? Lines.Pick(Lines.Stopped) : line); return; }
+            if (kind == AsideKind.Stop) { running.WithdrawTeaching(); Brain.Transcribe(local ? "You (voice)" : "You", text); StopJob(empty ? Lines.Pick(Lines.Stopped) : line); return; }
             if (kind == AsideKind.Change) { running.Change(text, sequence); AsideSay(empty ? Lines.Pick(Lines.Changed) : line, running, text); return; }
             if (kind == AsideKind.Add) { running.Tell(text); AsideSay(empty ? Lines.Pick(Lines.GotIt) : line, running, text); return; }
             AsideSay(empty ? Lines.Pick(Lines.Busy) : line, running, text);
@@ -584,15 +643,19 @@ namespace DesktopNeon
 
         // Voice chat's agent answers for itself and hears the same words, so here only a plain stop acts at once. Anything else
         // is its turn: it gets the job's latest so it can answer, and its use_computer call folds more into the job.
-        private void AgentMidJob(string text, Job running)
+        private bool AgentMidJob(string text, Job running)
         {
+            if (StopWrongWindow(text, running)) return true;
             string tool;
             ToolArguments args;
             AsideKind? plain = Asides.Plain(text, out tool, out args);
-            if (plain == AsideKind.Stop) { StopJob(Lines.Pick(Lines.Stopped)); return; }
+            if (plain == AsideKind.Stop) { running.WithdrawTeaching(); StopJob(Lines.Pick(Lines.Stopped)); return false; }
+            if (running.ObserveInstead(text)) return true;
+            if (running.TeachingAside(text, Security.Holding == null && (plain == null || plain == AsideKind.Add))) return false;
             if (plain == AsideKind.Add) running.Tell(text);
             Agent told = agent;
             if (plain == AsideKind.Status && told != null) { agentToldAt = Environment.TickCount; told.Tell(Asides.Brief(running.Report())); }
+            return false;
         }
 
         // What her hands are doing goes to voice chat's agent as it happens, every few seconds at most, so "how's it going?" gets the truth.
@@ -1122,8 +1185,10 @@ namespace DesktopNeon
             else if (!held && pushing) PushDone();
         }
 
+        private VoiceAim pushAim;
         private void PushStart()
         {
+            pushAim = CallModeOn ? null : AimAtSpeech();
             pushCallVersion = callSession.Generation;
             pushing = true;
             nameOver = false;
@@ -1131,6 +1196,7 @@ namespace DesktopNeon
             Commentary.Stage.Hear("", false);
             if (chatting && !local)
             {
+                if (agent != null) agent.SpokenAim.Note(pushAim);
                 if (ears.Muted) { pushUnmuted = true; ears.Muted = false; pill.SetChat(true, false); }
                 return;
             }
@@ -1153,6 +1219,8 @@ namespace DesktopNeon
 
         private void PushDone()
         {
+            var onset = pushAim;
+            pushAim = null;
             int callVersion = pushCallVersion;
             pushing = false;
             if (pushUnmuted || chatting && ears.Muted != MicShut)
@@ -1187,18 +1255,18 @@ namespace DesktopNeon
                     else { line = CallTranscript.Read(callLine); text = line.Text; }
                 }
                 catch (Exception error) { problem = Voice.Short(error.Message); }
-                Post(delegate { if (callSession.Current(callVersion)) PushHeard(text, problem, line); });
+                Post(delegate { if (callSession.Current(callVersion)) PushHeard(text, problem, line, onset); });
             });
         }
 
-        private void PushHeard(string text, string problem, CallTranscript line = null)
+        private void PushHeard(string text, string problem, CallTranscript line = null, VoiceAim onset = null)
         {
             if (CallModeOn) { if (problem != null) mainframe.VoiceNote(problem, true); else if (line != null) HearCall(line, true); return; }
             if (problem != null) { mainframe.VoiceNote(problem, true); return; }
             if (string.IsNullOrEmpty(text)) { mainframe.VoiceNote(NoWords, false); return; }
             mainframe.VoiceNote(chatting && local && preferences.ListenNeon ? LocalListening : "Heard you.", false);
             Commentary.Stage.Hear(text, true);
-            Hear(text, text, "> you: ", 0, false, null, true);
+            Hear(text, text, "> you: ", 0, false, null, true, null, onset);
         }
 
         internal string PushKeyName { get { return preferences.PushVk == 0 ? "not set" : KeyName(preferences.PushMods, preferences.PushVk); } }
@@ -1272,8 +1340,10 @@ namespace DesktopNeon
 
         // A voice chat reply with no tool behind it gets her own brain's second look with every tool, and what it picks
         // runs (Lachy). Her hands' shortcuts fill in only when her brain has no tools or couldn't look.
-        private void KeepPromise(string words, string said, int ticket, Agent told)
+        private void KeepPromise(string words, string said, VoiceTurn turn)
         {
+            int ticket = turn.Ticket;
+            Agent told = turn.Source;
             bool promised = Hands.Promised(said);
             // The wait is a timer's, so no pool thread sleeps through it. Every reply waits here now, and on GitHub's 4-core runner
             // three of them asleep at once took every free pool thread, so talking couldn't reopen her resting call in time.
@@ -1281,9 +1351,9 @@ namespace DesktopNeon
             wait = new Clock.OffTimer("Asides wait", delegate
             {
                 wait.Dispose();
-                lock (shortcutGate) if (toolAsked) return;
+                lock (shortcutGate) if (!LiveVoice(turn) || turn.Native || toolAsked) return;
                 if (ticket != asking) return;
-                if (promised) Brain.Log("https://api.elevenlabs.io/v1/convai/conversation", -1, "Voice chat said she'd do it but no tool ran. Heard: " + words + " | Said: " + said);
+                if (promised) Brain.Log("command", -1, "Voice promise without dispatch. Checking available tools.");
                 Hands.Kit kit = Hands.KitFor(brain.Blind);
                 List<KeyValuePair<string, ToolArguments>> calls = new List<KeyValuePair<string, ToolArguments>>();
                 bool looked = false;
@@ -1308,15 +1378,17 @@ namespace DesktopNeon
                 }
                 // They've said something else, or the agent's own call landed while her brain looked.
                 if (ticket != asking) return;
-                lock (shortcutGate) if (toolAsked) return;
+                lock (shortcutGate) if (!LiveVoice(turn) || turn.Native || toolAsked) return;
                 if (calls.Count == 0)
                 {
+                    if (promised || unable != null) Brain.Log("command", -1, unable != null ? "Voice tool unavailable." : "No tool selected on second look.");
                     if (told != null && told.Ready && (promised || unable != null)) told.Tell(unable ?? Hands.KeptNothing);
                     return;
                 }
                 foreach (KeyValuePair<string, ToolArguments> call in calls)
                 {
-                    string done = AgentAct(told, call.Key, call.Value ?? new ToolArguments());
+                    string done = AgentAct(told, call.Key, call.Value ?? new ToolArguments(), turn, true);
+                    if (done == VoiceExpired || done == VoiceHandled) return;
                     if (done == StartedLater || done == AlreadyLater || done == FoldedLater) { if (told != null && told.Ready) { told.Tell(done); ToolSent(told); } }
                     else if (Security.IsHold(done)) { if (told != null && told.Ready) { told.Say(done); ToolSent(told); } return; }
                     else Finished(told, call.Key, done, ticket);

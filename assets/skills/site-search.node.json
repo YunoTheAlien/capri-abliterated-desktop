@@ -1,0 +1,13 @@
+{
+  "type": "site_search",
+  "title": "Search in this tab",
+  "group": "Apps and sites",
+  "about": "Match the HTTPS host and query key. Use this tab only.",
+  "ins": [],
+  "outs": [],
+  "set": [
+    { "key": "destination", "type": "text", "def": "" },
+    { "key": "query key", "type": "text", "def": "" }
+  ],
+  "uses": "site.search"
+}

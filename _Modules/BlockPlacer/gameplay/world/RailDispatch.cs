@@ -10,7 +10,7 @@ public sealed partial class Valley
     internal readonly record struct Move(RailExit Start,float End);
     public sealed partial class Route
     {
-        public bool ChartEngine=>(Fleet || !Siding) && (!Stabled || Bound || Fleet);
+        public bool ChartEngine=>!Vacant && (Fleet || !Siding) && (!Stabled || Bound || Fleet);
         public bool Remote=>!OnSchedule && Manual is {Driver:null,Recall:false};
         public bool HasSchedule=>Schedule!=null || Bound || Via!=null || Leave!=LeaveWhen.Any || !Home;
         public Vector3? MapTarget=>OnSchedule?null:Manual?.Goal?.Point;
@@ -19,7 +19,7 @@ public sealed partial class Valley
     }
 
     public bool ListedEngine(Route train)=>train.ChartEngine ||
-        train.Rail && !train.Siding && (Contents(train.From)!=null || freightStops.ContainsKey(train.From));
+        train.Rail && !train.Vacant && !train.Siding && (Contents(train.From)!=null || freightStops.ContainsKey(train.From));
 
     public bool SelectManual(Route train){
         if(!HasRoute(train) || !train.Rail || train.InCab)return false;

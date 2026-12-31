@@ -275,6 +275,7 @@ public sealed partial class Valley
             FindPath(source.From,target,true,true,departure:departure);
         if(path==null){source.NoPathAt=railChange;return null;}
         var first=path[0].Line;
+        if(first.Vacant)return null;
         var trip=new Journey(path,pace:source.Pace);
         if(!trip.Free || trip.Range<=0 || !trip.Locate())return null;
         SelectLine(source,first);
@@ -307,7 +308,10 @@ public sealed partial class Valley
         if(current==next)return;
         if(!current.Fleet){
             (next.Kit,current.Kit)=(current.Kit,next.Kit);
+            (next.Body,current.Body)=(current.Body,next.Body);
+            (next.VehicleName,current.VehicleName)=(current.VehicleName,next.VehicleName);
             (next.FuelRange,current.FuelRange)=(current.FuelRange,next.FuelRange);
+            (next.Reserve,current.Reserve)=(current.Reserve,next.Reserve);
             (next.EngineOff,current.EngineOff)=(current.EngineOff,next.EngineOff);
         }
         current.Siding=true;

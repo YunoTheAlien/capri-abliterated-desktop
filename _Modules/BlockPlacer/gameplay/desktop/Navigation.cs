@@ -12,7 +12,7 @@ namespace BlockPlacer.Workshop;
 
 public sealed partial class WorkshopWindow
 {
-    enum PanelId { Home,Map,Keys,Player,Wear,Maker,Status,Build,Craft,Worlds,Checkpoint,Tames,Video,PlayerSettings,Guide,Skins,Sound,Creative,TameGear,Building,WardZone,Villages,Company,Blueprinting,BreedingBook }
+    enum PanelId { Home,Map,Keys,Player,Wear,Maker,Status,Build,Craft,Worlds,Checkpoint,Tames,Video,PlayerSettings,Guide,Skins,Sound,Creative,TameGear,Building,WardZone,Villages,Company,Blueprinting,BreedingBook,RailVehicle }
     PanelId panel;
     internal bool MapOpen=>panel==PanelId.Map;
     readonly Dictionary<string,Key> keys=[];
@@ -140,10 +140,15 @@ public sealed partial class WorkshopWindow
             }
             waitingFor=null;Rebuild();return true;
         }
+        // Clicking outside the name field can move focus without finishing the edit.
+        if(code==Key.Escape && panelFrame?.Tag is StorageRename edit && overlay.IsAncestorOf(panelFrame)){
+            Keyboard.ClearFocus();
+            edit.Cancel();
+            return true;
+        }
         if(Keyboard.FocusedElement is TextBox field && field.IsVisible){
             if(studio!=null || field.Tag is Node || code!=Key.Escape)return false;
             Keyboard.ClearFocus();
-            if(field.Tag as string=="storage-name")OutdoorStorage();
             return true;
         }
         if(PreviewMovement(code,repeat))return true;

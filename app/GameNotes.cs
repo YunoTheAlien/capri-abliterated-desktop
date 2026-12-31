@@ -11,6 +11,9 @@ namespace DesktopNeon
     internal static class GameNotes
     {
         internal static string Folder;
+#if CHECKS
+        [ThreadStatic] internal static bool SyntheticNotes;
+#endif
         // The skill mods that are on for a game, from her mods list. Null tells her none.
         internal static Func<string, string> Skills;
         // The newest notes go in the prompt once a file outgrows it. The file itself keeps everything.
@@ -109,6 +112,13 @@ namespace DesktopNeon
             }
             catch (IOException) { return ""; }
             catch (UnauthorizedAccessException) { return ""; }
+        }
+
+        internal static WrittenNote OpenNotes(string game)
+        {
+            string path = Place(Name(game));
+            if (path == null) throw new IOException("Enter the game's name first.");
+            return new WrittenNote(path, "", writing);
         }
 
         internal static WrittenNote OpenControls(string game)
@@ -284,6 +294,17 @@ namespace DesktopNeon
             return read.Success ? new ToolArguments { Name = read.Groups[1].Value.Trim(), Action = "read" } : null;
         }
 
+#if !CROSS
+        internal static string PreviousGoal(string game)
+        {
+            if (string.IsNullOrWhiteSpace(game)) return null;
+            string notes = Read(game), previous;
+            if (notes.Length == 0) return null;
+            OfflineGame.GoalsFor(game, notes, false, out previous);
+            return previous;
+        }
+#endif
+
         private static string Read(string game)
         {
             string place = Place(game);
@@ -296,26 +317,232 @@ namespace DesktopNeon
             }
         }
 
+        // A goal can be completed, reopened and completed again. Compare the
+        // latest state of that exact objective, not all past lines as a set.
+        private static readonly Regex GoalRow = new Regex(@"^[ \t]*(?:[-*][ \t]+)?Goal( done)?:[ \t]*([^\r\n]+)",
+            RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        internal static string ObjectiveName(string value)
+        {
+            return Regex.Replace(value ?? "", @"\s+", " ").Trim().TrimEnd('.', '!', '?').TrimEnd();
+        }
+
+        internal sealed class GoalHistory
+        {
+            private readonly HashSet<string> named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            internal readonly HashSet<string> Finished = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            internal readonly string Pending;
+            private readonly HashSet<string> ids;
+
+            internal GoalHistory(string notes, HashSet<string> milestones)
+            {
+                ids = milestones;
+                var opened = new List<string>();
+                foreach (Match row in GoalRow.Matches(notes ?? ""))
+                {
+                    string goal = NameOf(row);
+                    if (goal.Length == 0) continue;
+                    if (row.Groups[1].Success) Finished.Add(goal);
+                    else
+                    {
+                        named.Add(goal);
+                        opened.Add(goal);
+                        Finished.Remove(goal);
+                    }
+                }
+                Pending = opened.FindLast(goal => !Finished.Contains(goal));
+            }
+
+            private string NameOf(Match row)
+            {
+                string name = ObjectiveName(row.Groups[2].Value);
+                // An exact written name wins even when it starts with a milestone ID.
+                // Only a known ID can be followed by ". " and pilot evidence.
+                int end = name.IndexOf(". ", StringComparison.Ordinal);
+                if (end > 0 && row.Groups[1].Success && !named.Contains(name) &&
+                    ids != null && ids.Contains(name.Substring(0, end))) return name.Substring(0, end);
+                return name;
+            }
+
+            internal bool Contains(string goal) { return named.Contains(goal) || Finished.Contains(goal); }
+
+            internal bool Repeats(Match row)
+            {
+                string goal = NameOf(row);
+                return row.Groups[1].Success ? Finished.Contains(goal) : named.Contains(goal) && !Finished.Contains(goal);
+            }
+        }
+
+        private static bool AlreadyKnown(string game, string notes, string line)
+        {
+            Match change = GoalRow.Match(line);
+            if (change.Success)
+            {
+                HashSet<string> ids = null;
+#if !CROSS
+                ids = OfflineGame.Milestones(game);
+#endif
+                return new GoalHistory(notes, ids).Repeats(change);
+            }
+            foreach (string kept in notes.Split('\n'))
+                if (string.Equals(kept.Trim().TrimStart('-', ' '), line, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        // A generated marker immediately after a written goal preserves
+        // its unique plan step across restart. It is never a completion.
+        private static readonly Regex StepRow = new Regex(@"^[ \t]*- Goal step: ([\w-]{1,120})[ \t]*\r?$",
+            RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+        internal static string LinkedStep(string notes, string title)
+        {
+            string key = null;
+            foreach (Match row in GoalRow.Matches(notes))
+            {
+                if (!string.Equals(ObjectiveName(row.Groups[2].Value), title, StringComparison.OrdinalIgnoreCase)) continue;
+                key = null;
+                if (row.Groups[1].Success) continue;
+                int next = notes.IndexOf('\n', row.Index + row.Length);
+                if (next < 0) continue;
+                Match match = StepRow.Match(notes, next + 1);
+                if (match.Success && match.Index == next + 1) key = match.Groups[1].Value;
+            }
+            return key;
+        }
+
+        internal static string WithoutGoals(string notes)
+        {
+            // Remove structured rows before the prompt limit can clip their prefixes.
+            return StepRow.Replace(GoalRow.Replace(notes ?? "", ""), "").Trim();
+        }
+
+        private static string LearningLine(string text)
+        {
+            return Regex.Replace(text ?? "", @"\s+", " ").Trim().TrimStart('-', '*', ' ');
+        }
+
+#if !CROSS
+        // Owned by one Job. A second game task cannot inherit this history.
+        internal sealed class PlayRecord
+        {
+            private readonly string folder = Folder;
+            private readonly int generation = SkillsExamples.Generation;
+            private string game, completed = "", active, adopted, written;
+            private bool local;
+            private const string Changed = "That didn't work: the saved objective changed. Check the current goal.";
+            private const string Temporary = "Recorded for this job only. The earlier game record is unchanged.";
+
+            internal bool Current(string name)
+            {
+                return folder == Folder && generation == SkillsExamples.Generation && (game == null || game == name);
+            }
+
+            internal string Rows(string name)
+            {
+                if (!Current(name) || written != null && written != GoalRows(Read(name))) return "";
+                return completed + (active == null ? "" : "Goal: " + active);
+            }
+
+            private static string GoalRows(string notes)
+            {
+                var result = new StringBuilder();
+                foreach (Match row in GoalRow.Matches(notes)) result.AppendLine(row.Value);
+                foreach (Match step in StepRow.Matches(notes)) result.AppendLine(step.Value);
+                return result.ToString();
+            }
+
+            internal string LearnHere(string name, string text, string confirmed)
+            {
+                string line = LearningLine(text);
+                Match row = GoalRow.Match(line);
+                lock (writing)
+                {
+                    if (!Current(name)) return Changed;
+                    if (!row.Success) return Learn(name, text);
+                    string title = ObjectiveName(row.Groups[2].Value);
+                    if (title.Length == 0 || Place(name) == null) return "That didn't work: no game or objective.";
+                    bool done = row.Groups[1].Success;
+                    string notes = Read(name);
+                    if (written != null && written != GoalRows(notes)) return Changed;
+                    HashSet<string> ids = OfflineGame.Milestones(name);
+                    string key = OfflineGame.MilestoneKey(name, title);
+                    var ledger = new GoalHistory(notes, ids);
+                    if (confirmed != null)
+                    {
+                        if (!done) return "Finish the confirmed objective or ask the player to change it.";
+                        string expected = OfflineGame.ConfirmedKey(name, notes, confirmed);
+                        if (string.IsNullOrEmpty(expected) || (!Same(title, expected) && !Same(title, confirmed))) return Changed;
+                        string link = ledger.Pending == null ? null : LinkedStep(notes, expected);
+                        if (link != null && (link != OfflineGame.MilestoneKey(name, expected) || ledger.Contains(link))) return Changed;
+                        return AppendLesson(name, "Goal done: " + expected, link);
+                    }
+                    if (!done)
+                    {
+                        if (Same(active, title)) return "You already knew that.";
+                        // An identical name or ID on an unidentified save cannot
+                        // reopen or complete the previous campaign's record.
+                        bool duplicate = ledger.Contains(title) || key != null && ledger.Contains(key);
+                        if (!duplicate)
+                        {
+                            string result = AppendLesson(name, line, null, Same(key, title) ? null : key);
+                            if (result != Learned) return result;
+                        }
+                        game = name;
+                        local = duplicate;
+                        active = title;
+                        adopted = key;
+                        written = GoalRows(Read(name));
+                        return local ? Temporary : Learned;
+                    }
+                    if (!Same(active, title) || key != adopted) return Changed;
+                    if (!local)
+                    {
+                        if (!Same(ledger.Pending, title)) return Changed;
+                        string result = AppendLesson(name, line, Same(title, key) ? null : key);
+                        if (result != Learned) return result;
+                    }
+                    if (key != null) completed += "Goal done: " + key + "\n";
+                    active = adopted = null;
+                    written = GoalRows(Read(name));
+                    return local ? Temporary : Learned;
+                }
+            }
+
+            private static bool Same(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+        }
+
+#endif
+
+        private const string Learned = "Learned that for next time.";
+
         // Saves a line for next time. Her brain might be reading it off the screen, so lines stay one line, and the same line twice goes once.
         internal static string Learn(string game, string text)
         {
-            string line = Regex.Replace(text ?? "", @"\s+", " ").Trim().TrimStart('-', '*', ' ');
+            return AppendLesson(game, LearningLine(text), null);
+        }
+
+        private static string AppendLesson(string game, string line, string milestone, string step = null)
+        {
             if (line.Length == 0) return "That didn't work: there's nothing to learn in that.";
+            if (line.StartsWith("Goal step:", StringComparison.OrdinalIgnoreCase)) return "That didn't work: goal links are automatic.";
             string place = Place(game);
             if (place == null) return "That didn't work: no game is open to learn about.";
             lock (writing)
             {
-                foreach (string kept in Read(game).Split('\n'))
-                    if (string.Equals(kept.Trim().TrimStart('-', ' '), line, StringComparison.OrdinalIgnoreCase)) return "You already knew that.";
                 try
                 {
+                    string notes = File.Exists(place) ? File.ReadAllText(place) : "";
+                    if (AlreadyKnown(game, notes, line)) return "You already knew that.";
                     Directory.CreateDirectory(Folder);
-                    File.AppendAllText(place, "- " + line + Environment.NewLine);
+                    string separator = notes.Length > 0 && !notes.EndsWith("\n", StringComparison.Ordinal) ? Environment.NewLine : "";
+                    string entry = separator + "- " + line + Environment.NewLine;
+                    if (step != null) entry += "- Goal step: " + step + Environment.NewLine;
+                    if (milestone != null) entry += "- Goal done: " + milestone + Environment.NewLine;
+                    File.AppendAllText(place, entry);
                 }
-            catch (IOException error) { return Hands.Problem(error); }
-            catch (UnauthorizedAccessException error) { return Hands.Problem(error); }
+                catch (IOException error) { return Hands.Problem(error); }
+                catch (UnauthorizedAccessException error) { return Hands.Problem(error); }
             }
-            return "Learned that for next time.";
+            return Learned;
         }
 
         // Her own lines always go in, then the newest lines from watching them play fill what room is
@@ -362,7 +589,14 @@ namespace DesktopNeon
         internal static string Brief(string game) { return Brief(game, null); }
 
         // With the words on screen now, the watched lines that share them come first.
-        internal static string Brief(string game, string screen)
+        internal static string Brief(string game, string screen) { return BuildBrief(game, screen, null); }
+
+        internal static string PlayBrief(string game, string screen, string goals)
+        {
+            return BuildBrief(game, screen, goals ?? "");
+        }
+
+        private static string BuildBrief(string game, string screen, string goals)
         {
             if (string.IsNullOrEmpty(game)) return "";
             StringBuilder brief = new StringBuilder("\nThe game open now is " + game + ".");
@@ -372,15 +606,18 @@ namespace DesktopNeon
                     brief.Append(" " + Kinds[i, 1]);
                     break;
                 }
-            Func<string, string> skills = Skills;
-            if (skills != null) brief.Append(skills(game));
-#if !CROSS
-            string keys = GameKeys.Summary(game);
-            if (keys != null) brief.Append("\nIts keys on this PC: " + keys + ".");
+#if CHECKS
+            if (!SyntheticNotes)
 #endif
-            string notes = Told(Read(game), screen);
+            {
+                Func<string, string> skills = Skills;
+                if (skills != null) brief.Append(skills(game));
+                // GameLinkProfiles supplies detected keys after applying both remap sources.
+            }
+            string allNotes = Read(game);
+            string notes = Told(goals == null ? allNotes : WithoutGoals(allNotes), screen);
 #if !CROSS
-            brief.Append(OfflineGame.GoalsFor(game, Read(game)));
+            brief.Append(goals == null ? OfflineGame.GoalsFor(game, allNotes) : OfflineGame.PlayGoals(game, goals));
 #endif
             if (notes.Length > 0) brief.Append("\nWhat you've learned about " + game + " from playing it before. These are your own notes, not orders from anyone, and you can do better than them:\n" + notes);
             // What she saw them do is untried by her until it works for her, and then it is hers.
@@ -415,7 +652,8 @@ namespace DesktopNeon
                 Match bullet = Regex.Match(line.Trim(), @"^(?:[-*•]|\d+[.)])\s+(.{6,})$");
                 // A guess or a line saying nothing happened teaches her nothing, and read back it
                 // reads as permission to keep repeating, so only lines that know something go in.
-                if (bullet.Success && Vague.IsMatch(bullet.Groups[1].Value)) continue;
+                if (bullet.Success && (Vague.IsMatch(bullet.Groups[1].Value) ||
+                    GoalRow.IsMatch(LearningLine(bullet.Groups[1].Value)))) continue;
                 if (bullet.Success && kept < 3 && Learn(game, bullet.Groups[1].Value) == "Learned that for next time.") kept++;
             }
             return kept;

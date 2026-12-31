@@ -36,7 +36,9 @@ namespace DesktopNeon
         private GameSeen game;
         private int dropped;
         private Bitmap shared;
-        private long sharedAt;
+        private long sharedAt, sharedCapture;
+        private IntPtr sharedWindow;
+        private Rectangle sharedArea;
         private ClipSettings settings = new ClipSettings();
         private ClipPcm sound = new ClipPcm();
         private Task<ClipResult> recent;
@@ -178,12 +180,16 @@ namespace DesktopNeon
                         if (tick >= nextAt)
                         {
                             long began = Now;
-                            if (grab.Next(0) || began - imageAt >= 10000000)
+                            long captureStart = Stopwatch.GetTimestamp();
+                            bool fresh = grab.Next(0);
+                            if (fresh || began - imageAt >= 10000000)
                             {
                                 long taken = Now;
                                 using (Bitmap picture = grab.Copy(wide))
                                 {
-                                    Share(picture);
+                                    // A held picture can fill a gap in a recording. Only a new capture
+                                    // of this foreground window can confirm a blueprint action.
+                                    Share(picture, front.Window, current, fresh && Native.GetForegroundWindow() == front.Window ? captureStart : 0);
                                     if (picture != null && Native.GetForegroundWindow() == front.Window) { AddFrame(picture, taken, true); imageAt = taken; }
                                 }
                             }
@@ -285,7 +291,7 @@ namespace DesktopNeon
         private static readonly ImageCodecInfo Jpeg = FindJpeg();
 
         // The game watcher reads these instead of opening a second capture of the same screen.
-        private void Share(Bitmap picture)
+        private void Share(Bitmap picture, IntPtr window, Rectangle area, long captureStart)
         {
             if (picture == null || Stopwatch.GetTimestamp() - sharedAt < Stopwatch.Frequency / 8) return;
             sharedAt = Stopwatch.GetTimestamp();
@@ -296,15 +302,19 @@ namespace DesktopNeon
             {
                 if (shared != null) shared.Dispose();
                 shared = small;
+                sharedWindow = window;
+                sharedArea = area;
+                sharedCapture = captureStart;
             }
         }
 
-        internal Bitmap Glimpse()
+        internal Bitmap Glimpse(IntPtr window, Rectangle area, out long captureStart)
         {
             lock (gate)
             {
                 Bitmap small = shared;
                 shared = null;
+                captureStart = small != null && window == sharedWindow && area == sharedArea ? sharedCapture : 0;
                 return small;
             }
         }

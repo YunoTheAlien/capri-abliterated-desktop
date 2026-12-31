@@ -27,6 +27,7 @@ namespace DesktopNeon
         internal bool Safe;
         internal string[][] Ins = new string[0][], Outs = new string[0][], Needs = new string[0][];
         internal Func<SkillsContext, Dictionary<string, object>> Sense;
+        internal Func<SkillsContext, string, object, object> ReadCurrent;
         internal Func<SkillsContext, Dictionary<string, object>, object> Act;
     }
 
@@ -174,6 +175,10 @@ namespace DesktopNeon
         internal List<SkillsLoop> Loops = new List<SkillsLoop>();
         internal readonly List<SkillsCall> Calls = new List<SkillsCall>();
         internal Func<string> Wait;
+        internal Func<bool> VisitCurrent;
+        internal object RoutePick, LessonTarget;
+        internal Func<bool> RouteCurrent;
+        internal long? Objective;
         internal double Until = double.NaN;
         internal string State;
         internal bool Done;
@@ -505,7 +510,7 @@ namespace DesktopNeon
     {
         internal string Name = "", Kind = "";
         internal string[] Lesson;
-        internal string Revision;
+        internal string Revision, SavedName;
         internal readonly Dictionary<string, string> VarTypes = new Dictionary<string, string>();
         internal readonly Dictionary<string, object> VarValues = new Dictionary<string, object>();
         internal readonly List<SkillsPage> Pages = new List<SkillsPage>();
@@ -741,12 +746,19 @@ namespace DesktopNeon
         internal readonly SkillsGraph Graph;
         internal readonly object Host;
         internal Func<bool> LessonReady;
+        internal Func<SkillsRun, string, bool> LessonWaiting;
+        internal Func<SkillsNode, Dictionary<string, object>, object> LessonTarget;
+        // The graph clock owns goals. A return to the same text starts a new objective too.
+        internal long ObjectiveVersion;
+        internal double ObjectiveAt = double.NegativeInfinity;
+        internal Action ObjectiveChanged, ActivityEnded;
         internal readonly Dictionary<string, object> Memo = new Dictionary<string, object>();
         // What a host's hooks keep for this brain across ticks: where a label was last seen, her objectives.
         internal readonly Dictionary<string, object> Kept = new Dictionary<string, object>();
         internal double Time;
         internal string State;
         private double stateAt, stateTimer, restarted = double.NaN;
+        private long stateObjective;
         internal readonly Dictionary<string, object> Vars = new Dictionary<string, object>();
         private List<SkillsRun> runs = new List<SkillsRun>();
         private readonly Dictionary<long, Dictionary<string, object>> lastOut = new Dictionary<long, Dictionary<string, object>>();
@@ -757,12 +769,28 @@ namespace DesktopNeon
         // The states a higher one broke into, newest last: when it ends, the one it broke into goes on.
         private readonly List<string> brokenInto = new List<string>();
         internal volatile bool Stopped;
+        internal bool Suspended;
+        internal int LastNode;
+        internal string LastType, LastCue, LastInput, Outcome;
+        internal int CueCount, Sent, RefusedCount;
+
+        // Only between ticks. A delayed input from before the pause is no longer justified.
+        internal void Suspend()
+        {
+            if (!Suspended && ActivityEnded != null) ActivityEnded();
+            Suspended = true;
+            runs.Clear();
+            lastOut.Clear();
+            Memo.Clear();
+        }
         // Why the guard holds this graph, or null while it runs.
         internal string Paused;
         internal readonly List<string> Log = new List<string>();
         // Each node as a run reaches it and each event as it fires, as tick:id:type, while a check watches.
         internal List<string> Trace;
         internal Action<string> Reached, TrialAct;
+        internal Action<SkillsNode, Dictionary<string, object>> Noticed;
+        internal volatile string Match;
         // Index the immutable graph once. Keep page and node order within each phase.
         private readonly List<KeyValuePair<SkillsPage, SkillsNode>> starts = new List<KeyValuePair<SkillsPage, SkillsNode>>();
         private readonly List<KeyValuePair<SkillsPage, SkillsNode>> ticks = new List<KeyValuePair<SkillsPage, SkillsNode>>();
@@ -817,7 +845,11 @@ namespace DesktopNeon
             Dictionary<string, object> outs;
             object value;
             if (!(run != null && run.Out.TryGetValue(page.Key(id), out outs)) && !lastOut.TryGetValue(page.Key(id), out outs)) return null;
-            return outs.TryGetValue(pin, out value) ? value : null;
+            if (!outs.TryGetValue(pin, out value)) return null;
+            SkillsHook hook;
+            if (def.Hook != null && Graph.Catalog.Rules.Hooks.TryGetValue(def.Hook, out hook) && hook.ReadCurrent != null)
+                return hook.ReadCurrent(Context(run, page, node, depth), pin, value);
+            return value;
         }
 
         internal void Put(SkillsRun run, SkillsPage page, int id, string pin, object value)
@@ -833,6 +865,7 @@ namespace DesktopNeon
         private SkillsRun Start(SkillsPage page, int id, string pin, Dictionary<string, object> outs, string state)
         {
             SkillsRun run = new SkillsRun { Page = page, At = page.Next(id, pin), Cur = id, State = state };
+            if (LessonTarget != null) run.LessonTarget = LessonTarget(page.Node(id), outs);
             if (outs != null) run.Out[page.Key(id)] = outs;
             if (run.At >= 0) runs.Add(run);
             return run;
@@ -841,6 +874,20 @@ namespace DesktopNeon
         // One node of a run; false once the run has ended or is waiting.
         private bool Step(SkillsRun run)
         {
+            // An unrelated goal change cancels an old continuation, including
+            // its waiting callback. Returning to identical words is a new task.
+            if (!run.Objective.HasValue) run.Objective = ObjectiveVersion;
+            if (run.Objective.Value != ObjectiveVersion)
+            {
+                run.Done = true;
+                Note("Goal changed. Dropped an earlier branch.");
+                return false;
+            }
+            if (run.RouteCurrent != null && !run.RouteCurrent())
+            {
+                run.Done = true;
+                return false;
+            }
             if (run.Wait != null)
             {
                 string pin = run.Wait();
@@ -851,7 +898,16 @@ namespace DesktopNeon
             if (run.At < 0) return Ended(run);
             SkillsNode node = run.Page.Node(run.At);
             if (node == null) { run.At = -1; return Ended(run); }
+            // A state is an independent run and may loop. It cannot
+            // inherit a single-gesture selection from the branch entering it.
+            if (run.RoutePick != null && node.Type == "enter")
+            {
+                Note("Choose route needs a direct action. Cannot enter a state here.");
+                run.Done = true;
+                return false;
+            }
             SkillsDef def = Graph.Catalog.Find(node.Type);
+            if (LessonWaiting != null && LessonWaiting(run, def.Hook)) return false;
             Record(node);
             object result;
             try { result = def.Run != null ? def.Run(Context(run, run.Page, node, 0)) : ""; }
@@ -944,20 +1000,27 @@ namespace DesktopNeon
             int at = list.FindIndex(page => page.Name == name), now = list.FindIndex(page => page.Name == State);
             if (at < 0 || now >= 0 && at > now) return false;
             if (now >= 0 && at < now) { brokenInto.Remove(State); brokenInto.Add(State); }
-            SwitchTo(list[at], timer);
+            SwitchTo(list[at], timer, true);
             return true;
         }
 
-        private void SwitchTo(SkillsPage page, double timer)
+        private void SwitchTo(SkillsPage page, double timer, bool selected = false)
         {
             foreach (SkillsRun run in runs) if (run.State != null) run.Done = true;
             runs = runs.FindAll(run => run.State == null);
             State = page == null ? null : page.Name;
             stateAt = Time;
+            stateObjective = ObjectiveVersion;
             SkillsNode head = page == null ? null : page.Nodes.Find(n => n.Type == "state");
             object set;
             stateTimer = timer > 0 ? timer : head != null && head.Set.TryGetValue("timer", out set) ? SkillsData.Zeroed(set) : 0;
-            if (head != null) Start(page, head.Id, "", new Dictionary<string, object> { { "time in", 0.0 } }, page.Name);
+            if (head != null)
+            {
+                SkillsRun run = Start(page, head.Id, "", new Dictionary<string, object> { { "time in", 0.0 } }, page.Name);
+                // An explicit entry or hand-back belongs to the goal which
+                // selected it. The default state can start after initial setup.
+                if (selected) run.Objective = stateObjective;
+            }
             restarted = Time;
         }
 
@@ -966,7 +1029,14 @@ namespace DesktopNeon
             List<SkillsPage> list = States();
             if (list.Count == 0) return;
             SkillsPage page = list.Find(p => p.Name == State), normal = list[list.Count - 1];
-            if (page == null) { SwitchTo(normal, 0); return; }
+            if (page == null || page != normal && stateObjective != ObjectiveVersion)
+            {
+                // A looping interrupt must not start another run on behalf of
+                // the old objective. Re-evaluate the graph's normal state.
+                brokenInto.Clear();
+                SwitchTo(normal, 0);
+                return;
+            }
             SkillsNode head = page.Nodes.Find(n => n.Type == "state");
             if (head != null) lastOut[page.Key(head.Id)] = new Dictionary<string, object> { { "time in", Time - stateAt } };
             object flag, loop;
@@ -974,13 +1044,19 @@ namespace DesktopNeon
             {
                 string name = head != null && head.Set.TryGetValue("flag", out flag) ? SkillsData.Text(flag) : "";
                 object value;
-                if (stateTimer > 0 && Time - stateAt >= stateTimer || name.Length > 0 && !(Vars.TryGetValue(name, out value) && SkillsData.Truthy(value))) { SwitchTo(HandBack(list, page) ?? normal, 0); return; }
+                if (stateTimer > 0 && Time - stateAt >= stateTimer || name.Length > 0 && !(Vars.TryGetValue(name, out value) && SkillsData.Truthy(value)))
+                {
+                    SkillsPage back = HandBack(list, page);
+                    SwitchTo(back ?? normal, 0, back != null);
+                    return;
+                }
             }
             // A loop starts again once its run has ended, at most once a tick.
             bool looping = head == null || !head.Set.TryGetValue("loop", out loop) || !(loop is bool) || (bool)loop;
             if (head != null && looping && !runs.Exists(run => run.State == page.Name) && restarted != Time)
             {
-                Start(page, head.Id, "", null, page.Name);
+                SkillsRun run = Start(page, head.Id, "", null, page.Name);
+                if (page != normal) run.Objective = stateObjective;
                 restarted = Time;
             }
         }
@@ -1001,13 +1077,23 @@ namespace DesktopNeon
 
         private void Fire(SkillsPage page, SkillsNode node, Dictionary<string, object> outs)
         {
+            if (Graph.Catalog.Find(node.Type).Hook != null)
+            {
+                if (Noticed != null) Noticed(node, outs);
+                LastCue = node.Type;
+                CueCount++;
+            }
             lastOut[page.Key(node.Id)] = outs;
             Record(node);
-            Start(page, node.Id, "", outs, null);
+            SkillsRun run = Start(page, node.Id, "", outs, null);
+            // A visual event already has evidence before its first step.
+            if (Graph.Catalog.Find(node.Type).Hook != null) run.Objective = ObjectiveVersion;
         }
 
         private void Record(SkillsNode node)
         {
+            LastNode = node.Id;
+            LastType = node.Type;
             if (Reached != null) Reached(node.Type);
             if (Trace != null) Trace.Add(Ticks + ":" + node.Id + ":" + node.Type);
         }
@@ -1061,7 +1147,11 @@ namespace DesktopNeon
         }
 
         // Ends every run; nothing runs again until a new brain is made. Safe from any thread: the ticking one clears the runs.
-        internal void Stop() { Stopped = true; }
+        internal void Stop()
+        {
+            if (!Stopped && ActivityEnded != null) ActivityEnded();
+            Stopped = true;
+        }
 
         private string Ask(bool acting)
         {
@@ -1074,7 +1164,7 @@ namespace DesktopNeon
         // A tick: senses, the state, then every run until it waits, at most 400 nodes a run so a loop with no wait can't hang.
         internal void Tick(double seconds)
         {
-            if (Stopped) { runs.Clear(); return; }
+            if (Stopped || Suspended) { runs.Clear(); return; }
             string why = Ask(false);
             if (why != null && why.StartsWith("stop", StringComparison.Ordinal)) { Note(why); Stop(); runs.Clear(); return; }
             if (why != null && why.StartsWith("pause", StringComparison.Ordinal))

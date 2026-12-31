@@ -14,7 +14,7 @@ namespace DesktopNeon
         private double usingLooked;
         private static readonly Regex UseWords = new Regex(@"^\W*use\s+(?<app>[^.!?,;]{2,40}?)\W*$", RegexOptions.IgnoreCase);
         private static readonly Regex ReleaseWords = new Regex(@"^\W*(?:release|stop using)(?:\s+(?<app>[^.!?,;]{1,40}?))?\W*$", RegexOptions.IgnoreCase);
-        internal static Func<string, List<OpenWindow>> UseFind = delegate(string app) { return Hands.WindowsNamed(app, 2); };
+        internal static Func<string, List<OpenWindow>> UseFind = Hands.AppWindowsNamed;
         private static readonly string[] Browsers = { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "iexplore" };
 
         // Windows that are the app they named: by its program's name, or a window that isn't a browser whose title starts

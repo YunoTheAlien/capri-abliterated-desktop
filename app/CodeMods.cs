@@ -797,6 +797,9 @@ namespace DesktopNeon
         internal Func<string, INeonHost> HostFor;
         // Told what a mod is just before it starts, so its host knows where its switches and sliders go.
         internal Action<INeonHost, INeonMod> Starting;
+#if !CROSS
+        internal Action<INeonHost, INeonMod, byte[]> BindLauncher;
+#endif
         // On her window's thread once a mod is running, however it started, so what it adds shows without a click.
         internal Action Started;
 
@@ -1263,7 +1266,7 @@ namespace DesktopNeon
             catch (UnauthorizedAccessException error) { Unload(made); throw new ModException("Couldn't save that mod: " + error.Message); }
             Load();
             if (stay || StoppedHere(read.Id)) { if (!stay) Unload(made); return All.Find(mod => mod.File.Id == read.Id); }
-            try { StartOne(read.Id, made); }
+            try { StartOne(read.Id, made, bytes); }
             catch (ModException error)
             {
                 // Saved and approved, but a Start that failed left it not running, so it's off in the list until they turn it on.
@@ -1307,7 +1310,7 @@ namespace DesktopNeon
             if (!same && !ask(mod.File, hash)) return false;
             INeonMod made = Compile(Words(bytes));
 #endif
-            StartOne(mod.File.Id, made);
+            StartOne(mod.File.Id, made, bytes);
             // Written down whenever it isn't yet approved as this file, a checked one turned on without asking too: the list is
             // read again on every change in Mods, and one missing from it came back as changed and off.
             if (!approvedAsThis) { Approve(mod.File.Id, hash); RememberApproved(mod.File); }
@@ -1321,6 +1324,16 @@ namespace DesktopNeon
 
         private void RemoveCode(Mod mod)
         {
+            if (mod.File.Id == "neoni")
+            {
+                string path = Path.Combine(folder, StockedFile);
+                var stocked = Pairs(path);
+                if (!stocked.ContainsKey("neoni"))
+                {
+                    stocked["neoni"] = "manual";
+                    WritePairs(path, stocked);
+                }
+            }
             StopOne(mod.File.Id);
             Dictionary<string, string> approved = Approved();
             if (approved.Remove(mod.File.Id)) WriteApproved(approved);
@@ -1524,6 +1537,25 @@ namespace DesktopNeon
             else Stock(data);
         }
 
+        // A fresh profile gets House. An existing choice of pet always wins.
+        private static bool OtherPet(string folder)
+        {
+            if (!Directory.Exists(folder)) return false;
+            var off = new HashSet<string>(File.Exists(Path.Combine(folder, OffFile)) ?
+                File.ReadAllLines(Path.Combine(folder, OffFile)) : new string[0], StringComparer.OrdinalIgnoreCase);
+            foreach (string path in InstalledFiles(folder))
+            {
+                if (Kind(path) != CodeExtension) continue;
+                try
+                {
+                    ModFile mod = ReadHeader(Words(ReadCodeImport(path)));
+                    if (mod.Id != "neoni" && !off.Contains(mod.Id) && Array.IndexOf(mod.Permissions, "pet") >= 0) return true;
+                }
+                catch (ModException) { continue; }
+            }
+            return false;
+        }
+
         internal static void Stock(string data)
         {
             string folder = Path.Combine(data, "mods");
@@ -1545,6 +1577,39 @@ namespace DesktopNeon
                     }
                     ModFile carried = ReadHeader(Words(bytes));
                     Dictionary<string, string> stocked = Pairs(Path.Combine(folder, StockedFile));
+                    bool existingPet = false;
+                    if (carried.Id == "neoni")
+                    {
+                        string placeNow = HomeIn(folder, carried.Id);
+                        bool installed = File.Exists(Path.Combine(placeNow, carried.Id + CodeExtension)) ||
+                            File.Exists(Path.Combine(placeNow, carried.Id + OldKind(CodeExtension)));
+                        // A removed House stays removed across core updates, including the art.
+                        // Leave a manually installed copy and a newer store version to the store.
+                        string previous;
+                        if (stocked.TryGetValue(carried.Id, out previous))
+                        {
+                            if (!installed || previous == "manual" || Newer(previous, carried.Version)) continue;
+                            string copy = Path.Combine(placeNow, carried.Id + CodeExtension);
+                            if (!File.Exists(copy)) continue;
+                            try
+                            {
+                                ModFile current = ReadHeader(Words(ReadCodeImport(copy)));
+                                if (current.Id != carried.Id || Newer(current.Version, carried.Version)) continue;
+                            }
+                            catch (ModException) { continue; }
+                        }
+                        else
+                        {
+                            if (installed)
+                            {
+                                // A manual install owns its updates, even after removal.
+                                stocked[carried.Id] = "manual";
+                                WritePairs(Path.Combine(folder, StockedFile), stocked);
+                                continue;
+                            }
+                            existingPet = OtherPet(folder);
+                        }
+                    }
                     // A door's sound and pop-up pictures in its own folder, laid once and never over an existing file.
                     // Copies an earlier build laid in her shared folders move to the first door.
                     string artPrefix, packWas;
@@ -1595,7 +1660,7 @@ namespace DesktopNeon
                         WriteApprovedAt(Path.Combine(folder, ApprovedFile), approved);
                         Brain.Log("mods", -1, "Laid in " + carried.Id + " " + carried.Version + ", approved.");
                     }
-                    bool layOff = Array.IndexOf(LaidOff, carried.Id) >= 0;
+                    bool layOff = existingPet || Array.IndexOf(LaidOff, carried.Id) >= 0;
 #if CHECKS
                     // A check run's own folder starts with no pet game, as its older checks expect; Neoni's laying on is
                     // checked on a stock of its own, laid as it ships.
@@ -1921,7 +1986,7 @@ namespace DesktopNeon
             {
                 using (CSharpCodeProvider compiler = new CSharpCodeProvider())
                 {
-                    CompilerParameters options = new CompilerParameters { GenerateInMemory = true, GenerateExecutable = false, CompilerOptions = "/optimize+" };
+                    CompilerParameters options = new CompilerParameters { GenerateInMemory = true, GenerateExecutable = false, CompilerOptions = "/optimize+ /define:NEON_CHOICES" };
                     options.ReferencedAssemblies.AddRange(new[] { "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll", typeof(INeonMod).Assembly.Location });
                     built = compiler.CompileAssemblyFromSource(options, text);
                 }
@@ -2013,7 +2078,7 @@ namespace DesktopNeon
             return by == null ? null : by.File.Name ?? by.File.Id;
         }
 
-        private void StartOne(string id, INeonMod made)
+        private void StartOne(string id, INeonMod made, byte[] compiledSource)
         {
             string replacedBy = ReplacedBy(id);
             if (replacedBy != null) { Unload(made); throw new ModException("That mod stays off while " + replacedBy + " takes its place."); }
@@ -2024,7 +2089,13 @@ namespace DesktopNeon
             INeonHost host = HostFor(id);
             ModGuard.Loaded(made.GetType().Assembly, id);
             if (Starting != null) Starting(host, made);
-            try { made.Start(host); }
+            try
+            {
+#if !CROSS
+                if (BindLauncher != null) BindLauncher(host, made, compiledSource);
+#endif
+                made.Start(host);
+            }
             catch (Exception error)
             {
                 Close(host);
@@ -2130,6 +2201,7 @@ namespace DesktopNeon
                             WriteApprovedAt(approvedPath, approved);
                             starting.Hash = HashOf(own);
                             made = Compile(Words(own));
+                            bytes = own;
                             Brain.Log("mods", -1, starting.File.Id + " could not compile here (" + failed.Message + "), so this build's own copy was laid back in and started.");
                         }
                         onWindow(delegate
@@ -2142,7 +2214,7 @@ namespace DesktopNeon
                             }
                             else
                             {
-                                try { StartOne(starting.File.Id, made); }
+                                try { StartOne(starting.File.Id, made, bytes); }
                                 catch (ModException error) { StartFailed(starting, error); }
                             }
                             ModGuard.Started(starting.File.Id);

@@ -19,11 +19,16 @@ public sealed record PlayResult(PlayStatus Status,StockReply? Stock=null,TownVis
 public sealed record ExplorerPose(float X,float Y,float Z,float Yaw,float Pitch,Tile Held,HandDetail? Fitting=null);
 public sealed record PackCount(Tile Item,int Count);
 public sealed record CarriedTool(Tile Item,Tile Head,SwordHilt Hilt);
-public sealed record NearbyPile(int X,int Y,int Z,Tile Item,int Count);
+public sealed record PileHop(float X,float Y,float Z,int Age);
+public sealed record NearbyPile(int X,int Y,int Z,Tile Item,int Count,PileHop? Hop=null);
 public sealed record NearbyAnimal(long Id,Species Kind,float X,float Y,float Z,float Heading,bool Young,
     bool Mutated,CoatPalette Palette,CoatPalette? SecondPalette,Behaviour Mode,bool Swimming,bool Walking,
     float Stride,float FallSpeed,float Burrow,int Health=1,int Owner=-1);
-public sealed record PlayRegion(int Seed,bool Crystal,bool Flat,bool Relief,bool VariedForest,bool ForestEdges,bool Wetlands,bool JungleGrowth);
+public sealed record PlayRegion(int Seed,bool Crystal,bool Flat,bool Relief,bool VariedForest,bool ForestEdges,bool Wetlands,bool JungleGrowth,bool RegionalTerrain=false,bool VolcanicBiome=false,bool ErodedCliffs=false,bool MountainWindows=false,bool CoastalSpires=false,bool WaterfallValleys=false,bool StackedSpans=false,bool WeatheredRanges=false,bool CliffWeathering=false,bool RegionalSites=false,bool SurfaceLandmarks=false,bool SiteSupplies=false){
+    public static PlayRegion From(Valley land)=>new(land.Seed,land.CrystalZone,land.Flat,land.Relief,
+        land.VariedForest,land.ForestEdges,land.Wetlands,land.JungleGrowth,land.RegionalTerrain,
+        land.VolcanicBiome,land.ErodedCliffs,land.MountainWindows,land.CoastalSpires,land.WaterfallValleys,land.StackedSpans,land.WeatheredRanges,land.CliffWeathering,land.RegionalSites,land.SurfaceLandmarks,land.SiteSupplies);
+}
 public sealed record PlayView(long Tick,ExplorerPose Self,ExplorerPose? Other,double Food,int Health,int Breath,
     Tile[] Bar,PackCount[] Pack,int Pages,NearbyPile[] Piles,NearbyAnimal[] Animals,Cell? Target,int WorkMs,Cell Origin,byte[] Blocks,
     PlayRegion Region,PackCount[]? Storage,int Selected,int Sun,int MaxHealth,int[] BarCounts,
@@ -53,13 +58,16 @@ public sealed partial class StockRoom
         public (Guid Town,Tenant Person)? Applicant;
         public Demonstration? Demo;
         public PlayCommand? Held;
+        public long HeldNumber;
+        public PlayerEffects? Effects;
+        public object? Connection;
         public int Remaining,Worked;
         public Contact? Mining;
-        public bool Digging;
+        public bool Digging,QuickSweep;
         public Tile? Melee;
         public WildlifeImpact? Impact;
         public void Release(){
-            Held=null;Remaining=0;Mining=null;Worked=0;Digging=false;Melee=null;
+            Held=null;HeldNumber=0;Remaining=0;Mining=null;Worked=0;Digging=false;QuickSweep=false;Melee=null;
         }
     }
     int animalMs,gardenMs;
@@ -99,6 +107,7 @@ public sealed partial class StockRoom
     void Step(int seat,ExplorerState player,Controls input,int ms,int maximum){
         var land=world.Land;
         var held=input.Held;
+        using var recording=player.During(input.Effects,input.HeldNumber);
         player.Seconds+=ms*.001;
         player.Walk(land,ms*.001f,held==null?default:new Vector2(held.Right,held.Forward),
             held?.Jump==true,held?.Run==true,held?.Sneak==true,collectDrops:true);
@@ -107,8 +116,9 @@ public sealed partial class StockRoom
             land.EndTalk(seat);input.Release();return;
         }
         if(input.Melee is {} weapon)ContinueMelee(player,input,weapon);
-        if(input.Digging && player.Trace(land) is {} hit){
-            int duration=player.Milliseconds(land.Original(hit.Target));
+        if(input.Digging && player.Trace(land) is {} hit && (!input.QuickSweep || player.QuickBreak(land,hit))){
+            input.QuickSweep|=player.QuickBreak(land,hit);
+            int duration=input.QuickSweep?150:player.Milliseconds(land.Original(hit.Target));
             if(hit!=input.Mining)input.Worked=(int)(duration*player.Progress(land,hit));
             input.Worked+=ms;
             if(duration<=0 || input.Worked>=duration){
@@ -152,7 +162,10 @@ public sealed partial class StockRoom
         int pages=Math.Max(1,(player.Bag.Count+PackSize-1)/PackSize);
         var pack=player.Bag.OrderBy(k=>k.Key).Skip(Math.Clamp(page,0,pages-1)*PackSize).Take(PackSize)
             .Select(k=>new PackCount(k.Key,k.Value)).ToArray();
-        var drops=land.NearbyDrops(here,6).Take(16).Select(d=>new NearbyPile(d.At.X,d.At.Y,d.At.Z,d.Part.Item,d.Count)).ToArray();
+        long dropTime=Environment.TickCount64;
+        var drops=land.NearbyDrops(here,6).Take(16).Select(d=>new NearbyPile(d.At.X,d.At.Y,d.At.Z,d.Part.Item,d.Count,
+            d.Launch is {} p && dropTime-d.Started is >=0 and <GroundDrop.HopMs and var age
+                ?new PileHop(p.X,p.Y,p.Z,(int)age):null)).ToArray();
         // Keep the animal under the crosshair in the bounded display list,
         // even when a herd crowds closer to the player behind the camera.
         var aimed=land.Animals.Nearby.Count<=12?null:
@@ -176,12 +189,11 @@ public sealed partial class StockRoom
         var note=input.Build.Note;input.Build.Note=null;
         if(seat==0 && gardenNote!=null){note=gardenNote;gardenNote=null;}
         var tool=gardenHelp!=null?WateringCan:guide?.Assigned!=null?BuilderHammer:Air;
-        var contents=conveyor==null && target is {} cell && !player.Creative && land.NearStorage(player.Eye(),cell)?
-            land.Contents(cell)?.Select(p=>new PackCount(p.Key,p.Value)).Take(land.StorageSlots(cell)).ToArray():null;
+        var contents=conveyor==null && target is {} cell && !player.Creative?land.PreviewStock(player.Eye(),cell):null;
         return new(clock,Pose(player),seats[1-seat].Input==null?null:Pose(world.Players[1-seat]),
             player.Food,player.Health(maxHealth[seat]),player.Survival.Breath,player.Bar().ToArray(),pack,pages,drops,animals,
             target,seats[seat].Input!.Worked,origin,blocks,
-            new(land.Seed,land.CrystalZone,land.Flat,land.Relief,land.VariedForest,land.ForestEdges,land.Wetlands,land.JungleGrowth),
+            PlayRegion.From(land),
             contents,player.Selected,(int)Math.Round((land.Storm?16:20)*land.Animals.Sunlight),maxHealth[seat],
             player.Bar().Select(item=>player.Creative?0:player.Bag.GetValueOrDefault(item)).ToArray(),
             nearby.Select(PoseOf).ToArray(),Speaker(nearby,seat,reach)?.Person.Identity,
@@ -235,7 +247,7 @@ public sealed partial class StockRoom
             case PlayAction.Stop:input.Release();return Applied(true);
             case PlayAction.Input:
                 p.Yaw=cmd.Yaw;p.Pitch=cmd.Pitch;
-                input.Held=cmd;input.Remaining=400;
+                input.Held=cmd;input.HeldNumber=request.Number;input.Remaining=400;
                 if(cmd.Mine && input.Digging)return Applied(true);
                 return Primary(p,input,cmd);
             case PlayAction.Select:
@@ -279,6 +291,7 @@ public sealed partial class StockRoom
         else if(request==cursor.LastPlay)result=cursor.Outcome!;
         else if(request.Number!=cursor.Next)result=new(PlayStatus.OutOfOrder);
         else{
+            using var recording=world.Players[seat].During(cursor.Input?.Effects,request.Number);
             result=ApplyPlay(seat,request);
             if(seat==0 && gardenHelp!=null && world.Players[0].Held()!=WateringCan)StopGarden();
             cursor.Last=null;cursor.Result=null;
@@ -288,12 +301,13 @@ public sealed partial class StockRoom
     }
 
     // Serve only on a host-authenticated stream. The seat never comes from the command.
-    public async Task ServePlay(Stream stream,int seat,CancellationToken cancel){
+    public Task ServePlay(Stream stream,int seat,CancellationToken cancel)=>ServePlay(stream,seat,cancel,null);
+    internal async Task ServePlay(Stream stream,int seat,CancellationToken cancel,object? connection){
         if((uint)seat>=seats.Length)throw new ArgumentOutOfRangeException(nameof(seat));
         var cursor=seats[seat];
         lock(gate){
             if(cursor.Active)throw new InvalidOperationException("Seat in use");
-            cursor.Active=true;cursor.Input=new();
+            cursor.Active=true;cursor.Input=new(){Connection=connection};
             if(seat==1){StopGarden();seats[0].Input?.Build.Cancel(world.Players[1]);}
             // A guest takes the existing explorer. Keep their place if the
             // connection drops until the host explicitly resumes following.
@@ -317,7 +331,8 @@ public sealed partial class StockRoom
         }catch(JsonException e){throw new InvalidDataException("Invalid Riverside command",e);}
         catch(EndOfStreamException){}
         finally{lock(gate){
-            world.Land.Changed-=cursor.Input!.Edits.Changed;
+            cursor.Input!.Effects?.Dispose();
+            world.Land.Changed-=cursor.Input.Edits.Changed;
             world.Land.EndTalk(seat);
             world.Land.LeaveCompany(seat);
             cursor.Input.Build.Close(world.Players[1]);

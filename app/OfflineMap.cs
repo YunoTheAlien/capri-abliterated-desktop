@@ -85,13 +85,43 @@ namespace DesktopNeon
             // "Character" alone is a label in the world (the crashed ship's); with "crafting" it is her inventory panel.
             return !Unsafe(view) && !Defeat(view) && !MapOpen(view) && !Character(view) &&
                 !Has(view, @"\b(inventory|welcome to|technologies|equipment|cutscene)\b|(?m:^\d+ crafting\s*$)") &&
-                Has(view, @"\b(press .? ?to start|start a new|new research|steam power)\b");
+                (ResearchPrompt(view.Text) ||
+                 freeplay && game == "Factorio" && SplitResearchHint(view));
         }
 
-        private void MapKey(string key, int duration, string purpose)
+        private static bool ResearchPrompt(string text)
+        {
+            return Regex.IsMatch(text, @"\b(press .? ?to start|start a new|new research|steam power)\b",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        }
+
+        private static void MergeResearchStrip(List<ReadWord> items, Point origin, IEnumerable<ReadWord> words)
+        {
+            foreach (ReadWord word in words)
+            {
+                string text = Label(word);
+                if (!ResearchPrompt(text) && !Regex.IsMatch(text, @"^(?:press\s*[tli1]|new researc[hn]\.?)$")) continue;
+                word.Box.Offset(origin);
+                items.Add(word);
+            }
+        }
+
+        // At night OCR sometimes splits the top-right prompt into "Pressl" and "new researcn."
+        // Require both ends of that prompt, in order, within the same narrow HUD strip.
+        private static bool SplitResearchHint(Screen view)
+        {
+            if (view.Width <= 0 || view.Height <= 0) return false;
+            var strip = new Rectangle(view.Width * 4 / 5, 0, view.Width - view.Width * 4 / 5, view.Height / 12);
+            var pieces = view.Items.Where(w => w.Box.Width > 0 && w.Box.Height > 0 && strip.Contains(w.Box)).ToArray();
+            return pieces.Any(left => Regex.IsMatch(Label(left), @"^press\s*[tli1]$") &&
+                pieces.Any(right => right.Box.Left > left.Box.Left && right.Box.Top < left.Box.Bottom &&
+                    left.Box.Top < right.Box.Bottom && Regex.IsMatch(Label(right), @"^new researc[hn]\.?$")));
+        }
+
+        private void MapKey(string key, int duration, string purpose, LinkWatch watch = null)
         {
             Log("attempt", new { action = "key", target = key, ms = duration, objective = purpose });
-            Input(null, null, key, duration);
+            Input(null, null, key, duration, false, false, watch);
             Thread.Sleep(410);
         }
 
@@ -522,10 +552,14 @@ namespace DesktopNeon
                 File.AppendAllText(evidenceFile, resource + "|" + delta + "\n", Utf8);
                 oreAt[resource] = p;
                 mined[resource] = Total(resource) + delta;
+                int fresh;
+                recentHarvest.TryGetValue(resource, out fresh);
+                recentHarvest[resource] = fresh + delta;
                 prospect = delta < remaining;
                 if (!prospect)
                 {
                     Log("checkpoint", new { resource, mined, reason });
+                    if (collectingStone && resource == "stone") stockTaken = false;
                     resource = null;
                     lastDistance = walks = blocked = 0;
                     auditInventory = route.All(s => Total(s.resource) >= s.quantity);

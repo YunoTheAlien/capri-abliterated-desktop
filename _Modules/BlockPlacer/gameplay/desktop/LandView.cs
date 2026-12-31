@@ -88,8 +88,35 @@ sealed partial class LandView
         var image=BitmapSource.Create(side,side,96,96,PixelFormats.Bgra32,null,enlarged,side*4);
         image.Freeze();return image;
     }
+    // Blend into the resolved local face, never a second copy of a legacy ground atlas.
+    internal static int[] FrostPixels(string name,int mask){
+        var image=Veined(name)?null:Art(name);
+        var floor=image==null?LavaPixels(name[^1]-'A').Rock:
+            Pixels(image.PixelWidth==16?image:new CroppedBitmap(image,new(0,0,16,16)));
+        var snow=Pixels(Art("snow"));
+        for(int i=0;i<256;i++){
+            int u=i%16,v=i/16;
+            int edge=Math.Min(Math.Min((mask&1)>0?u:16,(mask&2)>0?15-u:16),
+                              Math.Min((mask&4)>0?v:16,(mask&8)>0?15-v:16));
+            if(edge<2+((u*7+v*13+u*v)%3) || edge==4 && i%5==0)floor[i]=snow[i];
+        }
+        return floor;
+    }
+    static BitmapSource CharredWood(bool cut){
+        // Keep the reviewed grain, with blackened furrows and warm exposed wood.
+        var grain=Pixels(Art(cut?"end-grain":"bark"));
+        int Luma(int pixel)=>(((pixel>>16)&255)*3+((pixel>>8)&255)*6+(pixel&255))/10;
+        int mid=(int)grain.Average(Luma);
+        for(int i=0;i<grain.Length;i++){
+            int value=Math.Clamp((cut?66:44)+(Luma(grain[i])-mid)*3/4,20,90);
+            grain[i]=unchecked((int)0xff000000)|((value+9)<<16)|(value<<8)|(value-4);
+        }
+        return PixelTile(grain);
+    }
     static ImageBrush TerrainBrush(string name){
-        var image=Reviewed(name)==null && OreFace(name)==null?Art(name):PixelTile(Pixels(Art(name)));
+        var image=name is "charred-bark" or "charred-end"?CharredWood(name=="charred-end"):
+            name.StartsWith("frost/",StringComparison.Ordinal)?PixelTile(FrostPixels(name[8..],name[6]-'A')):
+            Reviewed(name)==null && OreFace(name)==null?Art(name):PixelTile(Pixels(Art(name)));
         var brush=new ImageBrush(image){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,1,1)};
         RenderOptions.SetBitmapScalingMode(brush,BitmapScalingMode.NearestNeighbor);
         return brush;
@@ -147,6 +174,7 @@ sealed partial class LandView
                 paint=new DiffuseMaterial(tileBrush);paint.Freeze();
                 return materials[name]=paint;
             }
+            if(Veined(name))return materials[name]=LavaRockPaint(name);
             if(name.StartsWith("mod/",StringComparison.Ordinal))return materials[name]=ModPaint(name);
             if(name==QuartzFaces)return materials[name]=QuartzMaterial();
             if(name==CrystalFoot)return materials[name]=CrystalFootMaterial();
@@ -183,6 +211,7 @@ sealed partial class LandView
         return paint;
     }
     static string Face(Tile t,int side)=>t switch{
+        BurntLog=>side<2?"charred-end":"charred-bark",Limestone=>"pale-limestone",
         Mud=>side==0?"mud":"packed-mud",BogTurf=>side==0?"moss-block":"packed-mud",
         DirtPath=>side==0?"dirt-path-top":"packed-mud",
         Farmland=>side==0?"farmland":"loam",
@@ -315,13 +344,11 @@ sealed partial class LandView
             }
             return mesh;
         }
-        public void Quad(string name,int face,double x,double y,double z,double w=1,double h=1,double d=1,bool repeat=false,int drift=0){
+        public void Quad(string name,int face,double x,double y,double z,double w=1,double h=1,double d=1,bool repeat=false,bool clip=false,bool turnGrain=false){
             var mesh=Layer(name,face,x,y,z,out var u0,out var v0,out var u1,out var v1);
             var n=sides[face];
             if(repeat){u1=n.X==0?w:d;v1=n.Y==0?h:d;}
-            if(drift!=0){
-                u0=(drift&3)*.25;v0=(drift>>2)*.25;u1=u0+.25;v1=v0+.25;
-            }else if(name.StartsWith("yard/",StringComparison.Ordinal)){
+            if(clip || name.StartsWith("yard/",StringComparison.Ordinal)){
                 // Continue one texel grid through the clipped pieces of a pier.
                 static double Fraction(double value)=>value-Math.Floor(value);
                 u0=Fraction(face switch{2=>-z-d,3=>z,5=>-x-w,_=>x});
@@ -340,12 +367,19 @@ sealed partial class LandView
             int i=mesh.Positions.Count;
             mesh.Positions.Add(mid-u-v);mesh.Positions.Add(mid+u-v);mesh.Positions.Add(mid+u+v);mesh.Positions.Add(mid-u+v);
             for(int j=0;j<4;j++)mesh.Normals.Add(normal);
-            mesh.TextureCoordinates.Add(new(u0,v1));mesh.TextureCoordinates.Add(new(u1,v1));
-            mesh.TextureCoordinates.Add(new(u1,v0));mesh.TextureCoordinates.Add(new(u0,v0));
+            if(turnGrain){
+                mesh.TextureCoordinates.Add(new(v1,u1));mesh.TextureCoordinates.Add(new(v1,u0));
+                mesh.TextureCoordinates.Add(new(v0,u0));mesh.TextureCoordinates.Add(new(v0,u1));
+            }else{
+                mesh.TextureCoordinates.Add(new(u0,v1));mesh.TextureCoordinates.Add(new(u1,v1));
+                mesh.TextureCoordinates.Add(new(u1,v0));mesh.TextureCoordinates.Add(new(u0,v0));
+            }
             var a=mesh.TriangleIndices;
             a.Add(i);a.Add(i+1);a.Add(i+2);a.Add(i);a.Add(i+2);a.Add(i+3);
+            // Greedy terrain runs already contain only exposed faces.
+            if(!repeat)Solid(mesh,i,4,name);
         }
-        public void Prop(Tile t,int x,int y,int z){
+        public void Prop(Tile t,int x,int y,int z,bool charged=false){
             if(t==Litter){FallenLeaves(x,y,z);return;}
             if(t is MarshReed or LilyPad){MarshPlant(t,x,y,z);return;}
             if(Valley.RainCapacity(t)>0){Vessel(t,x,y,z,0);return;}
@@ -354,12 +388,12 @@ sealed partial class LandView
             void Box(string name,double a,double b,double c,double w,double h,double d){
                 for(int i=0;i<6;i++)Quad(name,i,x+a,y+b,z+c,w,h,d);
             }
-            if(t is Lightvine or GlowFern or PrismTip or PrismCluster){CaveDetail(t,x,y,z);return;}
+            if(t is Lightvine or JungleVine or GlowFern or PrismTip or PrismCluster){CaveDetail(t,x,y,z);return;}
             if(Valley.CosmicPlant(t)){CosmicProp(t,x,y,z);return;}
             switch(t){
-                case Anvil:case Table:case Spot:case Chest:case Oven:
+                case Anvil:case Table:case Spot:case Chest:case ComputerCase:case Oven:
                     Station(t,x,y,z);break;
-                case Wheel3:case Wheel5:case Wheel7:case Watermill:case DoubleBellows:case TripHammer:case Axle:case WoodGear:case IronGear:case CastGear:break; // Moving assemblies are separate from the chunk.
+                case VerticalShaft:case BevelGear:case MillRotor:case TowerRotor:case WindRotor:case Wheel3:case Wheel5:case Wheel7:case Watermill:case DoubleBellows:case TripHammer:case Axle:case WoodGear:case IronGear:case CastGear:break; // Moving assemblies are separate from the chunk.
                 case MillCasting:case BuildSite:case EtchingTank:case SandMould:case GearMould:case PouredGear:case Crucible:case HotCrucible:
                     CastArt(t,x*32d+16,y*32d,z*32d+16);break;
                 case JoinerBench:case Stonecutter:FinishingBench(t,x,y,z);break;
@@ -368,26 +402,8 @@ sealed partial class LandView
                 case GlowReed:case Bellcap:case StarQuartz:
                     Grove(t,x,y,z);break;
                 case GlowingSeaCucumber:SeaCucumbers(x,y,z);break;
-                case Pedestal:
-                    Box("#22202B",.04,0,.04,.92,.13,.92);
-                    Box("#927350",.08,.12,.08,.84,.07,.84);
-                    Box("#413846",.15,.19,.15,.7,.14,.7);
-                    Box("#272638",.23,.33,.23,.54,.34,.54);
-                    Box("#776044",.14,.67,.14,.72,.08,.72);
-                    Box("#292B3F",.08,.75,.08,.84,.12,.84);
-                    Box("#B79256",.1,.87,.1,.8,.046,.8);
-                    Box("#246070",.18,.915,.18,.64,.03,.64);
-                    Box("#62E5FA",.29,.945,.29,.42,.025,.42);
-                    for(int i=0;i<4;i++){
-                        double u=i%2==0?.15:.76,v=i<2?.15:.76;
-                        Box("#9E703D",u,.86,v,.09,.14,.09);
-                        double rune=.30+i*.12;
-                        foreach(double edge in new[]{.209,.764}){
-                            Box("#48E1FD",rune,.43,edge,.04,.17,.027);
-                            Box("#48E1FD",edge,.43,rune,.027,.17,.04);
-                        }
-                    }
-                    break;
+                case Pedestal: SoulDevice(SoulShape.Orrery,x,y,z,charged);break;
+                case SoulConverter: SoulDevice(SoulShape.Lantern,x,y,z,charged);break;
                 case MatterForge:ArcKiln(x,y,z);break;
                 case Forge:case CopperRoof:
                     Masonry(t,x,y,z);break;
@@ -407,11 +423,26 @@ sealed partial class LandView
                     Box(flower[5],.425,.49,.275,.15,.11,.45);
                     Box(flower[6],.418,.56,.418,.164,.09,.164);
                     break;
-                case Flint:
-                    Nodule(x*32d+16,32d*y,z*32d+16,9,7,6,x%17+z%23);break;
-                case Rock:
-                    Box("limestone",.19,0,.31,.38,.19,.32);
-                    Box("flagstone",.61,0,.51,.23,.13,.26);break;
+                case Flint:case Rock:
+                    // Clip natural stone to whole texels. Keep exposed ledges
+                    // separate and leave the shaped knapping tool alone.
+                    void Chip(string face,int a,int b,int c,int w,int h,int d){
+                        if(((x^z)&1)!=0)a=16-a-w;
+                        for(int i=0;i<6;i++)Quad(face,i,x+a/16d,y+b/16d,z+c/16d,w/16d,h/16d,d/16d,clip:true);
+                    }
+                    if(t==Flint){
+                        Chip("grove-basalt",3,0,6,9,2,4);
+                        Chip("grove-basalt",5,0,4,6,2,2);
+                        Chip("grove-basalt",5,2,5,5,1,4);
+                        Chip("limestone",8,2,9,3,1,1);
+                    }else{
+                        Chip("limestone",2,0,5,6,2,5);
+                        Chip("limestone",3,0,4,4,2,1);
+                        Chip("limestone",3,2,5,4,1,4);
+                        Chip("limestone",10,0,8,4,1,4);
+                        Chip("limestone",10,1,9,3,1,2);
+                    }
+                    break;
                 case Branch:
                     Box("bark",.1,0,.42,.81,.1,.11);Box("bark",.35,0,.25,.1,.09,.2);break;
                 default:
@@ -423,6 +454,7 @@ sealed partial class LandView
             }
         }
         public Layers Build(){
+            ResolveSurfaces();
             var layers=new Layers(new(),new(),new());
             Material? solid=null;
             foreach(var (key,mesh) in meshes)full.Add((key,mesh));
@@ -460,6 +492,19 @@ sealed partial class LandView
         v.Children.Add(new ModelVisual3D{Content=new AmbientLight(Color.FromRgb(156,155,164))});
         v.Children.Add(new ModelVisual3D{Content=new DirectionalLight(Color.FromRgb(132,125,110),new Vector3D(-.42,-1,-.23))});
     }
+    // The individual placed object for geometry checks. Keep its transparent
+    // layers separate just as they are in the field. Drives are attached later.
+    internal static Model3D StationaryModel(Tile kind){
+        var b=new Batch();
+        if(kind is StarQuartz or PrismCluster or PrismBase or PrismTip)b.CrystalBed(kind,0,0,0);
+        if(kind is PrismBase or PrismTip)b.Column(0,0,0,true,true,true);
+        else if(kind is Water or Glass or Leaves or Aspen or StarLeaves || Forest.Crown(kind)){
+            for(int i=0;i<6;i++)b.Quad(Face(kind,i),i,0,0,0);
+        }else if(Valley.RainCapacity(kind)>0)b.Vessel(kind,0,0,0,Valley.RainCapacity(kind));
+        else b.Prop(kind,0,0,0);
+        var parts=b.Build();
+        return new Model3DGroup{Children={parts.Terrain,parts.Canopy,parts.Clear}};
+    }
     static readonly Dictionary<Tile,Layers> icons=[];
     static Layers Icon(Tile t){
         if(icons.TryGetValue(t,out var model))return model;
@@ -487,7 +532,7 @@ sealed partial class LandView
         // Show more rings on regional trunks to distinguish legacy log icons.
         var dir=Forest.Trunk(t)?new Vector3D(-2.2,-3.6,-3.4):new Vector3D(-2.6,-2,-3.6);
         double span=t switch{
-            MarshReed=>1.24,LilyPad=>1.1,
+            Pedestal or SoulConverter=>1.35,MarshReed=>1.24,LilyPad=>1.1,
             _ when Valley.CosmicStarter(t)=>.93,
             _ when Valley.CosmicPlant(t)=>1.26,
             Flower or Branch or Rock or Sprout or CarrotTop or PotatoEye=>1,Tuft=>.75,
@@ -523,6 +568,13 @@ sealed partial class LandView
                 if(region.Plots && k.X==p.Region.X && k.Z==p.Region.Z && k.Y<=p.Region.Y)invalid.Add(k);
             invalid.Add(p.Region);
             foreach(var d in sides)invalid.Add((p+d).Region);
+            // A rock just around a corner or above a side face can cast
+            // contact shade into the diagonally adjacent region.
+            if(land.Profile.WeatherCliffs && p.Y>=RiverProfile.Snow && p.Y<=176){
+                for(int x=(p.X-1)>>4;x<=(p.X+1)>>4;x++)
+                for(int z=(p.Z-1)>>4;z<=(p.Z+1)>>4;z++)
+                for(int y=(p.Y-1)>>4;y<=(p.Y>>4);y++)invalid.Add((x,y,z));
+            }
             // A borrowed cell or any face touching it may live in a different mesh.
             if(p.Y>=0 && p.Y<=(land.Relief?176:48) && land.VariedForest){
                 for(int x=(p.X-3)>>4;x<=(p.X+3)>>4;x++)
@@ -546,19 +598,43 @@ sealed partial class LandView
     }
     Layers Chunk(int cx,int cy,int cz){
         var data=land.Get(cx,cy,cz);
+        var lampsHere=data.Top>=cy*16?LampField(cx,cy,cz):null;
+        int Lamp(int x,int y,int z)=>LampCode(lampsHere,x-cx*16,y-cy*16,z-cz*16);
         Tile At(int x,int y,int z)=>(x>>4)==cx && (y>>4)==cy && (z>>4)==cz
             ?data[Valley.ChunkData.Index(x,y,z)]:land.Block(x,y,z);
+        bool weather=land.Profile.WeatherCliffs && !land.CrystalZone && !land.Flat;
+        static int Occludes(Tile tile)=>tile is Stone or Limestone or Gravel or Dirt or Grass or Snow?1:0;
         bool BesideSnow(int x,int y,int z)=>At(x,y,z)==Snow || At(x,y+1,z)==Snow;
         static bool Ground(Tile t)=>t is Grass or Dirt or Stone or Cobble or Gravel or Brick or Flagstone or Sand;
         var b=new Batch{Buffers=regionBuffers};
         // Faces and vertical neighbours share the column's climate.
         void TreeBlock(Tile t,int x,int y,int z){
             if(t==Lightvine){b.CaveDetail(t,x,y,z);return;}
+            if(land.TimberAt(new(x,y,z),t) is {} timber){
+                var part=timber.Parts[0];
+                var size=part.Size;
+                var min=part.Centre-size*.5f;
+                int axis=size.Y==1?0:size.X==1?1:2;
+                for(int i=0;i<6;i++){
+                    var d=sides[i];
+                    var at=new Cell(x+d.X,y+d.Y,z+d.Z);
+                    var next=At(at.X,at.Y,at.Z);
+                    bool end=i/2==axis;
+                    // Cull joints and the underside only where the wood actually touches.
+                    if(end || i==1){
+                        var adjacent=land.TimberAt(at,next);
+                        if(adjacent==timber || adjacent==null && !Exposed(t,next))continue;
+                    }
+                    b.Quad(Face(t,end?0:2),i,x+min.X,y+min.Y,z+min.Z,size.X,size.Y,size.Z,clip:true,
+                        turnGrain:!end && (axis==1 || axis==2 && i>=2));
+                }
+                return;
+            }
             var vine=t==JungleTrunk?land.VineFace(new(x,y,z)):default;
             for(int i=0;i<6;i++){
                 var d=sides[i];var n=new Cell(x+d.X,y+d.Y,z+d.Z);
                 var next=At(n.X,n.Y,n.Z);
-                if(!Exposed(t,next) || ColonyBlocks.Shaped(next) && land.DesignAt(n)!.FillsCell)continue;
+                if(!Exposed(t,next) && land.TimberAt(n,next)==null || ColonyBlocks.Shaped(next) && land.DesignAt(n)!.FillsCell)continue;
                 string texture=Face(t,i);
                 if(Forest.Crown(t))b.Quad(texture,i,x-.28*d.X,y-.28*d.Y,z-.28*d.Z);
                 b.Quad(texture,i,x,y,z);
@@ -599,11 +675,18 @@ sealed partial class LandView
             if(ColonyBlocks.Shaped(t)){
                 // A shared snapshot can be skipped in its entirety only when
                 // every neighbour closes its side. Leave gaps in frames open.
-                foreach(var side in sides){
-                    var at=new Cell(x,y,z)+side;
+                BlockDesign? design=null;
+                for(int face=0;face<sides.Length;face++){
+                    var at=new Cell(x,y,z)+sides[face];
                     var neighbour=land.Block(at);
-                    if(ColonyBlocks.Shaped(neighbour)?land.DesignAt(at)!.FillsCell:!Exposed(CustomBlock,neighbour) && neighbour!=CopperRoof)continue;
-                    b.Design(land.DesignAt(new(x,y,z))!,x,y,z);break;
+                    if(ColonyBlocks.Shaped(neighbour)?land.DesignAt(at)!.FillsCell:!Exposed(CustomBlock,neighbour) && neighbour!=CopperRoof && land.TimberAt(at,neighbour)==null)continue;
+                    design??=land.DesignAt(new(x,y,z))!;
+                    if(lampsHere!=null && design.FillsCell && design.Parts.Count==1){
+                        b.WallFace(design,face,Lamp(at.X,at.Y,at.Z),x,y,z);
+                        continue;
+                    }
+                    b.light=Lamp(x,y,z);
+                    b.Design(design,x,y,z);break;
                 }
                 continue;
             }
@@ -630,7 +713,7 @@ sealed partial class LandView
             if(Valley.RainCapacity(t)>0){b.Vessel(t,x,y,z,land.RainWater(cell));continue;}
             bool surface=!land.Flat && y>=0 && y<(land.Relief?176:48) && t is Tuft or Grass or Dirt or Snow or Sand or Stone;
             if(t==Tuft && surface && GroundFace(cell,0)=="fern"){b.Fern(x,y,z);continue;}
-            if(Valley.Model(t) || t==CopperRoof){b.Prop(t,x,y,z);continue;}
+            if(Valley.Model(t) || t==CopperRoof){b.Prop(t,x,y,z,t is Pedestal or SoulConverter && land.PedestalOccupied(cell));continue;}
             bool plot=t is Farmland or UnderworldFarmland || t is Grass or Dirt or GlowSoil && land.Cultivated(cell,t,At(x,y+1,z));
             plots|=plot;
             bool? muted=null;
@@ -638,8 +721,12 @@ sealed partial class LandView
                 var a=sides[i];
                 int nx=x+a.X,ny=y+a.Y,nz=z+a.Z;
                 var next=At(nx,ny,nz);
-                if(!Exposed(t,next) || ColonyBlocks.Shaped(next) && land.DesignAt(new(nx,ny,nz))!.FillsCell)continue;
-                if(InCave(y) && !Valley.Pool(t))b.light=Radiance(nx,ny,nz);
+                if(!Exposed(t,next) && land.TimberAt(new(nx,ny,nz),next)==null ||
+                    ColonyBlocks.Shaped(next) && land.DesignAt(new(nx,ny,nz))!.FillsCell)continue;
+                if(!Valley.Pool(t)){
+                    b.light=Lamp(nx,ny,nz);
+                    if(InCave(y))b.light=Stronger(b.light,Radiance(nx,ny,nz));
+                }
                 if(plot){b.Quad(PlotFace(cell,t,i),i,x,y,z);continue;}
                 if(digging is {} dig && dig.At==cell){b.Quad(dig.Name,i,x,y,z);continue;}
                 if(i==0 && (next==Air || Valley.Loose(next)) && Ground(t) &&
@@ -647,7 +734,9 @@ sealed partial class LandView
                     int mask=(BesideSnow(x-1,y,z)?1:0)|(BesideSnow(x+1,y,z)?2:0)
                         |(BesideSnow(x,y,z-1)?4:0)|(BesideSnow(x,y,z+1)?8:0);
                     if(mask!=0){
-                        b.Quad("drift-"+Face(t,0),0,x,y,z,drift:mask);
+                        if(surface && (ground==null || ground.Value.X!=x || ground.Value.Z!=z))ground=Sample(x,z);
+                        string face=surface?SurfaceFace(ground!.Value,cell,t,next,i)??Face(t,0):Face(t,0);
+                        b.Quad($"frost/{(char)('A'+mask)}/{face}",0,x,y,z);
                         continue;
                     }
                 }
@@ -664,6 +753,20 @@ sealed partial class LandView
                     }
                     if(t==Water && i>=2 && y>spring.Surface && y<=spring.WaterTop){
                         b.Quad("grove-fall",i,x,y,z);
+                        continue;
+                    }
+                }
+                if(b.light==0 && weather && i!=0 && y>=RiverProfile.Snow && t is (Stone or Limestone) &&
+                    !land.Edited(cell) && !land.ConeAt(x,z)){
+                    // Shade only the exposed face. The open side of the same
+                    // rock still gets daylight. Sample actual neighbours so
+                    // mining a projecting lip also removes its shade.
+                    int shade=i==1?3:2*Occludes(At(nx,ny+1,nz))+
+                        Occludes(At(nx+a.Z,ny,nz+a.X))+Occludes(At(nx-a.Z,ny,nz-a.X));
+                    if(shade>0){
+                        b.light=-shade;
+                        b.Quad(Face(t,i),i,x,y,z);
+                        b.light=0;
                         continue;
                     }
                 }
@@ -685,8 +788,8 @@ sealed partial class LandView
                     }
                 }
                 // Only opaque cubes with repeating textures can share a rectangle.
-                if(!cave && t is Grass or Dirt or Sand or Stone or Cobble or Planks or Log or Birch or Brick or
-                    Shingle or Gravel or Snow or Coal or Copper or Iron or Gold or Diamond or >=Tin and <=Nickel or Flagstone || t==ClayBank && !cave){
+                if(b.light==0 && !cave && t is (Grass or Dirt or Sand or Stone or Cobble or Planks or Log or Birch or Brick or
+                    Shingle or Gravel or Snow or Coal or Copper or Iron or Gold or Diamond or >=Tin and <=Nickel or Flagstone or ClayBank)){
                     blockFaces.Add(t,i,x,y,z);
                     continue;
                 }
@@ -774,7 +877,8 @@ sealed partial class LandView
         }
     }
     Vector3D leftPlane,rightPlane;
-    internal void Look(ExplorerState p){
+    internal void Look(ExplorerState p,bool? sharedTorch=null){
+        FollowTorch(p,sharedTorch);
         var eye=p.Eye();var dir=p.Direction();
         if(p.ThirdPerson)Follow(p,ref eye,ref dir);
         else External=false;

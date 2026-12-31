@@ -48,6 +48,7 @@ public sealed partial class Valley
         public Timetable? Schedule {get;internal set;}
         internal TrainStop[]? QueuedStops;
         public bool OrdersPending=>QueuedStops!=null;
+        public bool TankRequired=>Liquid || Schedule?.Stops.Any(NeedsTank)==true || QueuedStops?.Any(NeedsTank)==true;
         public bool OnSchedule=>Schedule is {Suspended:false};
         internal ScheduleSave? SaveSchedule(Dictionary<Route,int> ids)=>Schedule is {} s?
             new(s.Id,s.Stops.ToArray(),s.Index,s.EnRoute,s.Elapsed,s.Idle,s.Unloaded,ids[s.Anchor.Line],
@@ -76,7 +77,9 @@ public sealed partial class Valley
             (uint)s.Track>=lines.Length || s.Facing is not (1 or -1))throw new InvalidDataException("Invalid schedule");
         var rail=lines[s.Track];
         if(!rail.Rail || rail.Heavy!=train.Heavy || !(s.Position>=0 && s.Position<=rail.Length) ||
-            s.Berth is Cell berth && (s.Stops[s.Index].Action!=StopAction.Pass || !SchedulePlatform(berth)) ||
+            s.Berth is Cell berth && (!SchedulePlatform(berth) || s.Stops[s.Index].Action!=StopAction.Pass &&
+                (s.Stops[s.Index].At==train.From || berth==train.From || s.Stops[s.Index].Action==StopAction.Refuel ||
+                 StationName(berth) is not string name || !string.Equals(name,StationName(s.Stops[s.Index].At),StringComparison.OrdinalIgnoreCase))) ||
             !s.EnRoute && !AtPlatform(rail,s.Position,s.Berth??s.Stops[s.Index].At))
             throw new InvalidDataException("Invalid train position");
         train.Schedule=new(){Id=s.Id,Stops=Array.AsReadOnly(s.Stops),Index=s.Index,EnRoute=s.EnRoute,
@@ -136,6 +139,8 @@ public sealed partial class Valley
     }
 
     public Route[] ScheduleMembers(Route train)=>train.Fleet?[train]:GroupOf(train.From).Select(c=>Outbound(c)!).ToArray();
+    static bool NeedsTank(TrainStop stop)=>stop.Filter==Water || stop.Leave.Rule==Departure.WaterLevel ||
+        stop.Also?.Rule==Departure.WaterLevel;
     public string? CheckSchedule(Route train,IReadOnlyList<TrainStop> stops,out float distance){
         distance=0;
         if(!HasEngine(train) || !ListedEngine(train))return "Choose a train";
@@ -148,8 +153,7 @@ public sealed partial class Valley
                stop.Action is StopAction.Unload or StopAction.Both && !MayUnload(stop.At))return $"Check cargo bay {i+1}";
             if(stop.Action==StopAction.Refuel && (!freightStops.TryGetValue(stop.At,out var dock) || Contents(dock.Fuel)==null))
                 return $"Fit fuel chest at {i+1}";
-            if((stop.Filter==Water || stop.Leave.Rule==Departure.WaterLevel || stop.Also?.Rule==Departure.WaterLevel) &&
-                train.Kit.Tank==null)return "Fit water tank";
+            if(NeedsTank(stop) && train.Kit.Tank==null)return "Fit water tank";
             var next=(i+1)%stops.Count;
             if(stop.At==stops[next].At)return "Duplicate adjacent stops";
             if(PathTo(here,stops[next].At) is not {} path)return $"No route {i+1} → {next+1}";

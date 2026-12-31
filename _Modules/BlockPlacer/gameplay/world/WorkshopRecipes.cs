@@ -83,8 +83,12 @@ public static class WorkshopRecipes
         [ProgramBlock]=new(Table,1,1800,new(1,Motherboard),new(1,MechanicalArm),new(1,ComputerCase)),
         [CoveredRun]=new(Table,1,1200,new(2,DriveBelt),new(4,Planks),new(2,Axle)),
         [ChestTrolley]=new(Table,1,1250,new(2,IronIngot),new(1,Axle),new(2,WoodWheel)),
+        [FuelSaver]=new(Table,1,1800,new(2,Brass),new(1,MetalPlate),new(2,CopperWire)),
         [GoldRack]=new(Table,1,1600,new(4,GoldIngot),new(2,IronIngot,NickelSilver,RoseGold),new(1,Chest)),
         [DiamondRack]=new(Table,1,2200,new(4,Gem),new(4,GoldIngot),new(1,Chest)),
+        [SoulBattery]=new(Table,1,1600,new(1,BlueCrystal),new(2,CopperIngot),new(1,CopperWire)),
+        [RadiantBattery]=new(Table,1,2200,new(1,SoulBattery),new(1,RadiantCrystal),new(2,GoldIngot)),
+        [SoulEngine]=new(Table,1,2400,new(1,TrainMotor),new(1,RadiantCrystal),new(1,MagiChip),new(2,CopperWire)),
         [TrainMotor]=new(Table,1,1800,new(2,IronGear),new(2,CopperWire),new(1,Axle)),
         [TrainTank]=new(Table,1,1700,new(1,RainBarrel),new(2,CopperIngot,Cupronickel),new(1,Funnel)),
         [FreightRail]=new(Table,1,1600,new(4,IronIngot),new(4,Planks),new(2,Axle),new(1,Chest)),
@@ -104,6 +108,14 @@ public static class WorkshopRecipes
         [SolderBench]=new(Table,1,1250,new(2,IronIngot),new(1,Flagstone),new(1,CopperWire)){Tools=[SmithHammer]},
         [ChipCore]=new(Forge,2,700,new(1,Gem),new(1,Glass),Fuel.Forge()){Tools=[Crucible]},
         [MagiChip]=new(SolderBench,2,650,new(2,ChipCore),new(1,CopperWire)){Tools=[SolderIron]},
+        [SailSheet]=new(Table,1,850,new Ingredient(6,Fibre)),
+        [SailFrame]=new(Table,1,1100,new(3,Planks),new(4,Stick),new(1,Rivets)),
+        [WindRotor]=new(Table,1,2800,new(4,SailSheet),new(4,SailFrame),new(2,Axle),new(1,Clutch)),
+        [MillRotor]=new(Table,1,4000,new(12,SailSheet),new(8,SailFrame),new(3,Axle),new(1,Clutch)),
+        [TowerRotor]=new(Table,1,4800,new(16,SailSheet),new(12,SailFrame),new(4,Axle),new(1,Clutch)),
+        [VerticalShaft]=new(Table,1,600,new Ingredient(1,Axle)),
+        [BevelGear]=new(Table,1,1200,new(1,WoodGear),new(1,IronGear),new(1,Axle)),
+        [RotaryQuern]=new(Table,1,1300,new(2,Cobble),new(2,Planks),new(1,Stick)),
         [Wheel3]=new(Table,1,1800,new(12,Planks),new(1,Axle),new(1,Clutch)),
         [Wheel5]=new(Table,1,2400,new(24,Planks),new(2,Axle),new(1,Clutch),new(4,Rivets)),
         [Wheel7]=new(Table,1,3000,new(36,Planks),new(3,Axle),new(1,Clutch),new(8,Rivets)),
@@ -116,8 +128,18 @@ public static class WorkshopRecipes
         [EtchedBoard]=new(EtchingTank,1,900,new(1,BlankBoard),new(1,Etchant)),
         [Motherboard]=new(SolderBench,1,1400,new(1,EtchedBoard),new(2,MagiChip),new(2,CopperWire)){Tools=[SolderIron]},
         [GraphicsCard]=new(SolderBench,1,1300,new(1,EtchedBoard),new(1,MagiChip),new(1,IronGear,CastGear)){Tools=[SolderIron]},
+        [CpuCard]=new(SolderBench,1,1200,new(1,EtchedBoard),new(2,MagiChip)){Tools=[SolderIron]},
+        [MemoryCard]=new(SolderBench,1,900,new(1,EtchedBoard),new(1,MagiChip),new(1,CopperWire)){Tools=[SolderIron]},
+        [MagiDrive]=new(Table,1,1400,new(1,EtchedBoard),new(2,MagiChip),new(1,Steel)),
         [ComputerCase]=new(Table,1,1400,new(2,MetalPlate),new(4,CopperWire),new(3,Rivets)){Tools=[SmithHammer]}
     };
+
+    static WorkshopRecipes(){
+        var recipes=(Dictionary<Tile,Formula>)Parts;
+        foreach(var tier in CapacityRack.Tiers)
+            if(!recipes.ContainsKey(tier.Item))
+                recipes.Add(tier.Item,new(Table,1,1600,new(tier.Units,tier.Material),new(2,Rivets),new(1,Chest)));
+    }
 
     public static bool Tool(Tile item)=>item is Tongs or CrucibleTongs or PouringTongs or SmithHammer or Crucible or IronChisel or StoneChisel or SolderIron or IronSword or Spear or MatterSpewer;
     public static string Name(Tile item)=>item switch{
@@ -132,8 +154,11 @@ public static class WorkshopRecipes
         Splitter=>"Splitter",MechanicalArm=>"Mechanical arm",ProgramBlock=>"Assembly controller",
         Bronze=>"Bronze",Brass=>"Brass",Electrum=>"Electrum",Cupronickel=>"Cupronickel",
         NickelSilver=>"Nickel silver",RoseGold=>"Rose gold",
-        ChestTrolley=>"Chest trolley",GoldRack=>"Gold capacity rack",DiamondRack=>"Diamond capacity rack",TrainMotor=>"Train motor",TrainTank=>"Train water tank",
+        PackedTrain=>"Locomotive",PackedCart=>"Rail cart",ChestTrolley=>"Chest trolley",_ when CapacityRack.IsRack(item)=>CapacityRack.Name(item)+" capacity rack",FuelSaver=>"Fuel economiser",SoulEngine=>"Soul engine",ChargedCrystal=>"Charged soul crystal",
+        SoulBattery=>"Soul battery",RadiantBattery=>"Radiant battery",TrainMotor=>"Train motor",TrainTank=>"Train water tank",
         CoveredRun=>"Covered conveyor",FreightRail=>"Freight rail",CopperGrit=>"Copper grit",IronGrit=>"Iron grit",GoldGrit=>"Gold grit",
+        WindRotor=>"Wind rotor 7×7",MillRotor=>"Mill rotor 17×17",TowerRotor=>"Tower rotor 21×21",
+        VerticalShaft=>"Vertical shaft",BevelGear=>"Bevel gears",SailFrame=>"Wooden sail frame",SailSheet=>"Sail sheet",RotaryQuern=>"Rotary quern",
         TripHammer=>"Trip hammer",Wheel3=>"Wheel 3×3",Wheel5=>"Wheel 5×5",Wheel7=>"Wheel 7×7",Watermill=>"Waterwheel",DoubleBellows=>"Double bellows",EtchingTank=>"Etching tank",Etchant=>"Etching acid",EtchedBoard=>"Etched PCB",IronPickHead=>"Iron pick head",Anvil=>"Anvil",ChipCore=>"Chip core",
         IronBlade=>"Iron blade",SwordGuard=>"Crossguard",SwordGrip=>"Wrapped grip",Pommel=>"Pommel",IronSword=>"Iron sword",
         CopperBlade=>"Copper blade",SteelBlade=>"Steel blade",RunedBlade=>"Runed blade",
@@ -148,6 +173,7 @@ public static class WorkshopRecipes
         Axle=>"Wooden axle",DriveBelt=>"Drive belt",Clutch=>"Dog clutch",Steel=>"Steel ingot",
         MetalPlate=>"Steel plate",CopperWire=>"Copper wire",Rivets=>"Iron rivets",SolderIron=>"Soldering iron",
         MagiChip=>"Magi-chip",BlankBoard=>"Blank board",Motherboard=>"Motherboard",GraphicsCard=>"Graphics card",
+        CpuCard=>"Processor",MemoryCard=>"Memory",MagiDrive=>"Magi-drive",
         ComputerCase=>"Computer case",_=>throw new ArgumentOutOfRangeException(nameof(item))
     };
 }

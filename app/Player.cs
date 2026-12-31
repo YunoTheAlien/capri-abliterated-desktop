@@ -68,6 +68,257 @@ namespace DesktopNeon
         }
     }
 
+    // Temporary evidence from one page. Never save its title or controls.
+    internal sealed class PlaybackFrame
+    {
+        internal string Document, Group, Slider, Pause;
+        internal Point SeekPoint, PausePoint;
+        internal double Position, Duration, At;
+
+        private bool Valid()
+        {
+            return !string.IsNullOrEmpty(Document) && !string.IsNullOrEmpty(Group) &&
+                !string.IsNullOrEmpty(Slider) && !string.IsNullOrEmpty(Pause) &&
+                Position >= 0 && Position < Duration && Duration <= 86400;
+        }
+
+        internal bool AdvancesTo(PlaybackFrame next)
+        {
+            if (next == null || !Valid() || !next.Valid() || Document != next.Document ||
+                Group != next.Group || Slider != next.Slider || Pause != next.Pause ||
+                SeekPoint != next.SeekPoint || PausePoint != next.PausePoint || Duration != next.Duration) return false;
+            double elapsed = next.At - At, delta = next.Position - Position;
+            return elapsed >= 0.4 && elapsed <= 1.2 && delta >= elapsed * 0.25 && delta <= elapsed * 2.5;
+        }
+
+        internal static bool ClearBefore(Sight view, string title)
+        {
+            if (view == null || !string.IsNullOrEmpty(view.Problem)) return false;
+            bool page = false;
+            foreach (Target target in view.Targets)
+            {
+                if (target.Role == "slider" || target.Role == "button" && IsPause(target.Name)) return false;
+                if (!target.Page) continue;
+                string name = PlaybackWatch.Clean(target.Name);
+                if (page || target.Secret || name.Length == 0 || name.EndsWith("...", StringComparison.Ordinal) ||
+                    name.EndsWith("…", StringComparison.Ordinal) ||
+                    string.Equals(name, PlaybackWatch.Clean(title), StringComparison.OrdinalIgnoreCase)) return false;
+                page = true;
+            }
+            return page;
+        }
+
+        internal static bool IsPause(string name)
+        {
+            return Regex.IsMatch(name ?? "", @"^pause(?: playback| video| audio)?(?: \([a-z]\))?$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        }
+    }
+
+    internal static partial class Computer
+    {
+        // Read only the selected document's accessible labels and the one
+        // timeline range. Never read text fields, invoke a control or seek.
+        internal static PlaybackFrame ReadTimeline(IntPtr window, string title, Func<bool> current, Func<bool> samePage)
+        {
+            if (!current()) return null;
+            var root = AutomationElement.FromHandle(window);
+            var visible = new PropertyCondition(AutomationElement.IsOffscreenProperty, false);
+            Func<ControlType, Condition> kind = type => new PropertyCondition(AutomationElement.ControlTypeProperty, type);
+            // The caller can stop waiting while Windows is still answering.
+            // Revalidate before starting each new scan and range read.
+            if (!current() || !samePage() || !current()) return null;
+            var docs = root.FindAll(TreeScope.Descendants, new AndCondition(visible, kind(ControlType.Document)));
+            if (docs.Count != 1 || !current()) return null;
+            var doc = docs[0];
+            if (doc.Current.IsPassword || !current() || !string.Equals(PlaybackWatch.Clean(doc.Current.Name),
+                title, StringComparison.OrdinalIgnoreCase)) return null;
+            var area = doc.Current.BoundingRectangle;
+            var cache = new CacheRequest();
+            cache.Add(AutomationElement.ControlTypeProperty);
+            cache.Add(AutomationElement.NameProperty);
+            cache.Add(AutomationElement.BoundingRectangleProperty);
+            AutomationElementCollection controls;
+            if (!current() || !samePage() || !current()) return null;
+            using (cache.Activate())
+                controls = doc.FindAll(TreeScope.Descendants, new AndCondition(visible,
+                    new OrCondition(kind(ControlType.Button), kind(ControlType.Slider), kind(ControlType.Text), kind(ControlType.Group))));
+            if (controls.Count > 2048 || !current()) return null;
+            AutomationElement seek = null, pause = null;
+            var frame = new PlaybackFrame { Document = FieldId(doc) };
+            foreach (AutomationElement element in controls)
+            {
+                var info = element.Cached;
+                var box = info.BoundingRectangle;
+                if (box.IsEmpty || box.Width < 2 || box.Height < 2 || !area.IntersectsWith(box)) continue;
+                string name = (info.Name ?? "").Trim();
+                if (Regex.IsMatch(name, @"^(?:ad(?:s|vertisement)?|sponsored|skip ad(?:s)?)\b",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return null;
+                if (info.ControlType == ControlType.Slider)
+                {
+                    if (string.Equals(name, "volume", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (seek != null || !Regex.IsMatch(name, @"^(?:(?:audio|video) time scrubber|playback position|seek(?: slider)?|timeline)$",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return null;
+                    seek = element;
+                    frame.SeekPoint = new Point((int)(box.Left + box.Width / 2), (int)(box.Top + box.Height / 2));
+                }
+                if (info.ControlType == ControlType.Button && PlaybackFrame.IsPause(name))
+                {
+                    if (pause != null) return null;
+                    pause = element;
+                    frame.PausePoint = new Point((int)(box.Left + box.Width / 2), (int)(box.Top + box.Height / 2));
+                }
+            }
+            if (seek == null || pause == null || !current() || !seek.Current.IsEnabled || !pause.Current.IsEnabled ||
+                seek.Current.IsPassword || pause.Current.IsPassword) return null;
+            var walker = TreeWalker.ControlViewWalker;
+            var group = walker.GetParent(seek);
+            if (group == null || group.Current.ControlType != ControlType.Group) return null;
+            frame.Group = FieldId(group);
+            if (frame.Group == null || frame.Group != FieldId(walker.GetParent(pause)) || !current()) return null;
+            frame.Slider = FieldId(seek);
+            frame.Pause = FieldId(pause);
+            object pattern;
+            if (!current() || !samePage() || !current() ||
+                !seek.TryGetCurrentPattern(RangeValuePattern.Pattern, out pattern) || !current()) return null;
+            var range = ((RangeValuePattern)pattern).Current;
+            if (range.Minimum != 0 || !current()) return null;
+            frame.Duration = range.Maximum;
+            if (!current()) return null;
+            frame.Position = range.Value;
+            frame.At = Tunes.Now;
+            return current() ? frame : null;
+        }
+
+        internal static PlaybackFrame VisibleTimeline(IntPtr window, string title, Func<bool> allowed, Func<bool> samePage)
+        {
+            var wait = Stopwatch.StartNew();
+            Func<bool> current = () => wait.ElapsedMilliseconds < 450 && allowed() && Hands.Foreground() == window;
+            PlaybackFrame frame = null;
+            bool seen = Bounded.Call("selected player", 450, false, delegate {
+                frame = ReadTimeline(window, title, current, samePage);
+                return frame != null && current() && ControlAt(window, frame.Slider, frame.SeekPoint) &&
+                    current() && ControlAt(window, frame.Pause, frame.PausePoint) && current();
+            });
+            return seen && current() ? frame : null;
+        }
+    }
+
+    // Evidence for one already requested result. A matching title is
+    // corroboration only. The Windows broker cannot identify a browser tab,
+    // prove audibility or grant a second click.
+    internal sealed class PlaybackWatch
+    {
+        private readonly string program, title;
+        private readonly Func<string, List<Tune>> read;
+        private readonly Stopwatch age = Stopwatch.StartNew();
+        private int used;
+
+        private PlaybackWatch(string app, string label, Func<string, List<Tune>> reader)
+        {
+            program = app;
+            title = label;
+            read = reader;
+        }
+
+        internal static string Clean(string value)
+        {
+            return Regex.Replace((value ?? "").Trim(), @"\s+", " ");
+        }
+
+        private bool Matches(Tune item)
+        {
+            return string.Equals(Clean(item.Title), title, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // The usual display name lookup uses partial matches. Require an
+        // exact process identity for evidence, even when that means asking.
+        internal static bool ExactApp(string id, string app)
+        {
+            return !string.IsNullOrEmpty(app) && (string.Equals(id, app, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(id, app + ".exe", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private bool Known(Tune item)
+        {
+            return item != null && !item.Mine && !item.Changing && ExactApp(item.App, program) &&
+                !string.IsNullOrWhiteSpace(item.Title);
+        }
+
+        internal static PlaybackWatch Begin(string app, string label, Func<bool> allowed)
+        {
+            return BeginWith(app, label, program => Tunes.ForChoice(program, allowed));
+        }
+
+        internal static PlaybackWatch BeginWith(string app, string label, Func<string, List<Tune>> reader)
+        {
+            string name = Clean(label);
+            if (string.IsNullOrWhiteSpace(app) || name.Length < 4 || name.Length > 180 ||
+                name.EndsWith("...", StringComparison.Ordinal) || name.EndsWith("…", StringComparison.Ordinal)) return null;
+            var watch = new PlaybackWatch(app, name, reader);
+            var before = reader(app);
+            if (before == null || before.Count > 1 || before.Count == 1 &&
+                (!watch.Known(before[0]) || watch.Matches(before[0]))) return null;
+            return watch;
+        }
+
+        internal bool Advanced { get; private set; }
+
+        private bool NoTitle(List<Tune> items)
+        {
+            if (items == null || items.Count > 1) return false;
+            if (items.Count == 0) return true;
+            Tune item = items[0];
+            return item != null && ExactApp(item.App, program) && !item.Mine && !item.Changing &&
+                item.Playing && string.IsNullOrWhiteSpace(item.Title);
+        }
+
+        internal bool Observed(Func<bool> current, Func<string, PlaybackFrame> screen = null)
+        {
+            if (Interlocked.Exchange(ref used, 1) != 0 || age.ElapsedMilliseconds > 5000) return false;
+            var wait = Stopwatch.StartNew();
+            string key = null;
+            double seen = 0;
+            bool missing = screen != null;
+            for (int i = 0; i < 6; i++)
+            {
+                if (i != 0) Thread.Sleep(160);
+                if (!current() || wait.ElapsedMilliseconds > 1800) return false;
+                List<Tune> after = read(program);
+                if (after == null || after.Count > 1 || wait.ElapsedMilliseconds > 1800) return false;
+                missing = missing && NoTitle(after);
+                if (after.Count == 0) { if (key != null) return false; continue; }
+                Tune item = after[0];
+                // A starting player can publish its title a little later.
+                // Once a match was seen, require uninterrupted agreement.
+                if (key == null && item != null && ExactApp(item.App, program) && !item.Mine &&
+                    (item.Changing || string.IsNullOrWhiteSpace(item.Title))) continue;
+                if (!Known(item)) return false;
+                if (!item.Playing || !Matches(item)) { if (key != null) return false; continue; }
+                if (key != null) return key == item.Key && item.ReadAt > seen && current() && wait.ElapsedMilliseconds <= 1800;
+                key = item.Key;
+                seen = item.ReadAt;
+            }
+            // Only an uninterrupted absence of a Windows title allows a
+            // visible progress check. A conflict or broker error must stand.
+            if (missing && current() && wait.ElapsedMilliseconds < 1600)
+            {
+                var previous = screen(title);
+                for (int i = 0; i < 2; i++)
+                {
+                    if (previous == null || wait.ElapsedMilliseconds > 2600) return false;
+                    Thread.Sleep(520);
+                    if (!current() || wait.ElapsedMilliseconds > 3000) return false;
+                    var next = screen(title);
+                    if (!previous.AdvancesTo(next)) return false;
+                    previous = next;
+                }
+                Advanced = current() && NoTitle(read(program)) && current() && wait.ElapsedMilliseconds <= 3400;
+            }
+            return false;
+        }
+    }
+
     // Her mini player's side of Windows' media session: what's playing, and the presses that go back to the app playing it.
     internal static class Tunes
     {
@@ -218,6 +469,54 @@ namespace DesktopNeon
         }
 
         internal static void Pressed() { lock (pressing) pressedAt = Now; }
+
+        // Check only the selected app. GetCurrentSession can return a second
+        // wrapper for a session already in GetSessions. Enumerate just once
+        // and keep titles from other apps outside the observation.
+        internal static List<Tune> ForChoice(string program, Func<bool> allowed)
+        {
+            if (!allowed() || Recorders.Hold("what's playing")) return null;
+            var wait = Stopwatch.StartNew();
+            Func<bool> current = () => wait.ElapsedMilliseconds < 500 && allowed();
+            List<Tune> result = null;
+            // Bounded retains its latest task. Return only a boolean through
+            // that task. A timed-out broker must not start a metadata read.
+            bool complete = Bounded.Call("selection playback", 500, false, delegate {
+                if (!current()) return false;
+                var sessions = Manager();
+                if (sessions == null || !current()) return false;
+                GlobalSystemMediaTransportControlsSession one = null;
+                foreach (var session in sessions.GetSessions())
+                {
+                    if (!current()) return false;
+                    string id = session.SourceAppUserModelId;
+                    if (!PlaybackWatch.ExactApp(id, program))
+                    {
+                        if (string.Equals(Program(id), program, StringComparison.OrdinalIgnoreCase)) return false;
+                        continue;
+                    }
+                    if (one != null) return false;
+                    one = session;
+                }
+                if (!current()) return false;
+                var matches = new List<Tune>();
+                if (one != null)
+                {
+                    var metadata = one.TryGetMediaPropertiesAsync().AsTask();
+                    if (!metadata.Wait(Math.Max(0, 500 - (int)wait.ElapsedMilliseconds)) || !current() || metadata.Result == null)
+                        return false;
+                    var state = one.GetPlaybackInfo();
+                    if (state == null || !current()) return false;
+                    matches.Add(new Tune { App = one.SourceAppUserModelId, Title = Clean(metadata.Result.Title),
+                        Artist = Clean(metadata.Result.Artist), ReadAt = Now,
+                        Playing = state.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
+                        Changing = state.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Changing });
+                }
+                result = matches;
+                return true;
+            });
+            return complete && current() ? result : null;
+        }
 
         private static List<Tune> ReadSessions()
         {

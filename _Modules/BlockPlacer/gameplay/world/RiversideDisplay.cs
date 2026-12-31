@@ -7,8 +7,8 @@ namespace BlockPlacer.Gameplay;
 public sealed partial class RiversideDisplay(PlayRegion region)
 {
     public Valley Land {get;}=new(region.Seed,region.Crystal,region.Relief){
-        Flat=region.Flat,VariedForest=region.VariedForest,ForestEdges=region.ForestEdges,
-        Wetlands=region.Wetlands,JungleGrowth=region.JungleGrowth
+        AllowDiscovery=false,Flat=region.Flat,VariedForest=region.VariedForest,ForestEdges=region.ForestEdges,
+        Wetlands=region.Wetlands,JungleGrowth=region.JungleGrowth,RegionalTerrain=region.RegionalTerrain,VolcanicBiome=region.VolcanicBiome,ErodedCliffs=region.ErodedCliffs,MountainWindows=region.MountainWindows,CoastalSpires=region.CoastalSpires,WaterfallValleys=region.WaterfallValleys,StackedSpans=region.StackedSpans,WeatheredRanges=region.WeatheredRanges,CliffWeathering=region.CliffWeathering,RegionalSites=region.RegionalSites,SurfaceLandmarks=region.SurfaceLandmarks,SiteSupplies=region.SiteSupplies
     };
     public ExplorerState Self {get;}=new();
     public ExplorerState Other {get;}=new();
@@ -63,7 +63,7 @@ public sealed partial class RiversideDisplay(PlayRegion region)
     }
     internal void ShowBlock(Cell cell,Tile tile,BlockDesign? shape=null,bool shaft=false,Tile? build=null){
         if(!Valley.WorldTile(tile) || !Enum.IsDefined(tile) ||
-            shaft && tile!=Axle && Valley.WheelRadius(build??tile)==0)throw new InvalidDataException("Invalid world tile");
+            shaft && tile is not (Axle or RotaryQuern or BevelGear) && Valley.WheelRadius(build??tile)==0)throw new InvalidDataException("Invalid world tile");
         if(Land.Hub(cell)!=cell){
             if(tile==Air)return;
             Clear(cell);
@@ -102,7 +102,7 @@ public sealed partial class RiversideDisplay(PlayRegion region)
                 Tile tile=view.At(cell)!.Value;
                 // The reach cube is a quick tile lookup. Full assemblies and
                 // orientation changes come from the ordered edit records.
-                if(previous?.At(cell)!=tile && !ColonyBlocks.Shaped(tile) && tile is not (BuildSite or Axle) &&
+                if(previous?.At(cell)!=tile && !ColonyBlocks.Shaped(tile) && tile is not (BuildSite or Axle or RotaryQuern or BevelGear) &&
                     !Valley.Wheel(tile))ShowBlock(cell,tile);
             }
         }
@@ -164,7 +164,13 @@ public sealed partial class Valley
 
     internal void ShowPiles(NearbyPile[] drops){
         piles.Clear();DropRevision++;
-        foreach(var d in drops)Leave(new(new(d.X,d.Y,d.Z),new(d.Item),d.Count));
+        long now=Environment.TickCount64;
+        foreach(var d in drops){
+            var pile=new GroundDrop(new(d.X,d.Y,d.Z),new(d.Item),d.Count);
+            if(d.Hop is {Age:>=0 and <GroundDrop.HopMs} hop && float.IsFinite(hop.X+hop.Y+hop.Z))
+                pile=pile with{Launch=new Vector3(hop.X,hop.Y,hop.Z),Started=now-hop.Age};
+            StorePile(pile);
+        }
     }
 }
 

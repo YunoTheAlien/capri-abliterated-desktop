@@ -9,8 +9,20 @@ public sealed partial class ExplorerState
         // Keep the unit when the player narrows a fuel slot to one material.
         public bool Heat {get;init;}=Choices.Contains(FuelPortion);
         public int Units(Tile t)=>Heat?Fuel.Value(t):1;
-        public int Available(Dictionary<Tile,int> stock)=>(int)Math.Min(100000000L,
-            Choices.Sum(t=>(long)Units(t)*stock.GetValueOrDefault(t)));
+        // One optional mineral addition per batch. Count it across the
+        // whole supply, so splitting ash between chests cannot bypass the limit.
+        public Tile Addition {get;init;}
+        public int Available(Dictionary<Tile,int> stock)=>Available([stock]);
+        internal int Available(IEnumerable<Dictionary<Tile,int>> stores){
+            long baseUnits=0,added=0;
+            foreach(var store in stores)foreach(var t in Choices){
+                int n=store.GetValueOrDefault(t);
+                if(t==Addition)added+=n;
+                else baseUnits+=(long)Units(t)*n;
+            }
+            if(Addition!=Air)baseUnits+=Math.Min(added,baseUnits/(Count-1));
+            return (int)Math.Min(100000000L,baseUnits);
+        }
     }
     public sealed record Formula(Tile Station,int Output,int Milliseconds,params Ingredient[] Parts){
         // Reusable tools must be carried. Only Parts participate in payment.
@@ -48,6 +60,8 @@ public sealed partial class ExplorerState
         [Snow]=new(Spot,1,440,new Ingredient(4,Snowball)),
         [Chest]=new(Table,1,1200,new(4,Planks),new(2,Bark,Fibre,Litter)),
         [Flagstone]=new(Table,1,1250,new(1,Cobble),new(1,Flint)),
+        [Dirt]=new(Table,1,850,new Ingredient(4,[..Items.Of("@organic_waste"),WoodAsh]){Addition=WoodAsh}),
+        [Chalk]=new(Table,2,750,new(1,Limestone),new(1,WoodAsh)),
         [Clay]=new(Table,1,750,new(3,Dirt),new(1,LooseGravel)),
         [Brick]=new(Table,1,900,new(4,LooseBrick),new(1,Clay)),
         [Shingle]=new(Table,2,850,new Ingredient(2,Planks)),
@@ -73,6 +87,7 @@ public sealed partial class ExplorerState
         [BlueCrystal]=new(Table,1,1400,new(1,SoulCrystal),new(2,Flint),new(1,Flower)),
         [RadiantCrystal]=new(Forge,1,2200,new(1,BlueCrystal),new(1,Gem),new(1,GoldIngot)),
         [Pedestal]=new(Table,1,1500,new(1,Flagstone),new(2,Clay),new(1,Flint)),
+        [SoulConverter]=new(Table,1,2600,new(2,Flagstone),new(2,Brass),new(1,BlueCrystal),new(1,MagiChip)),
         [Bone]=new(Spot,3,500,new Ingredient(1,AnimalBone)),
         [BuilderHammer]=new(Spot,1,850,new(2,Pebble),new(1,Bark,Fibre,Litter),new(1,Stick)),
         [FishingRod]=new(Spot,1,900,new(3,Stick),new(2,Fibre)),
@@ -94,10 +109,18 @@ public sealed partial class ExplorerState
     public static Formula? Resolve(Tile item,IReadOnlyDictionary<int,Tile>? selected=null){
         if(!Recipes.TryGetValue(item,out var recipe))return null;
         if(selected==null || selected.Count==0)return recipe;
+        // A loose rack can replace the frame in a normal worktable recipe.
+        if(CapacityRack.IsRack(item) && selected.TryGetValue(0,out var lower) && CapacityRack.IsRack(lower)){
+            var cost=CapacityRack.Cost(lower,item);
+            if(selected.Count!=1 || cost.Length==0 || recipe.Station!=Table)return null;
+            return recipe with {Parts=[new Ingredient(1,lower),
+                ..cost.GroupBy(t=>t).Select(g=>new Ingredient(g.Count(),g.Key))]};
+        }
         var parts=recipe.Parts.ToArray();
         foreach(var (slot,material) in selected){
             if(slot<0 || slot>=parts.Length || !parts[slot].Choices.Contains(material))return null;
-            parts[slot]=parts[slot] with{Choices=[material]};
+            if(parts[slot].Addition==material)return null;
+            parts[slot]=parts[slot] with{Choices=[material],Addition=Air};
         }
         return recipe with {Parts=parts,Output=recipe.Yields?[parts[0].Choices[0]]??recipe.Output};
     }
@@ -147,7 +170,7 @@ public sealed partial class ExplorerState
         }
         return moved;
     }
-    public static readonly Tile[] Plans=[Table,Chest,Oven,Forge,Anvil,HandStone,SolderBench,EtchingTank,Watermill,Wheel3,Wheel5,Wheel7,DoubleBellows,TripHammer,Pedestal,MatterForge];
+    public static readonly Tile[] Plans=[Table,Chest,Oven,Forge,Anvil,HandStone,SolderBench,EtchingTank,Watermill,Wheel3,Wheel5,Wheel7,DoubleBellows,TripHammer,MatterForge];
     public bool Dismantle(Tile item){
         if(Creative || !Bag.ContainsKey(item))return false;
         if(Fitted(item) is {Removable:true,Inputs:{} inputs})return RecoverParts(item,inputs);
@@ -177,12 +200,13 @@ public sealed partial class ExplorerState
         public int CabinetCount {get;init;}
         public int NearbyCount=>stores.Count-1;
         public int Carried(Ingredient part)=>part.Available(owner.Bag);
-        public int Available(Ingredient part)=>(int)Math.Min(100000000L,
-            stores.Sum(b=>(long)part.Available(b)));
+        public int Available(Ingredient part)=>part.Available(stores);
         // Walk stacks in payment order for both the preview and the actual craft.
         internal IEnumerable<(Dictionary<Tile,int> Store,Tile Item,int Count)> Take(Ingredient part,int units){
+            int limit=units/part.Count;
             foreach(var store in stores)foreach(var t in part.Heat?Fuel.Priority(part.Choices):part.Choices){
                 int n=Math.Min(part.Heat?Fuel.Pieces(t,units):units,store.GetValueOrDefault(t));
+                if(t==part.Addition){n=Math.Min(n,limit);limit-=n;}
                 if(n<=0)continue;
                 yield return (store,t,n);
                 units-=n*part.Units(t);

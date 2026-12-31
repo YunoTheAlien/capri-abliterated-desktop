@@ -80,8 +80,11 @@ namespace DesktopNeon
         private string FileAt(string name) { return Path.Combine(folder, name); }
         private void Log(string kind, object detail)
         {
-            string line = json.Serialize(new { time = DateTimeOffset.Now.ToString("o"), elapsed = timer.ElapsedMilliseconds,
-                run, turn, kind, detail });
+            string time = DateTimeOffset.Now.ToString("o");
+            long elapsed = timer.ElapsedMilliseconds;
+            string line = unresolvedInput
+                ? json.Serialize(new { time, elapsed, run, turn, kind, detail, unresolvedInput })
+                : json.Serialize(new { time, elapsed, run, turn, kind, detail });
             File.AppendAllText(FileAt("events.jsonl"), line + "\n", Utf8);
             File.WriteAllText(FileAt("status.json"), line, Utf8);
             Console.WriteLine(line);
@@ -579,8 +582,136 @@ namespace DesktopNeon
         }
 
 #if CHECKS
-        internal static void JsonCheck(List<string> checks)
+        private static void CheckBagEvidence()
         {
+            var slot = new Point(603, 381);
+            var area = new Rectangle(0, 0, 1920, 1080);
+            if (!SameStockSlot(area, area, slot, slot) ||
+                SameStockSlot(area, area, slot, new Point(643, 381)) ||
+                SameStockSlot(area, new Rectangle(40, 0, 1920, 1080), slot, slot) ||
+                StableTitle(new Rectangle(645,395,80,14), new Rectangle(685,395,80,14)))
+                throw new Exception("Cursor or tooltip changed slots");
+            var names = new HashSet<string>(Stock);
+            Func<string, Screen> panel = title => {
+                var items = new List<ReadWord> {
+                    new ReadWord { Text = "Character", Box = new Rectangle(530, 289, 80, 14) },
+                    new ReadWord { Text = "Crafting", Box = new Rectangle(970, 289, 80, 14) } };
+                if (title != null) items.Add(new ReadWord { Text = title, Box = new Rectangle(645, 395, 80, 14) });
+                return new Screen { Width = 1920, Height = 1080, Items = items,
+                    Text = "1 Steam power\n2 Character\n3 Crafting\n4 " + title + "\n5 Stack size: 50" };
+            };
+            var bag = panel(null);
+            var hint = panel("Stone");
+            if (SlotTitle(bag, hint, slot, names) != "stone" ||
+                SlotTitle(panel("Stone"), hint, slot, names) != null ||
+                SlotTitle(bag, panel("Main menu"), slot, names) != null ||
+                SlotTitle(bag, hint, new Point(100, 100), names) != null ||
+                SlotTitle(bag, hint, new Point(403, 381), names) != null)
+                throw new Exception("Unbound stock tooltip");
+            hint.Items.Add(new ReadWord { Text = "Coal", Box = new Rectangle(646, 410, 50, 14) });
+            if (SlotTitle(bag, hint, slot, names) != null) throw new Exception("Ambiguous stock tooltip");
+            hint = panel("Stone");
+            hint.Items[0].Box = new Rectangle(570, 289, 80, 14);
+            if (SlotTitle(bag, hint, slot, names) != null) throw new Exception("Moved stock panel");
+
+            Func<string, int> digits = text => SlotDigits(new List<ReadWord> { new ReadWord { Text = text } });
+            using (var frame = new Bitmap(800, 500))
+            using (var count = SlotCrop(frame, slot, 40))
+            using (var clipped = SlotCrop(frame, Point.Empty, 40))
+                if (count == null || count.Width != 32 || count.Height != 16 || clipped != null ||
+                    digits("Stack size: 50") != 0 || digits("5O") != 0 || digits("12") != 12 ||
+                    SlotDigits(new List<ReadWord>()) != 0 || SlotDigits(new List<ReadWord> {
+                        new ReadWord { Text = "2" }, new ReadWord { Text = "5" } }) != 0)
+                    throw new Exception("Unreliable slot quantity");
+
+            var proof = new BagEvidence();
+            var draft = new Dictionary<string,int> { { "iron plate", 3 }, { "stone", 5 } };
+            proof.Record(slot, "stone", 5, 3);
+            proof.Record(slot, "stone", 5, 5);
+            if (proof.Shows("iron plate", 1, draft) || !proof.Shows("stone", 1, draft) ||
+                proof.Shows("stone", 2, draft) || proof.Shows("stone", 5, draft))
+                throw new Exception("Model or duplicated slot completed a goal");
+            proof.Record(new Point(642,381), "coal", 0, 0);
+            proof.Record(new Point(682,381), "coal", 0, 0);
+            proof.Record(new Point(722,381), "iron plate", 3, 3);
+            proof.Merge(draft);
+            if (draft["coal"] != 2 || !proof.Shows("coal", 2, draft) || proof.Shows("coal", 3, draft) ||
+                !proof.Shows("iron plate", 3, draft) || !proof.Description("coal", 2).Contains("at least") ||
+                !proof.Description("stone", 5).Contains("uncertain"))
+                throw new Exception("Lost a known stock lower bound");
+            draft["iron plate"] = 4;
+            if (proof.Shows("iron plate", 3, draft)) throw new Exception("Conflicting stock counts");
+        }
+
+        internal static void JsonCheck(List<string> checks, string output)
+        {
+#if CAMPAIGN_CHECKS
+            CampaignChecks.Run(checks, output);
+            var split = new Screen { Width = 1920, Height = 1080, Text = "1 Pressl\n2 new researcn.", Items = new List<ReadWord>() };
+            MergeResearchStrip(split.Items, new Point(1536, 0), new[] {
+                new ReadWord { Text = "Pressl", Box = new Rectangle(174, 20, 40, 14) },
+                new ReadWord { Text = "new researcn.", Box = new Rectangle(274, 20, 90, 14) } });
+            if (split.Items.Count != 2 || split.Items[0].Box.X != 1710) throw new Exception("Lost research strip fragments");
+            var hudCheck = new OfflineGame { game = "Factorio", freeplay = true };
+            if (!hudCheck.World(split)) throw new Exception("Split Factorio research HUD lost");
+            foreach (string block in new[] { "Single player", "Remote view", "Inventory", "Game over", "Settings" })
+            {
+                split.Text = "1 Pressl\n2 new researcn.\n3 " + block;
+                if (hudCheck.World(split)) throw new Exception("Split research hint overrode " + block);
+            }
+            split.Text = "1 Pressl\n2 new researcn.";
+            split.Items[0].Box = new Rectangle(310, 300, 40, 14);
+            if (hudCheck.World(split)) throw new Exception("Unrelated OCR counted as a research hint");
+            checks.Add("PASS split Factorio research prompt needs both fragments in the HUD and no competing panel");
+            var hoveredItems = new HashSet<string> { "copper ore", "iron ore" };
+            if (StockName("iron_ore", hoveredItems) != "iron ore" || StockName("stone_furnace", hoveredItems) != "stone_furnace" ||
+                FurnacePlan(true, false, 0, false) != FurnaceStep.Select || FurnacePlan(false, true, 0, false) != FurnaceStep.Inspect ||
+                FurnacePlan(true, true, 0, false) != FurnaceStep.Inspect ||
+                FurnacePlan(false, false, 4, false) != FurnaceStep.GatherStone || FurnacePlan(false, false, 5, false) != FurnaceStep.Craft ||
+                FurnacePlan(false, false, 5, true) != FurnaceStep.Recheck) throw new Exception("Missing starter furnace recovery");
+            hudCheck.goals = GameControlDiscovery.PresetGoals(hudCheck.game);
+            hudCheck.goalsDone = new Dictionary<string, string>();
+            hudCheck.inventory = new Dictionary<string, int>();
+            hudCheck.stockTaken = true;
+            if (!hudCheck.FirstPlateStock()) throw new Exception("Stock blocked before a production draft exists");
+            hudCheck.inventory["stone"] = 5;
+            split.Text = "1 Press T to start a new research.";
+            if (!hudCheck.CanCraftFurnace(split)) throw new Exception("Could not use stone for a missing furnace");
+            split.Text += "\n2 Main menu";
+            if (hudCheck.CanCraftFurnace(split)) throw new Exception("Queued craft allowed from menu");
+            split.Text = "1 Press T to start a new research.";
+            hudCheck.furnaceCraftRequested = true;
+            if (hudCheck.CanCraftFurnace(split)) throw new Exception("Duplicate furnace request");
+            hudCheck.goalsDone["first-plate"] = "stock confirmed";
+            if (hudCheck.FirstPlateStock()) throw new Exception("Furnace recovery survived the first plate");
+            checks.Add("PASS first plate keeps its goal through a missing furnace and only merges hover-confirmed inventory names");
+            CheckBagEvidence();
+            checks.Add("PASS stock separates model guesses, repeated slot names, stack capacity and counted goals");
+            hudCheck.stage = "collect";
+            hudCheck.produced = hudCheck.collectingStone = true;
+            hudCheck.inventory["stone furnace"] = 1;
+            hudCheck.stockNote = "She holds a stone furnace";
+            hudCheck.inventory["iron ore"] = hudCheck.mined["iron ore"] = 4;
+            hudCheck.recentHarvest["coal"] = hudCheck.mined["coal"] = 3;
+            hudCheck.mined["stone"] = 5;
+            if (hudCheck.AvailableFuel() != "coal") throw new Exception("Lost newly mined fuel");
+            hudCheck.FinishFirstPlate();
+            if (!hudCheck.WaitingForStock() || hudCheck.stockNote.Length != 0 || hudCheck.produced || hudCheck.stage != null || hudCheck.inventory.Count != 0 ||
+                hudCheck.Held("iron ore") != 0 || hudCheck.AvailableFuel() != null || hudCheck.Held("stone") != 0 ||
+                hudCheck.Total("iron ore") != 4 || hudCheck.Goal.id != "drill-on-iron" || hudCheck.Production(split, Size.Empty))
+                throw new Exception("Drill inherited the first plate's furnace or spent materials");
+            var resumed = new OfflineGame();
+            resumed.mined["coal"] = 3;
+            resumed.inventory["wood"] = 1;
+            if (resumed.AvailableFuel() != "wood") throw new Exception("Old mining evidence overrode actual fuel");
+            hudCheck.stockTaken = true;
+            if (hudCheck.WaitingForStock() || hudCheck.SmeltReady(split, "iron ore", null)) throw new Exception("Empty bag allowed loading");
+            hudCheck.smeltStage = "collect";
+            if (!hudCheck.SmeltReady(split, "iron ore", null)) throw new Exception("Spent ore blocked output collection");
+            split.Text += "\n2 Main menu";
+            if (hudCheck.SmeltReady(split, "iron ore", null)) throw new Exception("Menu allowed output collection");
+            checks.Add("PASS first plate hands off to the drill with a fresh stock check and keeps spent materials out of restart decisions");
+#endif
             var json = new JavaScriptSerializer();
             string cut = "{\"things\":[{\"kind\":\"tab\",\"label\":\"Production {x}\",\"x\":300,\"y\":120},{\"kind\":\"slot\",\"label\":\"stone fur";
             var kept = json.Deserialize<Dictionary<string, object>>(Closed(cut));
@@ -676,21 +807,31 @@ namespace DesktopNeon
             checks.Add("PASS game pilot hand: a building held for placing is told from one standing there, ore and bare ground");
 
             // The MCP link: its handshake and tool list, and a key it never presses refused before the game is touched.
-            var link = new OfflineGame { folder = runFolder, game = "Factorio", mode = "play" };
+            var link = new OfflineGame();
             Directory.CreateDirectory(runFolder);
             try
             {
                 var hello = json.Serialize(link.McpAnswer("initialize", new Dictionary<string, object> { { "protocolVersion", "2025-06-18" } }));
                 var listed = json.Serialize(link.McpAnswer("tools/list", new Dictionary<string, object>()));
-                var enter = json.Serialize(link.McpAnswer("tools/call", new Dictionary<string, object> { { "name", "game_key" }, { "arguments", new Dictionary<string, object> { { "key", "enter" } } } }));
-                if (!hello.Contains("\"tools\":{}") || McpTools().Length != 9 || !listed.Contains("game_lesson") || !enter.Contains("not one she lets") || !enter.Contains("\"isError\":true") || link.McpAnswer("nothing", new Dictionary<string, object>()) != null)
-                    throw new Exception("MCP link: " + hello + " / " + enter);
+                if (!hello.Contains("\"listChanged\":true") || link.McpTools().Length != 2 || !listed.Contains("game_select") ||
+                    listed.Contains("game_look") || link.McpAnswer("nothing", new Dictionary<string, object>()) != null)
+                    throw new Exception("Unbound MCP link exposed game tools.");
                 bool refused = false;
                 try { RequireGameScreen(new Screen { Items = new List<ReadWord>(), Text = "" }); }
                 catch (McpRefused) { refused = true; }
                 if (!refused) throw new Exception("An unreadable game screen allowed input");
+                foreach (string label in new[] { "Key bindings", "Controls", "Rebind", "Press a key",
+                    "You have been defeated", "Restart level", "1 Respawn", "Steam", "Download from Steam.", "Production from steam.\nSteam overlay",
+                    "Production from steam.\nStore page", "Steam power\nSteam", "Generates Steam\nSteam Store",
+                    "Generates Steam overlay", "Steam: Account", "Steam: 1 of 2\nSteam", "Steam engine\nSteam overlay" })
+                    if (!ReadOnlyView(new Screen { Items = new List<ReadWord> { new ReadWord() }, Text = label }))
+                        throw new Exception("Input offered on a restricted screen.");
+                if (ReadOnlyView(new Screen { Items = new List<ReadWord> { new ReadWord() },
+                    Text = "1 Steam power\n2 Electricity production from steam.\n3 Effects\n4 Turns water into steam.\n5 Generates Steam\n6 Steam: O of 200\n" +
+                    "7 Steam engine\n8 Consumes steam to create electric energy.\n9 Steam temperature: 15 C" }))
+                    throw new Exception("A resource description was mistaken for a storefront.");
                 // Served only while Game link is on in the settings.json above the play folder; none found counts as off.
-                string play = Path.Combine(runFolder, "personalSettings", "games", "learning", "factorio"), settings = Path.Combine(runFolder, "settings.json");
+                string play = Path.Combine(runFolder, "personalSettings", "games", "learning", "old-game"), settings = Path.Combine(runFolder, "settings.json");
                 Directory.CreateDirectory(play);
                 bool none = LinkAllowed(play);
                 File.WriteAllText(settings, "{\"GameLink\":false,\"LocalFallback\":true}");
@@ -701,11 +842,96 @@ namespace DesktopNeon
                 if (LinkAllowed(play)) throw new Exception("A partial settings file opened the game link");
                 File.WriteAllText(settings, "{\"LocalFallback\":false,\"GameLink\":true}");
                 if (none || off || !LinkAllowed(play)) throw new Exception("Game link read wrong: none " + none + ", off " + off);
-                if (LinkCommand(@"C:\Neon\DesktopNeon.exe", @"C:\Neon\personalSettings\games\learning\factorio") != "claude mcp add desktopneon-game -- \"C:\\Neon\\DesktopNeon.exe\" --game-mcp \"C:\\Neon\\personalSettings\\games\\learning\\factorio\"")
-                    throw new Exception("Link command: " + LinkCommand("a", "b"));
+                string learning = Path.GetDirectoryName(play);
+                string profileSettings = Path.Combine(runFolder, "personalSettings", "settings.json");
+                Directory.CreateDirectory(Path.GetDirectoryName(profileSettings));
+                File.WriteAllText(profileSettings, "{\"other\":true}");
+                if (!LinkAllowed(learning)) throw new Exception("Personal document hid the Brain toggle.");
+                File.WriteAllText(profileSettings, "{\"GameLink\":true}");
+                File.WriteAllText(settings, "{\"GameLink\":false}");
+                if (LinkAllowed(learning)) throw new Exception("Personal document overrode a disabled Brain toggle.");
+                File.WriteAllText(settings, "{\"GameLink\":true}");
+                string command = LinkCommand(@"C:\Neon tools\DesktopNeon.exe", learning);
+                if (command != "\"C:\\Neon tools\\DesktopNeon.exe\" --game-mcp \"" + learning + "\"")
+                    throw new Exception("Link command: " + command);
+                var review = new OfflineGame { game = "Test", selected = new GameLinkProfiles.Entry { Keys = "a" } };
+                string sequence = ("{'name':'Walk','pages':[{'name':'Main','nodes':[" +
+                    "{'id':1,'type':'start'},{'id':2,'type':'holdkey','set':{'key':'a','for':0.3}}]," +
+                    "'wires':[{'from':[1,''],'to':[2,'']}]}]}").Replace((char)39, (char)34);
+                Func<string,string> plan = graph => json.Serialize(review.McpAnswer("tools/call",
+                    new Dictionary<string,object> { { "name", "game_blueprint" },
+                        { "arguments", new Dictionary<string,object> { { "graph", graph } } } }));
+                if (!plan(sequence).Contains("game_key") || !plan(sequence.Replace("\"a\"", "\"b\"")).Contains("isError") ||
+                    !plan(sequence.Replace("0.3", "10")).Contains("isError") || review.process != null)
+                    throw new Exception("Blueprint review exceeded the selected input grant or started the game.");
+                CheckLinkWatch();
+                CheckCueStudy();
+                var pause = new Dictionary<string,object> {
+                    { "left", 0 }, { "top", 0 }, { "width", 1 }, { "height", 1 },
+                    { "red", 255 }, { "green", 0 }, { "blue", 0 }, { "tolerance", 20 },
+                    { "at least", 0.1 }, { "below", false }
+                };
+                var watched = new Dictionary<string,object> { { "graph", sequence }, { "stopOn", pause } };
+                if (!json.Serialize(review.BlueprintPlan(watched)).Contains("stopOn") || review.process != null)
+                    throw new Exception("A reviewed key lost its stop condition.");
+                pause["width"] = 0;
+                if (SkillsCue.StopOn(pause) != null) throw new Exception("Invalid stop rectangle accepted.");
+                pause.Remove("width");
+                if (SkillsCue.StopOn(pause) != null) throw new Exception("Missing stop width accepted.");
+                string originalGames = GameNotes.Folder;
+                try
+                {
+                    GameNotes.Folder = Path.GetDirectoryName(learning);
+                    var blank = new OfflineGame { linkRoot = learning, mode = "play" };
+                    var options = json.Serialize(blank.McpTools());
+                    Func<string, string, string> call = (tool, id) => json.Serialize(blank.McpAnswer("tools/call",
+                        new Dictionary<string, object> { { "name", tool }, { "arguments", new Dictionary<string, object> { { "id", id } } } }));
+                    if (blank.game != null || blank.folder != null || !options.Contains("game_list") || !options.Contains("game_select") ||
+                        options.Contains("game_look") || !call("game_look", "").Contains("isError") || !call("game_select", "../").Contains("isError"))
+                        throw new Exception("A new link picked a game.");
+                    var record = new GameLinkProfiles.Entry { Game = "Setup check", Notes = "In menu = Shift + click" };
+                    string error;
+                    if (GameLinkProfiles.Save(record, null) != null || GameLinkProfiles.Load(record.Game, out error) == null ||
+                        GameLinkProfiles.Command("test", record) != null || !call("game_select", record.Id).Contains("isError") ||
+                        GameLinkProfiles.Save(record, null) == null) throw new Exception("Disabled setup or stale editor was accepted.");
+                    var revised = new GameLinkProfiles.Entry { Game = record.Game, Enabled = true, Keys = "enter",
+                        Exe = Path.Combine(runFolder, "profile-check.exe") };
+                    File.WriteAllText(revised.Exe, "inert marker, never launched");
+                    if (GameLinkProfiles.Save(revised, record) == null) throw new Exception("Unsafe key permission");
+                    revised.Keys = "";
+                    if (GameLinkProfiles.Save(revised, record) != null || !call("game_list", "").Contains(record.Game) ||
+                        blank.game != null || call("game_select", record.Id).Contains("isError") || blank.game != record.Game ||
+                        blank.process != null || !blank.Permitted() || !call("game_select", record.Id).Contains("isError"))
+                        throw new Exception("Explicit selection or profile isolation");
+                    var selectedTools = json.Serialize(blank.McpTools());
+                    if (selectedTools.Contains("game_key") || selectedTools.Contains("game_click") || selectedTools.Contains("game_stock") ||
+                        !selectedTools.Contains("game_look") || !call("game_click", "").Contains("isError") ||
+                        !call("game_stock", "").Contains("isError") || blank.process != null)
+                        throw new Exception("Observation-only profile gave input permission");
+                    var size = new Size(800, 600);
+                    blank.NoteView(true, size, blank.timer.ElapsedMilliseconds);
+                    long permit = blank.TakeView();
+                    if (!blank.CurrentView(permit, size) || blank.CurrentView(permit, Size.Empty) || blank.CurrentView(blank.TakeView(), size))
+                        throw new Exception("Game view reused or resized.");
+                    blank.NoteView(true, size, blank.timer.ElapsedMilliseconds - 5100);
+                    if (blank.CurrentView(blank.TakeView(), size)) throw new Exception("Expired view accepted.");
+                    blank.NoteView(true, size, blank.timer.ElapsedMilliseconds);
+                    blank.NoteView(false, size, blank.timer.ElapsedMilliseconds);
+                    if (blank.CurrentView(blank.TakeView(), size)) throw new Exception("Unsafe view accepted.");
+                    blank.NoteView(true, size, blank.timer.ElapsedMilliseconds);
+                    var enter = json.Serialize(blank.McpAnswer("tools/call", new Dictionary<string, object> { { "name", "game_key" }, { "arguments", new Dictionary<string, object> { { "key", "enter" } } } }));
+                    if (!enter.Contains("not one she lets") || !enter.Contains("\"isError\":true") ||
+                        blank.CurrentView(blank.TakeView(), size) || blank.process != null)
+                        throw new Exception("A denied key kept the game view.");
+                    // Editor and stdio server normally have separate note roots.
+                    GameNotes.Folder = Path.GetDirectoryName(learning);
+                    string revoked = GameLinkProfiles.Save(record, revised);
+                    if (revoked != null || blank.Permitted()) throw new Exception("Profile revocation " + revoked);
+                }
+                finally { GameNotes.Folder = originalGames; }
             }
             finally { try { Directory.Delete(runFolder, true); } catch (IOException) { } }
-            checks.Add("PASS game pilot link: MCP handshake, nine tools, a key it never presses refused before the game is touched, served only with Game link on, and its command");
+            checks.Add("PASS game pilot link: neutral startup, explicit selection, no client prefix, observation-only restrictions, revocation, saved setup conflicts, switch, denied keys and one-use fresh safe views");
         }
 #endif
 
@@ -757,6 +983,7 @@ namespace DesktopNeon
 
         private void Guard(bool foreground)
         {
+            if (selected != null && !Permitted()) throw new InvalidOperationException("Game link permission changed.");
             process.Refresh();
             if (lostFocus || File.Exists(FileAt("STOP")) || Computer.Interrupted || job.Ended || process.HasExited ||
                 process.MainWindowHandle != window || process.MainWindowTitle != title || IsIconic(window) ||
@@ -774,6 +1001,13 @@ namespace DesktopNeon
             Rectangle area = Computer.ClientArea(window);
             if (area.Width < 400 || area.Height < 300 || area.Width > 8192 || area.Height > 4320)
                 throw new InvalidOperationException("Invalid client area");
+            Bitmap frame = CaptureClient(window, area);
+            try { See(frame); return frame; }
+            catch { frame.Dispose(); throw; }
+        }
+
+        private static Bitmap CaptureClient(IntPtr window, Rectangle area)
+        {
             Bitmap frame = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb);
             try
             {
@@ -783,7 +1017,6 @@ namespace DesktopNeon
                     try { if (!PrintWindow(window, dc, 3)) throw new InvalidOperationException("Game capture unavailable"); }
                     finally { g.ReleaseHdc(dc); }
                 }
-                See(frame);
                 return frame;
             }
             catch { frame.Dispose(); throw; }
@@ -800,7 +1033,23 @@ namespace DesktopNeon
         private Screen Inspect(Bitmap frame)
         {
             var items = Ocr.Phrases(frame, 1, 2000).Where(x => !string.IsNullOrWhiteSpace(x.Text)).Take(65).ToList();
-            if (items.Count == 0) items = Ocr.Phrases(frame, 1, 2000).Where(x => !string.IsNullOrWhiteSpace(x.Text)).Take(65).ToList();
+            if (items.Count == 0 && selected != null && frame.Width >= 320 && frame.Height >= 200)
+            {
+                // A dark or busy scene can hide the HUD in a full-frame read.
+                // Re-read the same pixels with overlap. Include the centre and
+                // all sides so a menu or stop notice can still block input.
+                int w = frame.Width * 3 / 5, h = frame.Height * 3 / 5;
+                foreach (int top in new[] { 0, frame.Height - h })
+                    foreach (int left in new[] { 0, frame.Width - w })
+                        using (var part = frame.Clone(new Rectangle(left, top, w, h), frame.PixelFormat))
+                            foreach (var word in Ocr.Phrases(part, 2, 950))
+                            {
+                                if (string.IsNullOrWhiteSpace(word.Text)) continue;
+                                word.Box.Offset(left, top);
+                                if (!items.Any(i => i.Box.IntersectsWith(word.Box) && Label(i) == Label(word))) items.Add(word);
+                            }
+            }
+            else if (items.Count == 0) items = Ocr.Phrases(frame, 1, 2000).Where(x => !string.IsNullOrWhiteSpace(x.Text)).Take(65).ToList();
             if (freeplay)
             {
                 if (warmup || produced || items.Any(x => Regex.IsMatch(Label(x), @"stone fu|character|crafting"))) PanelWords(frame,items);
@@ -814,8 +1063,16 @@ namespace DesktopNeon
                         if (!items.Any(i => i.Box.IntersectsWith(word.Box) && Label(i) == Label(word))) items.Add(word);
                     }
                 }
+                // Bright terrain around the mini-map can defeat the large crop too. Read only the
+                // research strip at higher scale. Keep all original panel, menu and safety evidence.
+                if (!items.Any(i => ResearchPrompt(Label(i))))
+                {
+                    var strip = new Rectangle(crop.Left, 0, crop.Width, frame.Height / 12);
+                    using (var banner = frame.Clone(strip, frame.PixelFormat))
+                        MergeResearchStrip(items, strip.Location, Ocr.Phrases(banner, 4, 1300));
+                }
             }
-            if (game == "Riftbreaker") ReadMission(frame, items);
+            if (selected == null && game == "Riftbreaker") ReadMission(frame, items);
             var text = string.Join("\n", items.Select((x, i) => (i + 1) + " " + Short(x.Text, 100)));
             byte[] jpeg;
             using (var stream = new MemoryStream())
@@ -824,7 +1081,7 @@ namespace DesktopNeon
                 small.Save(stream, ImageFormat.Jpeg);
                 jpeg = stream.ToArray();
             }
-            File.WriteAllBytes(FileAt("latest.jpg"), jpeg);
+            if (selected == null) File.WriteAllBytes(FileAt("latest.jpg"), jpeg);
             return new Screen { Items = items, Text = text, Jpeg = jpeg, Height = frame.Height, Width = frame.Width };
         }
 
@@ -860,13 +1117,13 @@ namespace DesktopNeon
             return int.TryParse(Field(values, name), out value) ? value : -1;
         }
 
-        private void Input(string button, Point? at, string key, int duration, bool transfer = false, bool hovered = false)
+        private void Input(string button, Point? at, string key, int duration, bool transfer = false, bool hovered = false, LinkWatch watch = null, Func<bool, bool> onTarget = null)
         {
             Guard(true);
             if (key != null && Regex.IsMatch(key, "^[wasd]$")) oreAt.Clear();
             // Q over a building with an empty hand picks it up as a ghost when she holds none: the mouse goes to bare
             // ground first, so Q only ever clears her hand.
-            if (key == "q" && at == null && game == "Factorio") MouseToBare();
+            if (selected == null && key == "q" && at == null && game == "Factorio") MouseToBare();
             foreach (int vk in new[] { 1, 2, 16, 17, 18, 91, 92 })
                 if (GetAsyncKeyState(vk) < 0) throw new InvalidOperationException("User input active");
             string why = job.Check(true);
@@ -877,6 +1134,7 @@ namespace DesktopNeon
                 {
                     var r = Computer.ClientArea(window);
                     double[] pos = { at.Value.X + r.X, at.Value.Y + r.Y };
+                    if (onTarget != null && !onTarget(true)) throw new McpRefused("Aim changed before input.");
                     if (transfer)
                     {
                         why = job.Hands.Key("shift", 0.32);
@@ -891,28 +1149,67 @@ namespace DesktopNeon
                             !r.Contains(cursor) || Computer.WindowAt(cursor) != window)
                             throw new InvalidOperationException("Cursor moved off verified button");
                     }
-                    why = job.Hands.Button(button, duration / 1000.0, hovered ? null : pos);
+                    if (onTarget == null) why = job.Hands.Button(button, duration / 1000.0, hovered ? null : pos);
+                    else why = job.Hands.Button(button, duration / 1000.0, null, null,
+                        time => onTarget(true), new Point((int)pos[0], (int)pos[1]));
                 }
                 else why = job.Hands.Key(key, duration / 1000.0);
                 if (why != null) throw new InvalidOperationException(why);
                 // A long hold can run over while the PC is busy; only a hold well past its time is taken as stuck.
                 Stopwatch held = Stopwatch.StartNew();
+                long checkAt = 100;
                 while (job.Hands.Held > 0)
                 {
+                    // Do not keep an expired input down across a potentially
+                    // slow permission or sensor check. Still report a late
+                    // release and keep every focus and interruption check.
+                    job.Hands.Due();
+                    long released = job.Hands.Held == 0 ? held.ElapsedMilliseconds : -1;
+                    if (onTarget != null && !onTarget(false)) throw new McpRefused("Pointer or window changed during hold.");
+                    if (watch != null) watch.Poll();
+                    if (selected != null && held.ElapsedMilliseconds >= checkAt)
+                    {
+                        Guard(true);
+                        checkAt = held.ElapsedMilliseconds + 100;
+                    }
                     if (lostFocus || Computer.Interrupted || SkillsGuard.Front() != window || File.Exists(FileAt("STOP")) ||
-                        held.ElapsedMilliseconds > duration + Math.Max(350, duration / 3))
+                        (released >= 0 ? released : held.ElapsedMilliseconds) > duration + Math.Max(350, duration / 3))
                         throw new InvalidOperationException(Computer.Interrupted ? Computer.Why : File.Exists(FileAt("STOP")) ? "Stop file present" :
                             lostFocus || SkillsGuard.Front() != window ? "Game lost focus during input" : "Held input timed out");
+                    if (released >= 0) break;
                     job.Hands.Due();
                     Thread.Sleep(8);
                 }
             }
-            finally { job.Hands.LetGoAll(); }
+            finally
+            {
+                job.Hands.LetGoAll();
+            }
+            if (watch != null)
+            {
+                Guard(true);
+                watch.AfterRelease();
+            }
+        }
+
+        private static bool SteamClientVisible(string text)
+        {
+            // Keep line boundaries. A quantity, resource label or physical process
+            // on one line says nothing about store controls on another.
+            const string resource = @"\bsteam(?= (?:power|engine|turbine|temperature|pressure)\b)" +
+                @"|\b(?:production from|water into) steam(?=\.[ \t]*(?:\r?\n|$))" +
+                @"|\b(?:generates|consumes|produces) steam(?= to (?:create|generate|produce)\b|[ \t]*(?:\r?\n|$))" +
+                @"|\bsteam(?=:[ \t]*[0-9o]+(?:[.,][0-9]+)?[ \t]+of\b)";
+            const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+            return Regex.IsMatch(Regex.Replace(text, resource, " ", options), @"\bsteam\b", options);
         }
 
         private static bool Unsafe(Screen view)
         {
-            return view.Items.Count == 0 || Menu(view) || Has(view, @"\b(settings|quit|save game|overwrite|connect|sign in|server|mods|download|delete|load|exit|steam(?! power\b)|join game|purchase|log in|shop now|chat console|privacy policy|accept terms|co-op|crossplay|new profile|replace progress|delete save|store page|manage dlc|buy now|leaderboards|news feed)\b");
+            // A physical resource can also be a storefront name. Classify each occurrence
+            // separately so a tooltip cannot excuse a second line from the client overlay.
+            if (Has(view, @"\bsteam\b") && SteamClientVisible(view.Text)) return true;
+            return view.Items.Count == 0 || Menu(view) || Has(view, @"\b(settings|quit|save game|overwrite|connect|sign in|server|mods|download|delete|load|exit|steam overlay|friends & chat|shift\+tab|join game|purchase|log in|shop now|chat console|privacy policy|accept terms|co-op|crossplay|new profile|replace progress|delete save|store page|manage dlc|buy now|leaderboards|news feed)\b");
         }
 
         private static bool DefeatMenu(Screen view)
@@ -1662,6 +1959,7 @@ namespace DesktopNeon
                     // Never in the middle of a build: taking stock empties her hand, which would drop what she is placing.
                     if (freeplay && goals != null && buildStage == null && (!stockTaken || turn - stockTurn >= 12) && !menu && World(view)) { stockTurn = turn; TakeStock(frame.Size); continue; }
                     if (freeplay && goals != null && Goal == null) { Log("finished", "Every goal on her list is done"); return; }
+                    if (freeplay && goals != null && WaitingForStock()) { Log("stalled", "Check stock in the world before planning the next goal."); return; }
                     if (freeplay && goals != null && HandBuild(view, frame.Size)) continue;
                     if (freeplay && goals != null && HandCraft(view, frame.Size)) continue;
                     if (freeplay && palette.Count > 0 && (goals == null || Goal.id == "first-plate" || GoalGather()) && handFails < 2 && (HandProduction(view, frame.Size) || Probe(frame, view) || VisionWalk(view, frame.Size) || Navigate(view, frame)))
@@ -1672,7 +1970,7 @@ namespace DesktopNeon
                             Log(closed ? "checkpoint" : "stalled", closed ? "Verified iron plate in inventory and returned to world" : "Plate collected. Check panel exit.");
                             if (!closed) return;
                             GoalDone("first-plate", "Iron plate taken from the furnace into her inventory");
-                            produced = false;
+                            FinishFirstPlate();
                             continue;
                         }
                         if (audited) { Log("checkpoint", "Gather plan complete. Verify inventory."); audited = false; }

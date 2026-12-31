@@ -7,7 +7,8 @@ public sealed partial class Valley
     readonly Dictionary<Cell,Site> sites=[];
     public Site? SiteAt(Cell at)=>sites.GetValueOrDefault(at);
     internal void BeginBuild(Cell at,Site site,bool shaftX=false){
-        if(!ExplorerState.Plans.Contains(site.Plan) || site.Paid==null)
+        // Existing pedestal sites can finish. New devices are made at a work table.
+        if((site.Plan!=Pedestal && !ExplorerState.Plans.Contains(site.Plan)) || site.Paid==null)
             throw new InvalidDataException("Invalid building plan");
         var parts=ExplorerState.Recipes[site.Plan].Parts;
         if(site.Paid.Any(x=>x.Value<=0 || x.Value>1000 || !parts.Any(p=>p.Choices.Contains(x.Key))) ||
@@ -60,7 +61,7 @@ public sealed partial class ExplorerState
             h.Target.X==h.Before.X && h.Target.Z!=h.Before.Z);
     public bool FieldTarget(Contact h)=>h.Kind==Axle && Held() is WoodGear or IronGear or CastGear or DriveBelt || Valley.Wheel(h.Kind) || h.Kind is BuildSite or DoubleBellows || Valley.CastingProp(h.Kind) ||
         h.Kind==Forge && Held()==Air && BellowsFace(h) ||
-        !Valley.Station(h.Kind) && !Valley.StorageBlock(h.Kind) && h.Kind!=Pedestal && LoadOf(Held())!=Air;
+        !Valley.Station(h.Kind) && !Valley.StorageBlock(h.Kind) && h.Kind is not (Pedestal or SoulConverter) && LoadOf(Held())!=Air;
     bool HandleSite(Valley land,Contact h,out string? note){
         note=null;
         if(h.Kind==Axle && (Held()==DriveBelt || land.Pulley(h.Target)!=null && Held() is Air or WoodGear or IronGear or CastGear)){

@@ -46,7 +46,7 @@ namespace DesktopNeon
                 Func<string, string> left = delegate(string folder)
                 {
                     List<string> names = new List<string>();
-                    foreach (string file in Logs.Files(folder)) names.Add(Path.GetFileNameWithoutExtension(file).Substring(6));
+                    foreach (string file in Logs.Files(folder)) names.Add(Logs.Day(file).Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
                     return string.Join(",", names.ToArray());
                 };
                 Logs.Began = delegate { return now.AddHours(-1); };
@@ -56,12 +56,20 @@ namespace DesktopNeon
                 for (int day = 18; day <= 21; day++) made(three, new DateTime(2026, 11, day), 100);
                 Logs.Rotate(three, Logs.FileFor(three, now), now);
                 if (left(three) != "2026-11-19,2026-11-20,2026-11-21") throw new Exception("Her logs didn't keep three days: " + left(three));
+                File.WriteAllText(Path.Combine(three, "capri-2026-11-20.log"), "earlier");
+                File.WriteAllText(Path.Combine(three, "other-2026-11-20.log"), "unrelated");
+                Logs.Rotate(three, Logs.FileFor(three, now), now);
+                if (left(three) != "2026-11-19,2026-11-20,2026-11-20,2026-11-21" ||
+                    Path.GetFileName(Logs.Files(three)[1]) != "capri-2026-11-20.log")
+                    throw new Exception("Mixed daily log names changed retention or date order.");
                 // b. Past 10 MB, two.
                 string big = fresh("big");
                 made(big, new DateTime(2026, 11, 19), 6L * 1024 * 1024);
                 made(big, new DateTime(2026, 11, 20), 5L * 1024 * 1024);
                 made(big, new DateTime(2026, 11, 21), 100);
+                Logs.Began = delegate { return now.AddHours(-13); };
                 Logs.Rotate(big, Logs.FileFor(big, now), now);
+                Logs.Began = delegate { return now.AddHours(-1); };
                 if (left(big) != "2026-11-20,2026-11-21") throw new Exception("Her logs past 10 MB didn't keep two: " + left(big));
                 // c. Twelve hours into today's log and still past 10 MB, the older one goes; an hour in, it stays.
                 string late = fresh("late");
@@ -157,12 +165,12 @@ namespace DesktopNeon
 
                 // Save log: every log, oldest first, her settings' line on top, keys and their user folder's name taken out.
                 string secret = "sk-proj-" + new string('Q', 40);
-                File.WriteAllText(Logs.FileFor(folder15, new DateTime(2026, 11, 20)), "2026-11-20 08:00:00 | https://api.openai.com/v1/x | - | Bad key " + secret + " in C:\\Users\\" + Environment.UserName + "\\Documents\r\n");
+                File.WriteAllText(Path.Combine(folder15, "capri-2026-11-20.log"), "2026-11-20 08:00:00 | https://api.openai.com/v1/x | - | Bad key " + secret + " in C:\\Users\\" + Environment.UserName + "\\Documents\r\n");
                 string saved = Path.Combine(root, "saved-log.txt");
                 PickLogFile = delegate { return saved; };
                 string wrote = SaveLog();
                 string text = wrote == null || !File.Exists(saved) ? "" : File.ReadAllText(saved);
-                int first = text.IndexOf("== capri-2026-11-15.log", StringComparison.Ordinal), second = text.IndexOf("== capri-2026-11-20.log", StringComparison.Ordinal), third = text.IndexOf("== capri-2026-11-21.log", StringComparison.Ordinal);
+                int first = text.IndexOf("== neon-2026-11-15.log", StringComparison.Ordinal), second = text.IndexOf("== capri-2026-11-20.log", StringComparison.Ordinal), third = text.IndexOf("== neon-2026-11-21.log", StringComparison.Ordinal);
                 if (wrote != saved || !text.StartsWith("DesktopNeon ", StringComparison.Ordinal) || first < 0 || second < first || third < second || text.IndexOf("line 249", StringComparison.Ordinal) < 0
                     || text.Contains(secret) || (Environment.UserName.Length >= 3 && text.IndexOf("Users\\" + Environment.UserName, StringComparison.OrdinalIgnoreCase) >= 0))
                     throw new Exception("Save log header, date order or redaction failed. Bytes present: " + (text.Length > 0));

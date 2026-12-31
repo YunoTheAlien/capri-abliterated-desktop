@@ -1,0 +1,187 @@
+{
+  "name": "Visit between landmarks",
+  "pages": [
+    {
+      "name": "Main",
+      "nodes": [
+        {
+          "id": 1,
+          "type": "ident",
+          "x": 15,
+          "y": 18,
+          "set": {
+            "instruction": "Left landmark",
+            "left": 0,
+            "width": 0.5
+          }
+        },
+        {
+          "id": 2,
+          "type": "ident",
+          "x": 227,
+          "y": 18,
+          "set": {
+            "instruction": "Right landmark",
+            "left": 0.5,
+            "width": 0.5
+          }
+        },
+        {
+          "id": 3,
+          "type": "ident",
+          "x": 15,
+          "y": 338,
+          "set": {
+            "instruction": "Confirm prompt"
+          }
+        },
+        {
+          "id": 4,
+          "type": "ident",
+          "x": 227,
+          "y": 338,
+          "set": {
+            "instruction": "Departure cue"
+          }
+        },
+        {
+          "id": 5,
+          "type": "timer",
+          "x": 450,
+          "y": 22,
+          "set": {
+            "every": 0.25
+          }
+        },
+        {
+          "id": 6,
+          "type": "visit",
+          "x": 450,
+          "y": 168,
+          "set": {
+            "first": 1,
+            "second": 2,
+            "prompt": 3,
+            "departure": 4,
+            "look seconds": 2,
+            "wait seconds": 0.5,
+            "timeout": 15,
+            "minutes": 20
+          }
+        },
+        {
+          "id": 7,
+          "type": "branch",
+          "x": 680,
+          "y": 168
+        },
+        {
+          "id": 8,
+          "type": "press",
+          "x": 880,
+          "y": 60,
+          "set": {
+            "key": "f"
+          }
+        },
+        {
+          "id": 9,
+          "type": "branch",
+          "x": 882,
+          "y": 260
+        },
+        {
+          "id": 10,
+          "type": "clickat",
+          "x": 1100,
+          "y": 300,
+          "set": {
+            "button": "left"
+          }
+        }
+      ],
+      "wires": [
+        {
+          "from": [
+            5,
+            ""
+          ],
+          "to": [
+            6,
+            ""
+          ]
+        },
+        {
+          "from": [
+            6,
+            ""
+          ],
+          "to": [
+            7,
+            ""
+          ]
+        },
+        {
+          "from": [
+            6,
+            "enter"
+          ],
+          "to": [
+            7,
+            "if"
+          ]
+        },
+        {
+          "from": [
+            7,
+            "true"
+          ],
+          "to": [
+            8,
+            ""
+          ]
+        },
+        {
+          "from": [
+            7,
+            "false"
+          ],
+          "to": [
+            9,
+            ""
+          ]
+        },
+        {
+          "from": [
+            6,
+            "respond"
+          ],
+          "to": [
+            9,
+            "if"
+          ]
+        },
+        {
+          "from": [
+            9,
+            "true"
+          ],
+          "to": [
+            10,
+            ""
+          ]
+        },
+        {
+          "from": [
+            6,
+            "at"
+          ],
+          "to": [
+            10,
+            "at"
+          ]
+        }
+      ]
+    }
+  ]
+}

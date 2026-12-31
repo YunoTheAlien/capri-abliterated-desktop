@@ -7,10 +7,76 @@ namespace DesktopNeon
 {
     internal sealed partial class Mainframe
     {
-        // GAMES > Controls as it is, or with a game's hit keys, aim point and Enter added in its own look. Nothing is saved
-        // or wired; it is pictured from the window itself and closed.
+        private static void BlueprintPicture(Form desk, string path, string name = null)
+        {
+            desk.Refresh();
+            using (Bitmap shot = new Bitmap(desk.Width, desk.Height))
+            {
+                desk.DrawToBitmap(shot, new Rectangle(Point.Empty, shot.Size));
+                if (name != null) path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path), name);
+                shot.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+
+        // Exercise the real editor with an in-memory example. Keep the older optional
+        // hit-key mockup separate from the current Game controls window.
         internal void GameControlsPicture(string name, string path, bool rows)
         {
+            if (!rows)
+            {
+                using (var desk = new GameBlueprints(name, true))
+                {
+                    desk.Show(this);
+                    desk.ActiveControl = null;
+                    BlueprintPicture(desk, path);
+                    desk.CheckDraft();
+                    BlueprintPicture(desk, path, "game-blueprints.png");
+                    desk.CheckPalette();
+                    BlueprintPicture(desk, path, "game-blueprints-colour.png");
+                    desk.CheckImage(System.IO.Path.GetDirectoryName(path),
+                        form => BlueprintPicture(form, path, "game-blueprints-image.png"),
+                        form => BlueprintPicture(form, path, "game-blueprints-visual-trial.png"));
+                    desk.CheckVisit();
+                    BlueprintPicture(desk, path, "game-blueprints-visit.png");
+                    desk.CheckVisitResult();
+                    BlueprintPicture(desk, path, "game-blueprints-result.png");
+                    desk.CheckExample(form => BlueprintPicture(form, path, "game-blueprints-example.png"));
+                    BlueprintPicture(desk, path, "game-blueprints-lesson.png");
+                    int resultView = 0;
+                    desk.CheckResults(form => {
+                        string[] views = { "game-blueprints-results.png", "game-blueprints-results-side.png",
+                            "game-blueprints-earlier.png" };
+                        BlueprintPicture(form, path, views[resultView++]);
+                    });
+                    desk.CheckResults(form => BlueprintPicture(form, path, "game-blueprints-practice.png"),
+                        form => BlueprintPicture(form, path, "game-blueprints-long-practice.png"));
+                    desk.CheckVersions(System.IO.Path.GetDirectoryName(path), form => BlueprintPicture(form, path, "game-blueprints-versions.png"),
+                        form => BlueprintPicture(form, path, "game-blueprints-comparison.png"),
+                        form => BlueprintPicture(form, path, "game-blueprints-screens.png"),
+                        form => BlueprintPicture(form, path, "game-blueprints-contrast.png"),
+                        form => BlueprintPicture(form, path, "game-blueprints-trial-details.png"));
+                    desk.CheckLists(form => BlueprintPicture(form, path, "game-blueprints-lists.png"));
+                    desk.CheckOlderLists(form => BlueprintPicture(form, path, "game-blueprints-history.png"));
+                    desk.CheckGameInfo(form => BlueprintPicture(form, path, "game-blueprints-info.png"));
+                    desk.CheckGamePages(System.IO.Path.GetDirectoryName(path),
+                        form => BlueprintPicture(form, path, "game-blueprints-controls.png"),
+                        form => BlueprintPicture(form, path, "game-blueprints-goals.png"));
+                    desk.CheckSiteLabels(System.IO.Path.GetDirectoryName(path));
+                    BlueprintPicture(desk, path, "game-blueprints-sites.png");
+                    desk.CheckStateDraft(checkbox: true);
+                    BlueprintPicture(desk, path, "game-blueprints-checkbox.png");
+                    desk.CheckStateDraft();
+                    BlueprintPicture(desk, path, "game-blueprints-states.png");
+                    desk.CheckStateDraft(true);
+                    BlueprintPicture(desk, path, "game-blueprints-groups.png");
+                    desk.CheckStateDraft(true, true);
+                    BlueprintPicture(desk, path, "game-blueprints-panel.png");
+                    desk.CheckRecovery(System.IO.Path.GetDirectoryName(path),
+                        delegate { BlueprintPicture(desk, path, "game-blueprints-recovery.png"); });
+                    desk.Close();
+                }
+            }
+            else
             using (Form dialog = new FramedWindow())
             {
                 dialog.Text = "Game controls";
@@ -26,7 +92,7 @@ namespace DesktopNeon
                 dialog.ClientSize = new Size(480, 172 + down);
                 Label label = new Label { Text = "Game name", Bounds = new Rectangle(16, 16, 448, 20) };
                 ComboBox game = new ComboBox { Bounds = new Rectangle(16, 42, 448, 24), DropDownStyle = ComboBoxStyle.DropDown, FlatStyle = FlatStyle.Flat, BackColor = Field, ForeColor = White };
-                game.Items.AddRange(GameNotes.Trained().ToArray());
+                game.Items.Add(name);
                 game.Text = name;
                 Label note = new Label { Text = "She reads these controls before each game job.", Bounds = new Rectangle(16, 78, 448, 30), ForeColor = Faint };
                 Button edit = DialogButton("Edit controls", 16, 122 + down, 128, Cyan);

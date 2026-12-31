@@ -35,7 +35,9 @@ public sealed class Expedition
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         bool ShaftX=false,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        FittedPart? Rack=null);
+        FittedPart? Rack=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        Valley.Hardware? Computer=null);
     record Snapshot(int Version,int Seed,ExplorerState[] Players,Edit[] Changes,
         Plant[]? Crops=null,double GrowingTime=0,GrowthRules? Growth=null,Wildlife.Archive? Animals=null,DesignPart[][]? Designs=null,
         Dictionary<Tile,PartRun[]>?[]? Packs=null,Valley.Belt[]? Belts=null,Valley.BeltLoad[]? Cargo=null,Valley.FactorySave? Factory=null,
@@ -44,7 +46,7 @@ public sealed class Expedition
         bool Flat=false,Boundary[]? Boundaries=null,bool VariedForest=false,Valley.RainStore[]? Rain=null,bool Relief=false,
         GroundDrop[]? Drops=null,bool ForestEdges=false,bool Wetlands=false,bool JungleGrowth=false,long Generation=0,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        ModTable? Mods=null);
+        ModTable? Mods=null,bool RegionalTerrain=false,bool VolcanicBiome=false,bool ErodedCliffs=false,bool MountainWindows=false,bool CoastalSpires=false,bool WaterfallValleys=false,bool StackedSpans=false,bool WeatheredRanges=false,bool CliffWeathering=false,bool RegionalSites=false,bool SurfaceLandmarks=false,bool SiteSupplies=false);
     // Settled 1001 A: version 2 keeps cell edits in region files beside the world file, 64 x 64 columns each, with their
     // own design table; version 1 kept them all in the world file and still loads.
     // Each save has a generation; a world file reads only region copies from its own generation or before, so the world
@@ -78,7 +80,7 @@ public sealed class Expedition
     public static (int X,int Z) RegionOf(Cell c)=>(c.X>>RegionShift,c.Z>>RegionShift);
     Expedition(Snapshot s,bool crystal){
         Land=new(s.Seed,crystal,s.Relief && !s.Flat){Growth=s.Growth??new(),Flat=s.Flat,VariedForest=s.VariedForest,
-            ForestEdges=s.ForestEdges,Wetlands=s.Wetlands,JungleGrowth=s.JungleGrowth};
+            ForestEdges=s.ForestEdges,Wetlands=s.Wetlands,JungleGrowth=s.JungleGrowth,RegionalTerrain=s.RegionalTerrain,VolcanicBiome=s.VolcanicBiome,ErodedCliffs=s.ErodedCliffs,MountainWindows=s.MountainWindows,CoastalSpires=s.CoastalSpires,WaterfallValleys=s.WaterfallValleys,StackedSpans=s.StackedSpans,WeatheredRanges=s.WeatheredRanges,CliffWeathering=s.CliffWeathering,RegionalSites=s.RegionalSites,SurfaceLandmarks=s.SurfaceLandmarks,SiteSupplies=s.SiteSupplies};
         Players=s.Players;Generation=s.Generation;
         if(s.Version is not (1 or 2) || Players is not {Length:2} || s.Changes==null)throw new InvalidDataException();
         foreach(var p in Players){
@@ -97,10 +99,13 @@ public sealed class Expedition
             for(int i=0;i<Players.Length;i++)FittedStock.Load(Players[i].Bag,s.Packs[i]);
         }
         var designs=(s.Designs??[]).Select(parts=>new BlockDesign(parts)).ToArray();
+        // Earlier edits may load a plan before its replacement block is
+        // restored. Validating that block must never open the original chest.
+        Land.AllowDiscovery=false;
         foreach(var edit in s.Changes.OrderBy(e=>e!=null && Valley.WheelRadius(e.Site?.Plan??e.Value)>0)){
             if(edit==null || !Valley.Inside(edit.At) || !Valley.WorldTile(edit.Value) || BoundaryParts.Supports(edit.Value))throw new InvalidDataException();
             if(edit.Rack!=null && edit.Value!=Chest)throw new InvalidDataException("Invalid storage rack");
-            if(edit.ShaftX && edit.Value!=Axle && Valley.WheelRadius(edit.Site?.Plan??edit.Value)==0)
+            if(edit.ShaftX && edit.Value is not (Axle or RotaryQuern or BevelGear) && Valley.WheelRadius(edit.Site?.Plan??edit.Value)==0)
                 throw new InvalidDataException("Invalid shaft orientation");
             if(Valley.Wheel(edit.Value)!=(edit.Drive!=null) || edit.Value!=BuildSite && edit.Site!=null || edit.Order==null && edit.Loaded!=null ||
                edit.Order!=null && !Valley.Station(edit.Value) || edit.Heat!=0 && edit.Value!=Forge)
@@ -131,6 +136,7 @@ public sealed class Expedition
                 if(edit.Part!=null)throw new InvalidDataException("Conflicting station work");
                 Land.SetOrder(edit.At,job);FittedStock.Load(job.Stock,edit.Loaded);
             }
+            if(edit.Computer!=null)Land.SetComputer(edit.At,edit.Computer);
             if(edit.Rack!=null)Land.RestoreRack(edit.At,edit.Rack);
             if(edit.Name!=null && !Land.NameChest(edit.At,edit.Name))throw new InvalidDataException("Invalid chest label");
             if(edit.Items is { } items){
@@ -141,6 +147,7 @@ public sealed class Expedition
                 FittedStock.Load(store,edit.Fittings);
             }
         }
+        Land.AllowDiscovery=true;
         foreach(var assembly in s.Boundaries??[])Land.RestoreBoundary(assembly);
         foreach(var belt in s.Belts??[])
             if(Land.FitBelt(belt.Start,belt.End,true)!=null)throw new InvalidDataException("Invalid drive belt");
@@ -212,7 +219,7 @@ public sealed class Expedition
         new Edit(at,value,Land.Original(at)==value?Air:Land.Original(at),Land.Contents(at),Land.ChestName(at),
             Land.RestingPart(at)?.SavePart(Players),index(at),FittedStock.Save(Land.Contents(at)),
             Land.SiteAt(at),Land.OrderAt(at),FittedStock.Save(Land.OrderAt(at)?.Stock),Land.ForgeHeat(at),
-            Land.DriveAt(at)?.Save(),Land.ShaftAlongX(at),Land.StoredRack(at));
+            Land.DriveAt(at)?.Save(),Land.ShaftAlongX(at),Land.StoredRack(at),Land.ComputerAt(at));
     // A whole save: every region, then the world file. A timed save spreads the same steps over frames (BeginSave).
     public void Save(string folder){
         var plan=BeginSave(folder);
@@ -299,7 +306,7 @@ public sealed class Expedition
             version1?designs.OrderBy(pair=>pair.Value).Select(pair=>pair.Key.Parts.ToArray()).ToArray():null,Players.Select(p=>FittedStock.Save(p.Bag)).ToArray(),
             Land.Belts.ToArray(),Land.SaveCargo(),Land.SaveFactory(),Land.Lots.ToArray(),Land.Wards.ToArray(),Land.Villages.ToArray(),Land.Travellers,Land.Flat,
             Land.Boundaries.ToArray(),Land.VariedForest,Land.SaveRain(),Land.Relief,Land.GroundDrops.ToArray(),Land.ForestEdges,Land.Wetlands,Land.JungleGrowth,
-            generation);
+            generation,RegionalTerrain:Land.RegionalTerrain,VolcanicBiome:Land.VolcanicBiome,ErodedCliffs:Land.ErodedCliffs,MountainWindows:Land.MountainWindows,CoastalSpires:Land.CoastalSpires,WaterfallValleys:Land.WaterfallValleys,StackedSpans:Land.StackedSpans,WeatheredRanges:Land.WeatheredRanges,CliffWeathering:Land.CliffWeathering,RegionalSites:Land.RegionalSites,SurfaceLandmarks:Land.SurfaceLandmarks,SiteSupplies:Land.SiteSupplies);
         File.WriteAllBytes(path+".tmp",Write(data,(d,t)=>d with{Mods=t},true));
         if(File.Exists(path))File.Replace(path+".tmp",path,Recovered?path+".damaged":path+".bak");
         else File.Move(path+".tmp",path);

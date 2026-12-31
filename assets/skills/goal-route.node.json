@@ -1,0 +1,18 @@
+{
+  "type": "goal_route",
+  "title": "Choose route",
+  "group": "Objectives",
+  "about": "Use one direct tap, click or move per approach. No state handoff. List route names in order separated by |. Use the same kind of cue for blocked and return. Branch on route. Waits end this branch.",
+  "ins": [],
+  "outs": [
+    ["route", "text"]
+  ],
+  "set": [
+    { "key": "parent", "type": "text", "def": "" },
+    { "key": "need", "type": "text", "def": "" },
+    { "key": "routes", "type": "text", "def": "" },
+    { "key": "blocked", "type": "text", "def": "" },
+    { "key": "wait", "type": "number", "def": 5 }
+  ],
+  "uses": "goal.route"
+}

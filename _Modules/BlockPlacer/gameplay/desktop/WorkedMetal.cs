@@ -27,6 +27,7 @@ sealed partial class LandView
                 f.TextureCoordinates.Add(new(u,y));
                 f.TriangleIndices.AddRange([k,k+2,k+3]);
             }
+            Solid(f,k,c==d?3:4,tone);
         }
         public void Band(string tone,double x,double y,double z,double inner,double radius,double height,int count=32){
             Point3D Pt(int j,double r,double h)=>new(x+Math.Cos(Math.Tau*j/count)*r,y+h,z+Math.Sin(Math.Tau*j/count)*r);

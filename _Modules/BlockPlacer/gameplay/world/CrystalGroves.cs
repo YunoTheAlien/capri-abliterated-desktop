@@ -7,7 +7,7 @@ public sealed partial class Valley
 {
     public static bool CosmicFood(Tile t)=>t is >=CrystalApple and <=CrystalCarrot or CosmicMushroom;
     public static bool CosmicStarter(Tile t)=>t is >=StarPip and <=StarSpores;
-    public static bool CosmicPlant(Tile t)=>CosmicFood(t) || t is >=Starcap and <=PrismCluster;
+    public static bool CosmicPlant(Tile t)=>CosmicFood(t) || t is >=Starcap and <=PrismCluster or BareStarAppleBush or BareStarBerryBush;
     public const int GroveDepth=500;
     public const int GroveRoof=RiverProfile.Sea-GroveDepth;
     public const int GroveLake=GroveRoof-46;

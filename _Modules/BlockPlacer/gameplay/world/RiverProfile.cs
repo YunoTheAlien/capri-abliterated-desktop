@@ -25,12 +25,23 @@
 // vendor/FastNoiseLite.js and js/world.js. Preserve JS signed 32-bit hashes.
 namespace BlockPlacer.Gameplay;
 
-public enum TerrainKind { Meadow, Woodland, Desert, Snow, Wetland, Grove }
+public enum TerrainKind { Meadow, Woodland, Desert, Snow, Wetland, Grove, Volcanic }
 public readonly record struct TerrainBiome(TerrainKind Kind,bool Underworld);
 
 public sealed partial class RiverProfile(int seed,bool relief=false)
 {
     public const int Sea=10,Snow=26;
+    public bool SurfaceLandmarks {get;internal set;}=true;
+    public bool SiteSupplies {get;internal set;}=true;
+    public bool RegionalSites {get;internal set;}=true;
+    // Keep the original starter bank and its tree halo clear of new growth.
+    internal bool DistrictAt(int x,int z)=>RegionalSites && Fields &&
+        (z is < -16 or >135 || Math.Abs(x-Section(z).Centre)>64);
+    public bool RegionalTerrain {get;internal set;}=true;
+    public bool VolcanicBiome {get;internal set;}=true;
+    public bool ErodedCliffs {get;internal set;}=true;
+    internal bool Eroded=>Fields && ErodedCliffs;
+    internal bool Fields=>relief && RegionalTerrain && VolcanicBiome;
     readonly int ground=Child(seed,"ground"),hills=Child(seed,"hills"),river=Child(seed,"river-course"),
         heat=Child(seed,"heat"),wet=Child(seed,"wet"),caves=Child(seed,"caves");
     static int Child(int s,string tag){
@@ -65,6 +76,7 @@ public sealed partial class RiverProfile(int seed,bool relief=false)
         5.5+1.8*Noise(river,182*.009,z*.009));
 
     public int Surface(int x,int z)=>relief?Landform(x,z).Top:Lowland(x,z);
+    double Basin(int x,int z)=>Noise(ground+71,x/288d,z/288d)+.19*Noise(ground+72,x/86d,z/86d);
     int Lowland(int x,int z){
         var r=Section(z);
         double bank=Math.Abs(x-r.Centre)-r.Width;
@@ -73,6 +85,17 @@ public sealed partial class RiverProfile(int seed,bool relief=false)
         for(int i=0;i<4;i++,f*=2)n+=Noise(ground+i,x*f,z*f)/(1<<i);
         n/=1.875;
         double high=Sea+2+n*7+Math.Max(0,Noise(hills,x*.004,z*.004))*14;
+        if(relief && RegionalTerrain && bank>44){
+            // Broad depressions decide where a lake belongs. Fade small scale
+            // surface detail near the waterline so it cannot pepper a plain.
+            double basin=Basin(x,z);
+            double margin=Sea+(basin+.55)*6;
+            double shore=margin+Math.Max(0,high-Sea-6)*.35;
+            double dry=Math.Max(high,Sea+2+(n+.5)*2);
+            double t0=Math.Clamp((shore-Sea-1)/5,0,1);
+            double inland=shore+(dry-shore)*t0*t0*(3-2*t0);
+            high+=(inland-high)*Math.Clamp((bank-44)/26,0,1);
+        }
         double meadow=Sea+Math.Min(4,bank*.25)+n*Math.Min(2,bank*.12);
         double t=Math.Min(1,bank/29),blend=t*t*(3-2*t);
         return (int)Math.Floor(.5+meadow*(1-blend)+high*blend);
@@ -90,10 +113,16 @@ public sealed partial class RiverProfile(int seed,bool relief=false)
     public double Wet(int x,int z)=>Noise(wet,x*.008,z*.008);
     // Keep the sand and snow rules used by riverside-v1. The grassland
     // split follows the habitat boundaries in Bestiary, not region edges.
+    public int SnowLine(int x,int z,double heat){
+        if(!RegionalTerrain || !relief)return Snow;
+        double cold=Noise(hills+79,x/590d,z/590d);
+        return (int)Math.Round(63+18*cold+7*heat);
+    }
     public TerrainBiome SurfaceBiome(int x,int z,int top,double heat)=>SurfaceBiome(x,z,top,heat,out _);
     internal TerrainBiome SurfaceBiome(int x,int z,int top,double heat,out double moisture){
         moisture=0;
-        if(top>=Snow)return new(TerrainKind.Snow,false);
+        if(Fields && top>Sea && BurnZone(x,z,VentAt(x,z)))return new(TerrainKind.Volcanic,false);
+        if(top>=SnowLine(x,z,heat))return new(TerrainKind.Snow,false);
         moisture=Wet(x,z);
         if(heat>.25 && moisture<-.1 && top<Snow-3)return new(TerrainKind.Desert,false);
         if(top<=Sea || moisture>.28)return new(TerrainKind.Wetland,false);

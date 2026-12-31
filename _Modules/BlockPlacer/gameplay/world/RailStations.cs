@@ -91,7 +91,8 @@ public sealed partial class Valley
 
     public string? NameStation(Cell at,string? name){
         if(!RailPort(at) || !RailStop(at) && !freightStops.ContainsKey(at))return "Choose a chest at a rail stop";
-        if(Routes.Any(r=>r.Trip?.Target==at && r.ThroughName!=null))
+        if(Routes.Any(r=>r.Trip?.Target==at && r.ThroughName!=null ||
+            r.Schedule is {Berth:{} berth} plan && plan.Current.Action!=StopAction.Pass && (berth==at || plan.Current.At==at)))
             return "Station in use";
         if(name==null){
             stationLimits.Remove(at);

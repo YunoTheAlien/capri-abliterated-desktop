@@ -14,9 +14,65 @@ namespace DesktopNeon
         private sealed class Press { public string key; public int ms, x, y; public DateTime at; }
         private sealed class WatchNotes { public string[] lessons, goals; }
 
-        // Watch and learn: the player plays and she only watches, never pressing a key. Each press
-        // or click in the game is kept with what the screen said before and after it, and changed
-        // screens become lessons she reuses when she plays. The stop key in the game ends it.
+        // Count input edges between stable screen reads while the player has control. A release alone
+        // cannot rule out overlap with a modifier or another action.
+        private sealed class WatchSpan
+        {
+            private long edges = 1, idle;
+            internal long Stamp { get { return Interlocked.Read(ref idle); } }
+            internal void Poll(int changes, bool busy, bool interrupted)
+            {
+                edges += changes;
+                if (interrupted) edges += 3;
+                Interlocked.Exchange(ref idle, busy || interrupted ? 0 : edges);
+            }
+            internal long Stable(long began) { return began != 0 && began == Stamp ? began : 0; }
+            internal static bool Single(long before, long after, int count)
+            {
+                return count == 1 && before > 0 && after == before + 2;
+            }
+        }
+
+#if CHECKS
+        internal static void CheckWatchSpan(List<string> wrong)
+        {
+            var span = new WatchSpan();
+            span.Poll(0, false, false);
+            long first = span.Stamp;
+            span.Poll(1, true, false);
+            span.Poll(1, false, false);
+            if (!WatchSpan.Single(first, span.Stamp, 1) || span.Stable(first) != 0 ||
+                WatchSpan.Single(first, span.Stamp, 2)) wrong.Add("watch single and mixed edges");
+            first = span.Stamp;
+            span.Poll(1, true, false); // modifier down
+            long held = span.Stamp;
+            span.Poll(1, true, false); // tap down
+            span.Poll(1, true, false); // tap up while modifier held
+            if (WatchSpan.Single(first, span.Stamp, 1) || WatchSpan.Single(held, span.Stamp, 1))
+                wrong.Add("watch chord became a tap");
+            span.Poll(1, false, false);
+            if (WatchSpan.Single(first, span.Stamp, 1)) wrong.Add("watch late modifier release");
+            first = span.Stamp;
+            span.Poll(0, false, true);
+            span.Poll(1, true, false);
+            span.Poll(1, false, false);
+            if (WatchSpan.Single(first, span.Stamp, 1)) wrong.Add("watch focus or chat interruption");
+        }
+#endif
+
+        private static object WatchDetail(string did, Screen before, Screen after, bool isolated, out string fresh)
+        {
+            fresh = before == null ? "" : string.Join(" | ", after.Text.Split('\n').Select(l => Regex.Replace(l, @"^\d+\s+", "").Trim())
+                .Where(l => l.Length > 2 && before.Text.IndexOf(l, StringComparison.OrdinalIgnoreCase) < 0).Take(6));
+            // Keep the notes above separate from the private lesson evidence.
+            if (isolated && before != null && SkillsExamples.SingleTap(did))
+                return SkillsExamples.TapRecord(did,
+                    before.Items == null ? before.Text : string.Join(" ", before.Items.Select(item => item.Text)),
+                    after.Items.Select(item => item.Text), before.Items != null && before.Items.Count >= 65);
+            return new { did, before = before == null ? "" : Short(before.Text, 300), fresh = Short(fresh, 300),
+                changed = fresh.Length > 0, isolated };
+        }
+
         private int WatchPlayer()
         {
             if (game == "Factorio") SurveyKeys();
@@ -29,6 +85,7 @@ namespace DesktopNeon
             // skipped from the key that opens it until Enter or Esc closes it.
             var chat = new HashSet<int>(bound.Where(b => Regex.IsMatch(b.Key, @"(^|-)(console|chat)(-|$)")).Select(b => Vk(b.Value)).Where(v => v != 0));
             var presses = new ConcurrentQueue<Press>();
+            var span = new WatchSpan();
             bool done = false, stopped = false;
             // Keys are polled on their own thread so a slow screen read never misses a press.
             var poll = new Thread(() =>
@@ -41,27 +98,34 @@ namespace DesktopNeon
                     if (front && !typing && GetAsyncKeyState(Computer.StopKey) < 0) { stopped = true; break; }
                     bool opening = front && chat.Any(v => GetAsyncKeyState(v) < 0);
                     bool closing = GetAsyncKeyState(0x0D) < 0 || GetAsyncKeyState(0x1B) < 0;
+                    if (typing || !front || opening) span.Poll(0, false, true);
                     if (opening && !held && !typing) { typing = true; armed = false; down.Clear(); }
                     else if (typing && front && armed && closing) { typing = false; down.Clear(); while (GetAsyncKeyState(0x0D) < 0 || GetAsyncKeyState(0x1B) < 0) Thread.Sleep(15); }
                     else if (typing && !closing) armed = true;
                     held = opening;
                     if (typing || !front) { if (!front) down.Clear(); Thread.Sleep(15); continue; }
+                    int changes = 0;
                     foreach (var k in keys)
                     {
                         bool now = front && GetAsyncKeyState(k.Key) < 0;
                         if (now && !down.ContainsKey(k.Key))
                         {
                             var at = Spot();
+                            changes++;
                             down[k.Key] = new Press { key = k.Value, x = at.X, y = at.Y, at = DateTime.UtcNow };
                         }
                         else if (!now && down.ContainsKey(k.Key))
                         {
                             var p = down[k.Key];
+                            changes++;
                             down.Remove(k.Key);
                             p.ms = (int)(DateTime.UtcNow - p.at).TotalMilliseconds;
                             presses.Enqueue(p);
                         }
                     }
+                    // Alt and Windows keys are an interruption only. Do not record them.
+                    bool modified = GetAsyncKeyState(0x12) < 0 || GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0;
+                    span.Poll(changes, down.Count != 0, modified);
                     Thread.Sleep(15);
                 }
             }) { IsBackground = true };
@@ -69,6 +133,7 @@ namespace DesktopNeon
             var pending = new List<Press>();
             var notes = new List<string>();
             Screen before = null;
+            long beforeStamp = 0;
             DateTime readAt = DateTime.MinValue, quietSince = DateTime.UtcNow, end = DateTime.UtcNow.AddMinutes(60);
             try
             {
@@ -83,22 +148,32 @@ namespace DesktopNeon
                     bool front = SkillsGuard.Front() == window;
                     Press p;
                     while (presses.TryDequeue(out p)) { pending.Add(p); quietSince = DateTime.UtcNow; }
-                    if (!front) { before = null; pending.Clear(); Thread.Sleep(250); continue; }
+                    if (!front) { before = null; beforeStamp = 0; pending.Clear(); Thread.Sleep(250); continue; }
                     if (pending.Count > 0 && (DateTime.UtcNow - quietSince).TotalMilliseconds > 700)
                     {
+                        long began = span.Stamp;
                         Screen after = ReadNow();
+                        long afterStamp = span.Stable(began);
+                        bool isolated = WatchSpan.Single(beforeStamp, afterStamp, pending.Count);
                         string did = string.Join(", ", pending.Select(Name));
-                        string fresh = before == null ? "" : string.Join(" | ", after.Text.Split('\n').Select(l => Regex.Replace(l, @"^\d+\s+", "").Trim())
-                            .Where(l => l.Length > 2 && before.Text.IndexOf(l, StringComparison.OrdinalIgnoreCase) < 0).Take(6));
-                        bool changed = before != null && fresh.Length > 0;
-                        Log("watched", new { did, before = before == null ? "" : Short(before.Text, 300), fresh = Short(fresh, 300), changed });
+                        string fresh;
+                        Log("watched", WatchDetail(did, before, after, isolated, out fresh));
+                        bool changed = fresh.Length > 0;
+                        if (!isolated && pending.Count == 1) did = "uncertain input around " + did;
                         if (before != null) Learn(Short(before.Text, 65), "player: " + Short(did, 120), changed ? Short(fresh.Split('|')[0].Trim(), 45) : "", changed);
                         notes.Add(did + (changed ? " -> " + Short(fresh, 160) : " -> no new words"));
                         pending.Clear();
-                        before = after; readAt = DateTime.UtcNow;
+                        before = after; beforeStamp = afterStamp; readAt = DateTime.UtcNow;
                         if (notes.Count >= 25) { Summarise(notes); notes.Clear(); }
                     }
-                    else if (pending.Count == 0 && (DateTime.UtcNow - readAt).TotalSeconds > 2) { before = ReadNow(); readAt = DateTime.UtcNow; WatchLabel(before); }
+                    else if (pending.Count == 0 && (DateTime.UtcNow - readAt).TotalSeconds > 2)
+                    {
+                        long began = span.Stamp;
+                        before = ReadNow();
+                        beforeStamp = span.Stable(began);
+                        readAt = DateTime.UtcNow;
+                        WatchLabel(before);
+                    }
                     Thread.Sleep(40);
                 }
             }

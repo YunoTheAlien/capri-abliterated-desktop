@@ -7,7 +7,20 @@ public sealed partial class Valley
     // Sample the same bank in the two-cell tree halo. No neighbour chunk reads.
     Tile Marsh(int x,int z,double wet,double heat,ref int top,ref Tile skin,ref bool tree){
         const int level=RiverProfile.Sea;
-        if(top<level || top>level+3 || wet<.28)return Air;
+        if(top<level || top>level+3 || wet<(Profile.DistrictAt(x,z)?.13:.28))return Air;
+        if(Profile.DistrictAt(x,z)){
+            // Let the bog recede through turf before exposing dry bank. A
+            // shallow lip cannot cut a pond in otherwise dry grassland.
+            double edge=wet-.28+.12*Profile.GroveNoise(x/23d,z/23d,5461);
+            if(edge<-.06)return Air;
+            if(edge<.07){
+                if(edge>.015*(top-level)-.05){
+                    skin=BogTurf;tree=false;
+                    return Profile.Hash(x,0,z,5472)>.83?Tuft:Air;
+                }
+                return Air;
+            }
+        }
         double patch=Profile.GroveNoise(x/31d,z/31d,5470)+.26*Profile.GroveNoise(x/9d,z/9d,5471);
         double basin=patch+Math.Min(.2,wet-.5)-.16*(top-level);
         if(basin<-.21)return Air;

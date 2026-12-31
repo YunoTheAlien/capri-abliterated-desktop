@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Windows.Input;
 using BlockPlacer.Gameplay;
+using DesktopNeon.Choices;
 
 namespace BlockPlacer.Gameplay
 {
@@ -81,7 +82,8 @@ namespace BlockPlacer.Workshop
             if(Life.Routes.Count>32)Life.Routes.RemoveAt(0);
         }
 
-        // Search the actual floor once per step. Previously useful approaches can win a close tie.
+        // Reachability, the recipe and previous wins come first. Only close approaches
+        // to the same fitting are interchangeable. Replanning spends no ingredients.
         bool PlanKitchen(int site){
             target=site;
             var here=Local;
@@ -89,6 +91,7 @@ namespace BlockPlacer.Workshop
             var queue=new Queue<Vector2>();
             var from=new Dictionary<Vector2,Vector2>();
             var seen=new HashSet<Vector2>();
+            List<(Vector2 Point,float Rank)> approaches=[];
             float best=float.PositiveInfinity;
             if(!Clear(start))return false;
             queue.Enqueue(start);
@@ -102,7 +105,8 @@ namespace BlockPlacer.Workshop
                         var old=Known(site,point);
                         float rank=depth+Vector2.Distance(point,Centre(fittings[site]))-
                             Math.Clamp((old?.Wins??0)-(old?.Misses??0)*2,-2,2);
-                        if(rank<best){best=rank;goal=point;}
+                        if(rank<best)best=rank;
+                        approaches.Add((point,rank));
                     }
                     foreach(var step in directions){
                         var next=point+step;
@@ -113,6 +117,20 @@ namespace BlockPlacer.Workshop
                 }
             }
             if(float.IsPositiveInfinity(best))return false;
+            approaches.RemoveAll(a=>a.Rank>best+.25f);
+            var seed=new Seed();
+            seed.Begin(site,Life.Day);
+            List<DesktopNeon.Choices.Idea> options=[];
+            for(int i=0;i<approaches.Count;i++){
+                var a=approaches[i];
+                var prior=Known(site,a.Point);
+                options.Add(new(i+1,a.Rank==best?4:1,prior==null?1:3));
+                if(prior!=null&&prior.Wins>prior.Misses)
+                    seed.Note(site,Life.Day,i+1,i+1,Feedback.Confirmed);
+            }
+            int draw=new Random(unchecked(Life.Day*127+site*53+excluded.Count)).Next();
+            int choice=seed.Pick(site,Life.Day,options,draw)?.Id??1;
+            goal=approaches[choice-1].Point;
             var route=new Stack<Vector2>();
             for(var p=goal;p!=start;p=from[p])route.Push(p);
             steps.Clear();

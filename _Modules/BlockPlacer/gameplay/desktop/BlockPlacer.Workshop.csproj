@@ -12,7 +12,7 @@
     <AssemblyName>BlockPlacer</AssemblyName>
     <TownArt>../../../../mods/neoni-art</TownArt>
     <TownArt Condition="Exists('../../../_Mainframe/mods/neoni-art')">../../../_Mainframe/mods/neoni-art</TownArt>
-    <Version>0.10.045</Version>
+    <Version>0.10.047</Version>
   </PropertyGroup>
   <Import Project="../../../_Shared/Residents/Residents.targets" Condition="'$(ResidentStore)' == 'true'" />
   <Target Name="CheckTownArt" BeforeTargets="PrepareForBuild">
@@ -23,6 +23,7 @@
          different frame grid. -->
     <EmbeddedResource Condition="'$(ResidentStore)' != 'true'" Include="NeoniHouse.txt" LogicalName="NeoniHouse.txt" />
     <EmbeddedResource Include="StationStock.gz" LogicalName="StationStock.gz" />
+    <EmbeddedResource Include="AnimalHarness.json" LogicalName="AnimalHarness.json" />
     <EmbeddedResource Include="Alderford.blocks" LogicalName="Alderford.blocks" />
     <EmbeddedResource Condition="'$(ModelYard)' == 'true'" Include="../../../../appBuildOutput/CraftStock.bin" LogicalName="CraftStock.bin" />
     <EmbeddedResource Include="Models/*.json" LogicalName="%(Filename).json" />

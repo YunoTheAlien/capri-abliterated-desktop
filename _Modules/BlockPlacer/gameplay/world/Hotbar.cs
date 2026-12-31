@@ -37,7 +37,7 @@ public sealed partial class ExplorerState
         return -1;
     }
     public bool EquipSoul(Animal pet,int seat,int? at=null){
-        if(pet.Owner!=seat || seat<0 || pet.Stand!=null || at is <0 or >=BindingCount)return false;
+        if(pet.Owner!=seat || seat<0 || pet.Stand!=null || pet.Converter!=null || at is <0 or >=BindingCount)return false;
         int old=SoulSlots.Where(e=>e.Value==pet.Id && (e.Key>=PageCount*BindingCount)==Creative)
             .Select(e=>e.Key).FirstOrDefault(-1);
         if(at==null && old>=0){SelectPage(old/BindingCount%PageCount);Selected=old%BindingCount;return true;}

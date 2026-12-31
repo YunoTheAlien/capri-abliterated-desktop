@@ -5,6 +5,7 @@ namespace BlockPlacer.Gameplay;
 // Recipes as data (chapter 60, item naming, plan item 4). One table format for every mod:
 //   recipe <output id> <count> <milliseconds> at <station id or hand>
 //   needs <count> <pattern> [or <pattern> ...]   one line per ingredient, choices in payment order
+//   needs 4 @organic_waste                        any mixture of items tagged #organic_waste
 //   tool <id>                                     carried, never spent
 //   yields <id> <count>                           a variable batch: the output per unit of that first choice
 //   change <output id> [count <n>] [time <ms>] [at <station id or hand>]
@@ -22,7 +23,8 @@ public static class RecipeTable
         b.Append("recipe ").Append(Items.Id(output)).Append(' ').Append(f.Output).Append(' ').Append(f.Milliseconds)
             .Append(" at ").Append(f.Station==Air?"hand":Items.Id(f.Station).ToString()).Append('\n');
         foreach(var part in f.Parts)
-            b.Append("needs ").Append(part.Count).Append(' ').Append(string.Join(" or ",part.Choices.Select(c=>Items.Id(c).ToString()))).Append('\n');
+            b.Append("needs ").Append(part.Count).Append(' ').Append(string.Join(" or ",part.Choices.Select(c=>Items.Id(c).ToString())))
+                .Append(part.Addition==Air?"":" limit-one "+Items.Id(part.Addition)).Append('\n');
         foreach(var tool in f.Tools)b.Append("tool ").Append(Items.Id(tool)).Append('\n');
         if(f.Yields!=null)
             foreach(var choice in f.Parts[0].Choices)b.Append("yields ").Append(Items.Id(choice)).Append(' ').Append(f.Yields[choice]).Append('\n');
@@ -84,8 +86,16 @@ public static class RecipeTable
                     }
                     break;
                 case "needs" when p.Length>=3 && f!=null:
-                    var choices=string.Join(' ',p.Skip(2)).Split(" or ").SelectMany(Items.Of).Distinct().ToArray();
-                    parts.Add(new(Count(p[1]),choices));
+                    bool limited=p.Length>=5 && p[^2]=="limit-one";
+                    var choices=string.Join(' ',p.Skip(2).Take(p.Length-(limited?4:2))).Split(" or ").SelectMany(Items.Of).Distinct().ToArray();
+                    var part=new ExplorerState.Ingredient(Count(p[1]),choices);
+                    if(limited){
+                        var extra=Game(p[^1]);
+                        if(part.Count<2 || part.Heat || choices.Length<2 || !choices.Contains(extra))
+                            throw new FormatException("Invalid limited addition: "+line);
+                        part=part with{Addition=extra};
+                    }
+                    parts.Add(part);
                     needs=true;
                     break;
                 case "tool" when p.Length==2 && f!=null:

@@ -18,10 +18,124 @@ namespace DesktopNeon
             internal Size Least = new Size(120, 80);
         }
 
+        private static void CheckSwitchTarget(List<string> checks)
+        {
+            var windows = Hands.Windows;
+            var steer = Hands.Steer;
+            var sites = Hands.Websites;
+            var editor = new OpenWindow(new IntPtr(1), "YouTube GUI review - VSCodium", "VSCodium");
+            var browser = new OpenWindow(new IntPtr(2), "Jazz - YouTube - Brave", "brave");
+            var music = new OpenWindow(new IntPtr(3), "Home - Spotify - Mozilla Firefox", "firefox");
+            var odd = new OpenWindow(new IntPtr(4), "New arrivals | Twilit Press | Vivaldi", "vivaldi");
+            var player = new OpenWindow(new IntPtr(5), "Current track", "Spotify");
+            var list = new List<OpenWindow> { editor, browser, music, odd,
+                new OpenWindow(new IntPtr(6), "Spotify GUI review - VSCodium", "VSCodium"),
+                new OpenWindow(new IntPtr(7), "Twilit Press draft - VSCodium", "VSCodium") };
+            try
+            {
+                Hands.Websites = null;
+                Hands.Windows = () => new List<OpenWindow>(list);
+                OpenWindow picked = null;
+                int calls = 0;
+                Hands.Steer = delegate(OpenWindow window, string action)
+                {
+                    if (action != "switch_to") throw new Exception("A switch tried " + action);
+                    picked = window;
+                    calls++;
+                    return true;
+                };
+                Action<string, OpenWindow> run = delegate(string words, OpenWindow expected)
+                {
+                    string tool;
+                    ToolArguments args;
+                    picked = null;
+                    calls = 0;
+                    if (!Hands.Heard(words, out tool, out args) || tool != "app_window" || args.Action != "switch_to")
+                        throw new Exception("Window request missed: " + words + " / " + tool);
+                    string response = Hands.Do(tool, args);
+                    if (picked != expected || calls != (expected == null ? 0 : 1) || expected == null && !response.Contains("?"))
+                        throw new Exception("Window mismatch: " + words + " / " + response + " / " + (picked == null ? "none" : picked.Program));
+                };
+                run("Switch to YouTube", browser);
+                run("Switch to the YouTube tab in Brave", browser);
+                run("In Brave, switch to YouTube", browser);
+                run("Switch to youtube.com", browser);
+                if (UseFind("YouTube").Count != 0) throw new Exception("An editor claimed a site as an app.");
+                list.Add(new OpenWindow(new IntPtr(14), "YouTube - Google Search - Brave", "brave"));
+                run("Switch to YouTube in Brave", browser);
+                list.Remove(browser);
+                run("Switch to YouTube in Brave", null);
+                list.Add(browser);
+                list.RemoveAll(w => w.Handle == new IntPtr(14));
+                calls = 0;
+                if (!Hands.Do("app_window", new ToolArguments { Name = "YouTube", Action = "close", Browser = "Firefox" }).Contains("?") || calls != 0)
+                    throw new Exception("A non-switch ignored the requested browser.");
+                run("Switch to YouTube in Opera GX", null);
+                list.Add(new OpenWindow(new IntPtr(10), "Jazz - YouTube - Opera", "opera"));
+                run("Switch to YouTube in Opera GX", null);
+                list.RemoveAt(list.Count - 1);
+                var title = new OpenWindow(new IntPtr(11), "Rock and Roll - Brave", "brave");
+                list.Add(title);
+                run("Switch to Rock and Roll in Brave", title);
+                var launcher = new OpenWindow(new IntPtr(15), "Roblox", "RobloxPlayerBeta");
+                list.Add(launcher);
+                run("Switch to Roblox", launcher);
+                if (UseFind("Roblox").Count != 1 || UseFind("Roblox")[0] != launcher)
+                    throw new Exception("The app session lost a launcher with a matching title.");
+                var game = new OpenWindow(new IntPtr(12), "Minecraft 1.21", "javaw");
+                list.Add(game);
+                list.Add(new OpenWindow(new IntPtr(13), "Minecraft - Brave", "brave"));
+                if (UseFind("Minecraft").Count != 1 || UseFind("Minecraft")[0] != game)
+                    throw new Exception("A browser page hid the app in use.");
+                foreach (var call in new[] {
+                    new ToolArguments { Name = "YouTube", Asked = "Switch to YouTube in Firefox" },
+                    new ToolArguments { Name = "YouTube", Asked = "In Firefox, switch to YouTube" },
+                    new ToolArguments { Name = "YouTube in Brave", Browser = "Firefox" },
+                    new ToolArguments { Name = "Brave", Asked = "Switch to Spotify in Brave" }
+                })
+                {
+                    calls = 0;
+                    call.Action = "switch_to";
+                    if (!Hands.Do("app_window", call).Contains("?") || calls != 0)
+                        throw new Exception("The model dropped or changed a browser or site.");
+                }
+                string job;
+                ToolArguments task;
+                if (!Hands.Heard("In Brave, switch to YouTube and search for jazz", out job, out task) ||
+                    job != "use_computer" || task.Compose != null || !(task.Task ?? "").Contains("jazz"))
+                    throw new Exception("A switch lost the rest of its task: " + job);
+                run("Switch to Spotify", music);
+                run("Switch to Spotify in Firefox", music);
+                run("Switch to Twilit Press", odd);
+                run("Switch to Twilit Press in Vivaldi", odd);
+                run("Switch to VSCodium", editor);
+                run("Switch to GUI review", editor);
+                run("Switch to YouTube in Firefox", null);
+                if (Hands.WindowsNamed("YouTube in Brave").Count != 1 || Hands.WindowsNamed("YouTube")[0] != browser)
+                    throw new Exception("The lookup and switch targets disagree.");
+                list.Add(player);
+                if (UseFind("Spotify").Count != 1 || UseFind("Spotify")[0] != player)
+                    throw new Exception("A native music app lost to a browser or editor.");
+                run("Switch to Spotify", player);
+                run("Switch to Spotify in Firefox", music);
+                list.Add(new OpenWindow(new IntPtr(8), "Woodworking - YouTube - Firefox", "firefox"));
+                run("Switch to YouTube", null);
+                run("Switch to YouTube in Brave", browser);
+                list.Add(new OpenWindow(new IntPtr(9), "Recipes - YouTube - Brave", "brave"));
+                run("Switch to YouTube in Brave", null);
+                list.RemoveAll(window => window.Program != "VSCodium");
+                run("Switch to YouTube", null);
+                run("Switch to YouTube in Brave", null);
+                checks.Add("PASS Window switching keeps the named browser, distinguishes native apps and site titles, and asks on missing or competing matches.");
+            }
+            finally { Hands.Windows = windows; Hands.Steer = steer; Hands.Websites = sites; }
+        }
+
         // Her window tool on three monitors, one portrait and one at 150%, with pretend windows that behave like real
         // ones (a minimum width, admin, not responding). She reports where each window really ended up (Lachy).
         private static void SmokeWindowTool(List<string> checks)
         {
+            CheckSwitchTarget(checks);
             Func<List<Arrange.Display>> displaysWas = Arrange.Displays;
             Func<IntPtr, Arrange.Spot> readWas = Arrange.Read;
             Func<IntPtr, string, Rectangle, bool> shapeWas = Arrange.Shape;
@@ -1880,6 +1994,7 @@ namespace DesktopNeon
             Action<string> runWas = Hands.Run;
             Func<string, string, List<KeyValuePair<string, ToolArguments>>> keepWas = keepTest;
             int keepWaitWas = KeepWait;
+            var turnWas = voiceTurn;
             string modelWas = brain.Model;
             bool chattingWas = chatting, localWas = local;
             Agent agentWas = agent, pretend = null;
@@ -1996,6 +2111,19 @@ namespace DesktopNeon
                 string forced = voice("Capri, play Bloons TD 6 and pick a hard map.", "I'll open Bloons TD 6 and play it.", null);
                 if (!forced.StartsWith("1 looks, jobs [", StringComparison.Ordinal) || forced.IndexOf("play Bloons TD 6 and pick a hard map", StringComparison.Ordinal) < 0 || forced.IndexOf(" | ", StringComparison.Ordinal) >= 0) problems.Add("a promise with her brain down didn't run the one job: " + forced);
                 keepThrows = false;
+                // A job from the last utterance may finish while the new one is waiting for a tool.
+                var priorFinished = finishedTest;
+                try
+                {
+                    finishedTest = result => { };
+                    string late = voice("Can you play Bloons TD 6 and choose the level?", "I'll choose a level.", delegate
+                    {
+                        Finished(pretend, "use_computer", "Old job completed.", asking - 1);
+                    });
+                    if (late != "1 looks, jobs [play Bloons TD 6 and pick a map you like]")
+                        problems.Add("prior job swallowed the next request: " + late);
+                }
+                finally { finishedTest = priorFinished; }
                 string agentCalled = voice("Capri, play Bloons TD 6 and pick an easy map.", "Sure, starting Bloons TD 6.", delegate { lock (shortcutGate) toolAsked = true; });
                 if (agentCalled != "0 looks, jobs []") problems.Add("the agent's own call still got a second look: " + agentCalled);
                 string talkedOver = voice("Capri, play Bloons TD 6 and pick any map.", "Yeah, let me get Bloons TD 6 going.", delegate { ChatHeard("hmm hold on a sec"); });
@@ -2007,6 +2135,144 @@ namespace DesktopNeon
                 if (chat != "1 looks, jobs []") problems.Add("plain chat didn't get a second look, or its look ran something: " + chat);
                 string nothing = voice("can you play bloons td 6, Capri?", "Bloons is such a vibe.", null);
                 if (nothing != "1 looks, jobs []") problems.Add("a look that picked nothing still ran something, or never looked: " + nothing);
+
+                // Exercise the live event decoder with the UI and worker queues
+                // drained separately. Never connect the test agent to a service.
+                var ui = new Queue<Action>();
+                var workers = new Queue<Func<string>>();
+                WireVoiceTurns(pretend, callSession.Generation, ui.Enqueue);
+                pretend.CheckWorker = workers.Enqueue;
+                Action transcript = () => pretend.CheckEvent("{\"type\":\"user_transcript\",\"user_transcription_event\":{\"user_transcript\":\"Play Bloons TD 6 and pick an easy map.\"}}");
+                Action native = () => pretend.CheckEvent("{\"type\":\"client_tool_call\",\"client_tool_call\":{\"tool_name\":\"open_app\",\"tool_call_id\":\"test\",\"parameters\":{\"name\":\"Bloons TD 6\"}}}");
+                Func<string> run = () => workers.Dequeue()();
+                lock (launches) launches.Clear();
+                native();
+                if (run() != VoiceExpired) problems.Add("tool before transcript");
+                transcript();
+                native();
+                var queued = voiceTurn;
+                if (queued.Ready.Task.IsCompleted || !queued.Native) problems.Add("native tool lost before UI");
+                ui.Dequeue()();
+                if (!run().StartsWith("Opened Bloons TD 6")) problems.Add("queued tool never dispatched");
+                if (AgentAct(pretend, "open_app", new ToolArguments { Name = "Bloons TD 6" }, queued, true) != VoiceHandled)
+                    problems.Add("native tool lost its dispatch");
+                native();
+                transcript();
+                if (run() != VoiceExpired) problems.Add("old native call followed new words");
+                native();
+                transcript();
+                ui.Dequeue()();
+                ui.Dequeue()();
+                if (run() != VoiceExpired) problems.Add("unprocessed transcript lent its call to another turn");
+                var retry = voiceTurn;
+                var recovered = AgentAct(pretend, "open_app", new ToolArguments { Name = "Bloons TD 6" }, retry, true);
+                native();
+                if (!recovered.StartsWith("Opened Bloons TD 6") || run() != VoiceHandled)
+                    problems.Add("late agent repeated a recovery");
+                native();
+                if (run() != VoiceHandled) problems.Add("second duplicate was not held");
+                transcript();
+                ui.Dequeue()();
+                native();
+                if (!run().StartsWith("Opened Bloons TD 6")) problems.Add("fresh repeat suppressed");
+                lock (launches) if (launches.Count != 3) problems.Add("voice request ownership: " + launches.Count + " launches");
+                if (AgentAct(pretend, "open_app", new ToolArguments { Name = "Bloons TD 6" }, retry, true) != VoiceExpired)
+                    problems.Add("stale recovery");
+#if !CROSS
+                var offer = new SiteLessons.StepOffer();
+                offer.Pin(new Sight { Window = new IntPtr(47), Program = "studio" }, null, null);
+                musicFocus.Invite(asking, offer, SimTime.UtcNow);
+                pretend.CheckEvent("{\"type\":\"user_transcript\",\"user_transcription_event\":{\"user_transcript\":\"I'll show you.\"}}");
+                pretend.CheckEvent("{\"type\":\"client_tool_call\",\"client_tool_call\":{\"tool_name\":\"look_at_screen\",\"tool_call_id\":\"test\",\"parameters\":{\"focus\":\"all windows\"}}}");
+                ui.Dequeue()();
+                if (run() != VoiceHandled) problems.Add("A native look bypassed the request for a step name.");
+                musicFocus.Clear();
+#endif
+                const string owned = "cursor queue ownership";
+                if (!Claim(owned, 15) || !Claim(owned, 16)) problems.Add("fresh cursor claim blocked");
+                Free(owned, 15);
+                if (Claim(owned, 16)) problems.Add("older worker released the new cursor job");
+                Free(owned, 16);
+
+                Action<string> wordsIn = words => pretend.CheckEvent("{\"type\":\"user_transcript\",\"user_transcription_event\":{\"user_transcript\":" + Voice.Quote(words) + "}}");
+                var savedJob = job;
+                var savedWork = working;
+                var savedStop = stopTest;
+                int stops = 0;
+                try
+                {
+                    job = new Job("Finish the current task");
+                    working = "Running";
+                    stopTest = line => stops++;
+                    wordsIn("stop");
+                    transcript();
+                    ui.Dequeue()();
+                    job = null;
+                    working = null;
+                    ui.Dequeue()();
+                    if (stops != 1) problems.Add("queued stop lost");
+                }
+                finally { job = savedJob; working = savedWork; stopTest = savedStop; }
+
+                Security.Drop();
+                Security.Set(Security.Mouse, false);
+                Action<string> hold = task =>
+                {
+                    if (!Security.IsHold(Security.Gate("use_computer", new ToolArguments { Task = task })))
+                        problems.Add("missing test hold");
+                };
+                int approvals = 0;
+                Func<string, ToolArguments, string> allow = (name, input) => { approvals++; return "ok"; };
+                hold("open the calculator");
+                var question = Security.PendingVoice();
+                hold("open the drawing app");
+                if (question == null || Security.Resume("yes", allow, question) != null || approvals != 0)
+                    problems.Add("voice consent expanded to a new action");
+                Security.Drop();
+                hold("open a document");
+                if (question == null || Security.Resume("yes", allow, question) != null || approvals != 0)
+                    problems.Add("voice consent transferred to a replacement");
+                wordsIn("no");
+                native();
+                wordsIn("yes");
+                native();
+                ui.Dequeue()();
+                if (Security.HoldingId != null || run() != VoiceExpired) problems.Add("queued refusal was skipped");
+                ui.Dequeue()();
+                if (run() != VoiceHandled || Security.HoldingId != null) problems.Add("stale consent reran a tool");
+                lock (launches) if (launches.Count != 3) problems.Add("answer carried a second instruction");
+                hold("open an unrelated document");
+                wordsIn("what time is it?");
+                wordsIn("yes");
+                native();
+                ui.Dequeue()();
+                if (Security.HoldingId != null) problems.Add("moved past a question but kept the permission");
+                ui.Dequeue()();
+                if (run() != VoiceHandled || Security.HoldingId != null) problems.Add("revived a previous permission");
+                hold("open the correct window");
+                var exact = Security.PendingVoice();
+                if (exact == null || Security.Resume("yes", allow, exact) == null ||
+                    Security.Resume("yes", allow, exact) != null || approvals != 1) problems.Add("exact consent did not run once");
+                Security.Pick(Security.Trusted);
+#if !CROSS
+                try
+                {
+                    foreach (string prior in new[] { "different campaign", "what time is it?" })
+                    {
+                        var pending = CampaignOffer.CheckPending(asking);
+                        job = new Job("Review earlier progress") { Campaign = pending };
+                        wordsIn(prior);
+                        wordsIn("yes");
+                        native();
+                        ui.Dequeue()();
+                        ui.Dequeue()();
+                        if (!pending.Expired || job != null || run() != VoiceHandled)
+                            problems.Add("queued words revived a campaign");
+                    }
+                }
+                finally { job = savedJob; }
+#endif
+                pretend.CheckWorker = null;
 
                 // The agent's own open_app runs as it picked it, even for a game they said to play.
                 lock (jobs) jobs.Clear();
@@ -2021,6 +2287,7 @@ namespace DesktopNeon
             {
                 keepTest = keepWas;
                 KeepWait = keepWaitWas;
+                voiceTurn = turnWas;
                 agent = agentWas;
                 chatting = chattingWas;
                 local = localWas;
@@ -2709,7 +2976,9 @@ namespace DesktopNeon
                 string chromium = Hands.SearchLaunch(@"C:\b\brave.exe", " cat \"videos\" ").Arguments, fox = Hands.SearchLaunch(@"C:\fx\firefox.exe", "cats").Arguments;
                 bool shaped = chromium == "\"? cat videos\"" && fox == "-search \"cats\"";
                 Hands.BrowserPath = delegate { return null; };
-                Hands.Do("open_website", new ToolArguments { Site = "google", Search = "hollow knight", Browser = "brave", AnyEngine = true });
+                string missing = Hands.Do("open_website", new ToolArguments { Site = "google", Search = "hollow knight", Browser = "brave", AnyEngine = true });
+                if (ran.Count != 0 || !Hands.Failed(missing)) throw new Exception("Missing named browser silently sent a search elsewhere.");
+                Hands.Do("open_website", new ToolArguments { Site = "google", Search = "hollow knight", AnyEngine = true });
                 bool google = ran.Count == 1 && ran[0] == "https://www.google.com/search?q=hollow%20knight";
                 if (!own || !shaped || !google)
                     throw new Exception("A plain look-up went wrong: the browser's own search " + own + " (" + said + "), its arguments " + shaped + " (" + chromium + " / " + fox + "), Google with no browser " + google);

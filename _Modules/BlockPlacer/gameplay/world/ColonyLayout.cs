@@ -9,11 +9,12 @@ public sealed partial class ColonyLayout
     public sealed record Piece(Tile Tile,BlockDesign? Shape=null,bool Side=false);
     readonly int family;
     readonly int tier;
-    readonly bool district;
+    readonly bool district,wind;
     Cell start;
     readonly Dictionary<Cell,Piece> cells=[];
     public IReadOnlyDictionary<Cell,Piece> Cells=>cells;
-    public ColonyLayout(int id,int style,bool district=false,int tier=1,bool access=true){
+    public ColonyLayout(int id,int style,bool district=false,int tier=1,bool access=true,bool wind=true){
+        this.wind=wind;
         family=style;this.district=district;this.tier=tier;
         if(district)DistrictPlot(id);else StylePlot(id);
         if(access)ConnectRooms(id);
@@ -268,7 +269,91 @@ public sealed partial class ColonyLayout
         foreach(int x in new[]{-2,2})Post(x,-4,8,11,"cloth");
         Porch(0,2,-5,3,false);
     }
+    public static readonly Cell MillBearing=new(0,13,-16);
+    void TowerMill(){
+        const int core=-10;
+        static bool Inside(int x,int z,int r)=>Math.Max(Math.Abs(x),Math.Abs(z))<=r && Math.Abs(x)+Math.Abs(z)<=r+r*2/3;
+        static bool Rim(int x,int z,int r)=>Inside(x,z,r) &&
+            (!Inside(x+1,z,r) || !Inside(x-1,z,r) || !Inside(x,z+1,r) || !Inside(x,z-1,r));
+        // The entrance and loading apron face the street. The sail plane is
+        // behind the gallery, with a clear sweep down the field side.
+        for(int y=0;y<=14;y++){
+            int r=y<5?5:y<10?4:3;
+            for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++){
+                if(!Inside(x,z,r))continue;
+                if(y==0)Put(x,-1,z+core,Rim(x,z,r)?"C":"G");
+                int a=Math.Abs(x),b=Math.Abs(z);
+                if(!Rim(x,z,r)){
+                    if(y is 5 or 11)Put(x,y,z+core,"G");
+                    continue;
+                }
+                if(z==r && (a<=1 && y<=2 || a==0 && y is 6 or 7))continue;
+                bool window=(a==0 || b==0) && y is 1 or 2 or 7 or 8 or 11 or 12;
+                bool rib=Math.Max(a,b)==r && Math.Min(a,b)==r*2/3;
+                string key=y<=4?(y is 0 or 4?"C":"brick"):
+                    y is 5 or 9 or 14 || rib?"D":"wall";
+                if(key=="wall" && a==r)key="H";
+                if(key=="wall" && z==r && a==1 && y is 6 or 8 or 11 or 13)
+                    key=(x<0)==(y is 6 or 11)?"braceR":"braceL";
+                if(window)key=a==0?"pane":"side";
+                if(z==r && (a==2 && y<4 || a<=2 && y==3))key="D";
+                Put(x,y,z+core,key);
+            }
+        }
+        for(int x=-6;x<=6;x++)for(int z=-6;z<=6;z++){
+            if(!Inside(x,z,6) || Inside(x,z,4))continue;
+            bool joist=Math.Abs(x)>=5 && Math.Abs(z)%3==0 || Math.Abs(z)>=5 && Math.Abs(x)%3==0;
+            Put(x,5,z+core,joist?"G":"deck");
+            if(Rim(x,z,6))Put(x,6,z+core,Math.Abs(z)>Math.Abs(x)?"rail":"railZ");
+            if(joist && (Math.Abs(x)==6 || Math.Abs(z)==6)){
+                int turns=x==-6?0:x==6?2:z<0?1:3;
+                cells[At(x,4,z+core)]=new(CustomBlock,WorkplaceStone.Dress(new("underL",family,turns),4,tier));
+            }
+        }
+        for(int z=-4;z<=0;z++)Band(-1,1,-1,z,z,"B");
+        foreach(int s in new[]{-1,1}){
+            Put(2*s,2,-4,"light");Put(2*s,3,-4,"peg");
+            Native(3*s,0,-7,Chest);Put(3*s,1,-7,"crate");
+        }
+        // Two flights per floor with a full-width turning landing.
+        for(int run=0;run<4;run++){
+            int side=run%2==0?1:-1;
+            for(int j=0;j<3;j++){
+                int x=side*2,z=core+side*(1-j),y=3*run+j;
+                Put(x,y,z,side>0?"step":"backStep");
+                for(int h=1;h<=2;h++)Native(x,y+h,z,Air);
+            }
+            Band(-2,2,3*run+2,core-2*side,core-2*side,"G");
+        }
+        // Support the stair landings from below without narrowing the centre aisle.
+        foreach(int s in new[]{-1,1}){
+            Post(2*s,core-2,0,1,"pole");
+            Post(2*s,core-2,6,7,"pole");
+            Put(3*s,1,core-2,"light");
+            Put(3*s,0,core-2,"crate");
+            Put(2*s,0,core-3,"Q");
+        }
+        // Deep eave and a stepped dark cap over the upper bearing.
+        for(int y=15;y<=17;y++){
+            int r=19-y;
+            for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++){
+                if(!Inside(x,z,r))continue;
+                if(Rim(x,z,r))Put(x,y,z+core,Math.Abs(x)>Math.Abs(z)?x<0?"roofL":"roofR":z<0?"roofB":"roofF");
+                else if(!Inside(x,z,r-1) || Rim(x,z,r-1))Put(x,y,z+core,"shingles");
+            }
+        }
+        // A short, flat cap over the bearing. Three-quarter ridge tiles finish the centre.
+        for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)Put(x,18,z+core,x==0?"ridge":"tile");
+        Native(0,13,-18,MillRotor);
+        for(int z=-16;z<core;z++)Native(0,13,z,Axle);
+        Native(0,13,core,BevelGear);
+        for(int y=1;y<13;y++)Native(0,y,core,VerticalShaft);
+        Native(0,0,core,RotaryQuern);
+        Native(-3,0,core,HandStone);
+        Native(3,0,core,Table);
+    }
     void Mill(){
+        if(wind && !district){TowerMill();return;}
         House(0,3,-14,-7,2,false,false);Band(-3,3,7,-14,-14,"D");
         for(int y=8;y<=11;y++){
             foreach(int s in new[]{-1,1}){

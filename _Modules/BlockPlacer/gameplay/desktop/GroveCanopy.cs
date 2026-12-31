@@ -111,7 +111,7 @@ sealed partial class LandView
         public void CaveDetail(Tile kind,int x,int y,int z){
             int seed=unchecked(x*37+z*29+y*13)&15;
             void Box(string c,int a,int h,int b,int w,int r,int d)=>Part(x,y,z,c,a,h,b,w,r,d);
-            if(kind==Lightvine){Vine(x,y,z);return;}
+            if(kind is Lightvine or JungleVine){Vine(x,y,z,kind==JungleVine);return;}
             if(kind==GlowFern){
                 var fern=PlantRamp("plant-glow-fern");
                 for(int i=0;i<6;i++){

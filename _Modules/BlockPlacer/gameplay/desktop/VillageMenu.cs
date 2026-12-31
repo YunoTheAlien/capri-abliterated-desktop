@@ -12,7 +12,13 @@ public sealed partial class WorkshopWindow
     VillageLot? activeLot;
     WardZone? editingWard;
     string siteMessage="";
-    VillagePlan HousePlan=>VillagePlan.For(structureDesign,structureStyle,structureLevel);
+    VillagePlan HousePlan{
+        get{
+            var packed=Walker.Held()==Tile.Letterbox?Walker.Fitted(Tile.Letterbox)?.Building:null;
+            return VillagePlan.For(structureDesign,structureStyle,structureLevel,
+                windPlan:Parcel.UseWindPlan(structureDesign,packed?.Design,packed?.WindPlan));
+        }
+    }
     static StackPanel WithIcon(FrameworkElement icon,TextBlock text){
         var row=Line();
         row.Children.Add(icon);row.Children.Add(text);

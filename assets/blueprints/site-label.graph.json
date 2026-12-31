@@ -1,0 +1,11 @@
+{
+  "name": "New control",
+  "pages": [{
+    "name": "Main",
+    "nodes": [{
+      "type": "site_label", "id": 1, "x": 36, "y": 34,
+      "set": { "destination": "", "action": "listen", "control label": "Play", "new label": "Pause" }
+    }],
+    "wires": []
+  }]
+}

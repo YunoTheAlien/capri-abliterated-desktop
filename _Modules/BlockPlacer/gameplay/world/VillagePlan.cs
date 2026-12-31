@@ -66,6 +66,9 @@ public sealed record Tenant(string Name,int Job,int Look)
     }
     public int[] Dates {get;init;}=[0,0];
     public int Dye {get;set;}
+    // Legacy saves start full. Village damage and recovery remain separate.
+    public const int MaxHealth=10;
+    public int Health {get;set;}=MaxHealth;
     public int SwordDrills {get;set;}
     public int SpellDrills {get;set;}
     public const int DrillsPerRank=5,DrillLimit=3*DrillsPerRank;
@@ -121,8 +124,12 @@ public sealed class Parcel : System.Text.Json.Serialization.IJsonOnDeserializing
     public bool TierPlan {get;set;}=true;
     public bool AccessPlan {get;set;}=true;
     public bool FinishPlan {get;set;}=true;
+    public bool WindPlan {get;set;}=true;
+    // A packed mill carries the furnishing positions of its own drawing.
+    public static bool UseWindPlan(int design,int? original,bool? version)=>
+        design!=VillagePlan.Windmill || original!=design || version!=false;
     [System.Text.Json.Serialization.JsonIgnore] internal bool Relocating {get;init;}
-    void System.Text.Json.Serialization.IJsonOnDeserializing.OnDeserializing()=>TierPlan=AccessPlan=FinishPlan=false;
+    void System.Text.Json.Serialization.IJsonOnDeserializing.OnDeserializing()=>TierPlan=AccessPlan=FinishPlan=WindPlan=false;
     [System.Text.Json.Serialization.JsonIgnore]
     public int Capacity=>TierPlan && VillagePlan.Workplace(Design)?Math.Min(5,Level+1):2;
     public int Design {get;set;}
@@ -143,7 +150,7 @@ public sealed class Parcel : System.Text.Json.Serialization.IJsonOnDeserializing
     public bool Furnished {get;set;}
     public List<PackedBlock> Contents {get;set;}=[];
     [System.Text.Json.Serialization.JsonIgnore]
-    public VillagePlan Plan=>VillagePlan.For(Design,Style,Level,TierPlan,AccessPlan,FinishPlan);
+    public VillagePlan Plan=>VillagePlan.For(Design,Style,Level,TierPlan,AccessPlan,FinishPlan,WindPlan);
     internal bool Valid(){
         if(Design<0 || Design>=VillagePlan.Names.Length || Style is <0 or >2 || Level<1 || Level>(TierPlan?VillagePlan.MaxLevel(Design):3) ||
            Account?.Valid()!=true || PackedTreasury is <0 or >1000000000000000 || PaidWood is <0 or >1000 || PaidStone is <0 or >1000 || Previous==null || Previous.Length>Capacity ||
@@ -338,6 +345,7 @@ public sealed partial class VillagePlan
             t.Friends.All(p=>p.Key!=Guid.Empty && p.Key!=t.Identity && p.Value is {Bond:>=1 and <=10,Day:>=0} &&
                 Enum.IsDefined(p.Value.First) && Enum.IsDefined(p.Value.Recent))) &&
         t.Dye is >=0 and <4 && t.Dates is {Length:2} && t.Dates.All(n=>n is >=0 and <=5) &&
+        t.Health is >=0 and <=Tenant.MaxHealth &&
         t.SwordDrills is >=0 and <=Tenant.DrillLimit && t.SpellDrills is >=0 and <=Tenant.DrillLimit &&
         t.Armour is {Length:Tenant.SlotCount} && !t.Armour.Where((item,slot)=>!t.AllowsFitting(slot,item)).Any() &&
         t.Name!=null && Valley.ValidLabel(t.Name) && t.Identity!=Guid.Empty &&
@@ -351,13 +359,14 @@ public sealed partial class VillagePlan
                 m is {Day:>=1,Reply:2} && (OutingKind)(i%Tenant.Activities) is OutingKind.Fishing or OutingKind.Tea).All(ok=>ok));
     public static bool Portable(Tile t)=>ColonyBlocks.Decor(t) || t is Chest or Planks or Birch or Log or Stone or Flagstone or Brick or Glass or Cobble or Shingle or
         Table or HandStone or JoinerBench or Stonecutter or SolderBench or Oven or Forge or Anvil or EtchingTank or CopperRoof or Starwood;
-    static readonly Dictionary<(int,int,int,bool,bool,bool),VillagePlan> cache=[];
-    public static VillagePlan For(int design,int style,int level,bool tierPlan=true,bool accessPlan=true,bool finishPlan=true){
+    static readonly Dictionary<(int,int,int,bool,bool,bool,bool),VillagePlan> cache=[];
+    public static VillagePlan For(int design,int style,int level,bool tierPlan=true,bool accessPlan=true,bool finishPlan=true,bool windPlan=true){
         bool workplace=tierPlan && Workplace(design);
         bool finish=finishPlan && accessPlan && tierPlan && design<Colony;
-        var key=(design,style,level,workplace,accessPlan && tierPlan,finish);
+        bool wind=windPlan && design==Windmill;
+        var key=(design,style,level,workplace,accessPlan && tierPlan,finish,wind);
         lock(cache){
-            if(!cache.TryGetValue(key,out var plan))cache[key]=plan=new(design,style,level,workplace,accessPlan && tierPlan,finish);
+            if(!cache.TryGetValue(key,out var plan))cache[key]=plan=new(design,style,level,workplace,accessPlan && tierPlan,finish,wind);
             return plan;
         }
     }
@@ -377,7 +386,7 @@ public sealed partial class VillagePlan
 
     // Front is the centre of the porch. Keep the two-block doorway and the
     // service chest in the same position across every remodel.
-    VillagePlan(int design,int style,int level,bool workplace,bool access,bool finish){
+    VillagePlan(int design,int style,int level,bool workplace,bool access,bool finish,bool wind){
         int w=design switch{0=>3,2 or 5=>5,_=>4},d=design switch{0=>5,1 or 2=>9,5=>7,_=>6};
         int h=(design is 1 or 2?5:4)+(level==3?1:0);
         Radius=w+1;Depth=d+1;
@@ -401,7 +410,7 @@ public sealed partial class VillagePlan
         }
         if(design>=Colony){
             Styled=true;RestoreGround=Plot(design)!=13;
-            var drawing=new ColonyLayout(Plot(design),style,design>=District,workplace?level:1,access);
+            var drawing=new ColonyLayout(Plot(design),style,design>=District,workplace?level:1,access,wind);
             // Leave room for the sign, letterbox and shared storage in front of the porch.
             foreach(var (where,piece) in drawing.Cells){
                 var p=where+new Cell(0,0,-3);
@@ -438,7 +447,7 @@ public sealed partial class VillagePlan
                 }
                 if(level>=3){Place(4,-1,"elbow");Place(4,0,"hook");Place(3,0,"light");}
             }
-            Radius=blocks.Keys.Concat(Furniture.Select(e=>e.Key)).Max(p=>Math.Abs(p.X));
+            Radius=blocks.Keys.Concat(Sweep).Concat(Furniture.Select(e=>e.Key)).Max(p=>Math.Abs(p.X));
             Depth=-blocks.Keys.Concat(Furniture.Select(e=>e.Key)).Min(p=>p.Z);
             if(workplace){
                 Radius=Math.Max(5,Radius);
@@ -616,6 +625,7 @@ public sealed partial class VillagePlan
         B(-2,0,-2,Table);
         Blocks=blocks;Steps=blocks.OrderBy(b=>b.Value==Table?0:1).ThenBy(b=>b.Key.Y).ThenBy(b=>b.Key.Z).ThenBy(b=>b.Key.X).ToArray();
         Height=Steps.Max(s=>s.Key.Y)+1;
+        if(wind)Height=Math.Max(Height,Sweep.Max(p=>p.Y)+1);
         if(Styled){
             int rock=Shapes.Values.Count(v=>ColonyBlocks.Stonework(v));
             Timber=(Steps.Length-rock+Furniture.Count*4+5)/6;

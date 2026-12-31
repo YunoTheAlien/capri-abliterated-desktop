@@ -1,0 +1,14 @@
+{
+  "type": "list_query",
+  "title": "Read game list",
+  "group": "Lists",
+  "about": "Reads the saved definitions from the start of play. Leave fields blank to list names. Pick a list for its items, an item for its needs, or a need for its required count. Check Known before using Count. These are reference values, never live stock.",
+  "ins": [["list", "text"], ["item", "text"], ["need", "text"]],
+  "outs": [["items", "list"], ["count", "number"], ["known", "true/false"], ["done", "true/false"]],
+  "set": [
+    { "key": "list", "type": "text", "def": "" },
+    { "key": "item", "type": "text", "def": "" },
+    { "key": "need", "type": "text", "def": "" }
+  ],
+  "uses": "lists.query"
+}

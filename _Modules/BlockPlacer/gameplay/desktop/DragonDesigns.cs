@@ -16,7 +16,7 @@ sealed partial class LandView
     {
         public void RidgeDragon(DragonShape shape){
             // The bell has a hinged chin shield, rounded cheek scales and a
-            // pinecone tail. The kite carries a high neck and long split pennants.
+            // pinecone tail. The kite has a low neck, a single sail crest and split pennants.
             bool bell=shape==DragonShape.Bell;
             var (rock,hide,top,trim,throat,edge,web,glint)= (bell,night) switch{
                 (true,false)=>("#402530","#9F3830","#D96337","#FFB14D","#F5D298","#FF8F32","#CB4936","#FFEB9D"),
@@ -24,7 +24,7 @@ sealed partial class LandView
                 (false,false)=>("#1E3444","#22665E","#4CA78A","#AAF0BE","#F4EDC4","#FD9D83","#C45866","#FFEAB5"),
                 _=>("#1F1C4A","#254880","#328BBA","!7BFDF3","#CCF6FF","!AC91FE","#60478B","!D6FEFF")
             };
-            double high=bell?0:13,reach=bell?0:10;
+            double high=bell?0:5,reach=bell?0:5;
             int trunk=Joint("Spine",-1,0,17,0,b=>{
                 b.C(throat,0,9,2,bell?17:11,11,29,-4);
                 b.C(hide,0,12,-2,bell?23:14,14,35,-6);
@@ -41,7 +41,7 @@ sealed partial class LandView
                 }
             });
             int neck=Joint("Neck",trunk,0,21,11,b=>{
-                DrakeBeam(b,hide,0,21,11,0,10+high,12+reach,bell?15:10,bell?16:12);
+                DrakeBeam(b,hide,0,21,11,0,10+high,12+reach,bell?15:13,bell?16:14);
                 for(int i=0;i<6;i++){
                     double u=i/5.0,y=21+(10+high)*u,z=12+(11+reach)*u;
                     b.C(i%2==0?throat:trim,0,y-7,z+4.4,bell?11:7.9,6,7,-35);
@@ -59,25 +59,28 @@ sealed partial class LandView
                 b.C(throat,0,h-4,z0+(bell?17:20),w*1.57,2.2,6);
                 b.C(trim,0,h+2,z0+12,w*.64,3.7,13,17);
                 if(bell)b.C(trim,0,h+6,z0+11,5,6,5,-23);
+                else{
+                    DrakeBeam(b,rock,0,h+8,z0+6,0,5,-17,5.3,6.1);
+                    DrakeBeam(b,web,0,h+11,z0+3,0,6,-17,3.7,5.1);
+                    DrakeBeam(b,edge,0,h+12,z0+4,0,7,-20,1.81,2.73);
+                    DrakeBeam(b,glint,0,h+18,z0-13,0,2,-6,1.1,1.6);
+                }
                 foreach(int s in sides){
                     b.C(rock,s*w*.56,h+1,z0+(bell?18:21),1.9,2.1,2.4,7,-s*12);
                     b.C(top,s*w*.91,h-3,z0+4,4.7,8,9,20,12*s);
-                    Eye(b,s,w*.98,h+1.7,z0+8,bell?4.8:3.7);
+                    Eye(b,s,w*1.06,h+1.7,z0+8.65,bell?4.8:3.93);
                     b.C(rock,s*w,h+6,z0+7,4.1,2.14,10,14,s*(bell?7:21));
                     b.C(trim,s*w,h+7,z0+7,4.14,1.1,8,14,s*12);
                     for(int j=0;j<3;j++)
                         b.C(j==1?glint:edge,s*(w+2.22),h-1+j*.64,z0+6-j*2.4,.7,1.1,1.4);
-                    double x=s*w*.69;
                     if(bell){
-                        DrakeBeam(b,rock,x,h+6,z0,s*6,5,-6,6,6);
-                        DrakeBeam(b,throat,x+s*6,h+11,z0-6,s*4,-4,-6,4,4);
-                        DrakeBeam(b,glint,x+s*10,h+7,z0-12,-s*2,-5,2,2.6,2.6);
-                    }else{
-                        DrakeBeam(b,rock,x,h+6,z0,s*3,6,-15,3.6,4);
-                        DrakeBeam(b,trim,x+s*3,h+12,z0-15,s*2,7,-12,2.3,2.6);
-                        DrakeBeam(b,glint,x+s*3,h+12,z0-15,s*2,8,-3,1.2,1.6);
-                        DrakeBeam(b,glint,s*4,h-2,z0+19,s*10,-5,-7,.9,1);
-                        DrakeBeam(b,trim,s*14,h-7,z0+12,s*2,-3,-14,.67,.87);
+                        // Horns curl outside the cheek, leaving the eyes and jaw clear.
+                        double x=s*w*.69;
+                        DrakeBeam(b,rock,x,h+6,z0,s*6,6,-3,7.2,7.4);
+                        DrakeBeam(b,throat,x+s*6,h+12,z0-3,s*6,-2,-2,6.3,6.4);
+                        DrakeBeam(b,edge,x+s*12,h+10,z0-5,s*2,-8,3,5.2,5);
+                        DrakeBeam(b,throat,x+s*14,h+2,z0-2,-s*2,-3,5,4.1,4.1);
+                        DrakeBeam(b,glint,x+s*12,h-1,z0+3,-s*2,3,2,2.3,2.4);
                     }
                 }
             });
@@ -93,10 +96,10 @@ sealed partial class LandView
             });
             foreach(int s in sides){
                 Joint("Fin"+Side(s),head,w*s,h+3,z0+2,b=>{
-                    for(int j=0;j<(bell?3:5);j++){
-                        double lift=(bell?3:8)-j*3;
-                        DrakeBeam(b,j==0?edge:top,s*w,h+3,z0+1,s*(bell?5:10),lift,-(bell?8:16)+j,1.9,3.3);
-                        DrakeBeam(b,j==0?glint:trim,s*w,h+4,z0+1,s*(bell?6:11),lift,-(bell?9:18)+j,1.12,1.16);
+                    for(int j=0;j<(bell?3:2);j++){
+                        double lift=(bell?3:1)-j*3;
+                        DrakeBeam(b,j==0?edge:top,s*w,h+3,z0+1,s*(bell?5:4),lift,-(bell?8:10)+j,1.9,3.3);
+                        DrakeBeam(b,j==0?glint:trim,s*w,h+4,z0+1,s*(bell?6:5),lift,-(bell?9:11)+j,1.12,1.16);
                     }
                 });
                 foreach(bool hind in new[]{true,false}){
@@ -115,7 +118,7 @@ sealed partial class LandView
                 }
                 DragonWing(trunk,s,shape,rock,hide,top,trim,throat,edge,web,glint,bell?"#632536":"#492D54",glint);
             }
-            int parent=trunk,links=bell?7:12;
+            int parent=trunk,links=bell?7:9;
             for(int n=0;n<links;n++){
                 double z=-14-6*n,y=17-1.9*n+(bell?.31:.17)*n*n,x=.088*n*n,width=(bell?13:9)*(1-.76*n/links);
                 parent=Joint("Plume "+n,parent,x,y,z,b=>{

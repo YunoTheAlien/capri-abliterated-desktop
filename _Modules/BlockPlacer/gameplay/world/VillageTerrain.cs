@@ -26,6 +26,7 @@ public sealed partial class Valley
         // filled to plot level at any depth. Placed or dug cells, trees, veins and wards are never touched.
         var fills=new List<SiteCut>();
         foreach(var foot in Ground(at,plan)){
+            if(autonomous && ReservedSite(foot.X,foot.Z)!=null)return "Reserved landmark";
             if(Lot(foot)!=null)return "Overlaps another building";
             var baseCell=foot+new Cell(0,-1,0);
             var ground=Block(baseCell);

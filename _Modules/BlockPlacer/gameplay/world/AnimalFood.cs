@@ -19,12 +19,13 @@ public static class AnimalFood
         [CrystalApple]=Apple,[CrystalBerries]=Berries,[CrystalCarrot]=Carrot,[CrystalPotato]=Potato
     };
     public static readonly IReadOnlyDictionary<Tile,string> Names=new Dictionary<Tile,string>{
-        [Lightvine]="Lightvine",[GlowFern]="Glow fern",[PrismCluster]="Prism cluster",
+        [JungleVine]="Jungle vine",[VineScraps]="Vine scraps",[Lightvine]="Lightvine",[GlowFern]="Glow fern",[PrismCluster]="Prism cluster",
         [PrismBase]="Prism column",[PrismTip]="Prism point",
         [GrottoStone]="Grove stone",[GlowSoil]="Glow soil",[StarLeaves]="Star leaves",[Starwood]="Starwood",
         [GlowCap]="Giant cap",[GlowGills]="Glow gills",[GlowStem]="Glow stem",[GlowRim]="Glow rim",
         [Starcap]="Cosmic cap",[CosmicMushroom]="Cosmic mushroom",[StarPip]="Crystal pip",
         [StarCutting]="Crystal cutting",[StarEye]="Crystal potato eye",[StarTop]="Crystal carrot top",
+        [BareStarAppleBush]="Crystal apple bush",[BareStarBerryBush]="Crystal berry bush",
         [StarSpores]="Cosmic spores",[StarAppleBush]="Crystal apples",[StarBerryBush]="Crystal berry bush",
         [StarCarrots]="Crystal carrots",[StarPotatoes]="Crystal potatoes",[StarCluster]="Cosmic cluster",
         [StarShard]="Star quartz shard",[CarrotTop]="Carrot top",[PotatoEye]="Potato eye",

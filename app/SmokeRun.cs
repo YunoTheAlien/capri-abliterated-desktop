@@ -254,6 +254,11 @@ namespace DesktopNeon
             bool wanted = options.Only.Length == 0 || (selected.Count != 0 && selected.Peek());
             foreach (string item in options.Only)
                 if (string.Equals(name, item.Trim(), StringComparison.OrdinalIgnoreCase)) { matched.Add(item); wanted = true; }
+#if MUSIC_TRIAL
+            // A focused command run still checks both channels. The two
+            // sections flush their own restart files under separate deadlines.
+            if (name == "SmokeMusicSpeech" && Named("SmokeMusicCommands")) wanted = true;
+#endif
             string[] children;
             if (Children.TryGetValue(name, out children)) foreach (string child in children)
                 foreach (string item in options.Only)

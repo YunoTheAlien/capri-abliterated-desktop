@@ -110,10 +110,11 @@ public sealed partial class Valley
     // Top up a working reserve, leaving the rest in the dock for other trains.
     // Never use the cargo chest, even when the consignment is coal.
     void ServiceTrain(Route train,Cell at){
-        if(train.FuelRange>=4096 || !freightStops.TryGetValue(at,out var stop) ||
-            Contents(stop.Fuel) is not {} bin)return;
+        if(train.Vacant || !freightStops.TryGetValue(at,out var stop))return;
+        ChargeTrain(train,stop);
+        if(train.FuelRange>=4096 || Contents(stop.Fuel) is not {} bin)return;
         foreach(var item in new[]{FuelPortion,Charcoal,CoalPiece,Coke}){
-            int count=Math.Min(bin.GetValueOrDefault(item),(int)Math.Ceiling((4096-train.FuelRange)/FuelDistance(item)));
+            int count=Math.Min(bin.GetValueOrDefault(item),(int)Math.Ceiling((4096-train.FuelRange)/train.RangePerFuel(item)));
             if(count<=0 || AddTrainFuel(train,item,count)!=null)continue;
             FittedStock.Remove(bin,item,count);
             if((bin[item]-=count)==0)bin.Remove(item);
@@ -129,8 +130,10 @@ public sealed partial class Valley
                 bay.To==cab.Here.Line.To && Math.Abs(bay.Along-cab.Here.At)<=.5f)ServiceTrain(train,dock);
             else if(cab.Here.At<=train.HalfLength+.01f)ServiceTrain(train,cab.Here.Line.From);
             else if(cab.Here.At>=cab.Here.Line.Length-train.HalfLength-.01f)ServiceTrain(train,cab.Here.Line.To);
-        }else if(train.Home)ServiceTrain(train,train.From);
-        else if(train.Trip is {} trip){
+        }else if(train.Home || train.Trip==null && !train.Returning && train.CartPosition==0){
+            // A fractional charge can load a direct service without paying for its first full pulse.
+            ServiceTrain(train,train.From);
+        }else if(train.Trip is {} trip){
             if(!trip.Onward && trip.Distance==trip.Range)ServiceTrain(train,trip.Target);
         }else if(train.Returning && train.ReturnAt==train.Clock+train.Travel ||
             train.Freight.TryPeek(out var front) && front.Due==train.Clock)ServiceTrain(train,train.To);

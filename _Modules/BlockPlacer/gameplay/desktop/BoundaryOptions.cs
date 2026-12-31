@@ -52,7 +52,7 @@ public sealed partial class WorkshopWindow
             if(!crafting)return;
             preview.Content=LandView.PartPreview(item,next,78);
             var recipe=ExplorerState.BuildingRecipe(bench,item,next)!;
-            var stock=player.Supplies(Land,true,chestsFirst);
+            var stock=player.Supplies(Land);
             bill.Children.Clear();
             RecipeCaption(bill,"REQUIRED");
             foreach(var cost in recipe.Parts){
@@ -60,7 +60,7 @@ public sealed partial class WorkshopWindow
                 bill.Children.Add(RequiredRow(ItemArt(raw,33),Label(raw),$"{have} / {cost.Count}",have>=cost.Count));
             }
             var craft=OptionButton($"Craft {recipe.Output}   ·   In bag across all finishes {player.Bag.GetValueOrDefault(item)}",()=>{
-                if(player.MakeBuildingPart(Land,item,next,chestsFirst)){
+                if(player.MakeBuildingPart(Land,item,next)){
                     Changed();DrawBelt();CraftPanel();
                 }else Notice("Check your materials and station");
             },true);

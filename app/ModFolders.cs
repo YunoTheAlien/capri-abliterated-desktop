@@ -78,7 +78,7 @@ namespace DesktopNeon
         }
 
         // Every mod file she reads: loose ones at the top (moved on the next start), then each type folder and each app's own.
-        private List<string> ModFiles()
+        private static List<string> InstalledFiles(string folder)
         {
             List<string> found = new List<string>();
             List<string> places = new List<string> { folder };
@@ -90,6 +90,12 @@ namespace DesktopNeon
                 if (!Directory.Exists(place)) continue;
                 foreach (string extension in ModExtensions) found.AddRange(Directory.GetFiles(place, "*" + extension));
             }
+            return found;
+        }
+
+        private List<string> ModFiles()
+        {
+            List<string> found = InstalledFiles(folder);
             Dictionary<string, string> single = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (string file in found)
             {

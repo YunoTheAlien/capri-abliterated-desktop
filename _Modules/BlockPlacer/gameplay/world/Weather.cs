@@ -25,6 +25,9 @@ public sealed partial class Valley
         if(climate.TryGetValue((x,z),out var kind))return kind;
         int height=Flat?FlatGround:Profile.Surface(x,z);
         double heat=Profile.Heat(x,z);
+        if(Profile.Fields && ConeAt(x,z))return climate[(x,z)]=Precipitation.Rain;
+        if(Relief && RegionalTerrain)
+            return climate[(x,z)]=height>=Profile.SnowLine(x,z,heat)-8?Precipitation.Snow:Precipitation.Rain;
         return climate[(x,z)]=height>=RiverProfile.Snow || heat-.04*(height-RiverProfile.Sea)<-.84
             ?Precipitation.Snow:Precipitation.Rain;
     }
@@ -50,6 +53,7 @@ public sealed partial class Valley
     }
     public bool WeatherCover(Cell at){
         var t=Block(at);
+        if(TimberAt(at,t)!=null)return false;
         return t==CustomBlock?DesignAt(at)!.WeatherCover:WeatherFlags.Closed[(int)t];
     }
     static class WeatherFlags

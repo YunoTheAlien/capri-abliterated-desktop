@@ -35,6 +35,32 @@ sealed partial class LandView
                     b.C("#F3C565",x,h+2,z-5,3,3,4);
                 }
                 break;
+            case Tile.WoodAsh:
+                b.C("#504C51",0,0,0,24,4,16);b.C("#837F81",-2,4,0,17,4,14);
+                b.C("#A6A1A0",0,8,0,12,3,9);b.C("#D4CBC0",-1,11,1,6,2,5);
+                b.C("#B8AD9D",8,4,6,5,2,4);b.C("#383442",-6,8,5,3,2,3);
+                break;
+            case Tile.Chalk:
+                for(int i=-1;i<=1;i++){
+                    int h=i==0?24:17;
+                    b.C("#D3CABB",i*7,0,0,6,h,6);b.C("#F9F2DD",i*7,h,0,6,2,6);
+                    b.C("#FFFBE7",i*7-2,0,3,2,h,1);
+                }
+                break;
+            case Tile.VineScraps:
+                foreach(var (x,z,y,s) in new[]{(-8,-4,2,1),(5,-5,4,-1),(-1,5,7,1),(7,3,9,-1)}){
+                    for(int i=-2;i<=2;i++){
+                        int u=x+s*i*2,v=z+i*3;
+                        b.C("#40552A",u,y,v,4,3,4);
+                        b.C("#88A54C",u,y+2,v,2,1,3);
+                        if(i is -1 or 1){
+                            b.C("#507633",u+i*3,y+1,v,6,2,5);
+                            b.C("#A5BA54",u+i*5,y+3,v,3,1,3);
+                        }
+                    }
+                    b.C("#D2AA66",x+s*4,y+2,z+7,3,1,2);
+                }
+                break;
             case Tile.Litter:
                 foreach(var (x,z,y,leaf) in new[]{(-7,-4,0,"#8D4823"),(6,-2,2,"#AB6C2C"),(-3,6,4,"#D08326"),(4,2,7,"#A8A03B")}){
                     for(int i=-2;i<=2;i++){
@@ -63,9 +89,9 @@ sealed partial class LandView
     }
     internal static Viewport3D GatheredIcon(Tile item,int size){
         var mesh=GatheredModel(item);
-        var centre=item switch{Tile.Snowball=>13,Tile.Litter=>6,Tile.Seeds=>8,_=>13};
+        var centre=item switch{Tile.Snowball=>13,Tile.Litter or Tile.VineScraps=>6,Tile.Seeds=>8,_=>13};
         var view=new Viewport3D{Width=size,Height=size,IsHitTestVisible=false};
-        var dir=new Vector3D(-2,item is Tile.Seeds or Tile.Litter?-5:-2,-4);
+        var dir=new Vector3D(-2,item is Tile.Seeds or Tile.Litter or Tile.VineScraps?-5:-2,-4);
         view.Camera=new OrthographicCamera(new Point3D(0,centre/32d,0)-dir,dir,new(0,1,0),1.12);
         Light(view);view.Children.Add(new ModelVisual3D{Content=mesh});
         return view;

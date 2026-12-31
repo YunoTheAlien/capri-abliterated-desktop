@@ -928,6 +928,9 @@ namespace DesktopNeon
             Action<int> waitWas = Hands.MusicWait;
             Func<System.Collections.Generic.List<Tune>> sessionsWas = Hands.Sessions;
             Func<Tune, string, bool> sendWas = Hands.SessionPress;
+            Func<string> browserWas = Hands.VideoBrowser;
+            Action<Tune, Func<bool>> videoPlayWas = Hands.VideoPlay;
+            Action<byte> pressWas = Hands.Press;
             bool openWas = Security.On(Security.Open), mediaWas = Security.On(Security.Media);
             System.Collections.Generic.List<string> ran = new System.Collections.Generic.List<string>(), sent = new System.Collections.Generic.List<string>();
             System.Collections.Generic.List<Tune> sessions = new System.Collections.Generic.List<Tune>();
@@ -954,11 +957,30 @@ namespace DesktopNeon
                 Hands.MusicNow = delegate { return now; };
                 Hands.MusicWait = delegate(int milliseconds) { now += milliseconds; };
                 Hands.Sessions = delegate { return unreadable ? null : new System.Collections.Generic.List<Tune>(sessions); };
-                Hands.SessionPress = delegate(Tune tune, string what) { sent.Add(what + " " + tune.Title); if (what == "play") tune.Playing = true; return true; };
+                Hands.VideoBrowser = () => "Chrome";
+                Hands.VideoPlay = delegate(Tune tune, Func<bool> active) { if (active()) { sent.Add("play " + tune.Title); tune.Playing = true; } };
+                Hands.SessionPress = delegate { sent.Add("unscoped media command"); return false; };
+                Hands.Press = delegate(byte key) { sent.Add("media key " + key); };
                 Hands.Forget();
+                string statusTool;
+                ToolArguments statusArgs;
+                foreach (string question in new[] { "is audio playing?", "Is my music still playing?", "Is anything playing right now?" })
+                {
+                    if (!Hands.Heard(question, out statusTool, out statusArgs) || statusTool != "media" ||
+                        statusArgs.Action != "now_playing" || !Hands.Do(statusTool, statusArgs).Contains("can't verify"))
+                        throw new Exception("Empty player list must leave playback unknown: " + question);
+                }
+                if (!Hands.Heard("is audio playing?", out statusTool, out statusArgs)) throw new Exception("No status route");
+                unreadable = true;
+                if (!Hands.Do(statusTool, statusArgs).Contains("can't verify")) throw new Exception("Unavailable media session");
+                unreadable = false;
                 sessions.Add(new Tune { Title = "Old Song", Artist = "Someone", App = "Spotify.exe", Playing = false });
+                if (!Hands.Do(statusTool, statusArgs).Contains("none are reporting playback")) throw new Exception("Paused session");
                 sessions.Add(new Tune { Title = "Some other video", App = "Chrome", Playing = true });
-                appears = new Tune { Title = "lofi hip hop radio", App = "Chrome", Playing = true };
+                if (!Hands.Do(statusTool, statusArgs).Contains("reports that it's playing") || sent.Count != 0 || ran.Count != 0)
+                    throw new Exception("Playback status must use the active session without sending input");
+                checks.Add("PASS playback question checks a current media session without media keys and leaves missing evidence unknown");
+                appears = new Tune { Title = "lofi beats radio", App = "Chrome", Playing = true };
                 string playing = Hands.Do("play_music", new ToolArguments { Song = "lofi beats", App = "youtube" });
                 if (playing != "Playing now on YouTube." || ran.Count != 1 || ran[0] != "https://www.youtube.com/watch?v=4NRXx6U8ABQ" || now >= 1000 || sent.Count != 0)
                     throw new Exception("A YouTube video Windows shows playing wasn't said as playing: " + playing + " / " + now);
@@ -973,6 +995,54 @@ namespace DesktopNeon
                 string pressed = Hands.Do("play_music", new ToolArguments { Song = "Blinding Lights", App = "spotify" });
                 if (pressed != "Spotify isn't installed, so playing now on YouTube." || sent.Count != 1 || sent[0] != "play Blinding Lights (Official Video)" || now >= 1000)
                     throw new Exception("A paused YouTube video didn't get one play press: " + pressed + " / " + string.Join(" | ", sent.ToArray()));
+                sent.Clear();
+                sessions.Clear();
+                Func<string> request = () => Hands.Do("play_music", new ToolArguments { Song = "lofi beats", App = "youtube" });
+                foreach (Tune unrelated in new[] {
+                    new Tune { App = "chrome.exe", Title = "Different tab" },
+                    new Tune { App = "Chrome", Title = "lofi", Playing = true },
+                    new Tune { App = "firefox", Title = "lofi beats", Playing = true },
+                    new Tune { App = "VLC", Title = "lofi beats" },
+                    new Tune { App = "Chrome", Title = "lofi beats", Changing = true, Playing = true } })
+                {
+                    appears = unrelated;
+                    if (Hands.PlayedNow(request(), "YouTube") || sent.Count != 0) throw new Exception("An unrelated session was credited or pressed.");
+                    sessions.Clear();
+                }
+                appears = null;
+                var old = new Tune { App = "Chrome", Title = "lofi beats" };
+                sessions.Add(old);
+                Hands.MusicWait = delegate(int ms) { now += ms; old.Playing = true; };
+                if (Hands.PlayedNow(request(), "YouTube") || sent.Count != 0) throw new Exception("An old tab resuming counted as the requested video.");
+                sessions.Clear();
+                bool live = true;
+                Hands.MusicWait = delegate(int ms)
+                {
+                    now += ms;
+                    sessions.Add(new Tune { App = "Chrome", Title = "lofi beats", Playing = true });
+                    live = false;
+                };
+                string cancelled = Hands.Do("play_music", new ToolArguments { Song = "lofi beats", App = "youtube", Current = () => live });
+                if (live || Hands.PlayedNow(cancelled, "YouTube") || sent.Count != 0) throw new Exception("A cancelled lookup used a later player.");
+                sessions.Clear();
+                Hands.MusicWait = delegate(int ms)
+                {
+                    now += ms;
+                    sessions.Add(new Tune { App = "Chrome", Title = "lofi beats" });
+                    sessions.Add(new Tune { App = "Chrome", Title = "lofi beats live", Playing = true });
+                };
+                if (Hands.PlayedNow(request(), "YouTube") || sent.Count != 0) throw new Exception("Ambiguous tabs counted as one player.");
+                sessions.Clear();
+                Hands.MusicWait = delegate(int ms) { now += ms; sessions.Add(new Tune { App = "chrome.exe", Title = "lofi beats", Playing = true }); };
+                if (!Hands.PlayedNow(request(), "YouTube") || sent.Count != 0) throw new Exception("A delayed matching browser session went unnoticed.");
+                sessions.Clear();
+                Hands.MusicWait = delegate(int ms) { now += ms; };
+                Hands.VideoBrowser = () => null;
+                appears = new Tune { App = "Chrome", Title = "lofi beats", Playing = true };
+                if (Hands.PlayedNow(request(), "YouTube") || sent.Count != 0) throw new Exception("An unknown default browser was guessed.");
+                sessions.Clear();
+                Hands.VideoBrowser = () => "Chrome";
+                checks.Add("PASS browser playback waits for one matching new session and rejects wrong tabs, old tracks, unknown browsers and cancelled requests.");
                 appears = null;
                 unreadable = true;
                 now = 0;
@@ -1015,6 +1085,9 @@ namespace DesktopNeon
                 Hands.MusicWait = waitWas;
                 Hands.Sessions = sessionsWas;
                 Hands.SessionPress = sendWas;
+                Hands.VideoBrowser = browserWas;
+                Hands.VideoPlay = videoPlayWas;
+                Hands.Press = pressWas;
                 Security.Set(Security.Open, openWas);
                 Security.Set(Security.Media, mediaWas);
                 Hands.Forget();

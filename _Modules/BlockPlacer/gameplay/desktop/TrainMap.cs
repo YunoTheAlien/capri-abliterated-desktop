@@ -151,7 +151,7 @@ public sealed partial class WorkshopWindow
         if(railFocus!=null && !routes.Contains(railFocus))railFocus=null;
         if(railDock is not Cell active || !docks.Contains(active))railDock=docks.OrderByDescending(Terminal).Cast<Cell?>().FirstOrDefault();
         string Place(Cell p)=>Land.StationName(p) is string name?"@"+name:$"{p.X}, {p.Y}, {p.Z}";
-        string Title(Route r)=>fleet.Contains(r)?$"Train {fleet.IndexOf(r)+1:00}":district?$"Track {routes.IndexOf(r)+1}":$"{(r.Heavy?"Ore train":"Cart")} {routes.IndexOf(r)+1}";
+        string Title(Route r)=>r.VehicleName??(fleet.Contains(r)?$"Train {fleet.IndexOf(r)+1:00}":district?$"Track {routes.IndexOf(r)+1}":$"{(r.Heavy?"Ore train":"Cart")} {routes.IndexOf(r)+1}");
         var bar=new DockPanel();
         DockPanel.SetDock(bar,Dock.Top);host.Children.Add(bar);
         void Tool(string name,Action act){
@@ -168,7 +168,7 @@ public sealed partial class WorkshopWindow
             VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         details.Children.Add(scroll);
         var status=Compact("",13,gold,true);
-        var range=Compact("",13,bright);
+        ArrivalTip(status,status,()=>railFocus??(railDock is Cell at?Land.Outbound(at):null));
         var platformStock=Compact("",12,bright);
         var inventory=Compact("",12,bright);
         void Message(string? error,string success){
@@ -178,13 +178,13 @@ public sealed partial class WorkshopWindow
         void Select(Cell dock,Route? route=null){
             placing=guide=false;pointer=null;
             single.Stop();deferred=null;
-            roster=false;junction=null;railDock=dock;railFocus=route;feedback.Text="";Inspector();scroll.ScrollToTop();Draw();
+            roster=false;junction=null;railDock=dock;railFocus=route;feedback.Text="";Inspector();Draw();
         }
         void ShowRoster(){
             placing=guide=false;pointer=null;
             single.Stop();deferred=null;
             roster=true;junction=null;railFocus=null;feedback.Text="";
-            Inspector();scroll.ScrollToTop();Draw();
+            Inspector();Draw();
         }
         Action? cargoView=null;
         var destination=Compact("",13,bright);
@@ -223,6 +223,7 @@ public sealed partial class WorkshopWindow
                         if(!mouse){Select(train.From,Current(train));return;}
                         mouse=false;deferred=train;single.Stop();single.Start();
                     },train==railFocus);
+                    ArrivalTip(link,label,()=>Current(train));
                     link.PreviewMouseLeftButtonDown+=(_,e)=>mouse=e.ClickCount==1;
                     link.PreviewMouseDoubleClick+=(_,e)=>{
                         if(e.ChangedButton!=MouseButton.Left)return;
@@ -286,7 +287,7 @@ public sealed partial class WorkshopWindow
                 Add(destination);
                 Button("Schedule",()=>{
                     feedback.Text="";
-                    cargoView=ScheduleMenu(train,docks,controls,scroll,Place,Title,()=>Select(at,train),Message);
+                    cargoView=ScheduleMenu(train,docks,controls,Place,Title,()=>Select(at,train),Message);
                 });
                 if(!train.InCab){
                     if(!train.Remote)Add(VillageButton("Manual",()=>Message(Land.SelectManual(train)?null:"Train unavailable","")));
@@ -297,18 +298,6 @@ public sealed partial class WorkshopWindow
                     Add(VillageButton("Call here",()=>Message(Land.CallTrain(train,Walker.Feet),"")));
                 }
                 Add(VillageButton("Locate train",()=>CentreOn(train.TrainPoint(train.Centre))));
-                Add(SectionBand("FUEL"));Add(range);
-                var fuels=new UniformGrid{Columns=2};
-                foreach(var (item,title) in new[]{(Tile.CoalPiece,"Coal"),(Tile.Charcoal,"Charcoal"),(Tile.Coke,"Coke"),(Tile.FuelPortion,"Portion")}){
-                    int count=Walker.Bag.GetValueOrDefault(item);
-                    int gain=Valley.FuelDistance(item);
-                    var button=VillageButton(title,
-                        ()=>Message(Walker.RefuelTrain(Land,Current(train),item),$"+{gain:N0} blocks"),false,ItemArt(item,16));
-                    button.ToolTip=$"Add 1 {Label(item)} · +{gain:N0} blocks · Carrying {count}";
-                    button.IsEnabled=count>0;
-                    fuels.Children.Add(button);
-                }
-                Add(fuels);
                 Add(VillageButton(train.EngineOff?"Start engine":"Stop engine",()=>{
                     var engine=Current(train);
                     Message(Land.SetEngineOff(engine,!engine.EngineOff)?null:"Select a train","");
@@ -357,7 +346,6 @@ public sealed partial class WorkshopWindow
             }else if(line!=null){
                 Add(Compact(line.RunsBack?line.RunsForward?"Both directions":"Left · Return only":"Right · Forward only",13,bright));
                 Button(line.Hold?"Release train":"Hold departure",()=>Message(Land.HoldSignal(line,!line.Hold)?null:"Select a track","Departure updated"));
-                if(line.Locomotive && (!district || fleet.Contains(line)))cargoView=TrainInventory(controls,line,Message);
                 Add(VillageButton("Use as scale",()=>{railScale=2*line.HalfLength;Draw();feedback.Text=$"Scale · {railScale:0.#} blocks";}));
                 Button(guide?"Hide guide":"Auto signal guide",()=>{guide=!guide;Inspector();Draw();},guide);
                 if(guide){
@@ -493,7 +481,8 @@ public sealed partial class WorkshopWindow
             foreach(var (r,row) in rows){
                 string state=Mode(r);
                 if(state=="")state=r.Home?"Home":r.Returning?"Return":r.Waiting?RailState(Land.WhyWaiting(r)):r.ThroughName??"Hauling";
-                row.Text=$"{fleet.IndexOf(r)+1:00}   {state}"+(!district && Land.StationName(r.From) is {} origin?" · "+origin:"");
+                var id=r.VehicleName??$"{fleet.IndexOf(r)+1:00}";
+                row.Text=$"{id}   {state}"+(!district && Land.StationName(r.From) is {} origin?" · "+origin:"");
                 row.TextTrimming=TextTrimming.CharacterEllipsis;row.TextWrapping=TextWrapping.NoWrap;
             }
             if(docks.Length==0){note.Text="Connect two stops or flagstones.";return;}
@@ -511,7 +500,6 @@ public sealed partial class WorkshopWindow
                     destination.Text=r.Schedule is {} s?Place(s.Platform):r.ThroughName!=null?"To "+r.ThroughName:Place(r.To);
                     destination.TextTrimming=TextTrimming.CharacterEllipsis;
                     destination.ToolTip=destination.Text;
-                    range.Text=$"Range · {Math.Floor(r.FuelRange):N0} blocks";
                     var why=Land.WhyWaiting(r);
                     status.Text=Mode(r)!=""?Mode(r):why==Valley.TrainWait.None?r.Home?"At platform":r.Returning?"Returning":$"Hauling {r.Count}":RailState(why);
                 }
@@ -634,7 +622,7 @@ public sealed partial class WorkshopWindow
                     System.Windows.Automation.AutomationProperties.SetAutomationId(pin,split?"paired-split":"paired-merge");
                 }
                 Clickable(pin,JoinName(node)+" · "+Title(node.First)+" / "+Title(node.Second),()=>{
-                    junction=node;railFocus=null;feedback.Text="";Inspector();scroll.ScrollToTop();Draw();
+                    junction=node;railFocus=null;feedback.Text="";Inspector();Draw();
                 });
                 Put(pin,at,size/2,size/2);
                 if(junction==node)Panel.SetZIndex(pin,1);

@@ -16,8 +16,8 @@ public sealed record RosterQuery(Guid Village=default,int Page=0,string Search="
     RosterAction Action=RosterAction.Read,Guid Who=default,Cell? Post=null,int Job=-1,int Value=0,int Slot=-1,Cell? Target=null,
     OutfitChoice? Outfit=null,DeliveryQuery? Routes=null,Cell? Connect=null,bool Discover=false,PetOffer? Pet=null,Cell? TenantsAt=null);
 public sealed record VillageEntry(Guid Id,string Name,Cell Centre,int? Manager,bool Mine,int Count,int Buildings=0,int HallLevel=1,long Treasury=0);
-public sealed record Workplace(Cell Front,int Design,int Style,int Level,bool TierPlan=true,bool AccessPlan=true,bool FinishPlan=true){
-    internal static Workplace At(VillageLot lot)=>new(lot.Front,lot.Parcel.Design,lot.Parcel.Style,lot.Parcel.Level,lot.Parcel.TierPlan,lot.Parcel.AccessPlan,lot.Parcel.FinishPlan);
+public sealed record Workplace(Cell Front,int Design,int Style,int Level,bool TierPlan=true,bool AccessPlan=true,bool FinishPlan=true,bool WindPlan=true){
+    internal static Workplace At(VillageLot lot)=>new(lot.Front,lot.Parcel.Design,lot.Parcel.Style,lot.Parcel.Level,lot.Parcel.TierPlan,lot.Parcel.AccessPlan,lot.Parcel.FinishPlan,lot.Parcel.WindPlan);
     internal bool Valid=>(uint)Design<VillagePlan.Names.Length && Style is >=0 and <3 && Level>=1 && Level<=VillagePlan.MaxLevel(Design);
 }
 public sealed record WorkOrder(int Setting,int Sword=0,int Spells=0,int Range=0){
@@ -34,8 +34,10 @@ public sealed record WorkOrder(int Setting,int Sword=0,int Spells=0,int Range=0)
     }
 }
 public sealed record StaffEntry(Guid Id,string Name,int Job,int Look,int Dye,int[] Armour,bool Isolated,
-    int Hearts,int Dates,bool Married,bool Spouse,bool Called,Cell Position,Workplace? Post,Cell? Home,WorkOrder? Order,bool Meeting=false,string? HomeTask=null,PetOffer[]? Pets=null){
-    public Tenant Model()=>new(Name,Job,Look){Identity=Id,Dye=Dye,Armour=[..Armour],Isolated=Isolated,Hearts=[Hearts,0]};
+    int Hearts,int Dates,bool Married,bool Spouse,bool Called,Cell Position,Workplace? Post,Cell? Home,WorkOrder? Order,bool Meeting=false,string? HomeTask=null,PetOffer[]? Pets=null,
+    int Health=Tenant.MaxHealth,int SwordDrills=0,int SpellDrills=0){
+    public Tenant Model()=>new(Name,Job,Look){Identity=Id,Dye=Dye,Armour=[..Armour],Isolated=Isolated,Hearts=[Hearts,0],
+        Health=Health,SwordDrills=SwordDrills,SpellDrills=SpellDrills};
     public string Role=>Post==null?"Unassigned":VillagePlan.Roles[Job];
 }
 public sealed record RecruitPreview(Guid Id,string Name,int Look,ushort Taken){
@@ -108,7 +110,8 @@ public sealed partial class StockRoom
             return new StaffEntry(t.Identity,t.Name,t.Job,t.Look,t.Dye,[..t.Armour],t.Isolated,t.Hearts[seat],t.Dates[seat],
                 player.Spouse==t.Identity,world.Players.Any(p=>p.Spouse==t.Identity),t.Call is {Evening:null},
                 lot!=null?land.WorkerAt(lot,t):meet??home??town.Centre,lot==null?null:Workplace.At(lot),home,
-                WorkOrder.Current(lot,t),meet!=null && meet!=home,t.Call?.HomeTask,lot==null?null:land.PetStock(lot,t));
+                WorkOrder.Current(lot,t),meet!=null && meet!=home,t.Call?.HomeTask,lot==null?null:land.PetStock(lot,t),
+                t.Health,t.SwordDrills,t.SpellDrills);
         }).ToArray();
         var free=sites.Where(l=>town.ManagedBy(seat) && l.Phase==BuildPhase.Open && l.Staff.Count<l.Parcel.Capacity).ToArray();
         int options=Pages(free.Length),start=Math.Min(options-1,q.BuildingPage);

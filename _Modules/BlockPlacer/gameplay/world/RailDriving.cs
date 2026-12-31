@@ -16,9 +16,17 @@ public sealed partial class Valley
         internal float Velocity,SteerTime,Wheel;
         internal int Steer;
         internal readonly List<(RailExit Start,float End)> Trail=[];
+        // Timetables clear the navigation trail at each step. Keep the last
+        // approach for the trailing axle without adding it to the return path.
+        internal Move? Approach;
+        internal RailExit? SpanStart;
         internal DrivenSpan[] Save(Dictionary<Route,int> ids)=>Trail.Select(t=>
             new DrivenSpan(ids[t.Start.Line],t.Start.At,t.End,t.Start.Facing)).ToArray();
         internal void Record(RailExit start,float end){
+            if(SpanStart is not {} segment || segment.Line!=start.Line || segment.Facing!=start.Facing){
+                if(SpanStart is {} prior)Approach=new(prior,Here.At);
+                SpanStart=start;
+            }
             if(Trail.Count>0 && Trail[^1].Start.Line==start.Line && Trail[^1].Start.Facing==start.Facing){
                 var previous=Trail[^1];
                 if(Math.Abs(end-previous.Start.At)<.00001f)Trail.RemoveAt(Trail.Count-1);
@@ -90,7 +98,7 @@ public sealed partial class Valley
         foreach(var train in driven.ToArray()){
             var cab=train.Manual!;
             if(!train.CanRun){cab.Velocity=0;continue;}
-            float left=Math.Min(seconds*train.Pace*2,(float)train.FuelRange);
+            float left=Math.Min(seconds*train.Pace*2,(float)train.TotalRange);
             if(cab.Driver!=null)continue;
             if(!cab.Recall){if(cab.Goal!=null)FollowOrder(train,left);continue;}
             if(cab.Trail.Count==0){ReleaseCab(train);continue;}
@@ -147,7 +155,7 @@ public sealed partial class Valley
         float target=Math.Sign(input.Y)*train.Pace*2;
         cab.Velocity+=Math.Clamp(target-cab.Velocity,-dt*8,dt*8);
         int sign=Math.Sign(cab.Velocity);
-        float remaining=Math.Min(Math.Abs(cab.Velocity)*dt,(float)train.FuelRange);
+        float remaining=Math.Min(Math.Abs(cab.Velocity)*dt,(float)train.TotalRange);
         while(remaining>.00001f){
             var before=cab.Here;
             var here=before;

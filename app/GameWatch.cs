@@ -26,6 +26,12 @@ namespace DesktopNeon
             return noticed == "hurt" || noticed == "bar_drop" ? "hit" : noticed == "cut" ? "scene" : noticed;
         }
 
+        internal static string SignalTrace(double peak, int sensitivity, bool enabled)
+        {
+            return "burst peak01=" + peak.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)
+                + " sensitivity=" + sensitivity + " comments=" + (enabled ? "on" : "off");
+        }
+
         internal enum WatchFrame { None, Grab, Clips }
 
         internal static WatchFrame WatchCapture(GameCapture frames, bool on, bool clipping, IntPtr window, out Rectangle area, Func<IntPtr, Rectangle> look = null, Func<bool> full = null)
@@ -42,10 +48,13 @@ namespace DesktopNeon
             GameEars ears = null;
             GameCapture frames = new GameCapture("watch");
             Rectangle covers = Rectangle.Empty;
-            int listening = 0, heard = 0;
+            int listening = 0;
+            double heard = 0, lastSignal = -10;
             IntPtr watchedWindow = IntPtr.Zero;
             byte[] before = null, after = null;
             Bitmap current = null;
+            SkillsEyes seeing = null;
+            long captureStart = 0;
             Stopwatch watch = Stopwatch.StartNew();
             double kept = 0, checkedFront = -1, bannerAt = -10;
             bool live = false;
@@ -70,11 +79,23 @@ namespace DesktopNeon
                     else Commentary.Moment(kind, null, was, now);
                 });
             };
+            // Carry only the foreground game's unit peak to the watch thread.
+            // It is neither the Windows volume slider nor acoustic loudness.
+            Action sound = delegate
+            {
+                double peak = Interlocked.Exchange(ref heard, 0);
+                if (peak <= 0 || watchedWindow == IntPtr.Zero || Native.GetForegroundWindow() != watchedWindow) return;
+                if (watch.Elapsed.TotalSeconds - lastSignal >= 5)
+                {
+                    lastSignal = watch.Elapsed.TotalSeconds;
+                    Brain.Log("game signal", -1, SignalTrace(peak, ears.Sensitivity, GameSoundsOn));
+                }
+                noticed("sound");
+            };
             sense.Noticed += delegate(string kind, double strength)
             {
                 if (watchedWindow == IntPtr.Zero || Native.GetForegroundWindow() != watchedWindow) return;
-                SkillsEyes noticing = SkillsJobs.EyesFor(watchedWindow);
-                if (noticing != null) noticing.Notice(kind, strength);
+                if (seeing != null) seeing.NoticeCapture(kind, strength, captureStart);
                 if (kind == "cut" || kind == "dark") Computer.GameReset(watchedWindow);
                 string moment = WatchKind(kind);
                 if (moment == "hit")
@@ -111,7 +132,7 @@ namespace DesktopNeon
                             live = owner > 0;
                             if (live)
                             {
-                                if (watchedWindow != front.Window) { before = after = null; sense.Reset(); }
+                                if (watchedWindow != front.Window) { Interlocked.Exchange(ref heard, 0); before = after = null; sense.Reset(); }
                                 watchedWindow = front.Window;
                                 covers = front.Bounds;
                                 ReactionGame = front.Bounds;
@@ -120,10 +141,11 @@ namespace DesktopNeon
                                     before = after = null;
                                     sense.Reset();
                                     if (ears != null) ears.Dispose();
+                                    Interlocked.Exchange(ref heard, 0);
                                     ears = new GameEars(owner) { Sensitivity = preferences.GameSoundSensitivity ?? 100 };
                                     int soundOwner = owner;
                                     // A burst of sound is taken up with the next frame, on this thread, so it can look for a banner too.
-                                    ears.Loud += delegate(double level) { if (listening == soundOwner && watchedWindow != IntPtr.Zero && Native.GetForegroundWindow() == watchedWindow) Interlocked.Exchange(ref heard, 1); };
+                                    ears.Loud += delegate(double level) { if (listening == soundOwner && watchedWindow != IntPtr.Zero && Native.GetForegroundWindow() == watchedWindow) Interlocked.Exchange(ref heard, level); };
                                     ears.Start();
                                     listening = owner;
                                 }
@@ -152,7 +174,15 @@ namespace DesktopNeon
                         bool keepFrame = watch.Elapsed.TotalSeconds - kept >= 1;
                         // A skills job's eyes take every frame at its rate, 640 wide; GameSense keeps its 10 a second by time.
                         SkillsEyes eyes = SkillsJobs.EyesFor(watchedWindow);
-                        Bitmap seen = source == WatchFrame.None ? null : source == WatchFrame.Clips ? clips.Glimpse() : grab.Next(120) ? grab.Copy(keepFrame ? 1280 : eyes != null ? SkillsEyes.Wide : 480) : null;
+                        // A frame can wait in the clip buffer or in Next while a blueprint sends input.
+                        // Use the start of capture on both paths, before either copy or hand-off.
+                        Bitmap seen = null;
+                        if (source == WatchFrame.Clips) seen = clips.Glimpse(watchedWindow, covers, out captureStart);
+                        else if (source == WatchFrame.Grab)
+                        {
+                            captureStart = Stopwatch.GetTimestamp();
+                            if (grab.Next(120)) seen = grab.Copy(keepFrame ? 1280 : eyes != null ? SkillsEyes.Wide : 480);
+                        }
                         if (seen != null)
                             using (Bitmap frame = seen)
                             {
@@ -160,7 +190,7 @@ namespace DesktopNeon
                                 current = frame;
                                 try
                                 {
-                                    if (eyes != null) eyes.Offer(frame, covers);
+                                    if (eyes != null && eyes.OfferCapture(frame, covers, captureStart)) seeing = eyes;
                                     byte[] pixels = pace.Sense(watch.Elapsed.TotalSeconds) ? GameSense.Bgra(frame, WatchWidth, WatchHeight) : null;
                                     if (keepFrame)
                                     {
@@ -169,11 +199,11 @@ namespace DesktopNeon
                                         after = Jpeg(frame, 1280);
                                     }
                                     if (pixels != null) sense.Feed(pixels, WatchWidth, WatchHeight, watch.Elapsed.TotalSeconds);
-                                    if (Interlocked.Exchange(ref heard, 0) != 0) noticed("sound");
+                                    sound();
                                 }
-                                finally { current = null; }
+                                finally { current = null; seeing = null; }
                             }
-                        else if (Interlocked.Exchange(ref heard, 0) != 0) noticed("sound");
+                        else sound();
                         Thread.Sleep(eyes == null ? WatchGap : Math.Max(1, (int)((1.0 / eyes.RateNow - (watch.Elapsed.TotalSeconds - began)) * 1000)));
                     }
                     catch (Exception error)

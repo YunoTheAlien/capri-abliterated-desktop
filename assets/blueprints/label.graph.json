@@ -1,0 +1,15 @@
+{
+  "name": "React to cue",
+  "pages": [{
+    "name": "Main",
+    "nodes": [
+      { "id": 1, "type": "seen", "set": { "label": "word:ready" }, "x": 24, "y": 32 },
+      { "id": 2, "type": "wait", "set": { "for": 0.2 }, "x": 226, "y": 118 },
+      { "id": 3, "type": "press", "set": { "key": "space" }, "x": 428, "y": 204 }
+    ],
+    "wires": [
+      { "from": [1, ""], "to": [2, ""] },
+      { "from": [2, ""], "to": [3, ""] }
+    ]
+  }]
+}

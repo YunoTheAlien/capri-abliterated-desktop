@@ -2,7 +2,7 @@
   "type": "goal_top",
   "title": "Top objective",
   "group": "Objectives",
-  "about": "The first open objective and how many are open; done is false when none is.",
+  "about": "The current prerequisite or first open objective. Open counts unfinished goals including suspended parents. Done is false when none remain.",
   "ins": [],
   "outs": [
     [

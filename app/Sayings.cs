@@ -1776,6 +1776,18 @@ namespace DesktopNeon
             return pools.TryGetValue(pool, out lines) && lines != null ? Array.FindAll(lines, line => fits(line)).Length : 0;
         }
 
+        private const string TaskbarLine = "I'm Neon, and this is my favourite taskbar on the Citadel.";
+        private const string RememberLine = MemeMark + "NPC Neon brain, will... remember that #wait20s# NPC Neon brain, will..... remember that #wait5s# NPC Neon brain, will......... remember that";
+
+        // Only these two exact stock lines use the name that Brain.AsHer fills at speech time.
+        internal static string ForSpeaker(string section, string line)
+        {
+            if ((section == "funny" && line == TaskbarLine) ||
+                (section == InContextPrefix + "you ask her to remember" && line == RememberLine))
+                return line.Replace(Brain.DefaultName, Brain.CapriName);
+            return line;
+        }
+
         private static void Fresh()
         {
             if (string.IsNullOrEmpty(Kept)) return;
@@ -1794,7 +1806,7 @@ namespace DesktopNeon
                     if (one.StartsWith("#")) { under = one.TrimStart('#').Trim(); if (under.Length > 0 && !found.ContainsKey(under)) found[under] = new List<string>(); continue; }
                     if (under == null || one.Length == 0 || one.StartsWith(">")) continue;
                     if (one.StartsWith("- ")) one = one.Substring(2).Trim();
-                    if (one.Length > 0) found[under].Add(one);
+                    if (one.Length > 0) found[under].Add(ForSpeaker(under, one));
                 }
                 lock (gate)
                 {
@@ -2159,7 +2171,7 @@ namespace DesktopNeon
                     "fun fact: anything you fire in space keeps going until it ruins somebody's day. Somewhere. Eventually.",
                     "Newton's first law, choom: that thing you threw is still going, and someone out there is about to have a bad day.",
                     "I should go.",
-                    "I'm Capri, and this is my favourite taskbar on the Citadel.",
+                    TaskbarLine,
                     "can't talk, I'm doing calibrations. What calibrations? Don't worry about it.",
                     "had to be me. Someone else might have got it wrong.",
                     "Paragon option: close it nicely. Renegade option: you know exactly what I'd do.",
@@ -2832,7 +2844,7 @@ namespace DesktopNeon
 
                 made.AppendLine("## " + InContextPrefix + "you ask her to remember");
                 made.AppendLine();
-                made.Append(Rows(MemeMark + "NPC Capri brain, will... remember that #wait20s# NPC Capri brain, will..... remember that #wait5s# NPC Capri brain, will......... remember that"));
+                made.Append(Rows(RememberLine));
                 made.AppendLine();
 
                 made.AppendLine("## " + InContextPrefix + "you die in a game");

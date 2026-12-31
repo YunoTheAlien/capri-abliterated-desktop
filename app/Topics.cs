@@ -131,12 +131,21 @@ namespace DesktopNeon
             List<Topic> found = new List<Topic>();
             if (string.IsNullOrEmpty(said) || all == null) return found;
             string text = " " + Regex.Replace(said.ToLowerInvariant(), @"[^\p{L}\p{N}]+", " ") + " ";
+            // A short title can also be an ordinary word. Require a subject
+            // phrase and the original spelling, including punctuation (C++ vs C#).
+            var subjects = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Match subject in Regex.Matches(said,
+                @"\b(?:about|discuss(?:ing|ed)?|read(?:ing)?|watch(?:ing|ed)?|play(?:ing|ed)?|listen(?:ing|ed)? to|stud(?:y|ying|ied)|learn(?:ing|ed)?)\s+(?=(?:(?:some|the)\s+)?([^\s,;:!?]+))", RegexOptions.IgnoreCase))
+                subjects.Add(subject.Groups[1].Value.Trim('.', '"', '\'', '(', ')'));
             foreach (Topic one in all)
             {
                 string name = Regex.Replace(one.Name.ToLowerInvariant(), @"[^\p{L}\p{N}]+", " ").Trim();
                 string shorter = name;
                 foreach (string kind in Kinds) if (name.EndsWith(" " + kind, StringComparison.Ordinal)) { shorter = name.Substring(0, name.Length - kind.Length - 1).Trim(); break; }
-                if (name.Length >= 4 && text.Contains(" " + name + " ") || shorter.Length >= 5 && shorter != name && text.Contains(" " + shorter + " ")) found.Add(one);
+                if (name.Length >= 4 && text.Contains(" " + name + " ") ||
+                    shorter.Length >= 5 && shorter != name && text.Contains(" " + shorter + " ") ||
+                    name.Length < 4 && one.Name.Length >= 2 && subjects.Contains(one.Name) && !Corrected(said, one.Name))
+                    found.Add(one);
             }
             return found;
         }
@@ -398,10 +407,10 @@ namespace DesktopNeon
         internal static bool Corrected(string said, string name)
         {
             if (string.IsNullOrEmpty(said) || string.IsNullOrEmpty(name)) return false;
-            string topic = Regex.Escape(name);
-            if (Regex.IsMatch(said, @"\b(not|didn'?t mean|did not mean|wasn'?t talking about|never meant)\s+(the\s+|a\s+)?" + topic + @"\b", RegexOptions.IgnoreCase)) return true;
+            string topic = Regex.Escape(name) + (char.IsLetterOrDigit(name[name.Length - 1]) ? @"\b" : @"(?![\w+#])");
+            if (Regex.IsMatch(said, @"\b(not|didn'?t mean|did not mean|wasn'?t talking about|never meant)\s+(the\s+|a\s+)?" + topic, RegexOptions.IgnoreCase)) return true;
             Match meant = Regex.Match(said, @"\bI\s+mean(t)?\b", RegexOptions.IgnoreCase);
-            return meant.Success && Regex.IsMatch(said.Substring(0, meant.Index), @"\b" + topic + @"\b", RegexOptions.IgnoreCase) && Regex.IsMatch(said.Substring(0, meant.Index), @"\b(no|nah|oops|sorry|not)\b", RegexOptions.IgnoreCase);
+            return meant.Success && Regex.IsMatch(said.Substring(0, meant.Index), @"\b" + topic, RegexOptions.IgnoreCase) && Regex.IsMatch(said.Substring(0, meant.Index), @"\b(no|nah|oops|sorry|not)\b", RegexOptions.IgnoreCase);
         }
 
         internal static string Words(string name, string blurb)
@@ -681,13 +690,13 @@ namespace DesktopNeon
 
         // The line on her turn note: her topics today, and how a topic named in their line sits with her (hers, keen; theirs
         // or any other, polite interest). Empty when there is nothing to say.
-        internal static string Note(string said, string personality, string mood)
+        internal static string Note(string said, string personality, string mood, bool suggest = true)
         {
             string[] hers = Hers(personality, mood);
             StringBuilder note = new StringBuilder();
-            if (hers.Length > 0) note.Append("\nYour own interests today: ").Append(string.Join(", ", hers)).Append(".");
+            if (suggest && hers.Length > 0) note.Append("\nYour own interests today: ").Append(string.Join(", ", hers)).Append(".");
             foreach (string mine in hers) LearnWhenThin(mine);
-            note.Append(RaiseInTalk(personality, mood, new Random()));
+            if (suggest) note.Append(RaiseInTalk(personality, mood, new Random()));
             List<Topic> named = Named(said, All());
             // The cap is on what they mentioned, not her own interests and raise above it, which alone could fill it.
             int before = note.Length;
@@ -739,6 +748,19 @@ namespace DesktopNeon
                 foreach (string one in Pick(all.FindAll(t => !hers.Contains(t.Name) && !Array.Exists(bad, d => string.Equals(d, t.Name, StringComparison.OrdinalIgnoreCase))), moodLean, 2, today)) hers.Add(one);
             }
             return hers.ToArray();
+        }
+
+        // Broad starting points for a fresh private pause when no saved interest can be offered.
+        // Use only the built-in heading names. Hers and Reroll can both change stored picks.
+        internal static SortedDictionary<string, int> Exploration(string personality, string mood)
+        {
+            var headings = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var table in new[] { Leans, MoodLeans })
+                foreach (var group in table.Values)
+                    foreach (string heading in group.Keys) headings[heading] = 1;
+            foreach (var lean in new[] { Lean(Leans, personality), Lean(MoodLeans, mood) })
+                foreach (var pair in lean) headings[pair.Key] += pair.Value;
+            return headings;
         }
 
         // Picked again by hand for a personality and a mood: fresh picks by both leanings, the ones added by hand kept.
@@ -870,6 +892,18 @@ namespace DesktopNeon
                 Kept = Path.Combine(folder, FileName);
                 Forget();
                 Write(false);
+                var brief = new List<Topic> { new Topic { Name = "Git" }, new Topic { Name = "Go" },
+                    new Topic { Name = "C++" }, new Topic { Name = "C#" } };
+                if (Named("Reading about Git today.", brief).Count != 1 ||
+                    Named("I watched some Go yesterday.", brief).Count != 1 ||
+                    Named("I'm learning about Go.", brief).Count != 1 ||
+                    Named("I wasn't talking about Git.", brief).Count != 0 ||
+                    Named("I was learning C++.", brief).Find(t => t.Name == "C++") == null ||
+                    Named("I was learning C++.", brief).Count != 1 ||
+                    Named("Go home, you git. Read about GitHub.", brief).Count != 0 ||
+                    Named("Reading about C++, sorry I meant chess.", brief).Count != 0 ||
+                    Named("Reading about Git, sorry I meant chess.", brief).Count != 0)
+                    throw new Exception("Short topic lost its subject, spelling, boundary or correction.");
                 List<Topic> all = All();
                 HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 HashSet<string> headings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

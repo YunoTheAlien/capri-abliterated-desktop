@@ -17,6 +17,10 @@ public sealed partial class Valley
             if(!Rail || Stabled)return new(signal,true,false,0,default,default);
             float along=Manual!=null?Centre:TrainCentre(DrawnCart(pulse));
             CarPose Car(float at)=>Manual!=null?CabCar(at-Centre):new(TrainPoint(at),TrainAxis(at));
+            if(Body is {} body){
+                var rigid=RigidPose(along,body);
+                return new(signal,false,Count>0,Manual?.Wheel??along,rigid,rigid);
+            }
             // Each car can be on a different leg at a through junction.
             return new(signal,false,Count>0,Manual?.Wheel??along,Car(along+(Heavy?2:0)),Heavy?Car(along-WagonOffset):default);
         }

@@ -32,7 +32,7 @@ internal sealed partial class InventoryPixels
         Shovel,CopperShovelHead,IronShovelHead,SteelShovelHead,RunedShovelHead,
         FlintPickHead,CopperPickHead,IronPickHead,SteelPickHead,RunedPickHead,
         FlintAxeHead,IronAxeHead,SteelAxeHead,RunedAxeHead,
-        PrimeMeat,Carrot,Potato,Berries,Apple,MatterSpewer,MatterChamber,MatterCharge
+        Wheat,PrimeMeat,Carrot,Potato,Berries,Apple,MatterSpewer,MatterChamber,MatterCharge
     ];
     internal static Image Icon(Tile item,int size,Tile head=Air,SwordHilt hilt=default){
         var image=new Image{Width=size,Height=size,Source=Source(item,head,hilt),IsHitTestVisible=false,SnapsToDevicePixels=true};
@@ -53,6 +53,27 @@ internal sealed partial class InventoryPixels
         return cache[(item,head,hilt)]=source;
     }
 
+    void Sheaf(){
+        // Five bowed stems, paired husks and a bound cut end.
+        foreach(var (x,y,lean) in new[]{(12,14,-2),(32,10,1),(23,6,0),(39,17,2),(18,16,-1)}){
+            int root=22+lean*3;
+            Line(0x54311e,root,43,x,y);Line(0xba7629,root+1,42,x+1,y);
+            Line(0xf4bb4e,root+2,42,x+2,y);
+            for(int i=4;i>=0;i--){
+                int u=x+i*(23-x)/11,v=y+3*i;
+                int side=i%2==0?1:-1;
+                Line(0xbd7d31,u+side*3,v-2,u+side*5+lean,v-8);
+                Face(0x754124,(u,v+4),(u+side*4,v+1),(u+side*4,v-4),(u+side,v-2));
+                Line(0xe59629,u,v+2,u+side*3,v-2);
+                Line(0xffcf55,u,v+1,u+side*3,v-3);
+                Line(0xffeb96,u+side,v,u+side*2,v-2);
+            }
+        }
+        Face(0x63321c,(13,32),(32,30),(31,36),(14,38));
+        for(int i=0;i<3;i++)Line(i==1?0xa74c26:0xeb9343,15,33+i,30,31+i);
+        Line(0xf7c068,17,33,23,32);Line(0x65341e,24,31,27,38);
+        Line(0xc57535,24,31,30,40);
+    }
     void TrolleyArt(){
         // Painted steel upright frame, worn grips, toe plate and a pair of rubber tyres.
         void Tyre(int x,int y){
@@ -302,6 +323,7 @@ internal sealed partial class InventoryPixels
                 Bar(p);Line(p[1],23,30,28,27);Line(p[1],23,33,28,30);break;
             case >=TinIngot and <=NickelIngot:
             case IronIngot:case GoldIngot:case CopperIngot:case Steel:Bar(p);break;
+            case Wheat:Sheaf();break;
             case Snowball:Ball();break;
             case Pommel:case HeavyPommel:Counterweight(item==HeavyPommel);break;
             case IronSword:case IronBlade:case CopperBlade:case SteelBlade:case RunedBlade:BladeArt(item==IronSword,p,hilt);break;

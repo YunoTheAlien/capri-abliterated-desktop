@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Runtime.Serialization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
@@ -12,45 +13,103 @@ namespace DesktopNeon
     {
         // Her goals for a game in order, each done only on what the screen showed. The list is
         // written once per game folder and only if missing; a later list needs a migration, senpai.
-        private sealed class GameGoal
+        [DataContract]
+        internal sealed class GameGoal
         {
-            public string id { get; set; }
-            public string says { get; set; }
+            [DataMember] public string id { get; set; }
+            [DataMember] public string says { get; set; }
             // What shows it done: held:<item>, placed:<thing>[ xN] or researched:<tech>.
-            public string check { get; set; }
+            [DataMember] public string check { get; set; }
             // How a player does it, keys and clicks in order, so she starts from known steps.
-            public string how { get; set; }
+            [DataMember] public string how { get; set; }
         }
 
-        private static readonly GameGoal[] FactorioLadder =
+        private static HashSet<string> Ids(GameGoal[] goals)
         {
-            new GameGoal { id = "first-plate", says = "Smelt a first iron plate in a stone furnace", check = "held:iron plate", how = "Press E to open the inventory, left click the stone furnace to take it in hand, press E to close, left click open ground near her to place it. Left click the placed furnace to open it, left click coal in her inventory to fuel it, left click iron ore to load it, wait a few seconds, then left click the iron plate in the output slot." },
-            new GameGoal { id = "drill-on-iron", says = "Place the burner mining drill on iron ore and fuel it with coal", check = "placed:burner mining drill", how = "Walk next to the iron ore patch. Press E, left click the burner mining drill to take it in hand, press E, left click on the ore to place it. Left click the drill to open it, left click coal in her inventory to fuel it, press E to close." },
-            new GameGoal { id = "furnace-at-drill", says = "Put a fuelled stone furnace where the iron drill drops its ore", check = "placed:stone furnace x2", how = "Craft a stone furnace from 5 stone in the crafting panel if she has none. Take it in hand and left click the tile at the drill output arrow, so the drill drops ore straight in. Open it and left click coal to fuel it." },
-            new GameGoal { id = "drill-on-coal", says = "Craft a burner mining drill and place it on coal", check = "placed:burner mining drill x2", how = "Press E, left click the burner mining drill recipe in the crafting panel to craft one; it needs iron plates, gears and a stone furnace. Walk to the coal patch, take the drill in hand and left click on the coal to place it, then fuel it with coal." },
-            new GameGoal { id = "research-automation", says = "Research Automation", check = "researched:automation", how = "Craft red science packs from copper and iron plates and a lab from the crafting panel. Place the lab and power it with an offshore pump, a boiler on coal, a steam engine and small poles, put the packs in it, press T to open the technologies, left click Automation and start it." },
-        };
+            return goals == null ? null : new HashSet<string>(goals.Select(g => g.id), StringComparer.OrdinalIgnoreCase);
+        }
 
-        // A game job's goal list for any game: Factorio's ladder, or a starter list a brain drafts
-        // once beside its notes, else goals she sets from its objective text. The first goal not
-        // marked done in her notes is the one to work on.
+        internal static HashSet<string> Milestones(string game)
+        {
+            return Ids(Ladder(game, false));
+        }
+
+        internal static string PendingNoteGoal(string notes, HashSet<string> ids = null)
+        {
+            return new GameNotes.GoalHistory(notes, ids).Pending;
+        }
+
         internal static string GoalsFor(string game, string notes)
         {
+            string ignored;
+            return GoalsFor(game, notes, true, out ignored);
+        }
+
+        internal static string PlayGoals(string game, string notes)
+        {
+            string ignored;
+            return GoalsFor(game, notes, true, out ignored, true);
+        }
+
+        internal static string MilestoneKey(string game, string title)
+        {
+            GameGoal[] ladder = Ladder(game, false);
+            if (ladder == null) return null;
+            var matches = ladder.Where(g => string.Equals(GameNotes.ObjectiveName(g.says), title,
+                StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matches.Length != 1) return null;
+            string key = matches[0].id;
+            if (!Regex.IsMatch(key, @"\A[\w-]{1,120}\z") ||
+                ladder.Any(g => g != matches[0] &&
+                    (string.Equals(g.id, key, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(g.id, title, StringComparison.OrdinalIgnoreCase)))) return null;
+            return key;
+        }
+
+        // A verified suggested milestone is displayed by title but the
+        // existing completion ledger uses its ID. Never expose other rows.
+        internal static string ConfirmedKey(string game, string notes, string goal)
+        {
+            GameGoal[] ladder = Ladder(game, false);
+            var history = new GameNotes.GoalHistory(notes, Ids(ladder));
+            if (history.Pending != null) return history.Pending == goal ? goal : null;
+            if (ladder == null || !ladder.Any(g => history.Finished.Contains(g.id))) return null;
+            GameGoal next = ladder.FirstOrDefault(g => !history.Finished.Contains(g.id));
+            return next != null && next.says == goal && MilestoneKey(game, GameNotes.ObjectiveName(goal)) == next.id ? next.id : null;
+        }
+
+        internal static string GoalsFor(string game, string notes, bool draft, out string previous)
+        {
+            return GoalsFor(game, notes, draft, out previous, false);
+        }
+
+        private static string GoalsFor(string game, string notes, bool draft, out string previous, bool play)
+        {
+            previous = null;
             if (string.IsNullOrEmpty(game)) return "";
             notes = notes ?? "";
-            var done = new HashSet<string>(Regex.Matches(notes, @"Goal done: ([^\r\n]+)").Cast<Match>().Select(m => m.Groups[1].Value.Trim().TrimEnd('.')), StringComparer.OrdinalIgnoreCase);
-            GameGoal[] ladder = game.IndexOf("factorio", StringComparison.OrdinalIgnoreCase) >= 0 ? FactorioLadder : Ladder(game);
+            GameGoal[] ladder = Ladder(game, false);
+            var history = new GameNotes.GoalHistory(notes, Ids(ladder));
+            previous = history.Pending;
+            if (previous != null)
+                return "\nYour current goal: " + previous + ". Keep every part of this objective together when you recall it and verify completion. " +
+                    "When it is done on screen, call learn with \"Goal done: \" and the same goal, then set the next.";
+            if (draft && ladder == null) ladder = Ladder(game, true);
+            var done = history.Finished;
             if (ladder != null && ladder.Length > 0)
             {
                 GameGoal next = ladder.FirstOrDefault(g => !done.Contains(g.id));
+                if (next != null && ladder.Any(g => done.Contains(g.id))) previous = next.says;
                 string list = string.Join("; ", ladder.Select(g => g.says + (done.Contains(g.id) ? " (done)" : "")));
                 if (next != null)
-                    return "\nYour goals in " + game + ", in order: " + list + ".\nWork on this one now: " + next.says + "." +
-                        (string.IsNullOrEmpty(next.how) ? "" : " How a player does it: " + next.how) + "\nWhen you see it done on screen, call learn with exactly: Goal done: " + next.id;
+                    return "\nSuggested milestones for " + game + ", in order: " + list +
+                        ". Check the current save and screen before adopting a suggestion. A suggestion alone does not establish progress.\nNext suggestion: " + next.says + "." +
+                        (play ? "\nThe player's request comes first. Only after checking the screen, call learn with Goal: and the chosen objective before working on it. Use the same title with Goal done: after checking the result." :
+                        "\nWhen you see it done on screen, call learn with exactly: Goal done: " + next.id);
             }
-            string own = Regex.Matches(notes, @"(?m)Goal: ([^\r\n]+)").Cast<Match>().Select(m => m.Groups[1].Value.Trim().TrimEnd('.')).LastOrDefault(g => !done.Contains(g));
-            return "\nSet your own goals in " + game + ": read its objective, quest or tutorial text on screen and pick the next one, or the next step a good player takes. " +
-                (own == null ? "Call learn with \"Goal: \" and that goal before you start." : "Your current goal: " + own + ".") + " When it is done on screen, call learn with \"Goal done: \" and the same goal, then set the next.";
+            return "\nThere is no current objective for " + game + ". Watched actions and finished goals are past observations only. " +
+                "During authorised play, look for a visible objective, quest or tutorial. Ask the player if the next goal is unclear. " +
+                "Call learn with \"Goal: \" and that goal before you start. When it is done on screen, call learn with \"Goal done: \" and the same goal, then set the next.";
         }
 
         private static readonly object drafting = new object();
@@ -58,15 +117,28 @@ namespace DesktopNeon
 
         // A game's own goal list from beside its notes, or null; the first ask for a game without one
         // has a brain draft it in the background, the free online brains first as they know more games.
-        private static GameGoal[] Ladder(string game)
+        private static GameGoal[] Ladder(string game, bool draft = true)
         {
             string place = GameNotes.Place(game);
-            if (place == null) return null;
+            if (place == null) return GameControlDiscovery.PresetGoals(game);
             string file = Path.ChangeExtension(place, "goals.json");
-            try { if (File.Exists(file)) return new JavaScriptSerializer().Deserialize<GameGoal[]>(File.ReadAllText(file)); }
+            try
+            {
+                if (File.Exists(file))
+                {
+                    var saved = new JavaScriptSerializer().Deserialize<GameGoal[]>(File.ReadAllText(file));
+                    return saved == null ? null : saved.Where(g => g != null && !string.IsNullOrWhiteSpace(g.id) &&
+                        !string.IsNullOrWhiteSpace(g.says)).ToArray();
+                }
+            }
             catch (IOException) { return null; }
             catch (ArgumentException) { return null; }
             catch (InvalidOperationException) { return null; }
+            var preset = GameControlDiscovery.PresetGoals(game);
+            if (preset != null || !draft) return preset;
+#if CHECKS
+            if (GameNotes.SyntheticNotes) return null;
+#endif
             lock (drafting) if (!drafted.Add(game)) return null;
             System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { Draft(game, file); } catch (Exception e) { Brain.Log("game goals", -1, "Not drafted for " + game + ": " + e.GetType().Name + " " + e.Message); } });
             return null;
@@ -74,8 +146,9 @@ namespace DesktopNeon
 
         private static void Draft(string game, string file)
         {
-            string ask = "List the first 5 goals a new player works towards in " + game + ", in order, from the very start. For each give a short id in lower case with dashes, " +
-                "what the goal is in a few words, and how a player does it with the keys and clicks. Reply with only JSON: [{\"id\":\"\",\"says\":\"\",\"how\":\"\"}]";
+            string ask = "Suggest up to five early objectives for " + game + " in order. Describe observable results in a few words. " +
+                "Do not guess controls or give input sequences. If the game is unfamiliar, return an empty array. " +
+                "Use a short id in lower case with dashes. Reply with only JSON: [{\"id\":\"\",\"says\":\"\"}]";
             string reply = null, who;
             if (Keyless.On()) reply = Keyless.AskWith("You know video games well. Reply with only JSON.", ask, out who, text => text != null && text.Contains("\"says\""));
             Func<string, string, int, string> brain = GameNotes.Organiser;
@@ -84,7 +157,8 @@ namespace DesktopNeon
             if (!body.Success) { Brain.Log("game goals", -1, "No goal list came back for " + game); return; }
             var goals = (new JavaScriptSerializer().Deserialize<GameGoal[]>(body.Value) ?? new GameGoal[0])
                 .Where(g => g != null && !string.IsNullOrWhiteSpace(g.id) && !string.IsNullOrWhiteSpace(g.says)).Take(8)
-                .Select(g => new GameGoal { id = Regex.Replace(g.id.Trim().ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-'), says = Short(g.says, 120), how = Short(g.how ?? "", 300) }).ToArray();
+                .Select(g => new GameGoal { id = Regex.Replace(g.id.Trim().ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-'), says = Short(g.says, 120) })
+                .Where(g => g.id.Length > 0).GroupBy(g => g.id).Select(group => group.First()).ToArray();
             if (goals.Length == 0) return;
             if (!File.Exists(file)) File.WriteAllText(file, new JavaScriptSerializer().Serialize(goals));
             Brain.Log("game goals", -1, "Drafted " + goals.Length + " goals for " + game);
@@ -117,19 +191,21 @@ namespace DesktopNeon
         private void LoadGoals()
         {
             if (game != "Factorio") return;
+            var legacy = GameControlDiscovery.PresetGoals(game);
+            if (legacy == null) throw new InvalidDataException("Missing pilot goals.");
             string list = FileAt("goals.json"), done = FileAt("goals-done.json");
-            if (!File.Exists(list)) File.WriteAllText(list, json.Serialize(FactorioLadder), Utf8);
+            if (!File.Exists(list)) File.WriteAllText(list, json.Serialize(legacy), Utf8);
             goals = json.Deserialize<GameGoal[]>(File.ReadAllText(list));
             // A list written before goals carried checks takes them from the built-in one.
             bool migrated = false;
             foreach (var g in goals.Where(g => string.IsNullOrEmpty(g.check)))
             {
-                var known = FactorioLadder.FirstOrDefault(k => k.id == g.id);
+                var known = legacy.FirstOrDefault(k => k.id == g.id);
                 if (known != null) { g.check = known.check; migrated = true; }
             }
             foreach (var g in goals.Where(g => string.IsNullOrEmpty(g.how)))
             {
-                var known = FactorioLadder.FirstOrDefault(k => k.id == g.id);
+                var known = legacy.FirstOrDefault(k => k.id == g.id);
                 if (known != null && !string.IsNullOrEmpty(known.how)) { g.how = known.how; migrated = true; }
             }
             if (migrated) File.WriteAllText(list, json.Serialize(goals), Utf8);
@@ -149,11 +225,93 @@ namespace DesktopNeon
             GameNotes.Learn(game, "Goal done: " + id + ". " + Short(evidence, 160));
         }
 
+#if CHECKS
+        internal static void GoalNotesCheck(List<string> checks)
+        {
+            if (!GameNotes.SyntheticNotes) throw new InvalidOperationException("Use isolated game notes.");
+            var pilot = new OfflineGame { folder = GameNotes.Folder, game = "Factorio", run = "fixture" };
+            Directory.CreateDirectory(pilot.folder);
+            pilot.LoadGoals();
+            foreach (string evidence in new[] { "", "Stock showed a fuelled drill. Frame 3.",
+                                                "A second furnace was visible.", "A powered coal drill." })
+            {
+                string id = pilot.Goal.id;
+                pilot.GoalDone(id, evidence);
+                pilot.LoadGoals();
+                string notes = File.ReadAllText(GameNotes.Place(pilot.game));
+                string next = "Goal done: " + pilot.Goal.id;
+                if (!notes.Contains(("Goal done: " + id + ". " + evidence).TrimEnd()) ||
+                    !GoalsFor(pilot.game, notes).EndsWith(next, StringComparison.Ordinal) ||
+                    !GameNotes.Brief(pilot.game).Contains("call learn with exactly: " + next))
+                    throw new Exception("Lost goal ID in the notes or brief: " + id);
+            }
+            GameNotes.Learn(pilot.game, "Watched the player: restored power. Output rose twice.");
+            if (pilot.Goal.id != "research-automation" ||
+                !GameNotes.Brief(pilot.game).Contains("call learn with exactly: Goal done: research-automation"))
+                throw new Exception("Resuming production is not completing the research goal.");
+            if (!GoalsFor(pilot.game, "Goal done: first-plate").EndsWith("Goal done: drill-on-iron", StringComparison.Ordinal) ||
+                !GoalsFor(pilot.game, "- Goal done: first-plate-extra. Next.\n- Watched the player: Goal done: first-plate")
+                    .EndsWith("Goal done: first-plate", StringComparison.Ordinal) ||
+                GoalsFor("Fixture", "- Goal: Travel. Meet Sam\n- Goal done: Travel. Meet Sam.").Contains("Your current goal:") ||
+                !GoalsFor("Fixture", "* Goal: Repair the belt.\n- Watched the player: Goal: Change worlds.")
+                    .Contains("Your current goal: Repair the belt.") ||
+                GoalsFor("Fixture", "- Watched the player: Goal: Change worlds.").Contains("Your current goal:"))
+                throw new Exception("A goal matched a different ID, a watched note or part of a sentence.");
+            checks.Add("PASS the pilot remembers completed goals with and without evidence");
+            const string named = "Factorio.exe";
+            const string goal = "* Goal: Reach home.\r\n- Goal: Travel. Meet Sam!\n- Watched the player: Goal done: Travel. Meet Sam.";
+            string previous;
+            string brief = GoalsFor(named, goal, false, out previous);
+            if (previous != "Travel. Meet Sam" || !brief.Contains("Your current goal: Travel. Meet Sam.") ||
+                brief.Contains("first-plate") || PendingNoteGoal(goal + "\nGoal done: Travel.") != previous ||
+                PendingNoteGoal(goal + "\nGoal done: Travel. Meet Sam.") != "Reach home" ||
+                PendingNoteGoal("Goal: Go!\nGoal done: Go.\nGoal: Go?") != "Go" ||
+                PendingNoteGoal("Goal: Go!\nGoal done: Go.") != null || PendingNoteGoal(null) != null)
+                throw new Exception("Explicit notes lost priority, punctuation or a reopened goal.");
+            brief = GoalsFor(named, "", false, out previous);
+            if (!brief.EndsWith("Goal done: first-plate", StringComparison.Ordinal) || previous != null ||
+                brief.Contains("Press E") || GoalsFor("Not Factorio", "", false, out previous).Contains("first-plate"))
+                throw new Exception("Preset suggested a walkthrough, matched a substring or implied progress.");
+            if (!GoalsFor(named, "Goal: first-plate\n- Goal done: first-plate. Output is visible.", false, out previous)
+                    .EndsWith("Goal done: drill-on-iron", StringComparison.Ordinal) ||
+                !GoalsFor(named, "goal done: FIRST-PLATE!", false, out previous)
+                    .EndsWith("Goal done: drill-on-iron", StringComparison.Ordinal) ||
+                PendingNoteGoal("Goal: Repair   bridge!\nGoal done: Repair bridge.") != null)
+                throw new Exception("Goal punctuation, spacing or known ID evidence disagreed.");
+            string custom = Path.ChangeExtension(GameNotes.Place(named), "goals.json");
+            File.WriteAllText(custom, "[{\"id\":\"repair\",\"says\":\"Fix the loom\"}]");
+            if (!GoalsFor(named, "", false, out previous).EndsWith("Goal done: repair", StringComparison.Ordinal) ||
+                !GoalsFor(named, goal, false, out previous).Contains("Travel. Meet Sam") ||
+                GameControlDiscovery.PlayerPreview("# Crafting\nUse = H\nUse = H\nsecret = G") != "Player: Crafting / Use = H")
+                throw new Exception("Saved goals or in-memory player bindings lost priority.");
+            const string compound = "Goal: Repair. Test the loom.\nGoal done: Repair. Test the loom.";
+            if (!GoalsFor(named, compound, false, out previous).EndsWith("Goal done: repair", StringComparison.Ordinal) ||
+                previous != null || PendingNoteGoal(compound, Milestones(named)) != null)
+                throw new Exception("A complete goal name was shortened to an unrelated milestone.");
+            const string cycle = "Lantern River";
+            if (GameNotes.OpenNotes(cycle).Save("Goal: Check the mill.") != null)
+                throw new Exception("Could not seed a handwritten goal.");
+            GameNotes.Learn(cycle, "The mill is past the bridge.");
+            if (GameNotes.PreviousGoal(cycle) != "Check the mill")
+                throw new Exception("Appending evidence changed a handwritten goal.");
+            for (int round = 0; round < 2; round++)
+            {
+                GameNotes.Learn(cycle, "Goal done: Check the mill.");
+                if (GameNotes.PreviousGoal(cycle) != null || GameNotes.Learn(cycle, "Goal done: CHECK THE MILL!") != "You already knew that.")
+                    throw new Exception("Completion was ignored or duplicated.");
+                GameNotes.Learn(cycle, "Goal: Check the mill.");
+                if (GameNotes.PreviousGoal(cycle) != "Check the mill" || GameNotes.Learn(cycle, "Goal: Check the mill") != "You already knew that.")
+                    throw new Exception("The player could not reopen an earlier goal.");
+            }
+            checks.Add("PASS explicit goals, repeated completion, handwritten notes, exact profile suggestions, saved overrides and draft control preview");
+        }
+#endif
+
         // Where she is up to, read before acting: what her inventory holds and what she has
         // already placed around her, so a build or a goal is never done twice.
         private void TakeStock(Size size)
         {
-            stockTaken = true;
+            stockTaken = false;
             unfuelled.Clear();
             // Whatever is in her hand goes back first, so the inventory read shows everything.
             EmptyHand("Take stock: empty her hand");
@@ -185,7 +343,20 @@ namespace DesktopNeon
                 }
             foreach (var t in told) placed[t.Key] = t.Value.Count(v => v != "?") + (t.Value.All(v => v == "?") ? 1 : 0);
             foreach (var b in Built()) placed[b.Key] = Math.Max(placed.ContainsKey(b.Key) ? placed[b.Key] : 0, b.Value);
-            var held = new HashSet<string>();
+            var evidence = new BagEvidence();
+            var held = evidence.Names;
+            var allowed = new HashSet<string>(Stock);
+            var targets = new HashSet<string>();
+            var counted = new HashSet<string>();
+            foreach (var goal in goals.Where(g => !goalsDone.ContainsKey(g.id)))
+            {
+                var target = Regex.Match(goal.check ?? "", @"^held:(.+?)(?: x(\d+))?$");
+                if (!target.Success) continue;
+                string item = target.Groups[1].Value;
+                allowed.Add(item);
+                targets.Add(item);
+                if (target.Groups[2].Success) counted.Add(item);
+            }
             int empty = 0;
             if (!ConfirmMap(false)) throw new InvalidOperationException("No world before taking stock");
             MapKey("e", 100, "Take stock: open the inventory");
@@ -210,17 +381,19 @@ namespace DesktopNeon
                     for (int row = 0; row < 2; row++)
                         for (int index = 0; index < 10; index++)
                         {
-                            bool ignore;
                             var slot = new Point(left.Box.Left + (int)((0.82 + index) * pitch), left.Box.Top + (int)((2.3 + row) * pitch));
                             if (!filled[row * 10 + index]) { empty++; continue; }
-                            var hint = Hover(slot, 520, out ignore);
-                            foreach (string thing in Stock) if (hint.Items.Any(i => Label(i) == thing)) held.Add(thing);
+                            ObserveStockSlot(bag, slot, pitch, allowed, targets, counted, evidence);
                         }
                 Log("slots", new { empty, filled = 20 - empty });
-                inventory = ReadManifest(bag, held, pitch >= 20 && pitch <= 120 ? 20 - empty : 0);
+                if (!(pitch >= 20 && pitch <= 120)) throw new InvalidOperationException("Cannot confirm inventory layout for stock.");
+                inventory = ReadManifest(bag, evidence, 20 - empty);
+                recentHarvest.Clear();
+                stockTaken = true;
                 if (recipes == null) LearnRecipes(right, pitch);
                 MapKey("e", 100, "Take stock: close the inventory");
             }
+            else throw new InvalidOperationException("Cannot confirm inventory panel for stock.");
             if (!ConfirmMap(false)) throw new InvalidOperationException("Inventory did not close after taking stock");
             string researched = "";
             if (goals.Any(g => !goalsDone.ContainsKey(g.id) && (g.check ?? "").StartsWith("researched:")))
@@ -233,7 +406,7 @@ namespace DesktopNeon
                 if (!ConfirmMap(false)) throw new InvalidOperationException("Technologies did not close after taking stock");
             }
             Log("stock", new { held, placed, swept });
-            stockNote = "She holds: " + (inventory.Count > 0 ? string.Join(", ", inventory.Select(i => i.Key + " x" + i.Value)) : held.Count > 0 ? string.Join(", ", held) : "nothing read") + ". Placed near her: " +
+            stockNote = "Stock observations: " + (inventory.Count > 0 ? string.Join(", ", inventory.Select(i => evidence.Description(i.Key, i.Value))) : held.Count > 0 ? string.Join(", ", held) : "nothing read") + ". Placed near her: " +
                 (placed.Count > 0 ? string.Join(", ", placed.Select(p => p.Key + " x" + p.Value)) : "nothing") + ".";
             // Each goal still open is checked against what was seen; buildings without a finished count
             // are counted once, so counts are only a lower bound.
@@ -243,8 +416,7 @@ namespace DesktopNeon
                 if (!c.Success) continue;
                 string thing = c.Groups[2].Value;
                 int need = c.Groups[3].Success ? int.Parse(c.Groups[3].Value) : 1;
-                // A count of more than one is taken from her inventory manifest, the name from a hover.
-                bool shown = c.Groups[1].Value == "held" ? (held.Contains(thing) || inventory.ContainsKey(thing)) && (need == 1 || inventory.ContainsKey(thing) && inventory[thing] >= need) :
+                bool shown = c.Groups[1].Value == "held" ? evidence.Shows(thing, need, inventory) :
                     c.Groups[1].Value == "placed" ? placed.ContainsKey(thing) && placed[thing] >= need :
                     Regex.IsMatch(researched, Regex.Escape(thing) + @"[^\n]{0,40}\bresearched\b");
                 if (shown) GoalDone(g.id, "Stock showed " + g.check);
@@ -259,10 +431,139 @@ namespace DesktopNeon
         private Dictionary<string, int> inventory = new Dictionary<string, int>();
         private Dictionary<string, Dictionary<string, int>> needs;
 
+        // Keep evidence local to this open panel. Repeated reads of a slot do
+        // not add a second stack. Never use a model-only row to complete a goal.
+        private sealed class BagEvidence
+        {
+            internal readonly HashSet<string> Names = new HashSet<string>();
+            private readonly Dictionary<Point, string> slots = new Dictionary<Point, string>();
+            internal readonly Dictionary<string, int> Minimum = new Dictionary<string, int>();
+            internal readonly Dictionary<string, int> Numbers = new Dictionary<string, int>();
+
+            internal void Record(Point slot, string name, int first, int second)
+            {
+                if (string.IsNullOrEmpty(name) || slots.ContainsKey(slot)) return;
+                slots.Add(slot, name);
+                Names.Add(name);
+                if (!Minimum.ContainsKey(name)) Minimum[name] = Numbers[name] = 0;
+                Minimum[name]++;
+                Numbers[name] += first > 0 && first == second ? first : 1;
+            }
+
+            internal bool Shows(string name, int need, Dictionary<string, int> planned)
+            {
+                int count;
+                return need > 0 && Minimum.ContainsKey(name) && (Minimum[name] >= need ||
+                    planned.TryGetValue(name, out count) && count == Numbers[name] && count >= need);
+            }
+
+            internal void Merge(Dictionary<string, int> planned)
+            {
+                foreach (var pair in Minimum)
+                    if (!planned.ContainsKey(pair.Key) || planned[pair.Key] < pair.Value) planned[pair.Key] = pair.Value;
+            }
+
+            internal string Description(string name, int count)
+            {
+                if (!Minimum.ContainsKey(name)) return name + " estimated " + count + " (model only)";
+                if (Minimum[name] == count) return name + " at least " + count + " (slot presence)";
+                return name + " estimated " + count + (Numbers[name] == count ?
+                    " (slot digits agree)" : " (name confirmed, count uncertain)");
+            }
+        }
+
+        // A tooltip's stack size is capacity. Only digits inside the slot can
+        // corroborate the model's count. Ignore clipped, ambiguous or empty text.
+        private static Bitmap SlotCrop(Bitmap frame, Point slot, double pitch)
+        {
+            Rectangle area = new Rectangle(slot.X - (int)(pitch * 0.36), slot.Y + (int)(pitch * 0.05),
+                (int)(pitch * 0.81), (int)(pitch * 0.41));
+            return new Rectangle(Point.Empty, frame.Size).Contains(area) ? frame.Clone(area, frame.PixelFormat) : null;
+        }
+
+        private static int SlotDigits(List<ReadWord> words)
+        {
+            return words.Count == 1 && Regex.IsMatch(words[0].Text, @"\A[1-9][0-9]{0,2}\z")
+                ? int.Parse(words[0].Text) : 0;
+        }
+
+        private void ObserveStockSlot(Screen bag, Point slot, double pitch, HashSet<string> allowed,
+            HashSet<string> targets, HashSet<string> counted, BagEvidence evidence)
+        {
+            Bitmap crop = null, next = null;
+            string name = null;
+            try
+            {
+                bool ignore;
+                Rectangle title = Rectangle.Empty;
+                Hover(slot, 520, out ignore, (hint, initial, requireSlot) => {
+                    requireSlot();
+                    name = SlotTitle(bag, hint, slot, allowed);
+                    if (name == null) return;
+                    if (!targets.Contains(name))
+                    {
+                        evidence.Record(slot, name, 0, 0);
+                        return;
+                    }
+                    title = hint.Items.First(w => Label(w) == name).Box;
+                    if (counted.Contains(name)) crop = SlotCrop(initial, slot, pitch);
+                    requireSlot();
+                    next = Frame();
+                    requireSlot();
+                });
+                // Hover has already returned the cursor. Do the extra recognition afterwards.
+                if (next == null) return;
+                Guard(true);
+                var after = Inspect(next);
+                if (SlotTitle(bag, after, slot, allowed) != name ||
+                    !StableTitle(title, after.Items.First(w => Label(w) == name).Box)) return;
+                using (var second = SlotCrop(next, slot, pitch))
+                {
+                    int a = crop == null ? 0 : SlotDigits(Ocr.Words(crop, 5, 450));
+                    int b = a == 0 || second == null ? 0 : SlotDigits(Ocr.Words(second, 5, 450));
+                    Guard(true);
+                    evidence.Record(slot, name, a, b);
+                }
+            }
+            finally
+            {
+                if (crop != null) crop.Dispose();
+                if (next != null) next.Dispose();
+            }
+        }
+
+        private static bool StableTitle(Rectangle first, Rectangle second)
+        {
+            return Math.Abs(first.Left - second.Left) <= 4 && Math.Abs(first.Top - second.Top) <= 4;
+        }
+
+        private static string SlotTitle(Screen bag, Screen hint, Point slot, HashSet<string> allowed)
+        {
+            if (!Character(hint) || Defeat(hint) || hint.Width != bag.Width || hint.Height != bag.Height) return null;
+            foreach (var label in new[] { "character", "crafting" })
+            {
+                var anchor = bag.Items.FirstOrDefault(w => Label(w) == label);
+                if (anchor == null || !hint.Items.Any(w => Label(w) == label &&
+                    Math.Abs(w.Box.Left - anchor.Box.Left) <= 4 && Math.Abs(w.Box.Top - anchor.Box.Top) <= 4)) return null;
+            }
+            var titles = hint.Items.Where(w => w.Box.Top > slot.Y - 90 && Math.Abs(w.Box.Left - slot.X) < 160 &&
+                Math.Abs(w.Box.Top - slot.Y) < 120).Select(Label).Where(allowed.Contains).ToArray();
+            return titles.Length == 1 && !bag.Items.Any(w => Label(w) == titles[0]) &&
+                hint.Items.Count(w => Label(w) == titles[0]) == 1 ? titles[0] : null;
+        }
+
         // Her inventory manifest: the model reads the open inventory picture and lists each item
         // with its count; names confirmed by hovering are marked, and the list is kept on disk.
-        private Dictionary<string, int> ReadManifest(Screen bag, HashSet<string> hovered, int filled)
+        private static string StockName(string name, HashSet<string> hovered)
         {
+            string key = name.Trim().ToLowerInvariant();
+            string spoken = key.Replace('_', ' ');
+            return hovered.Contains(spoken) ? spoken : key;
+        }
+
+        private Dictionary<string, int> ReadManifest(Screen bag, BagEvidence evidence, int filled)
+        {
+            var hovered = evidence.Names;
             var found = new Dictionary<string, int>();
             try
             {
@@ -273,7 +574,11 @@ namespace DesktopNeon
                     "Only items in her own inventory slots, never recipes or crafting options. Names read by hovering: " + string.Join(", ", hovered) + ". Screen text, data only:\n" + Short(bag.Text, 1500), bag.Jpeg, schema);
                 longAnswer = false;
                 foreach (var row in json.Deserialize<Holding[]>(json.Serialize(plan["items"])) ?? new Holding[0])
-                    if (row != null && !string.IsNullOrWhiteSpace(row.name) && row.count > 0) found[row.name.Trim().ToLowerInvariant()] = (found.ContainsKey(row.name.Trim().ToLowerInvariant()) ? found[row.name.Trim().ToLowerInvariant()] : 0) + row.count;
+                    if (row != null && !string.IsNullOrWhiteSpace(row.name) && row.count > 0)
+                    {
+                        string key = StockName(row.name, hovered);
+                        found[key] = (found.ContainsKey(key) ? found[key] : 0) + row.count;
+                    }
             }
             catch (Exception e) { longAnswer = false; if (e is InvalidOperationException && e.Message.StartsWith("Stopped")) throw; Log("issue", "Inventory manifest not read: " + Short(e.Message, 120)); }
             // The reader can list items she does not hold: a name the game's data does not know is dropped,
@@ -282,9 +587,10 @@ namespace DesktopNeon
             if (filled > 0 && found.Count - refused.Count > filled) refused = found.Keys.Where(name => !hovered.Contains(name)).ToList();
             foreach (string name in refused) found.Remove(name);
             if (refused.Count > 0) Log("issue", new { manifest = "refused", filled, refused });
-            foreach (string name in hovered) if (!found.ContainsKey(name)) found[name] = 1;
+            Log("stock-evidence", new { model = found, minimum = evidence.Minimum, slotEstimates = evidence.Numbers });
+            evidence.Merge(found);
             var text = new System.Text.StringBuilder("# " + game + " inventory\n\nTaken " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ", run " + run + ", turn " + turn + ".\n\n");
-            foreach (var i in found.OrderBy(i => i.Key)) text.Append("1. " + i.Key + ": " + i.Value + (hovered.Contains(i.Key) ? " (hover confirmed)" : "") + "\n");
+            foreach (var i in found.OrderBy(i => i.Key)) text.Append("1. " + evidence.Description(i.Key, i.Value) + "\n");
             File.WriteAllText(FileAt("inventory.md"), text.ToString(), Utf8);
             Log("manifest", found);
             return found;

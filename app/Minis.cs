@@ -810,8 +810,19 @@ namespace DesktopNeon
             string tool;
             ToolArguments args;
             if (!Hands.Heard(text, out tool, out args) || tool != "mini_game") return false;
-            string done = DoTool(tool, args);
-            lock (shortcutGate) { toolAsked = true; heardLast = text; toolDone = done; shortcutTool = tool; shortcutAt = Environment.TickCount; shortcutResult = done; }
+            int ticket = asking;
+            string call = Hands.CallKey(tool, args);
+            string done = DoTool(tool, args, ticket);
+            lock (shortcutGate) if (ticket == asking)
+            {
+                toolAsked = true;
+                heardLast = text;
+                toolDone = shortcutResult = done;
+                shortcutTool = tool;
+                shortcutCall = call;
+                shortcutAsk = ticket;
+                shortcutAt = Environment.TickCount;
+            }
             Hush("mini game");
             dropping = true;
             reply = null;

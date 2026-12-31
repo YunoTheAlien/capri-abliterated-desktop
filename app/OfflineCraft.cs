@@ -44,15 +44,20 @@ namespace DesktopNeon
                 craftTries[item] = (craftTries.TryGetValue(item, out tries) ? tries : 0) + 1;
                 craftStage = "open";
             }
+            if (recoveryCraft && !CanCraftFurnace(view))
+                throw new InvalidDataException("Furnace request no longer matches the current goal, stock or screen.");
             try { return Craft(size); }
             catch (InvalidOperationException e)
             {
                 if (e.Message.StartsWith("Stopped")) throw;
                 Log("hand-failed", new { step = "craft " + crafting, why = e.Message });
                 craftStage = null;
-                if (Character(ReadNow())) MapKey("e", 100, "Close the inventory after a failed craft");
+                if (recoveryCraft) stockTaken = false;
+                var after = ReadNow();
+                if (!Unsafe(after) && !Defeat(after) && Character(after)) MapKey("e", 100, "Close the inventory after a failed craft");
                 return true;
             }
+            finally { recoveryCraft = false; }
         }
 
         private bool Craft(Size size)
@@ -99,6 +104,13 @@ namespace DesktopNeon
                 File.WriteAllText(FileAt("craft-spots.json"), json.Serialize(spots), Utf8);
             }
             // A left click on a recipe crafts one; the game queues the parts in between.
+            if (recoveryCraft)
+            {
+                var current = ReadNow();
+                if (Unsafe(current) || Defeat(current) || !Character(current) || !FirstPlateStock())
+                    throw new InvalidDataException("Furnace recipe panel or goal changed before crafting.");
+                furnaceCraftRequested = true;
+            }
             ClickAt(cell, "Craft " + crafting, false);
             Log("craft", new { item = crafting, at = new[] { cell.X, cell.Y } });
             MapKey("e", 100, "Close the inventory while " + crafting + " is crafted");

@@ -4641,15 +4641,15 @@ namespace DesktopNeon
             Topics.Save = KeepHerTopics;
             Topics.Theirs = delegate { return preferences.TheirTopics ?? (preferences.TheirTopics = new List<string>()); };
             Topics.SaveTheirs = delegate { SavePreferences(); };
-            Brain.TopicNote = delegate(string said)
+            Brain.TopicNote = delegate(string original, string said, bool suggest)
             {
-                Topics.Heard(said, SimTime.Now.Date);
+                if (said.Length > 0) Topics.Heard(said, SimTime.Now.Date);
                 string now = Personalities.Under ?? Personalities.Chosen;
-                OwnSet.Heard(said, now);
+                if (said.Length > 0) OwnSet.Heard(said, now);
                 if (Fields.TimeTogether()) Loved("Quality time", now);
-                string scene = Scenes.Note(said);
+                string scene = Scenes.Note(original);
                 Scenes.Heard();
-                return Topics.Note(said, now, Personalities.Attitude) + (now == Personalities.Dynamic ? "" : LoveLanguages.Note(now)) + OwnSet.Note(now) + scene;
+                return (said.Length == 0 ? "" : Topics.Note(said, now, Personalities.Attitude, suggest)) + (now == Personalities.Dynamic ? "" : LoveLanguages.Note(now)) + OwnSet.Note(now) + scene;
             };
             glancedKept = Path.Combine(data, "glances.txt");
             // Beside her files, since it is about her files: what a mod can take over, written by her.
@@ -4872,7 +4872,13 @@ namespace DesktopNeon
             Hands.GameOpen = delegate { return Computer.GameOpen(); };
             // Unsee first: Forget is what writes the cleared chat out, and what she saw goes in the same file.
             Hands.NewChat = delegate { Brain.Unsee(); brain.Forget(); };
-            brain.ForgetBanterLines = ClearBanterLines;
+            brain.ForgetBanterLines = delegate {
+#if !CROSS
+                ForgetMusicSearch();
+#endif
+                ResetMusicCommands();
+                ClearBanterLines();
+            };
             Hands.TwitchLive = delegate(bool on) { return TwitchLiveSwitch(on); };
             Hands.RunAgain = delegate { return AgainTool(); };
             // A word that is no app is looked for in their default browser's bookmarks, read here and shown only in her bubble.
@@ -5723,6 +5729,9 @@ namespace DesktopNeon
             System.Collections.Generic.List<PluginInfo> pluginsNow = ModList.InstalledPlugins();
             Plugins.Use(pluginsNow);
             FollowConversationsPlugin(pluginsNow);
+#if !CROSS
+            if (!testing) ModList.BindLauncher = BindGameLauncher;
+#endif
             ModList.HostFor = delegate(string modId) { return new ModHost(this, modId); };
             ModList.AppAbsent = AppAbsent;
             ModList.Starting = delegate(INeonHost host, INeonMod made) { ModHost own = host as ModHost; if (own != null) { own.Draws = made is INeonScreensaver; own.Introduces = made is INeonIntro; } };
@@ -5952,6 +5961,9 @@ namespace DesktopNeon
                 if (!testing && background) Timed("RestArt", delegate { RestArt(signalNow, Environment.TickCount); });
                 if (!testing) Timed("CheckPopIn", delegate { CheckPopIn(signalNow, signalIdle); });
                 if (!testing) Timed("CheckChatter", delegate { CheckChatter(signalNow, signalIdle); });
+#if !CROSS
+                if (!testing) Timed("GameCompanion", delegate { CheckGameCompanion(signalNow); });
+#endif
                 if (!testing) Timed("CheckBanter", delegate { CheckBanter(signalNow, signalIdle); });
                 if (!testing) Timed("CheckScene", delegate { CheckScene(); });
                 if (!testing) Timed("lookout.Deliver", delegate { lookout.Deliver(); });
@@ -5969,6 +5981,9 @@ namespace DesktopNeon
                 if (backdrop != null) { try { Native.SetWindowPos(backdrop.Handle, Handle, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); } catch (Exception caughtOne) { DesktopNeon.Brain.Caught(caughtOne); } }
                 if (!testing && background) Timed("CheckHoliday", delegate { CheckHoliday(SimTime.Now, signalIdle); });
                 if (!testing && background) Timed("CheckNews", delegate { CheckNews(signalIdle); });
+#if !CROSS
+                if (!testing && background) CheckMusicOffer(signalIdle);
+#endif
                 if (!testing && everyFive) { CheckEmail(signalNow); jobReplay.Expire(); }
                 if (!testing && background)
                 {
@@ -10403,7 +10418,7 @@ namespace DesktopNeon
                 dialog.Title = "Save DesktopNeon's log";
                 dialog.Filter = "Text (*.txt)|*.txt";
                 dialog.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-                dialog.FileName = "capri-log-" + SimTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".txt";
+                dialog.FileName = "neon-log-" + SimTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".txt";
                 return dialog.ShowDialog() == DialogResult.OK ? dialog.FileName : null;
             }
         };
@@ -11341,7 +11356,7 @@ namespace DesktopNeon
         private void Unvoiced(string line, string why, int? turn = null, int? audio = null)
         {
             UnvoicedWhy = why;
-            if (!string.IsNullOrEmpty(line) && AudioWords.IsMatch(line))
+            if (!string.IsNullOrEmpty(line) && (AudioWords.IsMatch(line) || Commentary.VolumeComplaint.IsMatch(line)))
             {
                 AudioLine(line, "unvoiced", turn ?? answerTurn, audio ?? audioTurn);
                 return;
@@ -12109,7 +12124,7 @@ namespace DesktopNeon
             if (lockdownFree != "free | -1-1-1-1-1") throw new Exception("Lockdown asked about something that never asks: " + lockdownFree);
             if (!noBrain.StartsWith("Turn the volume up? Say yes and I will. -> Turned the volume up", StringComparison.Ordinal) || noBrain.IndexOf("key AF", StringComparison.Ordinal) < 0) throw new Exception("Asking first before she has a brain went wrong: " + noBrain);
             if (!textChat.StartsWith("Turn the volume up? Say yes and I will. /  / Turned the volume up.", StringComparison.Ordinal) || textChat.IndexOf("key AF", StringComparison.Ordinal) < 0) throw new Exception("Text chat didn't ask first or run on a yes: " + textChat);
-            if (cursorKey == "null" || quickKey != "null") throw new Exception("Use your mouse and keyboard for jobs off still put a quick tool on the mouse: " + cursorKey + " / " + quickKey);
+            if (cursorKey != "null" || quickKey != "null") throw new Exception("Use your mouse and keyboard for jobs off still put a quick tool on the mouse: " + cursorKey + " / " + quickKey);
             if (!voiceHeld.StartsWith(Security.Hold + "\"Use your mouse and keyboard to message Sam hi on Discord? Say yes and I will.\"", StringComparison.Ordinal) || !voiceHeld.EndsWith("[]", StringComparison.Ordinal) || !voiceRan.StartsWith("True / Capri's hands did what they just said yes to (use_computer): Did it.", StringComparison.Ordinal) || voiceRan.IndexOf("job message Sam hi on Discord", StringComparison.Ordinal) < 0)
                 throw new Exception("Voice chat didn't ask first or run on a spoken yes: " + voiceHeld + " / " + voiceRan);
             checks.Add("PASS SECURITY gates on her tools: with each of the first six toggles off she holds the call and asks (\"Open spotify? Say yes and I will.\", \"Lock your PC?\", \"Use your mouse and keyboard to message Sam hi on Discord?\"), nothing runs until a yes, a yes runs it once, a no leaves it alone and a new message drops it; two held calls are one question and one yes; looking, notes, her nap, moves, animations, what's playing and cancelling a shutdown never ask; it works in text chat (her question word for word, with no second brain call), before she has a brain and in voice chat; and with Use your mouse and keyboard off her quick tools stay off the mouse");
@@ -12671,15 +12686,17 @@ namespace DesktopNeon
 
         // The phone whose message called a tool rides with it on this thread, so a job the tool starts answers that message
         // in the phone's JOBS.
-        private string DoTool(string tool, ToolArguments args, int ticket, bool beside = false)
+        private string DoTool(string tool, ToolArguments args, int ticket, bool beside = false, bool musicCommand = false)
         {
             RemoteAsker was = remoteJobPhone;
             remoteJobPhone = RemoteAskerFor(ticket, false);
             try
             {
                 Brain.ToolSaid(args);
-                string result = RunTool(tool, args, ticket, beside);
-                Tried(args, result);
+                string result = RunTool(tool, args, ticket, beside, musicCommand);
+                if (Security.Resuming && args != null && args.SelectionAction != null && string.IsNullOrEmpty(result))
+                    result = "Couldn't confirm the current selection. Please ask again.";
+                if (!musicCommand || CurrentMusic(ticket)) Tried(args, result);
                 return result;
             }
             finally { remoteJobPhone = was; }
@@ -12689,6 +12706,8 @@ namespace DesktopNeon
         // repeat of those would be destructive or circular.
         private string againTool;
         private ToolArguments againArgs;
+        private bool againMusic;
+        private long repeatVersion;
 
         private static bool WorthRepeating(string tool)
         {
@@ -12700,15 +12719,83 @@ namespace DesktopNeon
         // Runs it again, and says so plainly rather than letting her decide whether it needs doing.
         private string AgainTool()
         {
-            if (againTool == null) return "There's nothing to do again yet.";
-            return OtherWayAgain() ?? Hands.Shown(Security.Said(DoTool(againTool, againArgs)));
+            string tool;
+            ToolArguments args;
+            bool failed;
+            lock (musicFocus)
+            {
+                if (againTool == null) return "There's nothing to do again yet.";
+                tool = againTool;
+                args = againArgs;
+                failed = againFailed;
+                if (tool == "open_website" && args != null && args.PrivateSearchAllowed != null)
+                {
+                    // Claim this search once. Two callers cannot reuse its live guards.
+                    againTool = null;
+                    againArgs = null;
+                    againMusic = againFailed = false;
+                }
+            }
+            return OtherWayAgain(tool, args, failed) ?? Hands.Shown(Security.Said(DoTool(tool, args)));
         }
 
-        private string RunTool(string tool, ToolArguments args, int ticket, bool beside)
+        private string RunTool(string tool, ToolArguments args, int ticket, bool beside, bool musicCommand)
         {
             if (RunSeal.On) return RunSeal.Record("tool " + tool + (args == null ? "" : " " + (args.Task ?? args.Name ?? args.Site ?? args.Search ?? args.Song ?? args.Text ?? args.Compose ?? "")));
-            // Remembered before it runs, so a command that half worked can still be retried with "again".
-            if (WorthRepeating(tool)) { againTool = tool; againArgs = args; Hands.CommandAt = SimTime.UtcNow; }
+            // A private search might edit a page. Keep it out of "again" until it succeeds.
+            bool privateSearch = tool == "open_website" && args != null && args.PrivateSearchAllowed != null;
+            bool windowChoice = false;
+#if !CROSS
+            windowChoice = tool == "app_window" && args != null &&
+                (args.SwitchOffer != null || args.SwitchReply != null);
+            if (args != null && args.SwitchReply != null && (!musicCommand || !CurrentMusic(ticket)))
+                return "That window choice has ended.";
+#endif
+            long repeat = 0;
+            if (args != null && args.SelectionAction != null)
+            {
+                // Selection has its own short-lived continuation. Don't let a
+                // later "again" fall back to a different, older command.
+                lock (musicFocus)
+                {
+                    if (!musicCommand)
+                    {
+                        if (ticket != asking || ticket == escAsk || args.Ticket == escAsk || args.FromFriend ||
+                            CallModeOn || remoteJobPhone != null || !musicFocus.ApproveSelection(ticket, args, SimTime.UtcNow))
+                            return "Couldn't confirm the current selection. Please ask again.";
+                        musicCommand = true;
+                    }
+                    if (!CurrentMusic(ticket)) return "Couldn't confirm the current selection. Please ask again.";
+                    args.MusicEpoch = musicEpoch;
+                    ++repeatVersion;
+                    againTool = null;
+                    againArgs = null;
+                    againMusic = againFailed = false;
+                }
+            }
+#if !CROSS
+            else if (args != null && args.Study != null)
+            {
+                if (tool != "look_at_screen" || !musicCommand || !CurrentMusic(ticket) || args.FromFriend ||
+                    CallModeOn || remoteJobPhone != null) return "That example has ended.";
+            }
+#endif
+            else if (WorthRepeating(tool))
+            {
+                lock (musicFocus)
+                {
+                    if (musicCommand && !CurrentMusic(ticket)) return "";
+                    if (args != null && args.MusicEpoch.HasValue && args.MusicEpoch.Value != musicEpoch) return "";
+                    if (args != null && (musicCommand || tool == "play_music")) args.MusicEpoch = musicEpoch;
+                    repeat = ++repeatVersion;
+                    bool deferRepeat = privateSearch || windowChoice;
+                    againTool = deferRepeat ? null : tool;
+                    againArgs = deferRepeat ? null : args;
+                    againMusic = !deferRepeat && args != null && args.MusicEpoch.HasValue;
+                    if (deferRepeat) againFailed = false;
+                    Hands.CommandAt = SimTime.UtcNow;
+                }
+            }
             // A code mod's ToolUsing can stop it before anything runs, and says why.
             string vetoed = ModsVeto(tool, args);
             if (vetoed != null) return vetoed;
@@ -12733,7 +12820,7 @@ namespace DesktopNeon
             if (tool == "use_computer" && args != null) args.Task = Hands.Unpleased(args.Task);
             if (tool == "use_computer" && args != null && CallSession.Blank(args.Task) && !CallSession.Joining(args.Task)) return "Use call_errand for the call's choice.";
             ToolArguments musicArgs;
-            if (tool == "use_computer" && args != null && !CallSession.Joining(args.Task) && Hands.MusicJob(args.Task, out musicArgs))
+            if (tool == "use_computer" && args != null && args.SelectionAction == null && !CallSession.Joining(args.Task) && Hands.MusicJob(args.Task, out musicArgs))
             {
                 tool = "play_music";
                 if (args.FromFriend) { musicArgs.Asked = args.Asked; musicArgs.FromFriend = true; musicArgs.Current = args.Current; }
@@ -12741,7 +12828,13 @@ namespace DesktopNeon
             }
             // SECURITY: a toggle they switched off holds the call and she asks first; their yes runs it (ResumeJob).
             string asked = Security.Gate(tool, args);
-            if (asked != null) return asked;
+            if (asked != null)
+            {
+                if (musicCommand) Brain.Log("command", -1, "Local request held by permission check.");
+                return asked;
+            }
+            if (args != null && args.PrivateSearchAllowed != null && !args.PrivateSearchAllowed()) return "That private search has ended.";
+            if (args != null && args.ResumeAllowed != null && !args.ResumeAllowed()) return "That search offer has ended.";
             bool joining = tool == "use_computer" && args != null && CallSession.Joining(args.Task);
             if (joining)
             {
@@ -12749,21 +12842,80 @@ namespace DesktopNeon
                 args.Task += CallSession.JoinTask;
             }
             // With Use your mouse and keyboard for jobs off, her quick tools stay quick instead of taking the mouse.
-            string task = beside || preferences.QuickHands || args == null || args.Current != null || brain.Model == null || !Security.On(Security.Mouse) ? null : CursorJob(tool, args);
+            if (args != null) { args.MusicProvider = null; args.MusicSearch = args.SearchDestination = args.SearchBrowser = null; }
+            string task = beside || preferences.QuickHands || args == null || args.SiteRetry || args.Current != null || brain.Model == null || !Security.On(Security.Mouse) ? null : CursorJob(tool, args);
+#if MUSIC_TRIAL
+            if (musicTest != null && musicTest.Cursor) task = "Synthetic search";
+#endif
             bool mouse = task != null || tool == "use_computer";
             object remoteTool = RemoteToolStart(tool, args, ticket);
+#if !CROSS
+            if ((tool == "open_website" || tool == "play_music") && args != null)
+            {
+                args.OpenedPage = null;
+                args.SearchProfile = !args.FromFriend && MusicPrivate() ? SkillsPaths.Data : null;
+                args.CheckSearchPrivacy = args.CheckSearchTab = null;
+                args.ChangeSearchHere = false;
+                if (!testing && tool == "open_website" && args.SearchProfile != null && !args.FromAgent &&
+                    args.Current == null && !Security.Resuming && Security.On(Security.Mouse) && Security.On(Security.Open))
+                {
+                    var guard = SearchTurnGuard(ticket, SimTime.UtcNow);
+                    args.ChangeSearchHere = !preferences.QuickHands && musicCommand &&
+                        !args.NewSearchTab && args.PrivateSearchAllowed != null && !string.IsNullOrWhiteSpace(args.Search);
+                    bool editing = args.ChangeSearchHere;
+                    mouse |= editing;
+                    // Takeover stops input. Only a still-private turn may explain the stage.
+                    args.CheckSearchPrivacy = guard;
+                    args.CheckSearchTab = () => (!editing || !preferences.QuickHands) &&
+                        ticket == asking && guard() && Security.On(Security.Mouse) &&
+                        Security.On(Security.Open) && !LearnFromMe.Running && !Computer.Interrupted;
+                }
+            }
+            MusicContinuation musicOwner = null;
+            Guid musicAttempt = Guid.Empty;
+#endif
             string done;
             bool lost = false, held = false;
             try
             {
                 if (mouse) Monitor.Enter(mouseGate, ref held);
-                // Esc stopped this ask's job while this one waited its turn.
-                if (ticket == escAsk) done = "";
+#if MUSIC_TRIAL
+                if (musicTest != null && musicTest.AfterWait != null) musicTest.AfterWait();
+#endif
+                // The requester can cancel while this job waits for the mouse.
+#if !CROSS
+                if ((!musicCommand || CurrentMusic(ticket)) && (args == null || args.SelectionCurrent) &&
+                    (args == null || args.PrivateSearchAllowed == null || args.PrivateSearchAllowed()) &&
+                    (args == null || !args.MusicEpoch.HasValue || args.MusicEpoch.Value == musicEpoch))
+                    musicAttempt = SaveMusicAttempt(ticket, tool, args, out musicOwner);
+#endif
+                if (ticket == escAsk || musicCommand && !CurrentMusic(ticket) ||
+                    args != null && args.MusicEpoch.HasValue && args.MusicEpoch.Value != musicEpoch ||
+                    args != null && args.PrivateSearchAllowed != null && !args.PrivateSearchAllowed() ||
+                    args != null && args.ResumeAllowed != null && !args.ResumeAllowed()) done = "";
                 else if (CallModeOn && !CallHands(ticket) || callVersion >= 0 && (ticket != asking || !callSession.Current(callVersion)) || args != null && args.FromFriend && !args.Current()) done = "That call request has ended.";
+#if !CROSS
+                else if (args != null && !args.SelectionCurrent) done = "The private session changed. Please ask again.";
+#endif
                 else if (tool == "find_file") done = Hands.Finder.Do(args ?? new ToolArguments(), delegate { return ticket != asking || ticket == escAsk || quitting; });
+#if MUSIC_TRIAL
+                else if (musicTest != null) done = musicTest.Dispatch(tool, args);
+#endif
+#if !CROSS
+                else if (tool == "look_at_screen" && args != null && args.Study != null) done = ObserveExample(args.Study, ticket);
+                else if (tool == "use_computer" && args != null && args.SelectionAction != null) done = SelectHere(args, ticket);
+#else
+                else if (tool == "use_computer" && args != null && args.SelectionAction != null) done = "Visible selection isn't available here.";
+#endif
+                else if (tool == "look_at_screen" && args != null && args.DirectLook) done = LookAt(args.Focus, args.Screen, true);
+                else if (task == null && tool == "play_music" && musicCommand)
+                    done = Hands.Do(tool, args, delegate { return !quitting && CurrentMusic(ticket) &&
+                        (args.PrivateSearchAllowed == null || args.PrivateSearchAllowed()) &&
+                        (!args.MusicEpoch.HasValue || args.MusicEpoch.Value == musicEpoch); });
                 else if (task == null) done = Hands.Do(tool, args);
                 else
                 {
+                    cursorOutcome = null;
                     try { done = Hands.Work(task, null); }
                     catch (WebException error) { done = Hands.Problem(error); lost = error.Status != WebExceptionStatus.RequestCanceled; }
                     catch (Exception error) { done = Hands.Problem(error); lost = true; }
@@ -12771,14 +12923,104 @@ namespace DesktopNeon
             }
             finally { if (held) Monitor.Exit(mouseGate); if (args != null && args.Finished != null) args.Finished(); }
             if (Computer.Stopped(done)) escAsk = ticket;
+#if !CROSS
+            // A held or interrupted page is not an invitation to send the
+            // previous words through the generic repeat tool or a restart.
+            if (tool == "open_website" && args != null && (args.SearchUncertain || args.AskNewTab))
+            {
+                if (musicAttempt != Guid.Empty) musicOwner.Finish(musicAttempt);
+            }
+            else if (tool == "open_website" && musicAttempt != Guid.Empty &&
+                (ticket == escAsk || musicCommand && !CurrentMusic(ticket) && string.IsNullOrEmpty(done)))
+                musicOwner.Finish(musicAttempt);
+#endif
             // A slider she couldn't reach still gets the volume keys, unless they stopped her.
             bool missed = task != null && (lost || (done != null && (done.Contains(Computer.Bigger) || (tool == "media" && Hands.Failed(done) && !done.StartsWith("You ", StringComparison.Ordinal)))));
-            if (missed) done = Hands.Do(tool, args);
+            // A failed YouTube cursor search still has a direct site URL. Never retry a stopped
+            // job, a refusal, or a stale turn, and never interpret a search as playback.
+            bool siteJob = task != null && tool == "open_website" && (musicCommand || musicFocus.Routed(ticket));
+            if (siteJob) missed = ticket == asking && ticket != escAsk && !Computer.Stopped(done) && cursorOutcome != "stopped" && cursorOutcome != "waiting" &&
+                (lost || done != null && (done.Contains(Computer.Bigger) || done.StartsWith("Couldn't find ", StringComparison.Ordinal)));
+            if (musicCommand && !CurrentMusic(ticket) || args != null && args.MusicEpoch.HasValue && args.MusicEpoch.Value != musicEpoch)
+            {
+                missed = false;
+                done = "";
+            }
+            if (missed)
+            {
+                if (args != null) args.MusicProvider = null;
+#if MUSIC_TRIAL
+                if (musicTest != null) done = musicTest.Dispatch(tool, args);
+                else
+#endif
+                done = Hands.Do(tool, args);
+            }
+            bool opened = false;
+            if (args != null && !args.FromFriend && !CallModeOn && ticket == asking && ticket != escAsk && remoteJobPhone == null)
+            {
+                bool completed = task == null || missed || cursorOutcome == "done";
+                // Result discards the address after taking the selection fingerprint.
+                opened = privateSearch && completed && args.OpenedPage != null;
+#if !CROSS
+                if (tool == "open_website")
+                    args.SearchAttempt = completed && musicOwner != null && MusicPrivate() && musicOwner == CurrentSearch()
+                        ? musicAttempt : Guid.Empty;
+#endif
+                if (completed || cursorOutcome == "failed") musicFocus.Result(ticket, tool, args, completed ? args.MusicProvider : null, SimTime.UtcNow, done);
+#if !CROSS
+                if (completed && tool == "play_music" && musicOwner != null && MusicPrivate() && musicOwner == CurrentSearch())
+                {
+                    if (Hands.PlayedNow(done, "Spotify") || Hands.PlayedNow(done, "YouTube"))
+                        musicOwner.Finish(musicAttempt);
+                    else if (!string.IsNullOrWhiteSpace(args.MusicSearch))
+                    {
+                        Guid fallback = musicOwner.Begin(args.MusicProvider, args.Browser, args.MusicSearch, SimTime.UtcNow, musicAttempt);
+                        if (musicCommand) AttachMusicSearch(musicOwner, ticket, args.SearchProfile, fallback);
+                    }
+                }
+#endif
+            }
             if (tool == "open_app" && done != null && done.StartsWith("No app called ", StringComparison.Ordinal)) done = AppOrSite(args, done);
             // A look is already in her transcript; anything else she did goes in as a job. A check of what's open, what's installed
             // or how her settings are isn't something she did, and window titles stay out of her memories.
-            if (tool != "look_at_screen" && !Hands.Checking(tool, args) && !string.IsNullOrEmpty(done)) Brain.Transcribe(null, "Job: " + done);
+            if (tool != "do_again" && tool != "look_at_screen" && !Hands.Checking(tool, args) && !string.IsNullOrEmpty(done)) Brain.Transcribe(null, "Job: " + done);
             RemoteToolEnd(remoteTool, done);
+#if !CROSS
+            // The ordinary direct switch remains repeatable. A question
+            // and its one-use answer must never become "again".
+            if (windowChoice && args.SwitchOffer != null && args.Switched == null && done != null &&
+                done.StartsWith("Switched to ", StringComparison.Ordinal))
+            {
+                lock (musicFocus)
+                {
+                    if (repeat == repeatVersion && ticket == asking && ticket != escAsk)
+                    {
+                        againTool = tool;
+                        againArgs = args.Copy();
+                        againArgs.SwitchOffer = null;
+                    }
+                }
+            }
+#endif
+            if (opened && !string.IsNullOrEmpty(done) && !Hands.Failed(done) &&
+#if !CROSS
+                !args.SearchUncertain && !args.AskNewTab && args.SearchExample == null &&
+#endif
+                args.PrivateSearchAllowed())
+            {
+                lock (musicFocus)
+                {
+                    if (repeat == repeatVersion && ticket == asking && ticket != escAsk &&
+                        (!musicCommand || CurrentMusic(ticket)))
+                    {
+                        againTool = tool;
+                        againArgs = args.Copy();
+                        againArgs.OpenedPage = null;
+                        againMusic = args.MusicEpoch.HasValue;
+                        againFailed = false;
+                    }
+                }
+            }
             return done;
         }
 
@@ -13007,12 +13249,9 @@ namespace DesktopNeon
                     if (apple != null) return Hands.AppleMusicJob(song, args.Kind, apple.Name, args.SongOnly);
                     app = null;
                 }
-                bool spotify = app == "spotify" || (app != "youtube" && Hands.Installed("spotify"));
-                if (!spotify) return "Play " + Voice.Quote(song) + " on YouTube: open YouTube, click its search bar, type " + Voice.Quote(song) + " and press Enter, scroll down through the results and look at a few, then click the video that fits best.";
-                return null;
             }
-            if (tool == "open_website" && !string.IsNullOrWhiteSpace(args.Search) && Regex.IsMatch((args.Site ?? "").Trim(), @"^(https?://)?(www\.|m\.)?youtube(\.com)?/?$", RegexOptions.IgnoreCase))
-                return "Search YouTube for " + Voice.Quote(args.Search.Trim()) + (string.IsNullOrEmpty(args.Browser) ? "" : " in " + args.Browser + " using open_website with browser " + Voice.Quote(args.Browser)) + ": open YouTube, click its search bar, type it and press Enter, then scroll down through the results.";
+            // A search or a web player already has a direct route. Never give
+            // a browser request the authority to type into the next foreground app.
             // Volume is the PC's volume. Spotify's own slider only when they said Spotify.
             if (tool == "media" && (args.Action == "volume_up" || args.Action == "volume_down") && args.App == "spotify" && SpotifyOpen())
             {
@@ -14297,7 +14536,15 @@ namespace DesktopNeon
             if (missing.Length > 0) File.WriteAllText(to, current + (current.Length == 0 || current.EndsWith("\n", StringComparison.Ordinal) ? "" : "\n") + missing);
         }
 
-        internal const string VaultNote = "Capri Memories.md";
+        internal const string VaultNote = "Neon Memories.md";
+
+        // A saved path still wins. When picking a vault again, avoid splitting an older note in two.
+        internal static string SuggestedVaultNote(string folder)
+        {
+            string note = Path.Combine(folder, VaultNote);
+            string older = Path.Combine(folder, "Capri Memories.md");
+            return !File.Exists(note) && File.Exists(older) ? older : note;
+        }
 
         // The vaults this Windows user has opened in Obsidian, by folder name, from Obsidian's own list. Empty without Obsidian.
         internal static System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, string>> ObsidianVaults()
@@ -18226,7 +18473,8 @@ namespace DesktopNeon
         }
 
         // A named monitor wins over automatic selection.
-        private string LookAt(string focus, string which)
+        private string LookAt(string focus, string which) { return LookAt(focus, which, false); }
+        private string LookAt(string focus, string which, bool direct)
         {
             string blind = Unseeing();
             if (blind != null) return blind;
@@ -18252,7 +18500,7 @@ namespace DesktopNeon
             })) return "I can't look at that window. Check Never watch and your privacy settings.";
             // Never mix a different app's accessibility tree into the picture.
             string reached = null;
-            bool treeing = automatic && target != null && target.Window == Native.GetForegroundWindow();
+            bool treeing = !direct && automatic && target != null && target.Window == Native.GetForegroundWindow();
             Thread reading = new Thread(delegate() { reached = TreeEyes.Front(TreeEyes.Wait, target.Window); });
             reading.IsBackground = true;
             if (treeing) reading.Start();
@@ -18287,6 +18535,7 @@ namespace DesktopNeon
             }
             if (seen.Length == 0) return "I looked, but couldn't make out your screen clearly enough to describe it.";
             brain.Saw(seen, null, true);
+            if (direct) return seen;
             return TreeEyes.Seen("You looked at " + (named ?? "their screen") + ". You see: " + seen, read);
         }
 
@@ -19757,6 +20006,7 @@ namespace DesktopNeon
         private void SwitchSides(bool full)
         {
             if (string.IsNullOrEmpty(sidesData) || sideFull == full) return;
+            ResetMusicCommands(true);
             // Asked of the side being left, before she leaves it.
             bool wipe = !full && SysLines.Cleanup;
             sideFull = full;
@@ -20079,7 +20329,12 @@ namespace DesktopNeon
                 item.PerformClick();
                 if (asked.Count != 2 || memoryClears != before + 1) throw new Exception("Clear memory's own button didn't clear: cleared " + (memoryClears - before));
             }
-            finally { ConfirmClearMemory = askWas; }
+            finally
+            {
+                ConfirmClearMemory = askWas;
+                // Dismiss this check's "Memory cleared" notice before any idle conversation checks.
+                if (memoryClears > before) CloseTalk();
+            }
             using (Question window = new Question("Forget this conversation, her transcripts and her memories of you. me.md stays.", "Clear memory", 1.5f, "Clear memory", "Cancel"))
             {
                 System.Collections.Generic.List<string> keys = new System.Collections.Generic.List<string>();
@@ -20156,6 +20411,7 @@ namespace DesktopNeon
         {
             preferences.SenpaiOn = on;
             Brain.SenpaiOn = on;
+            ResetBanterIdeas();
             SavePreferences();
             SwitchSides(on);
             TellSide();
@@ -21297,9 +21553,11 @@ namespace DesktopNeon
         {
             bool live = preferences.OnAir || InFrame;
             // Stream safe is part of Streaming mode: one button, both on or both off.
+            if (live && !StreamSafe.On) SkillsExamples.EndPrivateReview();
             StreamSafe.On = live;
             if (Brain.OnAir == live) return;
             Brain.OnAir = live;
+            ResetBanterIdeas();
             StreamLabel();
             TellSide();
         }
@@ -22620,9 +22878,312 @@ namespace DesktopNeon
         // Her stream's job loop is running, so a stop from her stream tool ends it like their Esc.
         private volatile bool streamLoop;
 
+        [ThreadStatic] private static string cursorOutcome;
+
+#if !CROSS
+        // Explicit teaching uses two private accessibility observations, never
+        // a mouse job or a background watcher. Keep the exact window pinned.
+        private string ObserveExample(SiteLessons.ExampleRead request, int ticket)
+        {
+            const string stopped = "I couldn't verify the same private window. Nothing was saved.";
+            Func<bool> allowed = () => ticket == asking && ticket != escAsk && CurrentMusic(ticket) &&
+                request.Current(SimTime.UtcNow) && MusicPrivate() && !PlayingGame && !Computer.InGame;
+            if (!allowed()) return stopped;
+            Sight front = Computer.Glimpse();
+            if (front == null || front.Window == IntPtr.Zero || front.Window != Hands.Foreground() ||
+                string.IsNullOrEmpty(front.Program) || WatchBlocked(front) || Computer.GameWindow(front)) return stopped;
+            Point pointer = Computer.CursorAt();
+            Rectangle area = Rectangle.Empty;
+            if (!FromWindow(delegate
+            {
+                area = RequestedLookArea();
+                return WatchAllowed(area, front) && area.IntersectsWith(front.Bounds) &&
+                    (request.Finish || request.CheckOnly || area.Contains(pointer));
+            })) return stopped;
+            bool web = Websites.Browser(front.Program);
+            Websites.View browserView = web ? Websites.View.Read(front.Window) : null;
+            if (web && (browserView == null || !request.SameTab(browserView.Tab))) return stopped;
+            if (request.Origin != null && !request.Origin.Matches(front, browserView)) return stopped;
+            if (web) request.Tab = browserView.Tab;
+            string address = web ? browserView.Address : "";
+            string destination = front.Program.ToLowerInvariant();
+            if (web)
+            {
+                Uri page;
+                if (!Uri.TryCreate(address, UriKind.Absolute, out page) || page.UserInfo.Length != 0 ||
+                    page.Scheme != "https" && page.Scheme != "http") return stopped;
+                destination = page.IdnHost.ToLowerInvariant();
+            }
+            if (request.Expected != null && request.Expected != destination ||
+                request.Correction != null && request.Correction.Window != front.Window ||
+                request.Finish && (request.Before == null || !request.Before.CanReadResult(area) || !request.Before.Matches(front, address))) return stopped;
+            Func<bool> same = delegate
+            {
+                if (!allowed() || Hands.Foreground() != front.Window || !request.Finish && !request.CheckOnly &&
+                    (Computer.CursorAt() != pointer || Computer.WindowAt(pointer) != front.Window)) return false;
+                if (request.Finish && !request.Before.CanReadResult(area) || web && !browserView.SamePage(Websites.View.Read(front.Window))) return false;
+                Sight current = Computer.Glimpse();
+                return current != null && current.Window == front.Window && current.Bounds == front.Bounds &&
+                    current.Program == front.Program && current.Title == front.Title && !WatchBlocked(current) &&
+                    FromWindow(delegate { return area == RequestedLookArea() && WatchAllowed(area, current); }) &&
+                    allowed() && Hands.Foreground() == front.Window;
+            };
+            if (!same()) return stopped;
+            var preview = request.PreviewCard(destination, SimTime.UtcNow);
+            if (request.CheckOnly && preview == null)
+                return request.CheckingExample ? stopped : "I couldn't identify one saved card here. Check the app or site and use the saved name.";
+            Sight view = Computer.ReadExample(front);
+            if (!same()) return stopped;
+            if (request.CheckOnly)
+            {
+                Sight reread = Computer.ReadExample(front);
+                if (!same()) return stopped;
+                var unchanged = request.PreviewCard(destination, SimTime.UtcNow);
+                if (unchanged == null || unchanged.Enabled != preview.Enabled || unchanged.Graph() != preview.Graph()) return stopped;
+                Target target = SiteLessons.FirstControl(preview, reread);
+                if (target == null || !area.Contains(target.Box) || Computer.WindowAt(target.Middle) != front.Window ||
+                    !SiteLessons.ReadyIn(preview, view, reread, area) ||
+                    (request.CheckingExample || Job.ControlProof.Before(preview.Evidence) != null) &&
+                    !Computer.ControlAt(front.Window, target.Id, target.Middle) || !same())
+                    return "I couldn't verify a unique starting control and a new result to look for. No input sent.";
+                if (request.CheckingExample)
+                    return "One control matched your starting cue on both checks. " + SiteLessons.ExpectedChange(preview) +
+                        " I didn't use it.";
+                string state = !preview.Enabled ? "The card stays paused." : SiteLessons.NeedsReview(preview, request.Profile)
+                    ? "You flagged the result for review." : "The card is enabled.";
+                return "I found the first control on both checks. " + state + " No input sent.";
+            }
+            if (!request.Finish)
+            {
+                var sample = SiteLessons.Sample.Pointed(view, address, pointer);
+                if (sample == null || !sample.VisibleIn(area))
+                {
+                    request.ExplainOn = destination;
+                    return "I couldn't isolate one named button. Can you describe the labels, like 'It changes from Start to Ready'?";
+                }
+                if (!same()) return stopped;
+                request.Before = sample;
+                Brain.Log("command", -1, "Teaching example started. One control, no input.");
+                return "Use that control yourself, then say 'check what changed' within a minute. I'll only read it again when you ask.";
+            }
+            // Check ownership before the second read, then recheck the window
+            // and permission after each potentially blocking UI Automation call.
+            bool interrupted = false;
+            SiteLessons.Step step = request.Before.Compare(view, delegate
+            {
+                if (!same()) { interrupted = true; return null; }
+                Sight fresh = Computer.ReadExample(front);
+                if (!same()) { interrupted = true; return null; }
+                return fresh;
+            }, address, area, Computer.ControlAt);
+            if (interrupted || !same()) return stopped;
+            if (step == null)
+            {
+                Brain.Log("command", -1, "Teaching example inconclusive.");
+                request.ExplainOn = destination;
+                request.Before = null;
+                return "I couldn't verify the change. Can you describe the labels, like 'It changes from Start to Ready'?";
+            }
+            lock (musicFocus)
+            {
+                if (!allowed() || !SiteLessons.Propose(request, destination, step, SimTime.UtcNow)) return stopped;
+            }
+            Brain.Log("command", -1, "Teaching example proposed for review.");
+            if (request.Correction == null)
+                return "I drafted the change in Apps and sites. To check it first, return to the start and say 'check that example here'. I'll only look.";
+            if (Job.ControlProof.Before(step.Evidence) != null)
+                return "I saw that control change state on both checks. I drafted a paused example in Apps and sites.";
+            return "That button had a new label on both checks. I drafted the change in Apps and sites for review. It's paused.";
+        }
+
+        // Resolve the destination only after permission and the mouse queue. A
+        // lesson can narrow a local request, never initiate a job or switch apps.
+        private string SelectHere(ToolArguments args, int ticket)
+        {
+            return RunSelection(args, () => ticket == asking && ticket != escAsk && !quitting && MusicPrivate() &&
+                (!args.MusicEpoch.HasValue || args.MusicEpoch.Value == musicEpoch), WorkOnce);
+        }
+
+        // The host owns the turn and the worker. Keep the page, card and
+        // checkpoint checks together across the initial and resumed request.
+        private static string RunSelection(ToolArguments args, Func<bool> current, Func<Job, string> work)
+        {
+            if (!current() || !args.SelectionCurrent) return "The private session changed. Please ask again.";
+            var session = args.SelectionSession;
+            IntPtr selectedWindow = Hands.Foreground();
+            string process = Computer.FrontProgram();
+            string browser = Hands.BrowserProgram(args.Browser);
+            if (string.IsNullOrEmpty(process) || browser.Length > 0 && !string.Equals(process, browser, StringComparison.OrdinalIgnoreCase))
+                return "I can't see the requested window in front. Can you bring it forward?";
+            bool web = Websites.Browser(process);
+            Uri page;
+            Websites.View browserView = web ? Websites.View.Read(selectedWindow) : null;
+            string host = browserView != null && Uri.TryCreate(browserView.Address, UriKind.Absolute, out page) ? page.IdnHost.ToLowerInvariant() : null;
+            if (web && host == null) return "I can't verify which site is open. Can you show me the page?";
+            if (args.ExpectedSource != null &&
+                !args.ExpectedSource.Matches(SkillsPaths.Data, SimTime.UtcNow, selectedWindow, browserView))
+                return "I can't verify the previous results here. Which page or app should I use?";
+            string destination = host ?? process.ToLowerInvariant();
+            if (args.ExpectedDestination != null && (destination != args.ExpectedDestination || args.ExpectedProfile != SkillsPaths.Data))
+                return "That window or profile changed. Please name the new target.";
+            if (!MatchesDestination(destination, args.SelectionSite))
+                return "The requested app or site isn't in front. Can you show me the right window?";
+            if (!current() || LearnFromMe.Running) return "I can check that control when we're back in private.";
+            var restriction = args.ItemRestriction;
+            if (restriction != null && (args.SelectionLesson || args.SelectionAction != "" || args.SelectionProgress != null ||
+                args.ExpectedDestination == null || args.CorrectedPosition < 0 || !restriction.Matches(SkillsPaths.Data, SimTime.UtcNow, selectedWindow, web,
+                    web ? browserView.Tab : null, web ? browserView.Address : null)))
+                return "I couldn't verify the original result here. Bring the right window forward and ask again.";
+            int revision = SiteLessons.Revision;
+            args.SelectionDestination = destination;
+            args.SelectionProfile = SkillsPaths.Data;
+            args.ObservedSource = new Websites.SelectionSource(args.SelectionProfile, SimTime.UtcNow, selectedWindow, browserView);
+            var prior = args.SelectionProgress;
+            args.SelectionProgress = null;
+            string label = null, evidence = null;
+            var card = args.SelectionAction.Length == 0 ? null : args.SelectionLesson ?
+                SiteLessons.ForCheck(args.SelectionProfile, destination, args.SelectionAction) :
+                SiteLessons.EnabledCard(destination, args.SelectionAction);
+            if (card != null && !card.Enabled) return "This card is paused. Check it in Apps and sites first.";
+            string requestedAction = args.SelectionAction;
+            if (card != null) args.SelectionAction = card.Action;
+            if (prior != null && (web || prior.Tab != null) &&
+                (!web || !prior.SameResultPage(selectedWindow, browserView.Tab, browserView.Address)))
+            {
+                args.SelectionProgress = prior;
+                return "I can't verify the last step here. Bring the original page and tab back before continuing.";
+            }
+            if (prior != null && !prior.CanContinue(card, SimTime.UtcNow))
+                return "The blueprint or session changed. I stopped before sending input.";
+            if (card != null && SiteLessons.NeedsReview(card, args.SelectionProfile))
+                return "You flagged that card. Review and save it in Apps and sites before using it again.";
+            if (card != null && !args.SelectionLesson && card.RequiresName())
+                return card.More == null ? "That card changes a checkbox. Please ask for the blueprint by name." :
+                    "That card has several steps. Ask me to use the blueprint by name if you want the full sequence.";
+            if (args.SelectionAction.Length != 0 && card == null)
+            {
+                if (args.SelectionLesson || args.SelectionAction != "play" || SiteLessons.HasEntry(destination, args.SelectionAction))
+                    return "I couldn't use an enabled card here. What changes when it works? Tell me the labels, or point to the button and say 'I'll show you'.";
+                label = "Play";
+                evidence = "Pause";
+            }
+            int start = prior == null ? 0 : prior.Verified;
+            string[][] plan = card == null ? null : card.Transitions();
+            string[][] remaining = null;
+            if (plan != null)
+            {
+                remaining = new string[plan.Length - start][];
+                Array.Copy(plan, start, remaining, 0, remaining.Length);
+                label = remaining[0][0];
+                evidence = remaining[0][1];
+            }
+            if (!current() || args.FromFriend || Computer.Streaming || LearnFromMe.Running) return "That selection has ended.";
+            if (card != null && !session.Current) return "The private session changed. I stopped before sending input.";
+            var tasks = plan == null ? null : prior == null ? Choices.SeedPlan.Sequence(plan.Length) :
+                prior.Take(card, SimTime.UtcNow);
+            if (prior != null && tasks == null) return "That paused step is no longer current.";
+            var selection = new Job(args.Task, args.Asked) {
+                SelectionPlan = tasks, SelectionOffset = start,
+                SelectionProgram = process, SelectionHost = host, SelectionLabel = label, SelectionEvidence = evidence,
+                SelectionWords = args.SelectionWords,
+                EarlierChoices = card == null && !args.SelectionLesson ? args.EarlierChoices : null,
+                SelectionProof = prior == null ? null : prior.Proof,
+                SelectionSteps = remaining, SelectionPrevious = start == 0 ? null : plan[start - 1][1],
+                SelectionAllowed = SiteLessons.GuardSelection(args.SelectionProfile, destination, requestedAction, args.SelectionLesson, card),
+                SelectionWindowHandle = prior == null ? selectedWindow : prior.Window,
+                SelectionTab = web ? browserView.Tab : null,
+                SelectionAddress = web ? browserView.Address : null,
+                SelectionOrigin = web ? new Uri(browserView.Address).GetLeftPart(UriPartial.Authority) : null,
+                Cancelled = delegate { return !current() || LearnFromMe.Running ||
+                    revision != SiteLessons.Revision || args.SelectionProfile != SkillsPaths.Data ||
+                    card != null && !session.Current || prior != null && !prior.Latest(args.SelectionProfile, SimTime.UtcNow); }
+            };
+            // Job pins the checked window, tab and page until the click.
+            // A slow model or page read can outlast the original search.
+            var resultSource = args.ExpectedSource;
+            if (resultSource != null && resultSource.Search)
+            {
+                int generation = SkillsExamples.Generation;
+                string settings = Security.Saved;
+                selection.SelectionResultCurrent = () => generation == SkillsExamples.Generation &&
+                    settings == Security.Saved && SkillsExamples.Private && resultSource.Current(SkillsPaths.Data, SimTime.UtcNow);
+            }
+            // Also recheck the original verdict if the job waited for input.
+            if (restriction != null || args.ExpectedSource != null && args.ExpectedSource.Search &&
+                args.CorrectedPosition > 0 && !args.SelectionLesson && args.SelectionAction == "")
+                selection.CorrectedPosition = args.CorrectedPosition;
+            if (restriction != null)
+                selection.SelectionAllowed = () => restriction.Current(args.ExpectedProfile, SimTime.UtcNow);
+            if (args.CheckPlayback && card == null && !args.SelectionLesson && args.ExpectedSource != null)
+                selection.GuardPlayback();
+            // A resumed sequence includes an unknown gap. Never compare its
+            // final segment with the time for a whole procedure.
+            var timer = card != null && prior == null ? System.Diagnostics.Stopwatch.StartNew() : null;
+            string result = work(selection);
+            if (timer != null) timer.Stop();
+            selection.ReportChoice(args);
+            if (args.ItemQuestion != null) return args.ItemQuestion;
+            if (card == null && args.CheckPlayback && selection.SelectionClicked &&
+                !selection.Cancelled() && !Computer.Interrupted && selection.Outcome != "stopped")
+            {
+                args.AskedPlayback = true;
+                args.PlaybackObserved = selection.PlaybackObserved || selection.PlaybackProgress;
+                return Job.PlaybackQuestion(selection.PlaybackObserved, selection.PlaybackProgress);
+            }
+            if (card != null && !selection.Cancelled() && !Computer.Interrupted && selection.Outcome != "stopped")
+            {
+                var progress = args.SelectionProgress = new SiteLessons.Progress(session) {
+                    Card = card, Verified = start + selection.SelectionVerified, Generation = revision,
+                    At = prior != null && selection.SelectionVerified == 0 ? prior.At : SimTime.UtcNow,
+                    Plan = tasks, Predecessor = prior == null ? null : prior.PartialId,
+                    ElapsedMs = timer == null ? 0 : timer.ElapsedMilliseconds,
+                    StepMs = timer == null ? null : selection.SelectionStepMs,
+                    Proof = selection.SelectionProof, Issued = selection.SelectionIssued, Window = selection.SelectionWindowHandle,
+                    Tab = selection.SelectionTab
+                };
+                if (web && (selection.SelectionChanged || !progress.Issued && progress.Verified > 0))
+                    progress.RememberPage(selection.SelectionAddress);
+                Brain.Log("command", -1, "Reviewed steps verified " + progress.Verified + "/" + plan.Length +
+                    (selection.SelectionChanged ? "." : progress.Issued ? ". Last click uncertain." : ". Held before input."));
+                if (!selection.SelectionChanged && progress.Verified < plan.Length)
+                {
+                    SiteLessons.Incomplete(progress, args.SelectionProfile, SimTime.UtcNow);
+                    string next = "Step " + (progress.Verified + 1) + " of " + plan.Length;
+                    if (progress.Issued) return next + " is unconfirmed. I won't repeat that click. What changed on screen?";
+                    if (progress.CanContinue(card, SimTime.UtcNow))
+                        return next + " is waiting. Say 'continue my blueprint' when ready, or tell me what the control changes from and to.";
+                    return result + " What changes at " + next.ToLowerInvariant() + "?";
+                }
+                if (selection.SelectionChanged)
+                {
+                    if (start > 0) result = "Verified all " + plan.Length + " steps.";
+                    if (SiteLessons.Delivered(progress, args.SelectionProfile, SimTime.UtcNow))
+                        result += " Did that do what you wanted?";
+                }
+            }
+            if (!selection.SelectionChanged && selection.Outcome == "failed" && label != null && current() && !Computer.Interrupted)
+                return result + " What changes when it works? Tell me the labels, or point to the button and say 'I'll show you'.";
+            return result;
+        }
+
+        internal static bool MatchesDestination(string destination, string requested)
+        {
+            if (string.IsNullOrEmpty(requested)) return true;
+            string host = Regex.Replace(destination, @"^www\.", "");
+            if (host == requested || destination == requested) return true;
+            if (requested.Contains(".") || !destination.Contains(".")) return false;
+            // Only a catalogue entry or a saved bookmark can resolve a short name.
+            ToolArguments known = Hands.SpokenSearch("on " + requested + " search for item", null);
+            string address = known == null ? Hands.Websites == null ? null : Hands.Websites.Find(requested) : Hands.Address(known.Site, "item");
+            Uri page;
+            return Uri.TryCreate(address, UriKind.Absolute, out page) && host == Regex.Replace(page.IdnHost, @"^www\.", "");
+        }
+#endif
+
         private string WorkOnce(Job plain)
         {
             string finished = Work(plain);
+            cursorOutcome = plain.Outcome;
             Hands.Held(plain.Outcome == "waiting" ? finished : null);
             return finished;
         }
@@ -22642,7 +23203,26 @@ namespace DesktopNeon
             if (!Computer.Streaming)
             {
                 Job plain = new Job(task, asked);
+#if !CROSS
+                int epoch = musicEpoch;
+                if (!plain.Playing && MusicPrivate() && SiteLessons.Private && !PlayingGame && !Computer.InGame &&
+                    !Security.FromMod(plain.Words) && !Security.Resuming && !Computer.Buys(plain.Task))
+                    plain.Example = new SiteLessons.StepOffer();
+#endif
                 string finished = WorkOnce(plain);
+#if !CROSS
+                if (plain.RequestedExample && !Computer.Interrupted && MusicPrivate() && !PlayingGame)
+                {
+                    lock (musicFocus)
+                    {
+                        if (ticket == asking && ticket != escAsk && epoch == musicEpoch && plain.Example.Ready)
+                        {
+                            musicFocus.Invite(ticket, plain.Example, SimTime.UtcNow);
+                            finished += " Say 'I'll show you' to teach me that step.";
+                        }
+                    }
+                }
+#endif
                 if (!Computer.Streaming || plain.Outcome == "stopped" || Computer.Interrupted) { Computer.Streaming = Computer.StreamingAlways; return finished; }
             }
             // On stream only their Esc ends it (Lachy). Anything else that stops her restarts it after a breather,
@@ -22669,6 +23249,11 @@ namespace DesktopNeon
             finally { streamLoop = false; }
         }
 
+        internal static bool JobApproval(string said)
+        {
+            return Regex.IsMatch(Hands.Asked(said), @"^(yes|yeah|yep|yup|ya|yea|sure|ok|okay|do it|go ahead|go for it|send it|press it|oui)\b[\s.!,]*(please|pls|plz|choom)?[\s.!]*$", RegexOptions.IgnoreCase);
+        }
+
         private string ResumeJob(string text)
         {
             return ResumeJob(text, null);
@@ -22688,10 +23273,31 @@ namespace DesktopNeon
             if (expected != null && waiting != expected) return null;
             if (fromMod || waiting == null || !waiting.Asking) return null;
             string said = text.Trim();
-            if (Regex.IsMatch(Hands.Asked(said), @"^(yes|yeah|yep|yup|ya|yea|sure|ok|okay|do it|go ahead|go for it|send it|press it|oui)\b[\s.!,]*(please|pls|plz|choom)?[\s.!]*$", RegexOptions.IgnoreCase))
+#if !CROSS
+            if (waiting.Campaign != null && waiting.Campaign.Pending) return null;
+#endif
+            if (JobApproval(said))
             {
                 int ticket = asking;
-                string result = Work(waiting);
+                string result;
+#if !CROSS
+                if (waiting.Campaign != null)
+                {
+                    lock (mouseGate)
+                    {
+                        if (expected != null || !waiting.Campaign.Approve(waiting, text, ticket, SimTime.UtcNow,
+                            delegate { return asking == ticket && job == waiting && PrivateCampaign(); }))
+                        {
+                            if (job == waiting) job = null;
+                            RemoteJobEnd(waiting, "stopped", null);
+                            return "I left the game alone. Show me the objective and ask me to resume.";
+                        }
+                        result = Worked(waiting);
+                    }
+                }
+                else
+#endif
+                    result = Work(waiting);
                 return FinishCallJoin(waiting.Task, waiting.Outcome, ticket, result);
             }
             job = null;
@@ -22713,6 +23319,7 @@ namespace DesktopNeon
             if (quitting) return Computer.Why;
             job = running;
             if (InvokeRequired) Invoke(new Action(StopExplore)); else StopExplore();
+            running.CheckPurpose = brain.ControlCheck();
             running.Think = delegate(string system, string user, System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, ToolArguments>> calls) { return brain.Step(system, user, Computer.Tools, Computer.ClaudeTools, Computer.Listing, calls); };
             Cloud driver = brain.Remote;
             // A game job thinks harder on every turn, on her fast hands unless they've turned those off.
@@ -22721,8 +23328,9 @@ namespace DesktopNeon
             // Her smoke test drives a stand-in game job without a brain.
             if (driveTest != null) running.Drive = driveTest;
             // Anything else that can see plays from pictures.
-            string sightless = running.Drive == null ? Unseeing() : null;
-            running.Seer = running.Drive == null && sightless == null ? new Func<byte[], string, string, string>(delegate(byte[] jpeg, string system, string user) { return running.Playing && !preferences.SlowHands ? brain.SeeQuick(jpeg, system, user, 700) : brain.See(jpeg, system, user, 700, true); }) : null;
+            bool useVision = running.Drive == null || running.ReadingControls;
+            string sightless = useVision ? Unseeing() : null;
+            running.Seer = useVision && sightless == null ? new Func<byte[], string, string, string>(delegate(byte[] jpeg, string system, string user) { return running.Playing && !preferences.SlowHands ? brain.SeeQuick(jpeg, system, user, 700) : brain.See(jpeg, system, user, 700, true); }) : null;
             running.Aside = delegate(string system, string user) { return brain.Aside(system, user, 320, true); };
             running.Reader = testing ? null : new Action<Sight>(delegate(Sight read) { if (Ink.ScreenRequest(running.Task)) Computer.ReadWords(read, Computer.Shoot(null)); else Computer.ReadWords(read); });
             // The job waits the moment it takes her to take the line, so her brain hears whether it went out.
@@ -22764,7 +23372,7 @@ namespace DesktopNeon
             Post(delegate { JobOn(running); });
             string result = null;
             // A job that plays a song or video notes what Windows had on first, so one it leaves paused can be started after.
-            bool media = !testing && Computer.PlaysMedia(running.Task, running.Words, running.Playing);
+            bool media = !testing && running.SelectionProgram == null && Computer.PlaysMedia(running.Task, running.Words, running.Playing);
             Tune before = media ? Tunes.Current() : null;
             // A brain error ends the job with its reason in the task panel too, the way her bubble says it, instead of "stopped."
             string brainTrouble = null;
@@ -22780,8 +23388,28 @@ namespace DesktopNeon
                 // Phones see the job start, and one a phone stopped while it waited for her hands never starts.
                 RemoteJobOn(running);
                 if (RemoteJobStopped(running)) { running.Outcome = "stopped"; return Computer.Escaped; }
+#if !CROSS
+                if (running.Playing && running.Outcome == null && running.Campaign == null && !testing)
+                    running.Campaign = CampaignOffer.For(running.Words, asking, SimTime.UtcNow);
+                if (running.Campaign != null && !running.Campaign.Checked)
+                {
+                    int turn = asking;
+                    string pause = running.Campaign.Check(turn, SimTime.UtcNow,
+                        delegate { return asking == turn && job == running && PrivateCampaign(); }, Computer.CampaignView,
+                        delegate(Sight view) { Computer.ReadWords(view, Computer.Shoot(view.Bounds), true); });
+                    if (pause != null)
+                    {
+                        running.Outcome = running.Campaign.Pending ? "waiting" : "stopped";
+                        return pause;
+                    }
+                }
+#endif
                 result = running.Run();
-                if (media && !running.Playing) KeepPlaying(running.Outcome, before, 800);
+#if !CROSS
+                if (running.Campaign != null && running.Asking)
+                    running.Campaign.Hold(running, SimTime.UtcNow);
+#endif
+                if (media && !running.Playing && !running.OpenedWeb) KeepPlaying(running.Outcome, before, 800);
                 return result;
             }
             catch (BrainException error) { brainTrouble = error.Message; throw; }
@@ -24492,26 +25120,28 @@ namespace DesktopNeon
 
         // Something she says on her own shows only her words in her bubble, with no "> sys: watching" above them
         // (Lachy). prompt is "" for her own remarks, or "> sys: " for grey system lines, looked up in sys.md.
-        private void Remark(string shown, string line, bool bubbleOnly = false, byte[] prepared = null, bool ready = false, string prompt = "", bool turn = true)
+        private void Remark(string shown, string line, bool bubbleOnly = false, byte[] prepared = null, bool ready = false, string prompt = "", bool turn = true, RequestDelivery request = null)
         {
+            // Smoothing, the intro and the voice queue can delay this turn.
+            if (request != null && !request.Current()) return;
             // Every line of hers passes here, so a %petname% or %gender% left in one is filled before it shows or is spoken:
             // her scene asks went out with "%petname%" in the bubble and in her voice.
             // Twitch chat read aloud is their words, filled but never reworded.
             line = Them.Fill(line, shown != AloudShown);
             ChatRow row = rowSaying != ChatRow.None ? rowSaying : RowOfShown(shown);
             // A line with a pause goes in parts, as SayOwn's do: a treat's meme showed its "#wait0.5s#".
-            if (prepared == null && Sayings.Parts(line).Count > 1) { RemarkParts(shown, Sayings.Parts(line), 0, bubbleOnly, ready, prompt); return; }
+            if (prepared == null && Sayings.Parts(line).Count > 1) { if (request != null) return; RemarkParts(shown, Sayings.Parts(line), 0, bubbleOnly, ready, prompt); return; }
             // A line built of parts not smoothed yet waits a moment for its smoothing, asked for now; once only.
-            if (prepared == null && Smooth.Wait(line, Sayings.Finish, Later, delegate(string said) { RemarkIn(row, delegate { Remark(shown, said, bubbleOnly, null, ready, prompt, turn); }); })) return;
+            if (prepared == null && Smooth.Wait(line, Sayings.Finish, Later, delegate(string said) { RemarkIn(row, delegate { Remark(shown, said, bubbleOnly, null, ready, prompt, turn, request); }); })) return;
             // An intro owns the screen and the speakers, so a remark made during one waits until it ends: the news of
             // a new release was said over Door 2 on a first start.
-            if (IntroShowing(clock.Elapsed.TotalSeconds)) { AfterIntro(delegate { RemarkIn(row, delegate { Remark(shown, line, bubbleOnly, prepared, ready, prompt, turn); }); }); return; }
+            if (IntroShowing(clock.Elapsed.TotalSeconds)) { AfterIntro(delegate { RemarkIn(row, delegate { Remark(shown, line, bubbleOnly, prepared, ready, prompt, turn, request); }); }); return; }
             // Out loud it waits for her to finish and for them; in her bubble only it waits just for her own voice, so a reminder
             // still shows in a call. A stream line under Quiet and Focus in Chat order waits for the hold to end.
             bool aloud = prepared != null || !(bubbleOnly || ready);
             if (QueueHeld(row) || (aloud ? LineBusy : voice.Busy || clock.Elapsed.TotalSeconds < voiceUntil || answerVoice == asking || hdSpeaking == asking))
             {
-                ownLines.Enqueue(row, delegate { RemarkIn(row, delegate { Remark(shown, line, bubbleOnly, prepared, ready, prompt, turn); }); });
+                ownLines.Enqueue(row, delegate { RemarkIn(row, delegate { Remark(shown, line, bubbleOnly, prepared, ready, prompt, turn, request); }); });
                 return;
             }
             if (hidden) SetHidden(false);
@@ -24521,9 +25151,10 @@ namespace DesktopNeon
             ownShownAt = rowShownAt[(int)row] = clock.Elapsed.TotalSeconds;
             // Said on her own, it is her turn in the chat: if they answer it, her brain knows what she said. A touch's line, mod
             // news, a settings notice or a system line is not something they answer, and would push the real talk out.
-            if (turn && prompt != "> sys: " && Array.IndexOf(NotTurns, shown) < 0) brain.Own(line, shown == "banter");
-            if (bubbleOnly || ready) Begin(remarkTicket, line, TalkState.Talking, prepared);
-            else Answer(remarkTicket, line, TalkState.Talking);
+            if (request != null) request.Ticket = remarkTicket;
+            else if (turn && prompt != "> sys: " && Array.IndexOf(NotTurns, shown) < 0) brain.Own(line, shown == "banter");
+            if (bubbleOnly || ready) Begin(remarkTicket, line, TalkState.Talking, prepared, request: request);
+            else Answer(remarkTicket, line, TalkState.Talking, request: request);
         }
 
         private static readonly string[] NotTurns = { "touched", "mods", "updated", "settings", "lookout", "smoke" };
@@ -27658,21 +28289,57 @@ namespace DesktopNeon
 
         internal static bool RapidSession;
         private bool RapidLocal { get { return (RapidSession || preferences.RapidVoice) && local && chatting && !CallModeOn && !pushing && dictation == null && !resting && !EarsBesideJob && working == null; } }
+        // A chime or a talk-over gate can delay a chunk. Weak keys keep its
+        // original observation only as long as the existing audio path needs it.
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<short[], VoiceAim> speechViews =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<short[], VoiceAim>();
+
+        private void MarkSpeech(short[] chunk, VoiceAim point)
+        {
+            if (point == null) return;
+            speechViews.GetValue(chunk, delegate(short[] _) { return point; });
+        }
+
+        private VoiceAim SpeechView(short[] chunk)
+        {
+            VoiceAim point;
+            return speechViews.TryGetValue(chunk, out point) ? point : null;
+        }
+
+        private VoiceAim CheckLeadIn(VoiceAim point, IEnumerable<short[]> lead, double wake)
+        {
+            if (point != null)
+                foreach (var earlier in lead)
+                    if (VoiceLevel(earlier) >= wake) point = VoiceAim.Common(point, SpeechView(earlier));
+            return point;
+        }
+
+        private VoiceAim lineAim, heldAim;
+        private VoiceAim AimAtSpeech()
+        {
+#if !CROSS
+            var point = currentAim;
+            if (point != null && point.Fresh(Environment.TickCount)) return point;
+#endif
+            return null;
+        }
+
         private sealed class QuickLine
         {
             internal short[][] Audio;
             internal double Wake;
             internal int Ticket, Request, Generation, At;
+            internal VoiceAim Aim;
             internal IntPtr Window;
         }
         // Keep separate utterances only while the last one is being transcribed. Never carry commands across a change of window or listener.
         private readonly Queue<QuickLine> quickLines = new Queue<QuickLine>();
         private Func<IntPtr> quickFront = Native.GetForegroundWindow;
 
-        private void QueueQuick(short[][] audio, double wake, int ticket, int request)
+        private void QueueQuick(short[][] audio, double wake, int ticket, int request, VoiceAim onset = null)
         {
             if (quickLines.Count >= 4) { Interlocked.Increment(ref earsBusy); return; }
-            quickLines.Enqueue(new QuickLine { Audio = audio, Wake = wake, Ticket = ticket, Request = request,
+            quickLines.Enqueue(new QuickLine { Audio = audio, Wake = wake, Aim = onset, Ticket = ticket, Request = request,
                 Generation = callSession.Generation, At = Environment.TickCount, Window = quickFront() });
         }
 
@@ -27703,7 +28370,7 @@ namespace DesktopNeon
                 transcribing = true;
                 transcribingAt = Environment.TickCount;
             }
-            Transcribe(next.Audio, next.Ticket, next.Request, next.Wake, null, next.Generation, false, next);
+            Transcribe(next.Audio, next.Ticket, next.Request, next.Wake, null, next.Generation, false, next, next.Aim);
         }
 
         private static int EndPause(bool rapid) { return rapid ? 3 : 9; }
@@ -27786,7 +28453,9 @@ namespace DesktopNeon
                     preroll.Add(chunk);
                     if (preroll.Count > 4) PastChimeRoll(4);
                     loudRun = loud && !echo ? loudRun + 1 : 0;
+                    if (loudRun == 1) lineAim = SpeechView(chunk);
                     if (loudRun < 2) return;
+                    lineAim = CheckLeadIn(lineAim, preroll, wake);
                     utterance = new System.Collections.Generic.List<short[]>(preroll);
                     carrying = false;
                     lineBegan = clock.Elapsed.TotalSeconds;
@@ -27817,6 +28486,8 @@ namespace DesktopNeon
                 // Sound that never pauses is cut at its quietest point after 15 s and carried on, so she isn't deaf
                 // through a game (Lachy). Each piece still needs her name; free voice chat off a call waits for a pause.
                 bool unbroken = capped || carrying;
+                VoiceAim onset = unbroken || CallModeOn ? null : lineAim;
+                lineAim = null;
                 bool split = capped && !pushing && (NameMode || CallModeOn);
                 short[][] taken;
                 if (split)
@@ -27868,7 +28539,7 @@ namespace DesktopNeon
                 }
                 if (rapid && !capped && (transcribing || quickLines.Count != 0))
                 {
-                    QueueQuick(taken, wake, ticket, request);
+                    QueueQuick(taken, wake, ticket, request, onset);
                     return;
                 }
                 if (transcribing)
@@ -27876,9 +28547,10 @@ namespace DesktopNeon
                     // A line finished while the one before is still turning into words goes next, joined to any already waiting:
                     // mid-job, and in sound that never pauses. A PC too busy to keep up keeps the newest 30 seconds. On a call,
                     // who said what in it waits with it.
-                    if (heldLine == null) { heldLine = taken; heldCall = callLine; heldUnbroken = unbroken; }
+                    if (heldLine == null) { heldLine = taken; heldCall = callLine; heldUnbroken = unbroken; heldAim = onset; }
                     else
                     {
+                        heldAim = VoiceAim.Common(heldAim, onset);
                         int kept = Math.Min(heldLine.Length, Math.Max(0, 300 - taken.Length));
                         short[][] joined = new short[kept + taken.Length][];
                         Array.Copy(heldLine, heldLine.Length - kept, joined, 0, kept);
@@ -27903,7 +28575,7 @@ namespace DesktopNeon
                 transcribing = true;
                 transcribingAt = Environment.TickCount;
                 int callVersion = callSession.Generation;
-                Post(delegate { Transcribe(taken, ticket, request, wake, callLine, callVersion, unbroken); });
+                Post(delegate { Transcribe(taken, ticket, request, wake, callLine, callVersion, unbroken, null, onset); });
             }
         }
 
@@ -27941,11 +28613,19 @@ namespace DesktopNeon
                 pushing = true;
                 if (RapidLocal) throw new Exception("Rapid affected push to talk.");
                 pushing = false;
-                for (int i = 0; i < 5; i++) QueueQuick(line, i, chatTicket, asking);
+                var original = VoiceAim.Observe(null, "first", Guid.Empty, 10);
+                var changed = VoiceAim.Observe(original, "second", Guid.Empty, 20);
+                MarkSpeech(line[0], original);
+                MarkSpeech(line[1], changed);
+                if (SpeechView(line[0]) != original || SpeechView(line[1]) != changed || SpeechView(line[2]) != null)
+                    throw new Exception("Delayed audio inherited another observation");
+                for (int i = 0; i < 5; i++) QueueQuick(line, i, chatTicket, asking, SpeechView(line[i]));
                 if (quickLines.Count != 4 || ReadyQuick(Environment.TickCount) != null) throw new Exception("Rapid queue exceeded its limit or interrupted a line.");
                 transcribing = false;
                 QuickLine first = ReadyQuick(Environment.TickCount), second = ReadyQuick(Environment.TickCount);
-                if (first == null || first.Wake != 0 || second == null || second.Wake != 1) throw new Exception("Rapid lost line order.");
+                if (first == null || first.Wake != 0 || first.Aim != original ||
+                    second == null || second.Wake != 1 || second.Aim != changed)
+                    throw new Exception("Rapid lost line order or mixed the two speech targets.");
                 window++;
                 if (ReadyQuick(Environment.TickCount) != null || quickLines.Count != 0) throw new Exception("Rapid crossed windows.");
                 QueueQuick(line, 1, chatTicket - 1, asking);
@@ -28259,7 +28939,7 @@ namespace DesktopNeon
             return voiced >= Ears.Rate * 3 / 10 && (voiced < Ears.Rate * 8 / 10 || high >= low * 1.2);
         }
 
-        private void Transcribe(short[][] taken, int ticket, int request, double wake = WakeLevel, CallChunk[] callLine = null, int callVersion = -1, bool unbroken = false, QuickLine queued = null)
+        private void Transcribe(short[][] taken, int ticket, int request, double wake = WakeLevel, CallChunk[] callLine = null, int callVersion = -1, bool unbroken = false, QuickLine queued = null, VoiceAim onset = null)
         {
             if (callVersion >= 0 && !callSession.Current(callVersion)) { OldCallLine(ticket); return; }
             if (ticket != chatTicket || !local || !chatting) return;
@@ -28303,7 +28983,7 @@ namespace DesktopNeon
                         OldCallLine(ticket);
                         return;
                     }
-                    HeardLocally(ticket, request, text, problem, line, callVersion, unbroken);
+                    HeardLocally(ticket, request, text, problem, line, callVersion, unbroken, onset);
                 });
             });
         }
@@ -28328,10 +29008,13 @@ namespace DesktopNeon
             int ticket, request, callVersion;
             double wake;
             bool unbroken;
+            VoiceAim onset;
             lock (waking)
             {
                 transcribing = false;
                 next = heldLine;
+                onset = heldAim;
+                heldAim = null;
                 call = heldCall;
                 heldLine = null;
                 heldCall = null;
@@ -28345,10 +29028,10 @@ namespace DesktopNeon
                 transcribing = true;
                 transcribingAt = Environment.TickCount;
             }
-            Post(delegate { Transcribe(next, ticket, request, wake, call, callVersion, unbroken); });
+            Post(delegate { Transcribe(next, ticket, request, wake, call, callVersion, unbroken, null, onset); });
         }
 
-        private void HeardLocally(int ticket, int request, string text, string problem, CallTranscript line = null, int callVersion = -1, bool unbroken = false)
+        private void HeardLocally(int ticket, int request, string text, string problem, CallTranscript line = null, int callVersion = -1, bool unbroken = false, VoiceAim onset = null)
         {
             if (callVersion >= 0 && !callSession.Current(callVersion)) { OldCallLine(ticket); return; }
             bool chimed = lineChimed;
@@ -28405,7 +29088,7 @@ namespace DesktopNeon
                 BargeIn();
             }
             mainframe.VoiceNote(LocalListening, false);
-            Hear(text, text, "> you: ", 0, false, null, true);
+            Hear(text, text, "> you: ", 0, false, null, true, null, onset);
             // Only this accepted voice turn can carry its own queued followers forward.
             if (RapidLocal && request + 1 == asking)
                 lock (waking)
@@ -28473,10 +29156,8 @@ namespace DesktopNeon
             int callVersion = callSession.Generation;
             Agent opened = new Agent();
             opened.Language = language;
-            opened.Act = delegate(string tool, ToolArguments args) { return CallModeOn || !callSession.Current(callVersion) ? "That voice call has ended." : AgentAct(opened, tool, args); };
+            WireVoiceTurns(opened, callVersion, Post);
             opened.Opened += delegate(int rate) { Post(delegate { if (agent == opened) ChatOpened(rate); }); };
-            opened.Heard += delegate(string text) { Post(delegate { if (agent == opened) ChatHeard(text); }); };
-            opened.Replied += delegate(string text) { Post(delegate { if (agent == opened) ChatReplied(text); }); };
             opened.Audio += delegate(short[] samples)
             {
                 Post(delegate
@@ -28568,7 +29249,12 @@ namespace DesktopNeon
             lock (waking)
             {
                 wokeAt = backlog != null ? clock.Elapsed.TotalSeconds : -1;
-                if (backlog != null) foreach (short[] held in backlog) agent.Send(held);
+                if (backlog != null)
+                {
+                    // Buffered audio predates the current view.
+                    if (backlog.Count != 0) agent.SpokenAim.Note(null);
+                    foreach (short[] held in backlog) agent.Send(held);
+                }
                 backlog = null;
             }
             if (!HearingNote()) mainframe.VoiceNote(muteKey ? "Voice chat on. " + MuteKeyName + " opens or closes your mic." : "Voice chat on. Talk to her.", false);
@@ -28598,6 +29284,91 @@ namespace DesktopNeon
             heard = "(voice)";
             box.Prompt = "> you: ";
             Begin(++asking, "Can't open my voice link. Right-click me and open DesktopNeon Mainframe. The reason and the fix are under VOICE." + Brain.Stuck, TalkState.Dormant, null);
+        }
+
+        // The receiver, UI and tool workers can each get ahead of the others.
+        // Keep a reservation with its transcript, even before the UI assigns
+        // the normal request ticket. No audio thread waits for the UI.
+        private sealed class VoiceTurn
+        {
+            internal Agent Source;
+            internal int Version, Ticket;
+            internal bool Native, Recovery, Accepted, Consumed;
+            internal VoiceAim Aim;
+            internal string Refusal;
+            internal Security.VoiceHold Pending;
+            internal readonly System.Threading.Tasks.TaskCompletionSource<bool> Ready =
+                new System.Threading.Tasks.TaskCompletionSource<bool>();
+        }
+
+        private volatile VoiceTurn voiceTurn;
+        private const string VoiceExpired = "That voice request is no longer current. Do not repeat it.";
+        private const string VoiceHandled = "That request already has a tool plan. Wait for the result.";
+
+        private VoiceTurn BeginVoiceTurn(Agent source, int version)
+        {
+            var pending = Security.PendingVoice();
+            lock (shortcutGate)
+            {
+                if (source != agent) return null;
+                if (voiceTurn != null) voiceTurn.Ready.TrySetResult(false);
+                return voiceTurn = new VoiceTurn { Source = source, Version = version, Pending = pending, Aim = source == null ? null : source.SpokenAim.Take() };
+            }
+        }
+
+        private bool LiveVoice(VoiceTurn turn)
+        {
+            return turn != null && turn == voiceTurn && turn.Source == agent && chatting &&
+                !CallModeOn && callSession.Current(turn.Version);
+        }
+
+        private void WireVoiceTurns(Agent opened, int version, Action<Action> post)
+        {
+            // Only the receive thread changes this connection's current transcript.
+            VoiceTurn received = null;
+            opened.Heard += delegate(string text)
+            {
+                var turn = received = BeginVoiceTurn(opened, version);
+                if (turn != null) post(() => HearTurn(text, turn));
+            };
+            opened.Replied += delegate(string text)
+            {
+                var turn = received;
+                post(delegate
+                {
+                    if (agent == opened && (turn == null || LiveVoice(turn))) ChatReplied(text);
+                });
+            };
+            opened.PrepareTool = (tool, args) => PrepareVoiceTool(received, tool, args);
+        }
+
+        private Func<string> PrepareVoiceTool(VoiceTurn turn, string tool, ToolArguments args)
+        {
+            lock (shortcutGate)
+            {
+                if (!LiveVoice(turn)) return () => VoiceExpired;
+                if (turn.Recovery) return () => VoiceHandled;
+                turn.Native = true;
+            }
+            return delegate
+            {
+                // A stalled or closed UI cannot authorise work. Stay inside the
+                // agent's tool deadline and leave time to return the refusal.
+                if (!turn.Ready.Task.Wait(10000) || !turn.Ready.Task.Result) return VoiceExpired;
+                return AgentAct(turn.Source, tool, args, turn);
+            };
+        }
+
+        private void HearTurn(string text, VoiceTurn turn)
+        {
+            bool complete = false;
+            try
+            {
+                if (agent != turn.Source || !chatting || CallModeOn || !callSession.Current(turn.Version)) return;
+                HearVoice(text, turn);
+                complete = turn.Accepted;
+            }
+            finally { turn.Pending = null; turn.Ready.TrySetResult(complete); }
         }
 
         private readonly object shortcutGate = new object();
@@ -28667,17 +29438,25 @@ namespace DesktopNeon
             return both * 10 >= (first.Count + second.Count - both) * 6;
         }
 
-        private void Free(string key) { lock (mouseJobs) { mouseJobs.Remove(key); mouseJobAsk.Remove(key); } }
-
-        private string Later(Agent told, string tool, ToolArguments args, string key)
+        private void Free(string key, int ticket)
         {
-            int ticket = asking;
+            lock (mouseJobs)
+            {
+                int owner;
+                if (!mouseJobAsk.TryGetValue(key, out owner) || owner != ticket) return;
+                mouseJobs.Remove(key);
+                mouseJobAsk.Remove(key);
+            }
+        }
+
+        private string Later(Agent told, string tool, ToolArguments args, string key, int ticket)
+        {
             if (!Claim(key, ticket)) return AlreadyLater;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string result;
                 try { result = DoTool(tool, args, ticket); }
-                finally { Free(key); }
+                finally { Free(key, ticket); }
                 Finished(told, tool, result, ticket);
             });
             return tool == "find_file" ? "DesktopNeon is searching file and folder names on a worker. She will show the paths when it finishes. Don't call it again for the same search." : StartedLater;
@@ -28689,7 +29468,8 @@ namespace DesktopNeon
             if (string.IsNullOrEmpty(result)) return;
             if (tool == "find_file" && ticket != asking) return;
             if (Computer.Stopped(result)) { if (escTold == ticket) return; escTold = ticket; }
-            lock (shortcutGate) { toolAsked = true; toolDone = result; }
+            // The completion can still be announced, but belongs to its own ask.
+            lock (shortcutGate) if (ticket == asking) { toolAsked = true; toolDone = result; }
             stirred = Environment.TickCount;
             Action<string> heard = finishedTest;
             if (heard != null) { heard(result); return; }
@@ -28701,54 +29481,83 @@ namespace DesktopNeon
                 DoneLine(told, tool, tool == "find_file" ? FileFinder.Spoken(result) : result);
                 return;
             }
-            Post(delegate { if (talkState != TalkState.Thinking) Answer(++asking, Hands.Shown(result), TalkState.Talking); });
+            Post(delegate { if (ticket == asking && talkState != TalkState.Thinking) Answer(++asking, Hands.Shown(result), TalkState.Talking); });
         }
 
         // A tool call from voice chat. A call SECURITY holds is asked about at once instead of waiting its turn on the mouse.
-        private string AgentAct(Agent opened, string tool, ToolArguments args)
+        private string AgentAct(Agent opened, string tool, ToolArguments args, VoiceTurn turn = null, bool recovery = false)
         {
             if (CallModeOn) return CallSession.Conversation;
             if (args == null) args = new ToolArguments();
             // What the agent picked runs as it picked it (Lachy): its tools say a game to play is one use_computer job.
             args.FromAgent = opened != null;
             stirred = Environment.TickCount;
+            int ticket;
             lock (shortcutGate)
             {
+                ticket = turn == null ? asking : turn.Ticket;
+                if (turn != null)
+                {
+                    if (!LiveVoice(turn) || !turn.Accepted || ticket != asking) return VoiceExpired;
+                    if (turn.Consumed) return VoiceHandled;
+                    // The first route to claim dispatch owns this plan. Multiple
+                    // steps within the winning plan remain valid.
+                    if (recovery)
+                    {
+                        if (turn.Native || (!turn.Recovery && toolAsked)) return VoiceHandled;
+                        turn.Recovery = true;
+                    }
+                    else if (turn.Recovery) return VoiceHandled;
+                }
                 toolAsked = true;
-                // shortcutAsk == asking keeps this to one ask, so it is the agent path's own double-call guard and a
+                // shortcutAsk == ticket keeps this to one ask, so it is the agent path's own double-call guard and a
                 // new ask never hits it.
-                if (shortcutAsk == asking && shortcutCall == Hands.CallKey(tool, args) && tool == shortcutTool && (Environment.TickCount - shortcutAt < 10000 || tool == "listen" && PcEars.Active)) return shortcutResult ?? "Already doing that.";
+                if (musicFocus.Routed(ticket) && (tool == "app_window" || tool == "media" || tool == "playlist" || tool == "play_music" || tool == "open_app" || tool == "open_website" || tool == "use_computer" || tool == "do_again"))
+                    return shortcutAsk == ticket && shortcutResult != null ? shortcutResult : "Wait for the current search or the user's choice.";
+                if (shortcutAsk == ticket && shortcutCall == Hands.CallKey(tool, args) && tool == shortcutTool && (Environment.TickCount - shortcutAt < 10000 || tool == "listen" && PcEars.Active)) return shortcutResult ?? "Already doing that.";
             }
-            if (tool == "find_file" && args != null && (string.IsNullOrEmpty(args.Action) || args.Action == "search")) return Later(opened, tool, args, "find_file " + args.Description);
+            if (tool == "find_file" && args != null && (string.IsNullOrEmpty(args.Action) || args.Action == "search")) return Later(opened, tool, args, "find_file " + args.Description, ticket);
             string key = Security.Asks(tool, args) ? null : MouseKey(tool, args);
             if (key != null && Folded(tool, args, key)) return FoldedLater;
-            if (key != null) return Later(opened, tool, args, key);
-            string done = DoTool(tool, args);
+            if (key != null) return Later(opened, tool, args, key, ticket);
+            string done = DoTool(tool, args, ticket);
             if (string.IsNullOrEmpty(done)) done = Computer.Escaped;
-            lock (shortcutGate) toolDone = done;
+            lock (shortcutGate) if (ticket == asking) toolDone = done;
             stirred = Environment.TickCount;
             return done;
         }
 
         // Their yes or no in voice chat to her asking first (SECURITY): a yes runs what she held on its own thread, like a
         // shortcut, a no leaves it, and the agent hears which. Anything else drops it. True when it was their answer.
-        private bool VoiceAnswer(string text, int ticket, Agent asker)
+        private bool VoiceAnswer(string text, int ticket, Agent asker, VoiceTurn turn = null)
         {
-            string resumed = Security.Holding;
-            bool answering = resumed != null && (Security.Agrees(text) || Security.Declines(text));
-            if (resumed != null && !answering) Security.Drop();
-            if (!answering) return false;
+            var pending = turn == null ? Security.PendingVoice() : turn.Pending;
+            bool decline = Security.Declines(text);
+            if (pending == null && Security.HoldingId == null) return false;
+            if (!decline && !Security.Agrees(text))
+            {
+                if (turn == null && pending != null) Security.Drop(pending.First);
+                return false;
+            }
+            // A response to a permission question is never a second instruction.
+            if (turn != null) turn.Consumed = true;
+            if (pending == null) return true;
+            string resumed = pending.Tool;
             lock (shortcutGate) { toolAsked = true; heardLast = text; toolDone = null; shortcutTool = resumed; shortcutAt = Environment.TickCount; shortcutResult = null; }
+            // A refusal must take effect before the next queued transcript.
+            string declined = decline ? (turn == null ? Security.Resume(text, null, pending) : turn.Refusal) : null;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 int began = Environment.TickCount;
-                string result = Security.Resume(text, delegate(string held, ToolArguments heldArgs)
+                if (turn != null && (!LiveVoice(turn) || ticket != asking)) return;
+                string result = decline ? declined : Security.Resume(text, delegate(string held, ToolArguments heldArgs)
                 {
                     if (heldArgs != null) heldArgs.Reply = 0;
-                    lock (shortcutGate) { shortcutTool = held; shortcutCall = Hands.CallKey(held, heldArgs); shortcutAsk = ticket; }
+                    lock (shortcutGate) if (ticket == asking) { shortcutTool = held; shortcutCall = Hands.CallKey(held, heldArgs); shortcutAsk = ticket; }
                     return DoTool(held, heldArgs, ticket);
-                }) ?? Security.Left;
-                lock (shortcutGate) shortcutResult = result;
+                }, pending);
+                if (result == null) return;
+                lock (shortcutGate) if (ticket == asking && shortcutAsk == ticket) shortcutResult = result;
                 stirred = Environment.TickCount;
                 if (result != Security.Left && unchecked(Environment.TickCount - began) > 8000) { Finished(asker, resumed, result, ticket); return; }
                 string line = result == Security.Left ? "They said no, so Capri left it alone. Say so in one short line and don't call a tool for it." : "Capri's hands did what they just said yes to (" + resumed + "): " + result + " Don't call a tool for it again. React to it in one short line.";
@@ -28764,9 +29573,63 @@ namespace DesktopNeon
 
         private void ChatHeard(string text)
         {
+            var turn = BeginVoiceTurn(agent, callSession.Generation);
+            if (turn != null) HearTurn(text, turn);
+        }
+
+        private void HearVoice(string text, VoiceTurn turn)
+        {
             speaker.EndAnswer();
             if (CallModeOn) return;
             if (!chatting || !VoiceForHer(text)) return;
+#if !CROSS
+            Interlocked.Increment(ref windowInputs);
+#endif
+            // Every addressed transcript advances the conversation. Even a turn
+            // that has lost dispatch rights must expire an earlier one-turn
+            // question (campaign confirmation, for example).
+            int ticket;
+            lock (shortcutGate)
+            {
+                turn.Ticket = ticket = ++asking;
+                toolAsked = false;
+                heardLast = toolDone = null;
+            }
+            // Process cancellations in transcript order, even when dispatch
+            // already belongs to a later turn on the receive thread.
+            if (turn.Pending != null && Security.Declines(text))
+            {
+                turn.Consumed = true;
+                turn.Refusal = Security.Resume(text, null, turn.Pending);
+            }
+            else if (turn.Pending != null && !Security.Agrees(text))
+            {
+                // A later yes cannot revive a question the user moved past.
+                Security.Drop(turn.Pending.First);
+                turn.Pending = null;
+            }
+            if (MidJob(job))
+            {
+                string stopTool;
+                ToolArguments stopArgs;
+                if (Asides.Plain(text, out stopTool, out stopArgs) == AsideKind.Stop)
+                {
+                    StopJob(Lines.Pick(Lines.Stopped));
+                    var board = MiniInput(Hands.Asked(text));
+                    if (board != null && board.Action == "close") CloseMinis(board.Name == "chess");
+                    StopListening(text);
+                    CancelMusic(text);
+                    turn.Consumed = true;
+                    return;
+                }
+                if (StopWrongWindow(text, job)) return;
+            }
+            if (!LiveVoice(turn))
+            {
+                StopListening(text);
+                CancelMusic(text);
+                return;
+            }
             WithHer();
             if (Hands.Stung(text)) Upset(0, "voice chat");
             WakeRest(!SleepBusy);
@@ -28780,28 +29643,68 @@ namespace DesktopNeon
             stirred = Environment.TickCount;
             checkedIn = false;
             wokeAt = -1;
-            int ticket = ++asking;
+            if (!LiveVoice(turn) || ticket != asking) return;
+            turn.Accepted = true;
             heard = text;
             box.Prompt = "> you: ";
             Brain.Learn(text);
             dropping = false;
             repeating = false;
             bargedUntil = -1;
-            if (VoiceMini(text)) return;
+            CancelMusic(text);
+#if !CROSS
+            if (turn.Pending == null && (CampaignReply(text, ticket, agent) ||
+                CompanionOrder(text, ticket, turn, true, turn.Aim)))
+            {
+                turn.Consumed = true;
+                return;
+            }
+#endif
+            if (turn.Pending == null && VoiceMini(text)) return;
             if (agent != null && miniContext.Length > 0) agent.Tell(miniContext);
             if (agent != null) TellHusk(agent.Tell);
             string tool = null;
             ToolArguments args = null;
             // Their yes to her asking first (SECURITY) runs what she held, like a shortcut, and their no leaves it.
-            bool answering = VoiceAnswer(text, ticket, agent);
+            bool answering = VoiceAnswer(text, ticket, agent, turn);
             // Mid-job they can stop it, and the agent gets the job's latest to answer from. Her hands carry on either way.
             Job midJob = job;
-            if (!answering && MidJob(midJob)) AgentMidJob(text, midJob);
+            if (!answering && MidJob(midJob) && AgentMidJob(text, midJob)) return;
             // The agent has her hands too, so a "play" that isn't clearly music is its to work out (Lachy).
             if (!answering) Post(delegate { QuietHeard(text); });
-            bool shortcut = !answering && Hands.Heard(text, out tool, out args, agent != null);
+            string musicQuestion = null;
+            bool music = !answering && RouteLocalMusic(ticket, text, SimTime.UtcNow, FolderTunes.Playing != null, out tool, out args, out musicQuestion);
+#if !CROSS
+            // A local clarification or demonstration owns this transcript.
+            // A simultaneous native tool cannot take a second, wider look.
+            if (music && (musicQuestion != null || args != null && (args.Study != null || args.SearchExample != null)))
+                turn.Consumed = true;
+#endif
+            bool shortcut = music || !answering && Hands.Heard(text, out tool, out args, agent != null);
+#if !CROSS
+            if (shortcut && !music && turn.Pending == null && !turn.Native && !turn.Recovery && !turn.Consumed)
+                OfferWindowSwitch(ticket, text, tool, args);
+            if (shortcut && args != null && (args.SwitchReply != null || args.SwitchOffer != null)) turn.Consumed = true;
+            if (!answering && !shortcut && turn.Pending == null && !turn.Native && !turn.Recovery && !turn.Consumed)
+            {
+                string hint = SearchAdvice(ticket, text, true);
+                if (hint != null && agent != null) agent.Tell(hint);
+            }
+#endif
+            Func<string> runShortcut = delegate { return music ? DispatchMusic(ticket, tool, args) : DoTool(tool, args, ticket); };
+#if MUSIC_TRIAL
+            if (musicTest != null)
+            {
+                musicTest.Observe(musicQuestion, shortcut && musicQuestion == null ? runShortcut() : null);
+                return;
+            }
+#endif
             lock (shortcutGate) { if (!answering) { toolAsked = shortcut; heardLast = text; toolDone = null; } }
-            if (shortcut)
+            if (musicQuestion != null)
+            {
+                if (agent != null) agent.Tell("Relay this reply. Wait for an answer if it asks a question. Do not call a tool. " + musicQuestion);
+            }
+            else if (shortcut)
             {
                 if (tool == "clip") { dropping = true; Hush("clip reply"); }
                 Agent told = agent;
@@ -28812,19 +29715,34 @@ namespace DesktopNeon
                 {
                     int began = Environment.TickCount;
                     string result;
-                    try { result = key != null && !claimed ? "Already doing that." : DoTool(tool, args, ticket); }
-                    finally { if (claimed) Free(key); }
+                    try { result = key != null && !claimed ? "Already doing that." : runShortcut(); }
+                    finally { if (claimed) Free(key, ticket); }
                     if (string.IsNullOrEmpty(result)) result = Computer.Escaped;
-                    lock (shortcutGate) shortcutResult = result;
+                    lock (shortcutGate) if (ticket == asking && shortcutAsk == ticket) shortcutResult = result;
                     stirred = Environment.TickCount;
                     // A quick one lands before her reply to their words; a cursor job ends long after it, so she says how it went then.
                     // A call SECURITY held tells the agent to ask them first, as it is.
                     if (tool == "clip")
                     {
-                        lock (shortcutGate) toolDone = result;
+                        lock (shortcutGate) if (ticket == asking) toolDone = result;
                         Post(delegate { Answer(ticket, ClipBuffer.Spoken(result), TalkState.Talking); });
                     }
                     else if (Security.IsHold(result)) { if (told != null) { told.Tell(result); ToolSent(told); } }
+#if !CROSS
+                    else if (told != null && args != null && args.SwitchOffer != null && args.SwitchOffer.Ready)
+                    {
+                        told.Tell("Ask this question with all the browser names and wait. No switch has happened. " + result);
+                        ToolSent(told);
+                    }
+#endif
+#if !CROSS
+                    else if (told != null && args != null && (args.SearchExample != null || args.Visit != Job.ResultVisit.None))
+                    {
+                        told.Tell("Relay this exact reply once. Wait for the answer and do not call a tool. " + result);
+                        ToolSent(told);
+                    }
+#endif
+                    else if (music && told != null) { told.Tell("Report only this tool result. A search does not confirm playback or a match. " + result); ToolSent(told); }
                     else if (tool == "find_file" || unchecked(Environment.TickCount - began) > 8000) Finished(told, tool, result, ticket);
                     else if (told != null) { told.Tell("Capri's hands already did what they just asked (" + tool + "): " + result + " Don't call a tool for it again. React to it in one short line."); ToolSent(told); }
                 });
@@ -28859,9 +29777,13 @@ namespace DesktopNeon
                 if (!toolAsked && heardLast != null) owed = heardLast;
                 heardLast = null;
             }
-            if (owed != null) KeepPromise(owed, said, asking, agent);
+            var turn = voiceTurn;
             Brain.Transcribe(Brain.HerName + " (voice)", said);
             reply = said;
+#if !CROSS
+            if (turn != null && turn.Accepted && turn.Ticket == asking)
+                musicFocus.PresentedWindow(turn.Ticket, said);
+#endif
             OfferSiteChoice();
             lock (shortcutGate) if (toolDone != null && toolDone.StartsWith("The closest match is ", StringComparison.Ordinal)) reply = toolDone;
             replyStart = clock.Elapsed.TotalSeconds;
@@ -28871,6 +29793,27 @@ namespace DesktopNeon
             box.Leaving = -1;
             pace = Agent.Pace;
             Say(null);
+            // Start the grace period after reply processing, not while the UI
+            // is still busy with it. A queued native call already owns its turn.
+            if (owed != null && turn != null && turn.Accepted && turn.Ticket == asking)
+            {
+#if !CROSS
+                lock (shortcutGate)
+                {
+                    if (LiveVoice(turn) && !turn.Native && !turn.Recovery && !turn.Consumed &&
+                        AskedAboutSearch(turn.Ticket, reply, true))
+                    {
+                        turn.Consumed = true;
+                        return;
+                    }
+                }
+#endif
+                KeepPromise(owed, said, turn);
+            }
+#if !CROSS
+            // A second visible reply replaces the question even if it owes no tool.
+            AskedAboutSearch(asking, null, true);
+#endif
         }
 
         // A call only speaks in ElevenLabs' voice, so her voice moving off ElevenLabs mid-call hands the mic to her own
@@ -28897,7 +29840,12 @@ namespace DesktopNeon
             if (!PushMode && !AutoListening) micClosed = false;
             chatTicket++;
             Agent closing = agent;
-            agent = null;
+            lock (shortcutGate)
+            {
+                agent = null;
+                if (voiceTurn != null) voiceTurn.Ready.TrySetResult(false);
+                voiceTurn = null;
+            }
             if (closing != null) closing.Stop();
             Dictation hearing = dictation;
             dictation = null;
@@ -28997,6 +29945,7 @@ namespace DesktopNeon
             if (CallModeOn) { CallHear(chunk); return; }
             // Their push-to-talk key, held: what the mic hears is theirs until they let go.
             lock (waking) if (pushed != null) { pushed.Add(chunk); return; }
+            MarkSpeech(chunk, AimAtSpeech());
             if (local) { CallHear(chunk); return; }
             if (linkHeld.Count == 0 && !Chimes.Holding) { LinkHear(chunk); return; }
             foreach (short[] piece in PastChime(chunk)) LinkHear(piece);
@@ -29039,6 +29988,12 @@ namespace DesktopNeon
 
         private void SendMic(Agent open, short[] chunk)
         {
+#if !CROSS
+            // Include the unbound start of a line spoken before a game joined.
+            // SendMic also receives audio released by the talk-over buffer.
+            if ((open.Ready || sendMicTest != null) && VoiceLevel(chunk) >= TalkStarts())
+                open.SpokenAim.Note(SpeechView(chunk));
+#endif
             Action<short[]> test = sendMicTest;
             if (test != null) test(chunk);
             else open.Send(chunk);
@@ -29066,7 +30021,7 @@ namespace DesktopNeon
             Brain.Named("﻿<!--\r\nname=Delta\r\npersonality.md: who she is.\r\nheard as=delta wolf\r\n-->", out name, out heard);
             if (name != "Delta" || heard.Length != 0) throw new Exception("heard as= away from line 3 was taken, or the name under a BOM wasn't: " + name + " / " + string.Join(",", heard));
             Brain.Named(Brain.PersonalityFile, out name, out heard);
-            if (name != Brain.CapriName) throw new Exception("Her own personality.md doesn't say name=Capri: " + name);
+            if (name != Brain.DefaultName) throw new Exception("Starter name mismatch: " + name);
             if (Brain.Readable(Brain.PersonalityFile).IndexOf("name=", StringComparison.OrdinalIgnoreCase) >= 0) throw new Exception("name= reached her brain's words.");
             string folder = Path.Combine(output, "her-name"), pathWas = Brain.PersonalityPath;
             Directory.CreateDirectory(folder);
@@ -29076,7 +30031,7 @@ namespace DesktopNeon
             Brain.NameChanged += count;
             try
             {
-                File.WriteAllText(file, Brain.PersonalityFile.Replace("name=Capri", "name=Delta\r\nheard as=delta wolf"));
+                File.WriteAllText(file, Brain.PersonalityFile.Replace("name=" + Brain.DefaultName, "name=Delta\r\nheard as=delta wolf"));
                 Brain.PersonalityPath = file;
                 string[] called = Brain.CalledBy;
                 if (Brain.HerName != "Delta" || called.Length != 2 || called[1] != "delta wolf") throw new Exception("Her name didn't follow personality.md: " + Brain.HerName + " / " + string.Join(",", called));
@@ -29099,7 +30054,7 @@ namespace DesktopNeon
                     throw new Exception("With no personality.md she isn't Neon, or Capri still shows: " + Brain.HerName + " / " + Brain.Called("Listen for Capri"));
             }
             finally { Brain.PersonalityPath = pathWas; Brain.NameChanged -= count; }
-            checks.Add("PASS her name: name= on line 2 and heard as= on line 3, under the notes' <!-- on line 1, are read (nowhere else, never a non-name, never to her brain), her own file says name=Capri, being called by name, Hey and Listen for in her settings, what she knows of them, her brain's prompts and the lines she says follow it, and with no name she is Neon, heard and shown");
+            checks.Add("PASS her name: name= on line 2 and heard as= on line 3, under the notes' <!-- on line 1, are read (nowhere else, never a non-name, never to her brain), her starter file uses the default name, being called by name, Hey and Listen for in her settings, what she knows of them, her brain's prompts and the lines she says follow it, and with no name she is Neon, heard and shown");
         }
 #endif
 
@@ -29667,10 +30622,15 @@ namespace DesktopNeon
             return false;
         }
 
-        private void Hear(string text, string shown, string prompt, int switches = 0, bool callInput = false, string callHeard = null, bool spoken = false, string typed = null)
+        private void Hear(string text, string shown, string prompt, int switches = 0, bool callInput = false, string callHeard = null, bool spoken = false, string typed = null, VoiceAim onset = null)
         {
             // What they actually said, which she decides from: with a phone picture, text is its description and typed
             // is their words, so she acts on what she was asked, not what she was shown.
+            int requestInput = StartRequestInput();
+#if !CROSS
+            Interlocked.Increment(ref windowInputs);
+#endif
+            bool localRequest = false;
             string input = typed ?? text;
             text = (text ?? "").Trim();
             if (prompt == "> you: " && switches == 0) { TurnTimes.Start(); WithHer(); }
@@ -29719,7 +30679,11 @@ namespace DesktopNeon
             // "use <app>" and "release <app>" are hers to keep, said back in a line.
             if (callReply == null && prompt == "> you: " && switches == 0)
             {
+#if !CROSS
+                string used = musicFocus.AnsweringWindow(asking, input) ? null : UseAsked(input);
+#else
                 string used = UseAsked(input);
+#endif
                 if (used != null) { Remark(used, used); return; }
             }
             // Asked for partway through a job or further into a long message than her brain reads, it still counts. A brain that
@@ -29738,7 +30702,11 @@ namespace DesktopNeon
             if (callReply == null && MidJob(running) && prompt == "> you: ")
             {
                 if (Hands.Stung(input)) Upset(0, "job");
-                if (planned.Key != null) AsideTool(text, planned.Key, planned.Value, running);
+                if (planned.Key != null)
+                {
+                    running.TeachingReply(text, false);
+                    AsideTool(text, planned.Key, planned.Value, running);
+                }
                 else HeardMidJob(text, running);
                 return;
             }
@@ -29756,12 +30724,31 @@ namespace DesktopNeon
             talkedOver = brainTicket;
             int ticket = ++asking;
             brainTicket = ticket;
+            if (!CallModeOn && !callInput && prompt == "> you: " && switches == 0 && typed == null &&
+                !Security.FromMod(input) && RemoteAskerFor(ticket, false) == null)
+            {
+                if (callReply == null && Security.Holding == null && input.Trim() == text)
+                {
+                    LocalRequestInput(requestInput, input);
+                    localRequest = true;
+                }
+                CancelMusic(input);
+            }
             if (spoken) { lastHeardTicket = ticket; chatHeardAt = Environment.TickCount; }
             if (callVersion >= 0) { callUser = callAnswer = ticket; callUserVersion = callVersion; }
             callAskText = input;
             callAskTicket = ticket;
             heard = shown;
             box.Prompt = prompt;
+            if (localRequest && !fileMessage && planned.Key == null && Think == null)
+            {
+                string activity = ActivityReply(ticket, input);
+                if (activity != null) { Answer(ticket, activity, TalkState.Talking); return; }
+            }
+#if !CROSS
+            if (!callInput && prompt == "> you: " && switches == 0 && typed == null &&
+                (CampaignReply(input, ticket, null) || CompanionOrder(input, ticket, null, spoken, onset))) return;
+#endif
             if (sorry && OnlyApology(text))
             {
                 // Repair as a real step: one that names what it was for counts properly, a bare sorry barely moves her.
@@ -29808,19 +30795,47 @@ namespace DesktopNeon
             // Volume, mute and music work before she has a brain, and so do her nap, her own moves and her animations.
             // Plain commands Hands.Heard reads into a call run themselves, brain or not, through Security.Said; a miss
             // still reaches her brain.
-            bool heardCall = callReply == null && Hands.Heard(text, out quick, out quickArgs);
+            string musicQuestion = null;
+            bool routedMusic = think == null && !CallModeOn && prompt == "> you: " && switches == 0 && typed == null &&
+                !Security.FromMod(input) && Security.Holding == null && RemoteAskerFor(ticket, false) == null &&
+                RouteLocalMusic(ticket, input, SimTime.UtcNow, FolderTunes.Playing != null, out quick, out quickArgs, out musicQuestion);
+            if (musicQuestion != null)
+            {
+                followAllowed = false;
+                think = delegate { Brain.Transcribe("You", input); return musicQuestion; };
+            }
+            bool heardCall = routedMusic ? musicQuestion == null : callReply == null && Hands.Heard(text, out quick, out quickArgs);
+#if !CROSS
+            if (heardCall && !routedMusic && think == null && !fileMessage && !callInput &&
+                prompt == "> you: " && switches == 0 && typed == null)
+                OfferWindowSwitch(ticket, input, quick, quickArgs);
+#endif
+            if (localRequest && heardCall && !routedMusic && think == null && quick == "watch_along")
+                LinkWatchRequest(quickArgs, input, requestInput, ticket);
             string aloneName, aloneWay;
             // use_computer is in the list below like the rest, since Hands.Direct only returns it when certain. With a
             // brain, a wake word like good morning is talk for her to answer; as her nap job it could only say she was awake.
             if (heardCall && WakeTalks(quick, quickArgs, brain.Model != null)) heardCall = false;
             else if (heardCall && quick == "nap" && quickArgs.Action == "wake" && think == null) { followAllowed = false; think = delegate { if (prompt == "> you: ") Brain.Transcribe("You", input); return Hands.Shown(Security.Said(restingHeard ? "Woke up." : "Already awake.")); }; }
-            bool plainCommand = heardCall && (quick == "app_window" || quick == "open_app" || quick == "open_website" || quick == "media" || quick == "use_computer" || quick == "twitch_live" || quick == "do_again" || quick == "twitch_who" || quick == "playlist" || quick == "new_chat" || quick == "game_notes" && quickArgs.Action == "learn");
+            bool plainCommand = heardCall && (routedMusic && (quick == "play_music" || quick == "look_at_screen") || quick == "app_window" || quick == "open_app" || quick == "open_website" || quick == "media" || quick == "use_computer" || quick == "twitch_live" || quick == "do_again" || quick == "twitch_who" || quick == "playlist" || quick == "new_chat" || quick == "game_notes" && quickArgs.Action == "learn");
             // A call she read and then did not run is the one bug this whitelist keeps reintroducing: it looks exactly like
             // the model refusing to act, with nothing in the log to say otherwise. Noted here so next time it is one grep.
             if (heardCall && !plainCommand && quick != "hologram" && quick != "desktop_icons" && quick != "clip" && quick != "nap"
                 && quick != "watch_along" && quick != "draw" && !WithoutBrain(quick))
                 Brain.Log("heard", -1, "Read " + quick + " from their words but left it to her brain. If that tool should run itself, it needs adding to plainCommand.");
-            if (heardCall && (quick == "hologram" || quick == "neon_settings" && Hands.Alone(text, out aloneName, out aloneWay) || quick == "desktop_icons" && quickArgs.Action == "rampage" || quick == "animate" && EmoteName(quickArgs.Name) || think == null && (plainCommand || quick == "clip" || quick == "nap" || quick == "watch_along" || quick == "draw" && string.IsNullOrEmpty(quickArgs.Description) || brain.Model == null && WithoutBrain(quick)))) { followAllowed = false; think = delegate { if (prompt == "> you: ") Brain.Transcribe("You", input); return Hands.Shown(Security.Said(DoTool(quick, quickArgs))); }; }
+            if (heardCall && (quick == "hologram" || quick == "neon_settings" && Hands.Alone(text, out aloneName, out aloneWay) || quick == "desktop_icons" && quickArgs.Action == "rampage" || quick == "animate" && EmoteName(quickArgs.Name) || think == null && (plainCommand || quick == "clip" || quick == "nap" || quick == "watch_along" || quick == "draw" && string.IsNullOrEmpty(quickArgs.Description) || brain.Model == null && WithoutBrain(quick)))) { followAllowed = false; think = delegate { if (prompt == "> you: ") Brain.Transcribe("You", input); return Hands.Shown(Security.Said(routedMusic ? DispatchMusic(ticket, quick, quickArgs) : DoTool(quick, quickArgs, ticket))); }; }
+#if !CROSS
+            string searchHint = !heardCall && !routedMusic && think == null && planned.Key == null &&
+                !fileMessage && !callInput && callReply == null && prompt == "> you: " && switches == 0 && typed == null
+                ? SearchAdvice(ticket, input, false) : null;
+#endif
+#if MUSIC_TRIAL
+            if (musicTest != null)
+            {
+                musicTest.Observe(musicQuestion, think != null && (heardCall || planned.Key != null) ? think(input) : null);
+                return;
+            }
+#endif
             // No AI: what her hands do by phrase ran above, and the news needs no brain; anything else gets her short
             // line now and then.
             if (preferences.NoAi && (think == null || think == firstThink && planned.Key == null))
@@ -29839,7 +30854,7 @@ namespace DesktopNeon
             if (think == null)
             {
                 if (brain.Model == null) { Answer(ticket, Brain.Offline, TalkState.Dormant); if (HadBrain) FindBrain(true); else { FindBrain(); mainframe.Restore(); } return; }
-                think = delegate(string question) { return brain.Ask(question, followAllowed, out followLine, callContext, delegate { return CallReply(ticket, question); }, callLines); };
+                think = delegate(string question) { return brain.Ask(question, followAllowed, out followLine, callContext, delegate { return CallReply(ticket, question); }, callLines, searchHint); };
             }
             if (switches == 0 && prompt == "> you: ") EmoteOnMention(input, spoken || callInput);
             reply = null;
@@ -30173,7 +31188,7 @@ namespace DesktopNeon
         private int unsaidTicket = -1;
         private string unsaidText;
 
-        private void Answer(int ticket, string said, TalkState state, bool quiet = false, bool thought = false)
+        private void Answer(int ticket, string said, TalkState state, bool quiet = false, bool thought = false, RequestDelivery request = null)
         {
             // Her brain answered after they had already said something else: that reply is never said.
             if (ticket != asking && !IsDisposed && ticket > 0 && ticket == talkedOver) { brain.Unsaid(said); return; }
@@ -30226,7 +31241,7 @@ namespace DesktopNeon
             {
                 if (ticket == remarkTicket && state != TalkState.Dormant)
                     Unvoiced(said, speak == null ? (preferences.Silent ? "Mute is on" : preferences.Quiet ? "Quiet is on and her free voice with it" : "no voice is set up") : "a mod took its words");
-                Begin(ticket, said, state, null);
+                Begin(ticket, said, state, null, request: request);
                 return;
             }
             answerVoice = ticket;
@@ -30242,7 +31257,7 @@ namespace DesktopNeon
             if (ticket != remarkTicket) wait = Math.Min(wait, WordsWait);
             hdSpeaking = (preferences.HdVoice && speak == free) || ticket != remarkTicket ? ticket : -1;
             // Her own timer: a sleep on the pool started seconds late when the pool was busy, as it is on a first start.
-            Later(wait, delegate { if (turn == answerTurn && ticket == asking && reply == null && talkState == TalkState.Thinking) Begin(ticket, said, state, null); });
+            Later(wait, delegate { if (turn == answerTurn && ticket == asking && reply == null && talkState == TalkState.Thinking) Begin(ticket, said, state, null, request: request); });
             // An answer goes a sentence at a time, so her voice starts on the first while the rest is still being voiced
             // (RemoteLive.cs). A pop-in, a yelp, a retry of her paid voice and a voice check (one sound to judge it by) go whole.
             List<string> pieces = RemotePieces(ticket, words);
@@ -30282,8 +31297,8 @@ namespace DesktopNeon
                         if (problem != null) mainframe.VoiceNote(problem, wav == null);
                         else if (back) VoiceBack();
                     }
-                    if (reply == null && talkState == TalkState.Thinking) Begin(ticket, said, state, audible ? wav : null, 0, words);
-                    else if (audible && FollowDelivery(ticket) && talkState != TalkState.Off && box.Leaving < 0 && Shows(said) && (speak == free || !preferences.Quiet)) PlayReply(reply, wav, words);
+                    if (reply == null && talkState == TalkState.Thinking) Begin(ticket, said, state, audible ? wav : null, 0, words, request);
+                    else if (audible && (request == null || request.Valid(ticket)) && FollowDelivery(ticket) && talkState != TalkState.Off && box.Leaving < 0 && Shows(said) && (speak == free || !preferences.Quiet)) PlayReply(reply, wav, words);
                 });
             });
         }
@@ -30298,8 +31313,10 @@ namespace DesktopNeon
 
         private static void AudioLine(string line, string stage, int turn, int audio, long ms = -1)
         {
-            if (!string.IsNullOrEmpty(line) && AudioWords.IsMatch(line))
-                AudioEvent(stage, turn, audio, Sayings.AudioOrigin(line), ms);
+            if (string.IsNullOrEmpty(line)) return;
+            bool volume = Commentary.VolumeComplaint.IsMatch(line);
+            if (volume || AudioWords.IsMatch(line))
+                AudioEvent(stage, turn, audio, Sayings.AudioOrigin(line) + (volume ? " topic=volume" : ""), ms);
         }
 
         private static void TracePlayed(string shown, string spokenPiece, bool played, bool muted, int turn, int audio)
@@ -30522,13 +31539,15 @@ namespace DesktopNeon
         // Her bubble shows this line of hers, as it was handed over or as it shows.
         private bool Shows(string said) { return reply != null && (reply == said || replyFrom == said); }
 
-        private void Begin(int ticket, string said, TalkState state, byte[] wav, double whole = 0, string spokenPiece = null)
+        private void Begin(int ticket, string said, TalkState state, byte[] wav, double whole = 0, string spokenPiece = null, RequestDelivery request = null)
         {
             if (ticket != asking || IsDisposed || !FollowDelivery(ticket)) return;
+            if (request != null && request.Delivered) return;
+            if (request != null && !request.Valid(ticket)) { CloseTalk(); return; }
             string from = said;
             if (ticket == unsaidTicket) { unsaidTicket = -1; unsaidText = null; }
             // Nothing of hers shows while an intro plays: the line waits for its end, under the same ticket.
-            if (IntroPlaying(clock.Elapsed.TotalSeconds)) { string held = said; AfterIntro(delegate { Begin(ticket, held, state, wav, whole); }); return; }
+            if (IntroPlaying(clock.Elapsed.TotalSeconds)) { string held = said; AfterIntro(delegate { Begin(ticket, held, state, wav, whole, spokenPiece, request); }); return; }
             if (ticket == newsTicket && NewsBusy(newsQuiet)) { newsTicket = -1; asking++; CloseTalk(); return; }
             if (ticket == followTicket && !followLogged) { brain.Followed(said); followLogged = true; }
             // A line with a recording of its own stays the way it was recorded, and a meme line the way it was written.
@@ -30544,6 +31563,12 @@ namespace DesktopNeon
             RemoteSaid(ticket, said);
             if (slowWarned && brain.Remote != null && state != TalkState.Dormant) mainframe.ShowCloud(brain.Remote, cloudModels);
             reply = said;
+            if (activityReview != null && activityReview.Ticket == ticket)
+                activityReview.Shown = said == activityReview.Summary;
+#if !CROSS
+            musicFocus.PresentedWindow(ticket, said);
+            AskedAboutSearch(ticket, said, false);
+#endif
             replyFrom = from;
             replyStart = clock.Elapsed.TotalSeconds;
             ToolReplied(0);
@@ -30557,6 +31582,12 @@ namespace DesktopNeon
             pace = seconds < 0.2 ? LettersPerSecond : Math.Max(8, said.Length / Math.Max(seconds, whole));
             StreamShown(ticket, said);
             Say(said);
+            if (request != null)
+            {
+                request.Delivered = true;
+                ChatMessage shown = brain.Own(said, true);
+                if (shown != null) request.Shown(shown);
+            }
             // Shown now, voiced or not, so the lines built for it go in her line log; replaced or cut-off ones never get here.
             // What showed it names a line no built line was in; chat read aloud is theirs and never goes in.
             string shownBy = aloudLine ? null : ticket == followTicket ? "follow-up" : ticket == remarkTicket ? "remark " + heard : ticket == newsTicket ? "news" : "reply";
@@ -38512,10 +39543,15 @@ namespace DesktopNeon
                 }
                 direct = blocked = false;
                 checks.Add("PASS failed track, playlist and Liked Songs links keep the shipped Opened line and green Play hint");
-                int beforeCancel = searches;
+                int beforeCancel = searches, beforeOpen = opened, beforePress = presses;
                 second.Current = delegate { return false; };
-                if (Hands.Do("play_music", second) != "That call errand has ended." || searches != beforeCancel) throw new Exception("A cancelled song request still navigated Spotify.");
+                string endedCall = Hands.Do("play_music", second);
                 second.Current = null;
+                string withdrawn = Hands.Do("play_music", second, () => false);
+                if (searches != beforeCancel || opened != beforeOpen || presses != beforePress)
+                    throw new Exception("A cancelled song request searched, opened a link or pressed Play.");
+                if (endedCall != "That call errand has ended." || withdrawn != "That request has ended.")
+                    throw new Exception("Music cancellation lost the distinction between a call and a local request.");
                 checks.Add("PASS Spotify failures name song lookup, window or Play access, or playback confirmation; a missing window or button gets the full twenty-seven seconds, Play alone never proves playback, and the search and green Play hints stay when true");
 
                 System.Collections.Generic.List<string> musicAsked = new System.Collections.Generic.List<string>();
@@ -39802,6 +40838,7 @@ namespace DesktopNeon
 #if CHECKS
         private void SmokeAsideGame(List<string> checks, string output)
         {
+            bool hiddenWas = hidden, manualWas = manualHidden, fullWas = fullScreenHidden;
             Func<string, string, byte[][], string> headWas = headTest;
             Action<string> asideWas = asideTest, stopWas = stopTest;
             Func<List<OpenWindow>> windowsWas = Hands.Windows;
@@ -40068,6 +41105,9 @@ namespace DesktopNeon
                 brain.Remote = remoteWas; brain.Model = modelWas; Brain.Keeping = keepingWas;
                 chatting = chattingWas; job = jobWas; working = workWas;
                 Security.Drop(); Security.Load(saved, wakeWas); callSession.Change(callWas);
+                manualHidden = manualWas;
+                fullScreenHidden = fullWas;
+                if (hidden != hiddenWas) ApplyHidden(hiddenWas);
             }
         }
 #endif
@@ -42780,7 +43820,7 @@ namespace DesktopNeon
                 bool spotifyKept = CursorJob("play_music", new ToolArguments { Song = "Never Fade Away" }) == null && Hands.MusicApp(null) == null;
                 installed.Clear(); Hands.Forget();
                 string youtubeJob = CursorJob("play_music", new ToolArguments { Song = "Never Fade Away" }) ?? "";
-                if (!spotifyKept || !youtubeJob.StartsWith("Play \"Never Fade Away\" on YouTube:", StringComparison.Ordinal)) throw new Exception("Music app's default changed: Spotify kept " + spotifyKept + ", without Spotify " + youtubeJob);
+                if (!spotifyKept || youtubeJob != "") throw new Exception("Music app's default changed: Spotify kept " + spotifyKept + ", without Spotify " + youtubeJob);
                 checks.Add("PASS Music app: the default still plays on Spotify, or on YouTube with her cursor when Spotify isn't installed");
                 int savedMask = NetPolicy.Mask;
                 try
@@ -42856,7 +43896,7 @@ namespace DesktopNeon
                 SetMusicApp(1);
                 string youtubeSet = CursorJob("play_music", new ToolArguments { Song = "Never Fade Away" }) ?? "";
                 SetMusicApp(2);
-                if (!spotifyWins || !youtubeWins.Contains(" on YouTube:") || !youtubeSet.Contains(" on YouTube:"))
+                if (!spotifyWins || youtubeWins != "" || youtubeSet != "")
                     throw new Exception("Spotify or YouTube didn't still work beside Apple Music: " + spotifyWins + " / " + youtubeWins + " / " + youtubeSet);
                 checks.Add("PASS Music app: naming Spotify or YouTube still wins, and YouTube works as the setting");
 
@@ -42866,7 +43906,7 @@ namespace DesktopNeon
                 string youtubeFallback = CursorJob("play_music", new ToolArguments { Song = "Never Fade Away" }) ?? "";
                 ran.Clear();
                 string playedFallback = Hands.Do("play_music", new ToolArguments { Song = "Never Fade Away" });
-                if (!spotifyFallback || !youtubeFallback.StartsWith("Play \"Never Fade Away\" on YouTube:", StringComparison.Ordinal) || playedFallback != "Apple Music isn't installed, so I opened Never Fade Away on YouTube." || ran.Count != 1 || ran[0] != "https://www.youtube.com/watch?v=abcdefghijk")
+                if (!spotifyFallback || youtubeFallback != "" || playedFallback != "Apple Music isn't installed, so I opened Never Fade Away on YouTube." || ran.Count != 1 || ran[0] != "https://www.youtube.com/watch?v=abcdefghijk")
                     throw new Exception("Apple Music missing didn't fall back to Spotify, then YouTube: " + spotifyFallback + " / " + youtubeFallback + " / " + playedFallback + " / " + string.Join(" / ", ran.ToArray()));
                 checks.Add("PASS Music app: with Apple Music missing she plays on Spotify, or YouTube without Spotify, and says Apple Music isn't installed");
 
@@ -44378,6 +45418,8 @@ namespace DesktopNeon
             using (GameEars test = new GameEars(1) { Sensitivity = sensitivity })
             {
                 int bursts = 0;
+                if (SignalTrace(0.625, 70, false) != "burst peak01=0.625 sensitivity=70 comments=off")
+                    throw new Exception("Game burst diagnostic lost its signal units or setting.");
                 test.Loud += delegate { bursts++; };
                 for (int sample = 0; sample < 65; sample++) test.Hear(0.01, sample / 30.0);
                 test.Hear(0.15, 3);
@@ -44487,6 +45529,7 @@ namespace DesktopNeon
                 if (moves == 0 || Math.Abs(game.X - roblox.X) > 2 || game.Y != roblox.Y || real != roblox) throw new Exception("Her click didn't reach a game that shows the real cursor but goes by real movement, like Roblox: it saw " + game + ".");
                 Computer.GiveBack();
                 checks.Add("PASS her clicks reach a game that draws its own cursor or only goes by real movement, like Roblox, and leave the real cursor where it was");
+                Computer.CheckPressGuard(checks);
                 int stoppedPresses = 0;
                 Computer.SendMouse = delegate(int flags, int amount) { if ((flags & 0x002A) != 0) stoppedPresses++; };
                 Computer.CursorHidden = delegate { return true; };
@@ -46709,7 +47752,12 @@ namespace DesktopNeon
                 checks.Add("PASS minis: spoken levels open their boards, an open board changes level by words, tool or button and starts a new round, bare words stay chat, and play again keeps the level");
                 chatting = true; local = false;
                 ChatHeard("play tic tac toe");
+                string miniPick;
+                ToolArguments miniArgs;
+                must(Hands.Heard("top left", out miniPick, out miniArgs) && miniPick == "mini_game", "Missing direct move.");
                 ChatHeard("top left");
+                must(shortcutAsk == asking && shortcutTool == miniPick && shortcutCall == Hands.CallKey(miniPick, miniArgs),
+                    "Mini move did not retain the exact shortcut for its voice request.");
                 must(minis.Game.Cells[0] == 1 && dropping && talkState == TalkState.Off, "A voice move didn't play locally or added a reply for every move.");
                 ChatHeard("nice one");
                 must(!dropping && talkState == TalkState.Thinking && miniContext.Contains("X"), "Board chat stayed muted after a voice move.");
@@ -47976,6 +49024,11 @@ namespace DesktopNeon
 #if CHECKS
         private void SmokeJobEars(System.Collections.Generic.List<string> checks, string output)
         {
+            Asides.CheckWrongWindow();
+            // The synthetic listening job must not dock over a real game during its message pump.
+            Func<GameSeen> findWas = gaming.Find;
+            Func<bool> screenWas = FullScreen;
+            bool initialFull = fullScreenHidden;
             bool listenWas = preferences.ListenNeon, toldWas = preferences.ListenNeonTold, freeToldWas = preferences.FreeChatTold, quietWas = preferences.Quiet, silentWas = preferences.Silent, heyWas = preferences.HeyCapri, freeChatWas = FreeChatOn, keepingWas = Brain.Keeping;
             bool? ownWas = ownEarsTest;
             Func<short[], string> hearingWas = Hearing.Run;
@@ -48033,6 +49086,8 @@ namespace DesktopNeon
                 preferences.Quiet = preferences.Silent = true;
                 preferences.HeyCapri = false;
                 FreeChatOn = true;
+                FullScreen = delegate { return initialFull; };
+                gaming.Find = delegate { return null; };
                 ownEarsTest = true;
                 Speak = FreeSpeak = delegate { return null; };
                 stopTest = delegate { };
@@ -48047,8 +49102,21 @@ namespace DesktopNeon
                     // Only their voice has words in it: the game's sound and the other lines don't.
                     return loudest >= 19000 ? said : "";
                 };
-                job = running;
                 working = "Holding left click. Esc stops me.";
+                int savedEsc = escAsk, wrongStops = 0;
+                try
+                {
+                    stopTest = delegate { wrongStops++; };
+                    job = new Job("Select a result in the browser");
+                    HeardMidJob("No, wrong window!", job);
+                    if (wrongStops != 1 || escAsk != asking || job.Cancelled == null || !job.Cancelled())
+                        throw new Exception("Wrong-window correction did not cancel a running job.");
+                    job = new Job("Select a result in the browser");
+                    if (!AgentMidJob("Look at another app", job) || wrongStops != 2 || job.Cancelled == null || !job.Cancelled())
+                        throw new Exception("Voice agent ignored a correction.");
+                    checks.Add("PASS active local and agent jobs stop on window corrections before the next tool");
+                }
+                finally { escAsk = savedEsc; stopTest = delegate { }; job = running; }
 
                 reopen();
                 listen();
@@ -48131,6 +49199,8 @@ namespace DesktopNeon
                 talkState = talkWas;
                 Brain.TranscriptPath = transcriptWas;
                 Brain.Keeping = keepingWas;
+                gaming.Find = findWas;
+                FullScreen = screenWas;
             }
         }
 #endif
@@ -49415,7 +50485,7 @@ namespace DesktopNeon
         }
 #endif
 
-        // Her brain is asked in the mood the run of the game has put her in: each kind of moment comes with three of its own lines
+        // Her brain is asked in the mood the run of the game has put her in: each quick moment comes with three of its own lines
         // as examples, and a run of deaths or kills is told with its count.
 #if CHECKS
         private void SmokeReactMoods(System.Collections.Generic.List<string> checks, ReactRig rig)
@@ -49435,8 +50505,8 @@ namespace DesktopNeon
                 foreach (string line in pool) if (ask.IndexOf("\n- " + string.Format(line, count) + "\n", StringComparison.Ordinal) >= 0) found++;
                 return found;
             };
-            string[] kinds = { "kill", "death", "hit", "flash", "sound", "scene", "dark", "win", "loss", "advancement" };
-            string[][] pools = { Reactions.Kills, Reactions.Deaths, Reactions.Hits, Reactions.Flashes, Reactions.Sounds, Reactions.Scenes, Reactions.Darks, Reactions.Wins, Reactions.Losses, Reactions.Unlocks };
+            string[] kinds = { "kill", "death", "hit", "flash", "scene", "dark", "win", "loss", "advancement" };
+            string[][] pools = { Reactions.Kills, Reactions.Deaths, Reactions.Hits, Reactions.Flashes, Reactions.Scenes, Reactions.Darks, Reactions.Wins, Reactions.Losses, Reactions.Unlocks };
             string wrong = null;
             for (int i = 0; i < kinds.Length; i++)
             {
@@ -49460,7 +50530,7 @@ namespace DesktopNeon
             bool stung = shown(ended, Reactions.Ended, 0) == 3 && ended.Contains("ended their streak of 3");
             ReactMust(kindsRight && died && teased && relief && streak && stung,
                 "Her brain wasn't asked in her mood: kinds " + kindsRight + ", first death " + died + ", third " + teased + ", comeback " + relief + ", streak " + streak + ", ended " + stung + ": " + third);
-            checks.Add("PASS live reactions ask her brain in her mood: each kind of moment comes with three of its own lines as examples, a third death in a row is told with its count and teased, a kill after deaths is a comeback, a third kill a streak, and a death after it stings");
+            checks.Add("PASS live reactions ask her brain in her mood: each quick moment comes with three of its own lines as examples, a third death in a row is told with its count and teased, a kill after deaths is a comeback, a third kill a streak, and a death after it stings");
         }
 #endif
 
@@ -49678,7 +50748,7 @@ namespace DesktopNeon
 #endif
 
         // GAMES > Game sounds: on by default and saved both ways. Off, a burst of the game's sound gets no reaction and
-        // no look, while a kill still gets its line; back on, a burst reacts again.
+        // no look, while a kill still gets its line. Back on, a burst gets a look only.
 #if CHECKS
         private void SmokeReactSounds(System.Collections.Generic.List<string> checks, ReactRig rig)
         {
@@ -49707,13 +50777,32 @@ namespace DesktopNeon
                 mainframe.FlipGameSounds();
                 bool savedOn = !preferences.NoGameSounds && !LoadPreferences().NoGameSounds && GameSoundsOn && mainframe.GameSoundsShown;
                 lock (rig.Fed) before = rig.Fed.Count;
-                rig.Now += 11000;
-                Commentary.Moment("sound", null, rig.Frame, rig.Frame);
-                bool soundOn = ReactFed(rig, before + 1);
+                int quick = rig.Asks.Count;
+                rig.Now += 60000;
+                ReactMust(!Reactions.React("sound") && !Reactions.React("noise"), "A burst sent a quick prompt without a picture.");
+                ReactMust(!Commentary.Moment("sound", null, null, null), "A burst with no pictures got a look.");
+                string prompt = null;
+                int pictures = 0;
+                Commentary.See = delegate(string system, string ask, byte[][] frames)
+                {
+                    prompt = ask;
+                    pictures = frames.Length;
+                    return rig.Brain;
+                };
+                rig.Brain = "You shattered that crystal shield!";
+                bool soundOn = Commentary.Moment("sound", null, rig.Frame, rig.Frame) && ReactFed(rig, before + 1);
                 ReactSettle(0);
+                ReactMust(pictures == 2 && prompt != null && prompt.Contains("Check for a visible event in the game.")
+                    && rig.Fed.Count == before + 1 && rig.Fed[before] == "brain|" + rig.Brain && rig.Asks.Count == quick, "A burst primed a complaint or missed its visual reaction.");
+                rig.Now += 60000;
+                ReactMust(Commentary.VolumeComplaint.IsMatch("Слишком громко!") && !Commentary.VolumeComplaint.IsMatch("The crystal shield broke!"), "Burst filter misread a volume complaint.");
+                rig.Brain = "You're blasting my ears off!";
+                ReactMust(Commentary.Moment("noise", null, rig.Frame, rig.Frame), "Noise did not trigger a look.");
+                ReactSettle(0);
+                ReactMust(rig.Asks.Count == quick && rig.Fed.Count == before + 1, "A volume complaint reached the game feed.");
                 ReactMust(shownOn && savedOff && soundOff && noiseOff && kill && savedOn && soundOn,
                     "Game sounds went wrong: default " + shownOn + ", saved off " + savedOff + ", sound off " + soundOff + ", noise off " + noiseOff + ", kill " + kill + ", saved on " + savedOn + ", sound on " + soundOn + ", fed " + ReactShown(rig));
-                checks.Add("PASS Game sounds is on by default, saves both ways from Settings > GAMES, drops sound and noise moments with no reactions when off, keeps kills, and reacts to sound again when on");
+                checks.Add("PASS Game sounds is on by default, saves both ways from Settings > GAMES, drops sound and noise moments with no reactions when off, keeps kills, and uses sound only for a visual check without volume complaints");
             }
             finally
             {
@@ -49794,7 +50883,13 @@ namespace DesktopNeon
             {
                 System.Collections.Generic.List<OpenWindow> windows = new System.Collections.Generic.List<OpenWindow>();
                 Hands.Windows = delegate { return windows; };
-                foreach (string editor in new[] { "notepad", "Notepad++", "Code", "WINWORD", "EXCEL", "soffice.bin", "AcroRd32" })
+                foreach (string program in new[] { "brave", "chrome", "firefox", "Codium" })
+                {
+                    var review = new Sight { Window = new IntPtr(9), Title = "BlockPlacer screen review", Program = program };
+                    if (Computer.GameWindow(review) || Computer.PlayingWindow(review, "Search for a music video") ||
+                        Computer.WatchWindow(review, true)) throw new Exception("A preview activated game focus in " + program);
+                }
+                foreach (string editor in new[] { "notepad", "Notepad++", "Code", "Codium", "WINWORD", "EXCEL", "soffice.bin", "AcroRd32" })
                 {
                     windows.Clear();
                     windows.Add(new OpenWindow(IntPtr.Zero, "Minecraft.txt", editor));
@@ -50176,6 +51271,22 @@ namespace DesktopNeon
                 Computer.Flinched = Computer.Streaming = false;
                 Sfx.Level = 0;
                 Computer.Finish(); Computer.Arm();
+                foreach (string duration in new[] { "-1", "1e3", "11", "NaN", "0", "", "2,4" })
+                    if (!Computer.Failed(Computer.Do("walk", new ToolArguments { Keys = "i", Seconds = duration }, sight)))
+                        throw new Exception("Invalid walk duration accepted.");
+                short stopBefore = Computer.StopKey;
+                try
+                {
+                    Computer.StopKey = 0x4a;
+                    foreach (var move in new[] {
+                        new ToolArguments { Keys = "j" }, new ToolArguments { Keys = "i", Jump = "j" },
+                        new ToolArguments { Keys = "i+rightshift", Jump = "del" },
+                        new ToolArguments { Keys = "k+rightctrl+rightalt+numpadperiod" } })
+                        if (!Computer.Failed(Computer.Do("walk", move, sight))) throw new Exception("Unsafe binding accepted.");
+                }
+                finally { Computer.StopKey = stopBefore; }
+                if (!Computer.Failed(Computer.Do("walk", new ToolArguments(), sight)) || taps.Count != 0 || sent.Count != 0)
+                    throw new Exception("Missing movement keys still triggered focus or input.");
                 string key = Computer.Member("key", new ToolArguments { Text = "f24" }, shown);
                 if (Computer.Failed(key) || brings != 1 || sent.IndexOf("front") >= sent.IndexOf("key") || taps.Count != 0) throw new Exception("A game's key did not bring it to the front first.");
                 sent.Clear();
@@ -50192,14 +51303,14 @@ namespace DesktopNeon
                 Computer.Member("key", new ToolArguments { Text = "w" }, shown);
                 if (taps.Count != clicked) throw new Exception("A recent ordinary click did not skip the focus click.");
                 sight.Title = "Fortnite - Match";
-                Computer.Do("walk", new ToolArguments { Seconds = "0.12", Jump = "no" }, sight);
+                Computer.Do("walk", new ToolArguments { Keys = "i", Seconds = "0.12", Jump = "no" }, sight);
                 if (taps.Count != clicked + 1) throw new Exception("A title change kept the old focus click.");
                 sight.Words.Add("Loading..."); Computer.NoteGame(sight);
                 sight.Words.Clear(); Computer.NoteGame(sight);
-                Computer.Do("walk", new ToolArguments { Seconds = "0.12", Jump = "no" }, sight);
+                Computer.Do("walk", new ToolArguments { Keys = "i", Seconds = "0.12", Jump = "no" }, sight);
                 if (taps.Count != clicked + 2) throw new Exception("A loading screen kept the old focus click.");
                 Computer.GameReset(game); frozen = true;
-                Computer.Do("walk", new ToolArguments { Seconds = "0.12", Jump = "no" }, sight);
+                Computer.Do("walk", new ToolArguments { Keys = "i", Seconds = "0.12", Jump = "no" }, sight);
                 if (taps.Count != clicked + 3) throw new Exception("A changed game scene kept the old focus click.");
                 checks.Add("PASS recent ordinary game clicks skip refocusing and title, loading and scene changes require a fresh focus click");
 
@@ -50261,7 +51372,7 @@ namespace DesktopNeon
                 Computer.Member("key", new ToolArguments { Text = "f24" }, shown);
                 if (!active || minimized) throw new Exception("A foreground game without GUI activation or a restored window skipped the focus check.");
                 front = other; Computer.NoteGame(null); front = game; hit = other;
-                string covered = Computer.Do("walk", new ToolArguments { Seconds = "0.1" }, sight);
+                string covered = Computer.Do("walk", new ToolArguments { Keys = "i", Seconds = "0.1" }, sight);
                 if (covered != Computer.TakingKeys(sight) || taps.Count != clicked || attempts != sentKeys) throw new Exception("A focus click landed on a covering window.");
                 hit = game;
                 Computer.Lending = delegate(bool on) { if (on) Computer.Interrupt("You pressed Esc, so I stopped."); };
@@ -50298,21 +51409,21 @@ namespace DesktopNeon
             Action haltWas = Computer.Halted;
             bool flinchedWas = Computer.Flinched;
             System.Collections.Generic.HashSet<short> down = new System.Collections.Generic.HashSet<short>();
-            int buttons = 0, jumps = 0, frontReads = 0, grayReads = 0;
+            int buttons = 0, frontReads = 0, grayReads = 0;
             Sight heldSight = new Sight { Window = new IntPtr(7), Bounds = new Rectangle(0, 0, 1280, 720) };
             try
             {
                 Computer.Escape = delegate { return false; };
                 Computer.Halted = delegate { };
                 Computer.Flinched = false;
-                Computer.SendKey = delegate(short code, bool up, bool extended) { if (up) down.Remove(code); else { down.Add(code); if (code == 0x20) jumps++; } };
+                Computer.SendKey = delegate(short code, bool up, bool extended) { if (up) down.Remove(code); else down.Add(code); };
                 Computer.SendMouse = delegate(int flags, int data) { buttons |= flags & 0x2A; buttons &= ~((flags & 0x54) >> 1); };
                 Computer.GrayFrame = delegate(Rectangle area) { return new byte[Computer.GrayWidth * Computer.GrayHeight]; };
                 foreach (bool walkingHold in new[] { false, true })
                 {
                     Computer.Arm(); frontReads = 0;
                     Computer.Front = delegate { return ++frontReads < 5 ? new IntPtr(7) : new IntPtr(8); };
-                    string released = walkingHold ? Computer.Walk("w", "30", "yes", heldSight) : Computer.MouseHold("right", "30", "w", "no", heldSight);
+                    string released = walkingHold ? Computer.Walk("w", "10", "space", heldSight) : Computer.MouseHold("right", "30", "w", "no", heldSight);
                     if (!released.Contains("no longer in front") || down.Count != 0 || buttons != 0) throw new Exception("A window switch left game input held.");
                 }
                 Computer.Front = delegate { throw new Exception("A windowless sight checked the foreground."); };
@@ -50328,13 +51439,31 @@ namespace DesktopNeon
                     if (stoppedHold.Contains("crosshair changed") != (stopWord == "yes" || stopWord == "true")) throw new Exception("A stop boolean changed the hold's meaning.");
                 }
                 Computer.GrayFrame = delegate(Rectangle area) { return new byte[Computer.GrayWidth * Computer.GrayHeight]; };
-                foreach (string jumpWord in new[] { "yes", "true", "no", "false" })
+                var pressed = new System.Collections.Generic.List<short>();
+                Computer.SendKey = delegate(short code, bool up, bool extended)
                 {
-                    jumps = 0;
-                    Computer.Walk("w", "0.8", jumpWord, heldSight);
-                    if ((jumps > 0) != (jumpWord == "yes" || jumpWord == "true") || down.Count != 0) throw new Exception("A jump boolean changed the walk's meaning.");
+                    if (up) down.Remove(code);
+                    else { pressed.Add(code); down.Add(code); }
+                };
+                foreach (string jumpWord in new[] { "yes", "true", "k", "ctrl+j", "unknown" })
+                    if (!Computer.Failed(Computer.Walk("k", "0.8", jumpWord, heldSight)) || pressed.Count != 0)
+                        throw new Exception("Ambiguous or overlapping jump binding caused input.");
+                if (!Computer.Failed(Computer.Walk(null, "0.8", null, heldSight)) || pressed.Count != 0)
+                    throw new Exception("Guessed a movement key.");
+                foreach (string jumpWord in new[] { null, "no", "false", "j", "space" })
+                {
+                    pressed.Clear();
+                    Computer.Walk("k", "1.2", jumpWord, heldSight);
+                    short jumpCode = jumpWord == "j" ? (short)0x4a : jumpWord == "space" ? (short)0x20 : (short)0;
+                    if (pressed.Count != (jumpCode == 0 ? 1 : 2) || pressed[0] != 0x4b ||
+                        jumpCode != 0 && pressed[1] != jumpCode || down.Count != 0)
+                        throw new Exception("Wrong movement or jump key " + jumpWord);
                 }
-                checks.Add("PASS stop and jump accept true and false with the same behaviour as yes and no");
+                string name = Guid.NewGuid().ToString();
+                if (Computer.Paced(name, "k", .2) != "" || !Computer.Paced(name, "k+q", .06).Contains("k+q") ||
+                    Computer.Paced(name + "2", "k+q", .06) != "" || !Computer.Paced(name + "2", "k", .2).Contains("k+q"))
+                    throw new Exception("Pace comparison lost the remap or crossed games.");
+                checks.Add("PASS movement requires keys, optional jump follows the named binding and pace comparison respects the game");
                 using (ManualResetEvent pressedHold = new ManualResetEvent(false))
                 {
                     Computer.SendMouse = delegate(int flags, int data) { buttons |= flags & 0x2A; buttons &= ~((flags & 0x54) >> 1); if ((flags & 0x2A) != 0) pressedHold.Set(); };
@@ -50357,7 +51486,7 @@ namespace DesktopNeon
                 {
                     int slowFrames = 0;
                     Computer.GrayFrame = delegate(Rectangle slowArea) { if (++slowFrames > 1) { takingFrame.Set(); finishFrame.WaitOne(3000); } return new byte[Computer.GrayWidth * Computer.GrayHeight]; };
-                    Thread slowWalk = new Thread(delegate() { Computer.Walk("w", "30", "no", heldSight); }) { IsBackground = true };
+                    Thread slowWalk = new Thread(delegate() { Computer.Walk("w", "10", "no", heldSight); }) { IsBackground = true };
                     slowWalk.Start();
                     try
                     {
@@ -50493,6 +51622,12 @@ namespace DesktopNeon
                 Computer.Front = delegate { return new IntPtr(9); };
                 Computer.Use = delegate(string name, ToolArguments args, Picture picture) { return "Clicked."; };
                 int turn = 0, longest = 0;
+                int superseded = 0;
+                Computer.Use = delegate(string name, ToolArguments args, Picture picture)
+                {
+                    if (turn == Computer.LongTalk / 2) superseded++;
+                    return "Clicked.";
+                };
                 string note = null, asked = null;
                 Job job = new Job("sort out a very long list");
                 int folded = 0;
@@ -50504,14 +51639,35 @@ namespace DesktopNeon
                     if (turn == Computer.LongTalk / 2) { job.Change("use the blue column"); job.Tell("keep the headings"); }
                     if (turn > Computer.LongTalk / 2 && (!messages.Contains("use the blue column") || !messages.Contains("keep the headings"))) throw new Exception("Folding lost their new instructions.");
                     if (messages.IndexOf("carry on from line 50", StringComparison.Ordinal) >= 0) note = messages;
-                    if (turn > Computer.LongTalk) return Brain.Parsed("{\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"text\",\"text\":\"All sorted.\"}]}");
+                    if (turn > Computer.LongTalk + 1) return Brain.Parsed("{\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"text\",\"text\":\"All sorted.\"}]}");
                     return Brain.Parsed("{\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t" + turn + "\",\"name\":\"left_click\",\"toolset_name\":\"computer\",\"input\":{\"coordinate\":[5,5]}}]}");
                 };
                 string ended = job.Run();
                 if (ended != "All sorted." || note == null || asked == null || asked.IndexOf("sort out a very long list", StringComparison.Ordinal) < 0 || longest > Computer.LongTalk / 2 + 1) throw new Exception("A long job didn't fold: " + ended + " at " + longest + " turns.");
                 checks.Add("PASS a long job folds its older turns into a note to itself and carries on, so she can run for hours");
+                // One generated turn was discarded, so it never entered the
+                // conversation. Still require two full folds of accepted turns.
+                if (superseded != 0) throw new Exception("The superseded reply still clicked.");
                 if (folded < 2 || !asked.Contains("use the blue column") || !asked.Contains("keep the headings")) throw new Exception("The fold's summary missed their new instructions.");
                 checks.Add("PASS corrections and additions survive folding even when its summary is empty");
+                Job queued = new Job("read the list");
+                int sent = 0, passes = 0;
+                Computer.Use = delegate(string name, ToolArguments args, Picture picture)
+                {
+                    if (++sent == 1) queued.Change("look in the other window");
+                    return "Clicked.";
+                };
+                queued.Drive = delegate(string system, string tools, string messages)
+                {
+                    if (++passes == 1)
+                        return Brain.Parsed("{\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"tool_use\",\"id\":\"first\",\"name\":\"left_click\",\"toolset_name\":\"computer\",\"input\":{\"coordinate\":[5,5]}},{\"type\":\"tool_use\",\"id\":\"second\",\"name\":\"left_click\",\"toolset_name\":\"computer\",\"input\":{\"coordinate\":[20,20]}}]}");
+                    if (passes > 2 || !messages.Contains("other window") || !messages.Contains("second") ||
+                        !messages.Contains("instruction changed")) throw new Exception("Missing correction or tool response.");
+                    return Brain.Parsed("{\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"text\",\"text\":\"Checked the other window.\"}]}");
+                };
+                if (queued.Run() != "Checked the other window." || sent != 1 || passes != 2)
+                    throw new Exception("The old batch continued after a correction.");
+                checks.Add("PASS changing a job discards the obsolete model reply and the remaining queued click");
                 int badTurns = 0;
                 Job badJob = new Job("read this list");
                 badJob.Drive = delegate(string badSystem, string badTools, string badMessages)
@@ -50544,8 +51700,14 @@ namespace DesktopNeon
                 if (GameNotes.Name(titles[i, 0]) != titles[i, 1]) throw new Exception("Game title read wrong: " + titles[i, 0] + " as " + GameNotes.Name(titles[i, 0]));
             string folderWas = GameNotes.Folder, folder = Path.Combine(Path.GetTempPath(), "capri-notes-" + Guid.NewGuid().ToString("N"));
             GameNotes.Folder = folder;
+            GameNotes.SyntheticNotes = true;
             try
             {
+                OfflineGame.GoalNotesCheck(checks);
+                GameControlDiscovery.CheckEvidence(checks);
+#if CAMPAIGN_CHECKS && !CROSS
+                CampaignChecks.Continuation(checks);
+#endif
                 if (GameNotes.Brief(null) != "" || GameNotes.Learn(null, "x").IndexOf("didn't work", StringComparison.Ordinal) < 0) throw new Exception("Game notes acted with no game open.");
                 string plain = GameNotes.Brief("Some Indie Game");
                 if (plain.IndexOf("Some Indie Game", StringComparison.Ordinal) < 0 || plain.IndexOf("learned", StringComparison.Ordinal) >= 0) throw new Exception("A new game's brief is wrong: " + plain);
@@ -50566,6 +51728,7 @@ namespace DesktopNeon
             }
             finally
             {
+                GameNotes.SyntheticNotes = false;
                 GameNotes.Folder = folderWas;
                 if (Directory.Exists(folder)) Directory.Delete(folder, true);
             }
@@ -55043,6 +56206,8 @@ namespace DesktopNeon
                 if (browserRescue.Count != 1 || browserRescue[0].Key != "open_website" || browserRescue[0].Value.Browser != "chrome") throw new Exception("An installed app overrode an explicit browser.");
                 Hands.BrowserPath = delegate { return null; };
                 int fallbackBefore = openingLaunched.Count;
+                if (!Hands.Failed(Hands.Do("open_website", new ToolArguments { Site = "reddit", Search = "example", Browser = "Brave" })) || openingLaunched.Count != fallbackBefore)
+                    throw new Exception("A named browser search leaked to the default browser.");
                 string browserFallback = Hands.Do("open_website", new ToolArguments { Site = "reddit", Browser = "Brave" });
                 if (browserFallback != "Opened reddit.com in your default browser because Brave isn't installed." || openingLaunched.Count != fallbackBefore + 1 || openingLaunched[fallbackBefore] != Hands.Address("reddit", null) || Hands.Pulled(browserFallback) != browserFallback) throw new Exception("A missing browser didn't fall back and say so.");
                 if (Hands.Valid("open_website", new ToolArguments { Site = "youtube", Browser = "unknown" }) || !Hands.Valid("open_website", new ToolArguments { Site = "youtube" }) || Hands.Read("{\"site\":\"youtube\",\"browser\":\"edge\"}").Browser != "edge") throw new Exception("The optional browser didn't survive validation and JSON.");
@@ -55050,8 +56215,8 @@ namespace DesktopNeon
                 ToolArguments writtenBrowserArgs;
                 if (!Hands.Typed("open_website{site:youtube,browser:firefox}", out writtenBrowserTool, out writtenBrowserArgs, true) || writtenBrowserArgs.Browser != "firefox") throw new Exception("The written browser argument was lost.");
                 if (Hands.BrowserCommand("\"C:\\Program Files\\Opera GX\\opera.exe\" --flag") != @"C:\Program Files\Opera GX\opera.exe" || Hands.BrowserCommand(@"C:\Browsers\firefox.exe -url") != @"C:\Browsers\firefox.exe" || Hands.BrowserCommand("not a browser") != null) throw new Exception("A registered browser command wasn't read correctly.");
-                if (Hands.Tools.IndexOf("\"browser\"", StringComparison.Ordinal) < 0 || Computer.Tools.IndexOf("\"browser\"", StringComparison.Ordinal) < 0 || Computer.Toolset.IndexOf("\"browser\"", StringComparison.Ordinal) < 0 || CursorJob("open_website", new ToolArguments { Site = "youtube", Search = "cats", Browser = "edge" }).IndexOf("browser \"edge\"", StringComparison.Ordinal) < 0) throw new Exception("A chat or job route omitted browser choice.");
-                checks.Add("PASS browser choice: all seven browsers keep their exe, link and foreground target, Direct and Heard keep named browsers before and after requests, search terms stay intact, missing browsers fall back explicitly, and chat and job schemas and cursor jobs keep the argument");
+                if (Hands.Tools.IndexOf("\"browser\"", StringComparison.Ordinal) < 0 || Computer.Tools.IndexOf("\"browser\"", StringComparison.Ordinal) < 0 || Computer.Toolset.IndexOf("\"browser\"", StringComparison.Ordinal) < 0 || CursorJob("open_website", new ToolArguments { Site = "youtube", Search = "cats", Browser = "edge" }) != null) throw new Exception("A chat or job route omitted browser choice.");
+                checks.Add("PASS browser choice: all seven browsers keep their exe, link and foreground target, Direct and Heard keep named browsers before and after requests, search terms stay intact, missing browsers ask for searches and report fallback for ordinary opens, and browser searches stay out of general cursor jobs");
                 checks.Add("LIMIT browser choice: real Windows registrations and each browser's tab handoff need an installed browser; these launch checks use stand-ins");
             }
             finally
@@ -55073,11 +56238,17 @@ namespace DesktopNeon
                 string me = Path.Combine(folder, "own", "me.md"), inVault = Path.Combine(folder, "vault"), note = Path.Combine(inVault, VaultNote);
                 Directory.CreateDirectory(Path.GetDirectoryName(me));
                 Directory.CreateDirectory(inVault);
+                string older = Path.Combine(inVault, "Capri Memories.md");
+                if (VaultNote != "Neon Memories.md" || SuggestedVaultNote(inVault) != note) throw new Exception("A new vault suggested the old name.");
+                File.WriteAllText(older, "Keep this.");
+                if (SuggestedVaultNote(inVault) != older) throw new Exception("Picking an older vault would split its notes.");
                 File.WriteAllText(me, Brain.NotesHead + "- They like cats\n- Pronouns: he/him\n");
                 ownNotes = Brain.MemoryPath = me;
                 Brain.VaultFolder = null;
                 SetVault(note);
                 if (Brain.MemoryPath != note || Brain.VaultFolder != inVault || !VaultHere || preferences.Vault != note || !File.ReadAllText(note).Contains("- They like cats")) throw new Exception("Her notes didn't move into the vault.");
+                if (SuggestedVaultNote(inVault) != note || NotesIn(older) != older || File.ReadAllText(older) != "Keep this.")
+                    throw new Exception("A saved vault path or older note changed.");
                 File.AppendAllText(note, "- They play chess\n");
                 SetVault("");
                 if (Brain.MemoryPath != me || VaultHere || preferences.Vault != null || !File.ReadAllText(me).Contains("- They play chess")) throw new Exception("What she learned in the vault didn't come back with her.");
@@ -60169,7 +61340,7 @@ namespace DesktopNeon
             Section(checks, "SmokeGameQuiet", delegate { SmokeGameQuiet(checks); });
             Section(checks, "SmokeGameJson", delegate
             {
-                OfflineGame.JsonCheck(checks);
+                OfflineGame.JsonCheck(checks, output);
                 bool before = GameLinkOn;
                 string settingsFolder = Path.GetDirectoryName(settingsPath);
                 Preferences earlier = preferences.Snapshot();
@@ -60523,6 +61694,9 @@ namespace DesktopNeon
             Section(checks, "SmokeClaims", delegate { SmokeClaims(checks); });
             Section(checks, "SmokeSighted", delegate { SmokeSighted(checks); });
             Section(checks, "SmokeClickStops", delegate { SmokeClickStops(checks); });
+#if !CROSS
+            Section(checks, "SmokeCompanionOrders", delegate { GameCompanion.Check(checks); });
+#endif
             Section(checks, "SmokeGameNotes", delegate { SmokeGameNotes(checks); });
             Section(checks, "SmokeLongJob", delegate { SmokeLongJob(checks); });
             Section(checks, "SmokePanelTeleport", delegate { SmokePanelTeleport(checks); });
@@ -60565,6 +61739,8 @@ namespace DesktopNeon
             Section(checks, "SmokeBanter", delegate { SmokeBanter(checks); });
             Section(checks, "SmokeChatOrder", delegate { SmokeChatOrder(checks); });
             Section(checks, "SmokeGameSense", delegate { SmokeGameSense(checks); });
+            Section(checks, "SmokeTeaching", delegate { SmokeTeaching(checks, output); });
+            Section(checks, "SmokeLessonEvidence", delegate { SmokeLessonEvidence(checks, output); });
             Section(checks, "SmokeSkills", delegate { SmokeSkills(checks); });
             Section(checks, "SmokeNews", delegate { SmokeNews(checks); });
             Section(checks, "SmokeSelfKnow", delegate { SmokeSelfKnow(checks); });
@@ -60625,6 +61801,8 @@ namespace DesktopNeon
             Section(checks, "SmokeScrollGlide", delegate { ScrollPanel.CheckGlide(checks); });
             Section(checks, "SmokeModPet", delegate { SmokeModPet(checks, Path.Combine(output, "mod-pet")); });
             Section(checks, "SmokeTamagotchiMod", delegate { SmokeTamagotchiMod(checks, output); });
+            if (SmokeRun.Named("SmokeHouseBanter"))
+                Section(checks, "SmokeHouseBanter", delegate { SmokeNeoniMod(checks, output, false, true); });
             Section(checks, "SmokeNeoniSettings", delegate { SmokeNeoniMod(checks, output, true); });
             Section(checks, "SmokeNeoniMod", delegate { SmokeNeoniMod(checks, output); });
             Section(checks, "SmokeNeoniHouse", delegate { SmokeNeoniHouse(checks, output); });
@@ -60684,6 +61862,24 @@ namespace DesktopNeon
             });
             Section(checks, "SmokePlayerSeek", delegate { SmokePlayerSeek(checks, output); });
             Section(checks, "SmokeOpenOtherWay", delegate { SmokeOpenOtherWay(checks); });
+            Section(checks, "SmokeMusicFocus", delegate { SmokeMusicFocus(checks); });
+#if MUSIC_TRIAL
+#if !CROSS
+            Section(checks, "SmokeWindowAnswers", delegate { SmokeMusicCommands(checks, windowAnswers: true); });
+#endif
+            Section(checks, "SmokeMusicCommands", delegate { SmokeMusicCommands(checks, speechOnly: false); });
+            Section(checks, "SmokeMusicSpeech", delegate { SmokeMusicCommands(checks, speechOnly: true); });
+#if CAMPAIGN_CHECKS && !CROSS
+            Section(checks, "SmokeSearchQuestion", delegate { SmokeMusicCommands(checks, -1); });
+            Section(checks, "SmokeSeedBoundaries", delegate { SmokeMusicCommands(checks, 1); });
+            if (SmokeRun.Named("ProbeSeedOrders"))
+                Section(checks, "ProbeSeedOrders", delegate { SmokeMusicCommands(checks, 120); });
+#endif
+#endif
+            Section(checks, "SmokeAppUsage", delegate { Hands.CheckAppUsage(checks, output); });
+#if BANTER_TRIAL
+            Section(checks, "SmokeSeed", delegate { CheckSeed(checks, testing ? sidesData : null); });
+#endif
             Section(checks, "SmokePanelSpot", delegate { SmokePanelSpot(checks); });
             Section(checks, "SmokeWindowPlace", delegate { SmokeWindowPlace(checks); });
             Section(checks, "SmokeAloud", delegate { SmokeAloud(checks); });
@@ -61449,12 +62645,39 @@ namespace DesktopNeon
                 for (int i = 0; i < 20; i++) { now = 110 + i * 0.1; feed(i < 2 ? quiet : echo); }
                 int barges = bargeIns;
                 now = 112.1; feed(echo);
-                now = 112.2; feed(loud);
+                var earlier = (short[])loud.Clone();
+                var oldPoint = VoiceAim.Observe(null, "first", Guid.Empty, 100);
+                var newPoint = VoiceAim.Observe(null, "second", Guid.Empty, 200);
+                MarkSpeech(earlier, oldPoint);
+                MarkSpeech(loud, newPoint);
+                if (CheckLeadIn(newPoint, new[] { earlier, loud }, WakeLevel) != null ||
+                    CheckLeadIn(newPoint, new[] { quiet, loud }, WakeLevel) != newPoint)
+                    throw new Exception("Local talk-over crossed an observed target");
+                var pending = Guid.NewGuid();
+                var from = VoiceAim.Observe(null, "marked", pending, 150);
+                var away = VoiceAim.Observe(from, null, pending, 175);
+                var lead = (short[])loud.Clone();
+                MarkSpeech(lead, from);
+                if (CheckLeadIn(away, new[] { lead }, WakeLevel) != away ||
+                    CheckLeadIn(from, new[] { lead, earlier }, WakeLevel) != null)
+                    throw new Exception("Mixed lead-in lost or substituted a pending lesson");
+                now = 112.2; feed(earlier);
                 now = 112.3; feed(loud);
                 int before = sent.Count;
                 now = 112.4;
-                if (feed(loud) != loud || sent.Count - before != TalkOver.Held + 2 || sent[sent.Count - 3] != loud || barging) throw new Exception("An immediate answer lost its first chunks or queued a local barge-in.");
+                if (feed(loud) != loud || sent.Count - before != TalkOver.Held + 2 || sent[sent.Count - 3] != earlier || barging) throw new Exception("An immediate answer lost its first chunks or queued a local barge-in.");
                 now = 112.5;
+#if !CROSS
+                // Consume the known prefix explicitly too. The first buffer can
+                // contain echo with no marker, which alone already blocks aim.
+                link.SpokenAim.Take();
+                SendMic(link, sent[sent.Count - 3]);
+                SendMic(link, loud);
+                if (link.SpokenAim.Take() != null) throw new Exception("Delayed streaming speech acquired a later target");
+                SendMic(link, loud);
+                if (link.SpokenAim.Take() != newPoint) throw new Exception("Fresh streaming target was lost");
+                checks.Add("PASS buffered interruptions keep the initial game observation or refuse mixed targets");
+#endif
                 if (feed(quiet) != quiet) throw new Exception("The mic closed again during their answer.");
                 bool drained = false;
                 Post(delegate { drained = true; });
@@ -61560,11 +62783,15 @@ namespace DesktopNeon
             TracePlayed(sample, "Ordinary first sentence.", true, false, 81, 72);
             TracePlayed(sample, null, true, false, 81, 72);
             AudioLine("Our audio sounds fine. A dragon just died.", "ordinary", 81, 72);
+            AudioLine("Private test marker. You're blasting my ears off!", "game-look-shown", 81, 72);
+            AudioLine("It's too loud!", "game-quick-muted", 81, 72);
+            AudioLine("Those doors have ears. That dragon just blasted a wall.", "ordinary", 81, 72);
             string[] rows = Array.FindAll(File.ReadAllLines(log), line => line.Contains(" | audio trace | ") && line.Contains(" answer=81 audio=72 "));
-            if (rows.Length != 4 || !rows[0].Contains("stage=text ") || !rows[1].Contains("stage=play-not-started ") || !rows[2].Contains("stage=muted ") || !rows[3].Contains("stage=play-started "))
+            if (rows.Length != 6 || !rows[4].Contains("stage=game-look-shown ") || !rows[5].Contains("stage=game-quick-muted ") ||
+                !rows[4].Contains("topic=volume") || !rows[5].Contains("topic=volume") || !rows[0].Contains("stage=text ") || !rows[1].Contains("stage=play-not-started ") || !rows[2].Contains("stage=muted ") || !rows[3].Contains("stage=play-started "))
                 throw new Exception("Audio observations lost their stage or confused ordinary speech with a fault.");
             foreach (string row in rows)
-                if (row.Contains("Private test") || row.Contains("just died") || !row.Contains("origin=")) throw new Exception("An audio trace exposed speech or lost its source category.");
+                if (row.Contains("Private test") || row.Contains("just died") || row.Contains("ears off") || row.Contains("too loud") || !row.Contains("origin=")) throw new Exception("An audio trace exposed speech or lost its source category.");
             checks.Add("PASS audio reports distinguish words from playback, mute and rejected starts without logging the line");
         }
 
@@ -67373,7 +68600,7 @@ namespace DesktopNeon
                                 SpotifyOpen = delegate { return true; };
                                 preferences.QuickHands = false;
                                 brain.Model = "smoke-test-model";
-                                DoTool("play_music", new ToolArguments { Song = "I Really Want to Stay at Your House", App = "youtube" });
+                                if (CursorJob("play_music", new ToolArguments { Song = "a track", App = "youtube" }) != null) throw new Exception("Web playback took the mouse.");
                                 DoTool("media", new ToolArguments { Action = "volume_down", App = "spotify" });
                                 DoTool("open_website", new ToolArguments { Site = "youtube.com", Search = "lofi" });
                                 if (CursorJob("play_music", new ToolArguments { Song = "Liked Songs", Kind = "playlist", App = "spotify" }) != null) throw new Exception("Spotify was turned into a cursor job.");
@@ -67404,7 +68631,7 @@ namespace DesktopNeon
                                 string limitedSearch = DoTool("open_website", new ToolArguments { Site = "youtube", Search = "resist and disorder" });
                                 cursorStuck = null;
                                 Hands.Run = delegate(string id) { cursorRan.Add(id); };
-                                quickFallback = cursorTasks.Count == brainlessJobs + 1 && cursorRan.Count == brainlessRan + 2 && cursorRan[brainlessRan].IndexOf("quick https://www.youtube.com/results", StringComparison.Ordinal) == 0 && cursorRan[brainlessRan + 1].IndexOf("quick https://www.youtube.com/results", StringComparison.Ordinal) == 0 && !Hands.Failed(brainlessSearch) && !Hands.Failed(limitedSearch);
+                                quickFallback = cursorTasks.Count == brainlessJobs && cursorRan.Count == brainlessRan + 2 && cursorRan[brainlessRan].IndexOf("quick https://www.youtube.com/results", StringComparison.Ordinal) == 0 && cursorRan[brainlessRan + 1].IndexOf("quick https://www.youtube.com/results", StringComparison.Ordinal) == 0 && !Hands.Failed(brainlessSearch) && !Hands.Failed(limitedSearch);
                                 cursorRan.RemoveRange(brainlessRan, cursorRan.Count - brainlessRan);
                                 Hands.Press = delegate { };
                                 cursorTasks.RemoveRange(jobsBeforeVolume, cursorTasks.Count - jobsBeforeVolume);
@@ -67423,9 +68650,8 @@ namespace DesktopNeon
                                 brain.Model = cursorModelWas;
                                 escAsk = -1;
                             }
-                            if (cursorTasks.Count != 4 || !cursorTasks[0].StartsWith("Play \"I Really Want to Stay at Your House\" on YouTube: open YouTube, click its search bar", StringComparison.Ordinal) || cursorTasks[0].IndexOf("scroll down through the results and look at a few", StringComparison.Ordinal) < 0
-                                || !cursorTasks[1].StartsWith("Turn Spotify's volume down: open Spotify and drag its volume slider", StringComparison.Ordinal) || !cursorTasks[2].StartsWith("Search YouTube for \"lofi\": open YouTube, click its search bar", StringComparison.Ordinal)
-                                || cursorRan.Count != 2 || cursorRan[0].IndexOf("parkour", StringComparison.Ordinal) < 0 || cursorRan[1].IndexOf("cats", StringComparison.Ordinal) < 0 || !quickSkipped || CursorJob("open_app", new ToolArguments { Name = "Discord" }) != null)
+                            if (cursorTasks.Count != 1 || !cursorTasks[0].StartsWith("Turn Spotify's volume down: open Spotify and drag its volume slider", StringComparison.Ordinal)
+                                || cursorRan.Count != 3 || !cursorRan[0].Contains("lofi") || !cursorRan[1].Contains("parkour") || !cursorRan[2].Contains("cats") || !quickSkipped || CursorJob("open_app", new ToolArguments { Name = "Discord" }) != null)
                                 throw new Exception("Her cursor jobs went wrong: " + string.Join(" / ", cursorTasks.ToArray()) + " | ran " + string.Join(", ", cursorRan.ToArray()) + " | stuck " + stuckResult);
                             if (!pcVolume || !sliderFellBack) throw new Exception("Volume went to Spotify's slider when it shouldn't, or didn't fall back to the keys: PC " + pcVolume + ", fell back " + sliderFellBack + " / keys " + slidKeys.Count);
                             if (!escRest) throw new Exception("Esc stopped one job but the rest of the ask still ran, or the next ask didn't: keys " + slidKeys.Count);
@@ -67445,12 +68671,12 @@ namespace DesktopNeon
                                 finishedTest = delegate(string result) { lock (laterTold) laterTold.Add(result); };
                                 ToolArguments notepadJob = new ToolArguments { Task = "open notepad and type hi" }, notepadAgain = new ToolArguments { Task = "Open Notepad  and type hi" }, paintJob = new ToolArguments { Task = "open paint" };
                                 Stopwatch answering = Stopwatch.StartNew();
-                                firstAnswer = Later(null, "use_computer", notepadJob, MouseKey("use_computer", notepadJob));
+                                firstAnswer = Later(null, "use_computer", notepadJob, MouseKey("use_computer", notepadJob), asking);
                                 answeredMs = answering.ElapsedMilliseconds;
-                                retryAnswer = Later(null, "use_computer", notepadAgain, MouseKey("use_computer", notepadAgain));
+                                retryAnswer = Later(null, "use_computer", notepadAgain, MouseKey("use_computer", notepadAgain), asking);
                                 ToolArguments notepadReworded = new ToolArguments { Task = "Open Notepad, then type hi in it" };
-                                rewordAnswer = Later(null, "use_computer", notepadReworded, MouseKey("use_computer", notepadReworded));
-                                secondAnswer = Later(null, "use_computer", paintJob, MouseKey("use_computer", paintJob));
+                                rewordAnswer = Later(null, "use_computer", notepadReworded, MouseKey("use_computer", notepadReworded), asking);
+                                secondAnswer = Later(null, "use_computer", paintJob, MouseKey("use_computer", paintJob), asking);
                                 Stopwatch laterWait = Stopwatch.StartNew();
                                 while (laterWait.ElapsedMilliseconds < 6000) { lock (laterTold) if (laterTold.Count >= 2) break; Thread.Sleep(20); }
                             }
@@ -67470,7 +68696,7 @@ namespace DesktopNeon
                             if (firstAnswer != StartedLater || answeredMs > 500 || retryAnswer != AlreadyLater || secondAnswer != StartedLater ||!laterTurns || laterTold.Count != 2 || laterSaid.IndexOf("Did open notepad and type hi.", StringComparison.Ordinal) < 0 || laterSaid.IndexOf("Did open paint.", StringComparison.Ordinal) < 0)
                                 throw new Exception("A voice chat job didn't answer at once, ran twice or shared the mouse: " + firstAnswer + " in " + answeredMs + " ms / " + retryAnswer + " / " + laterRan + " / told " + laterSaid);
                             checks.Add("PASS voice chat jobs: a cursor job answers ElevenLabs' tool call at once instead of timing out at 20 s, runs on its own and says how it went when it ends; the same job asked again joins it, and a second job waits its turn on the mouse");
-                            checks.Add("PASS use her cursor: on by default she searches YouTube and picks a video and drags Spotify's volume slider with her own cursor when they say Spotify; Spotify music keeps its direct tool; plain volume uses the PC's volume keys even with Spotify open; a slider she can't reach falls back to the keys unless they stopped her; if her brain gets lost the quick tool still does it, and turning it off uses the quick tools");
+                            checks.Add("PASS browser searches and video playback bypass desktop jobs with either cursor setting. Spotify volume keeps its slider, cancel and fallback checks.");
                             bool bypassWas = Computer.Bypass;
                             Job payJob = new Job("play lofi on youtube"), sendingJob = new Job("message Sam hi on Discord");
                             Computer.Bypass = false;
@@ -68773,7 +69999,8 @@ namespace DesktopNeon
                                         && Computer.Listing.IndexOf("\n- hold_and_press{\"hold\": \"...\", \"press\": \"...\", \"times\": \"...\", \"seconds\": \"...\"}: Hold keys down in a game while pressing another key", StringComparison.Ordinal) > 0
                                         && Computer.Written("hold_and_press{\"hold\": \"w\", \"press\": \"space\", \"times\": \"3\"}", out holdTool, out holdArgs) && holdTool == "hold_and_press" && holdArgs.Hold == "w" && holdArgs.Press == "space" && holdArgs.Times == "3"
                                         && Computer.Status("hold_and_press", new ToolArguments { Hold = "w", Press = "space" }, null) == "Holding w and pressing space." && Computer.Did("hold_and_press", new ToolArguments { Hold = "w", Press = "space" }, null) == "Held w and pressed space"
-                                        && Computer.Playing.IndexOf("call hold_and_press with hold w and press space", StringComparison.Ordinal) > 0;
+                                        && Computer.Playing.Contains("call hold_and_press with the player's keys") &&
+                                        !Computer.Playing.Contains("hold w and press space") && !Computer.Playing.Contains("try it and watch");
                                     Func<bool> holdEscapeWas = Computer.Escape;
                                     Stopwatch holdPressClock = Stopwatch.StartNew();
                                     string holdPressed, holdStopped, holdBadKey, holdBadPress;
@@ -68799,7 +70026,7 @@ namespace DesktopNeon
                                     }
                                     if (!holdListed || holdPressed != "Held f24 and pressed f23 3 times." || holdPressedMs < 550 || holdBadKey != "There's no key called hyper." || holdBadPress != "There's no key called hyper." || !Computer.Failed(holdBadKey) || holdStopped != Computer.Escaped || holdStoppedMs > 3000)
                                         throw new Exception("Holding w while pressing space went wrong: listed " + holdListed + " / " + holdPressed + " after " + holdPressedMs + " ms / " + holdBadKey + " / " + holdBadPress + " / " + holdStopped + " after " + holdStoppedMs + " ms");
-                                    checks.Add("PASS hold and press: her jobs can hold w and press space together (hold_and_press, beside Claude's computer tools and in her button tools), with presses spread over the hold; her game lines tell her to do it when she's stuck; bad keys are refused and Esc stops a long hold");
+                                    checks.Add("PASS hold and press: her jobs can hold w and press space together (hold_and_press, beside Claude's computer tools and in her button tools), with presses spread over the hold; her game lines require the player's bindings; bad keys are refused and Esc stops a long hold");
                                     // A brain error partway through a job, like a rate limit, used to leave their mouse borrowed.
                                     Func<Point> cursorAtWas = Computer.CursorAt;
                                     Action<Point> putCursorWas = Computer.PutCursor;
@@ -69371,7 +70598,7 @@ namespace DesktopNeon
                                 for (int i = 1; i <= 8; i++) manySteps.Add("step " + i);
                                 string longBrief = Computer.Brief("do lots", manySteps, new Sight { Title = "Notepad", Program = "Notepad" });
                                 string shortBrief = Computer.Brief("do lots", manySteps.GetRange(0, 3), new Sight { Title = "Notepad", Program = "Notepad" });
-                                if (longBrief.IndexOf("Already done, don't repeat these unless the job says to (the last 6 of 8):\n3. step 3\n", StringComparison.Ordinal) < 0 || longBrief.IndexOf("\n2. step 2", StringComparison.Ordinal) >= 0 || longBrief.IndexOf("\n8. step 8", StringComparison.Ordinal) < 0 || shortBrief.IndexOf("Already done, don't repeat these unless the job says to:\n1. step 1\n2. step 2\n3. step 3", StringComparison.Ordinal) < 0)
+                                if (longBrief.IndexOf("Recent attempts and results. Check for errors before claiming success. Avoid duplicate actions (the last 6 of 8):\n3. step 3\n", StringComparison.Ordinal) < 0 || longBrief.IndexOf("\n2. step 2", StringComparison.Ordinal) >= 0 || longBrief.IndexOf("\n8. step 8", StringComparison.Ordinal) < 0 || shortBrief.IndexOf("Recent attempts and results. Check for errors before claiming success. Avoid duplicate actions:\n1. step 1\n2. step 2\n3. step 3", StringComparison.Ordinal) < 0)
                                     throw new Exception("The brief didn't keep just the last 6 steps: " + longBrief);
                                 checks.Add("PASS stuck jobs: after 2 steps that change nothing on screen she's told to try another way and keeps going until she calls done (no cap, Esc is their stop), a job whose screen keeps changing runs on, and the brief lists only her last 6 steps");
                                 System.Collections.Generic.List<Point> cursorLong = Computer.Path(new Point(100, 100), new Point(1300, 700), 7);
@@ -69868,6 +71095,9 @@ namespace DesktopNeon
                                 Func<string, bool> realSongPlaying = Hands.SongPlaying;
                                 Func<Tune> realSpotifyTune = Tunes.Spotify;
                                 Func<long> realMusicNow = Hands.MusicNow;
+                            Func<string> videoBrowserWas = Hands.VideoBrowser;
+                            Hands.VideoBrowser = delegate { return "Chrome"; };
+                            bool firstVideo = true;
                                 Action<int> realMusicWait = Hands.MusicWait;
                                 Func<System.Collections.Generic.List<Tune>> realSessions = Hands.Sessions;
                                 long harnessMusicNow = 0;
@@ -69881,7 +71111,7 @@ namespace DesktopNeon
                                 Action<string> harnessPlay = delegate(string uri)
                                 {
                                     ran.Add(uri);
-                                    if (uri.StartsWith("https://www.youtube.com/watch", StringComparison.Ordinal)) harnessVideo = new Tune { Title = "Video " + ran.Count, App = "chrome.exe", Playing = true };
+                                    if (uri.StartsWith("https://www.youtube.com/watch", StringComparison.Ordinal)) { harnessVideo = new Tune { Title = uri.Contains("&list=") || firstVideo ? "lofi beats" : "Blinding Lights", App = "chrome.exe", Playing = true }; firstVideo = false; }
                                     if (!uri.StartsWith("spotify:track:", StringComparison.Ordinal)) return;
                                     string title = uri.EndsWith("4onvDep8OyHKT85RBO3b4V", StringComparison.Ordinal) ? "Resist and Disorder"
                                         : uri.EndsWith("2iyaHQlYrR8Eyr4wOmOT5D", StringComparison.Ordinal) ? "In Love With Myself"
@@ -71234,7 +72464,8 @@ namespace DesktopNeon
                                     Hands.NowPlaying = realNowPlaying;
                                     Hands.SongPlaying = realSongPlaying;
                                     Tunes.Spotify = realSpotifyTune;
-                                    Hands.MusicNow = realMusicNow;
+                                    Hands.VideoBrowser = videoBrowserWas;
+                            Hands.MusicNow = realMusicNow;
                                     Hands.MusicWait = realMusicWait;
                                     Hands.Sessions = realSessions;
                                     Hands.Catalog = fakeCatalog;

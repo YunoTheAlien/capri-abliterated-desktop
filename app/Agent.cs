@@ -94,12 +94,93 @@ namespace DesktopNeon
         [DataMember(Name = "event_id")] public long Id;
     }
 
+    // A reference to one continuously observed choice. No audio, words,
+    // coordinates or window information. The UI publishes and refreshes it.
+    internal sealed class VoiceAim
+    {
+        private readonly string marker;
+        private readonly Guid work;
+        private volatile int observed;
+
+        // One continuous lesson may span several different camera targets.
+        // Its own reference never identifies an object that can be acted on.
+        private readonly VoiceAim lesson;
+        private VoiceAim(string id, Guid order, VoiceAim pending)
+        {
+            marker = id;
+            work = order;
+            lesson = id == null ? this : pending;
+        }
+
+        internal static VoiceAim Observe(VoiceAim previous, string id, Guid work, int now)
+        {
+            if (previous != null && (previous.work != work || !previous.Fresh(now))) previous = null;
+            VoiceAim pending = null;
+            if (work != Guid.Empty)
+            {
+                pending = previous == null ? new VoiceAim(null, work, null) : previous.lesson;
+                pending.observed = now;
+            }
+            if (string.IsNullOrEmpty(id)) return pending;
+            if (previous == null || previous.marker != id) previous = new VoiceAim(id, work, pending);
+            previous.observed = now;
+            return previous;
+        }
+
+        internal static VoiceAim Common(VoiceAim first, VoiceAim next)
+        {
+            if (first == next) return first;
+            return first != null && next != null && first.lesson == next.lesson ? first.lesson : null;
+        }
+
+        internal bool HasLesson { get { return lesson != null; } }
+        internal bool ForWork(Guid order) { return order != Guid.Empty && order == work; }
+
+        internal bool Fresh(int now)
+        {
+            int age = unchecked(now - observed);
+            return age >= 0 && age < 3000;
+        }
+
+        // The streaming service supplies completed transcripts only. Keep the
+        // first local indication of speech since the last transcript. A change
+        // or an unobserved start cannot be repaired by a later loud chunk.
+        internal sealed class Stream
+        {
+            private readonly object gate = new object();
+            private VoiceAim first;
+            private bool heard;
+
+            internal void Note(VoiceAim point)
+            {
+                lock (gate)
+                {
+                    if (!heard) first = point;
+                    else first = Common(first, point);
+                    heard = true;
+                }
+            }
+
+            internal VoiceAim Take()
+            {
+                lock (gate)
+                {
+                    var point = first;
+                    first = null;
+                    heard = false;
+                    return point;
+                }
+            }
+        }
+    }
+
     internal sealed class Agent : IDisposable
     {
         internal const double Pace = 15;
         internal const int Version = 40;
         private const string Patience = "\"turn\":{\"turn_timeout\":30,\"silence_end_call_timeout\":45}";
         internal event Action<int> Opened;
+        internal readonly VoiceAim.Stream SpokenAim = new VoiceAim.Stream();
         internal event Action<string> Heard;
         internal event Action<string> Replied;
         internal event Action<short[]> Audio;
@@ -112,7 +193,8 @@ namespace DesktopNeon
         private Thread worker;
         private volatile bool ready;
         private string lastHeard;
-        internal Func<string, ToolArguments, string> Act;
+        // Reserve the request in receive order. Execution stays on the worker.
+        internal Func<string, ToolArguments, Func<string>> PrepareTool;
 
         // Her voice chat's prompt. With a brain that can't see, she's told she can't look at their screen, the same as in text chat.
         internal static string Prompt { get { Brain keeper = Brain.Keeper; return Brain.AsHer(Brain.Persona + Hands.NoteFor(Hands.KitFor(keeper != null && keeper.Blind)) + "\nYou are talking out loud in a live voice chat: keep every reply to one or two short spoken sentences, and never write tags in square brackets.\nIf the user goes quiet, they're busy, gaming or muted: stay quiet until they talk to you. Never check in, ask if they're still there, beg them to talk or say they left you hanging." + (Brain.Slangy ? "\nSo the voice says your slang right, always spell choom as chewm, preem as preme and yezzirrr as yessirrr. Say chewm rarely, at most once every few replies and never on its own." : "") + "\nYour words can't touch their PC: only a tool can. When they ask for anything on it, call the tool in that same turn, and never say you're opening, playing or doing something unless you called the tool for it. Saying it with no tool does nothing and leaves them waiting.\nWhen your hands are on a job it runs by itself, so keep talking with them like normal. Lines starting Capri's hands tell you how it's going: use them if they ask, and don't announce them otherwise. If they add to the job or change it, call use_computer once with their words and say so in a few words. Never say a job is done until you're told it finished."); } }
@@ -280,6 +362,10 @@ namespace DesktopNeon
             if (closed != null) closed(problem);
         }
 
+#if CHECKS
+        internal Action<Func<string>> CheckWorker;
+        internal void CheckEvent(string json) { Handle(Encoding.UTF8.GetBytes(json)); }
+#endif
         private void Handle(byte[] json)
         {
             AgentEvent item;
@@ -310,13 +396,17 @@ namespace DesktopNeon
             {
                 AgentToolCall call = item.Call;
                 if ((call.Name == "app_window" || call.Name == "open_app") && call.Arguments != null) call.Arguments.Asked = lastHeard ?? "";
-                Func<string, ToolArguments, string> act = Act;
+                var prepare = PrepareTool;
+                Func<string> act = prepare == null ? null : prepare(call.Name, call.Arguments);
+#if CHECKS
+                if (CheckWorker != null) { CheckWorker(act); return; }
+#endif
                 Interlocked.Increment(ref toolBusy);
                 ThreadPool.QueueUserWorkItem(delegate
                 {
                     try
                     {
-                        string result = act == null ? "Her tools are off." : act(call.Name, call.Arguments);
+                        string result = act == null ? "Her tools are off." : act();
                         Send("{\"type\":\"client_tool_result\",\"tool_call_id\":" + Voice.Quote(call.Id) + ",\"result\":" + Voice.Quote(result) + ",\"is_error\":false}");
                         Action returned = ToolReturned;
                         if (returned != null) returned();

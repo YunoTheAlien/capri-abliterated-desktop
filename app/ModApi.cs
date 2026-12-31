@@ -8,6 +8,27 @@ using System.Windows.Forms;
 
 namespace DesktopNeon
 {
+#if !CROSS
+    // Optional on hosts defining NEON_CHOICES. Mods own their eligibility, history and random
+    // stream. No permission, personal state or gameplay outcome crosses this boundary.
+    public static class NeonChoices
+    {
+        public static int Pick(int[] weights, int draw)
+        {
+            if (weights == null || weights.Length > 128 || draw < 0 || draw == int.MaxValue) return -1;
+            var ideas = new List<Choices.Idea>();
+            for (int i = 0; i < weights.Length; i++)
+            {
+                int weight = weights[i];
+                if (weight < 0 || weight > 10000) return -1;
+                if (weight > 0) ideas.Add(new Choices.Idea(i + 1, weight, 0));
+            }
+            var selected = Choices.Choice.Pick(ideas, draw);
+            return selected.HasValue ? selected.Value.Id - 1 : -1;
+        }
+    }
+#endif
+
     // The code mod API, the same on Windows, Mac and Linux, on INeonHost so first-API mods still compile. Hooks run on
     // her window's thread; a throwing mod is only logged. Windows-only parts are refused at import elsewhere, and a
     // missing feature answers as on a PC without it.
@@ -211,6 +232,47 @@ namespace DesktopNeon
     public interface INeonPetScene
     {
         string SceneNow { get; }
+    }
+
+    // API 40. Optional read-only House pictures. The caller owns each returned copy.
+    public interface INeonHouseArt
+    {
+        string[] GuestLooks { get; }
+        Bitmap GuestSheet(string id);
+    }
+
+    // No free text from a mod enters a conversation through this channel.
+    public enum HouseWish { None, Company, Inspiration, Feedback, Studio }
+    public interface INeonHouseWish
+    {
+        HouseWish WishNow { get; }
+    }
+
+    // API 41. A reply describes the conversation only. No tool may treat it as approval.
+    public enum HouseReply { Unknown, Noted, Asked, Open, Later, Declined }
+    public interface INeonRequestReplies
+    {
+        HouseReply ReplyTo(HouseWish wish, DateTime day);
+    }
+
+    // API 42. An activity began after the request. No contents or judgement of success.
+    public interface INeonRequestActivities
+    {
+        bool ActivityStarted(HouseWish wish, DateTime day);
+    }
+
+    // API 43. A host button can unlink one activity or undo that correction.
+    // No API to create observations, change answers or mark a wish as met.
+    public interface INeonRequestCorrection
+    {
+        bool ActivityUnlinked(HouseWish wish, DateTime day);
+        Control ActivityKey(HouseWish wish, DateTime day, Action refresh);
+    }
+
+    public interface INeonRequestBook
+    {
+        DateTime[] RequestDays { get; }
+        Func<bool> RequestGuard();
     }
 
     // Her side of a pet game: how fed she is, each feed as it lands, and her Tamagotchi menu. API 9, "pet".
@@ -850,10 +912,10 @@ namespace DesktopNeon
 
     internal sealed partial class Mods
     {
-        // API 35: signed BlockPlacer art. 36: signed native House, Town and World games. 37: NeonRow.Struck, a row
-        // dimmed and struck through once done. 38: the DesktopNeon and INeon names, so an older build refuses such a mod.
-        // 39: a pet can describe its visible scene without access to chat.
-        internal const int Api = 39;
+        // The request book gained private reply status in API 41, activity in 42 and reversible links in 43.
+        // Earlier versions cover signed art and native games (35-36), completed rows (37), type names (38),
+        // scene descriptions (39) and independent House sheets and conversation topics (40).
+        internal const int Api = 43;
 
         // What each permission lets a code mod do, as her approve box says it.
         internal static readonly string[,] PermissionWords =
@@ -875,6 +937,8 @@ namespace DesktopNeon
             { "lines", "have her brains grow more lines for this mod's own moments, kept apart from hers" },
             { "slots", "take over parts of her files, the same as a drop-in pack" },
             { "pet", "charge for her food, add to her Tamagotchi menu, and see when she was fed" },
+            { "requests", "see private request categories and dates, plus reply status and a reversible activity link in House this session" },
+            { "houseart", "list enabled model looks and read their House character pictures" },
             { "models", "fetch OpenSCAD, a free program that builds 3D models from written shapes (22 MB, from its own site), and make 3D models with it on this PC" },
             { "books", "read the words of PDF books you pick for it, on this PC" },
             { "web", "show a page of its own in a window, made only of its own files, with no way to the internet" }

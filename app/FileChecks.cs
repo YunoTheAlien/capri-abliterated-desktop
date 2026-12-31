@@ -74,24 +74,13 @@ namespace DesktopNeon
         private void SmokeCapriPack(List<string> checks, string output)
         {
             List<string> wrong = new List<string>();
-            string writeTo = Environment.GetEnvironmentVariable("NEON_CAPRI_PERSONALITY_OUT");
-            if (!string.IsNullOrEmpty(writeTo)) File.WriteAllText(writeTo, Brain.PersonalityFile, new System.Text.UTF8Encoding(false));
+            // Keep personality.md and lore.md exclusive to separate model packs.
+            // Verify the core by entry names alone. Never inspect model text.
             byte[] carried = Mods.CarriedHerPack();
-            if (carried == null) throw new Exception("Her own pack isn't carried in the exe.");
-            string packed = PackEntry(carried, Brain.PersonalityName);
-            // The pack adds two sections for growing lines. Check both and compare every other byte of the stock text.
-            string stock = Brain.PersonalityFile.Replace("\r\n", "\n");
-            string actual = (packed ?? "").Replace("\r\n", "\n");
-            bool found;
-            foreach (string heading in new[] { WornModel.BackgroundHeading, WornModel.TalkHeading })
-            {
-                string section = WornModel.Section(actual, heading, out found);
-                if (!found || string.IsNullOrWhiteSpace(section)) wrong.Add("her pack is missing " + heading);
-                else actual = actual.Replace("## " + heading + "\n\n" + section + "\n\n", "");
-            }
-            if (actual != stock) wrong.Add("her pack's personality.md isn't her stock one");
-            string packLore = PackEntry(carried, "lore.md");
-            if (string.IsNullOrEmpty(packLore)) wrong.Add("her pack carries no lore.md");
+            if (carried == null) throw new Exception("Missing starter art.");
+            using (var starter = new System.IO.Compression.ZipArchive(new MemoryStream(carried), System.IO.Compression.ZipArchiveMode.Read))
+                if (!starter.Entries.Select(entry => entry.FullName).SequenceEqual(new[] { "skin.json", Mods.HouseSheet }))
+                    wrong.Add("Unexpected starter entries.");
             if (Array.IndexOf(typeof(Mods).Assembly.GetManifestResourceNames(), "Neon.Lore.md.gz") >= 0 || Array.IndexOf(typeof(Mods).Assembly.GetManifestResourceNames(), "Capri.Lore.md.gz") >= 0) wrong.Add("the exe still carries a copy of her stories of its own");
             string data = Path.Combine(output, "capri-pack"), skinWas = SkinFolder, pathWas = Brain.PersonalityPath;
             string keptWas = Lore.Kept, lorePackWas = Lore.PackPath, markWas = Lore.PackMarked;
@@ -113,7 +102,6 @@ namespace DesktopNeon
                 if (File.ReadAllText(Path.Combine(data, "mods", "model.txt")).Trim() != Mods.OwnModel || File.ReadAllText(Path.Combine(data, "mods", "outfits.txt")).IndexOf("check-hat", StringComparison.Ordinal) < 0) wrong.Add("an install from before lost its model or her outfit");
                 if (list.Offered.Exists(one => one.File.Id == Mods.OwnModel)) wrong.Add("her pack is offered beside Capri");
                 if (SkinFolder != null) wrong.Add("her pack with no strips was drawn from its folder, not her art: " + SkinFolder);
-                if (list.HerLore == null || !File.Exists(list.HerLore)) wrong.Add("her stories aren't read from her pack");
                 string walking = Path.Combine(list.SkinHome(Mods.OwnModel), Mods.HouseSheet);
                 byte[] originalSheet = File.ReadAllBytes(walking);
                 try
@@ -127,7 +115,7 @@ namespace DesktopNeon
                 string keptFile = Path.Combine(Path.GetDirectoryName(list.SkinHome(Mods.OwnModel)), Mods.OwnModel + Mods.SkinExtension);
                 byte[] older = HerPackRezipped(carried);
                 File.WriteAllBytes(keptFile, older);
-                File.WriteAllText(Path.Combine(data, "mods", "capri-pack.txt"), "1.0.1 " + HerPackSha(older));
+                File.WriteAllText(Path.Combine(data, "mods", "neon-pack.txt"), "1.0.1 " + HerPackSha(older));
                 if (list.HerPackWorn) wrong.Add("a copy that isn't this build's counted as hers");
                 list.LayHerPack();
                 if (!list.HerPackWorn) wrong.Add("an earlier build's copy of her pack wasn't laid over, so her slang went");
@@ -241,7 +229,7 @@ namespace DesktopNeon
                 bool once = !list.HerPackWorn && !list.HerPackWorn;
                 if (!once || list.ClashLogs - clashes != 1) wrong.Add("a pack under her id from elsewhere: hers " + !once + ", logged " + (list.ClashLogs - clashes) + " times");
                 if (Brain.NeonWorn) wrong.Add("a pack under her id from elsewhere kept her slang");
-                File.Delete(Path.Combine(data, "mods", "capri-pack.txt"));
+                File.Delete(Path.Combine(data, "mods", "neon-pack.txt"));
                 list.LayHerPack();
                 if (!list.HerPackWorn || list.HerPack.File.Version == "9.0.0") wrong.Add("her own pack didn't take the place of one under her id from elsewhere");
                 // Only a pack the index pulls beside hers (D-007): hers refused, none can take over. Hers pulled too: never laid
@@ -261,7 +249,7 @@ namespace DesktopNeon
                     list.Wear("last");
                     took = refusal(delegate { list.Remove(list.HerPack); });
                     if (took != null || list.HerPack != null) wrong.Add("her pack pulled, removed: " + (took ?? "no error") + ", hers in " + (list.HerPack != null));
-                    File.Delete(Path.Combine(data, "mods", "capri-pack.txt"));
+                    File.Delete(Path.Combine(data, "mods", "neon-pack.txt"));
                     list.LayHerPack();
                     if (list.HerPack != null) wrong.Add("her pack pulled was laid in again");
                     took = refusal(delegate { list.Remove(model("last")); });
@@ -373,23 +361,10 @@ namespace DesktopNeon
                             wrong.Add(Path.GetFileName(zip) + " still carries the tiny curl");
                     }
                     real.Wear(taken.File.Id);
-                    bool lore = PackEntry(File.ReadAllBytes(zip), "lore.md") != null;
-                    if (real.ModelNow() != taken.File.Id || real.HerPackWorn || !real.Offered.Exists(one => one.File.Id == taken.File.Id) || real.Offered.Exists(one => one.File.Id == Mods.OwnModel) || real.HerPack == null
-                        || lore != File.Exists(Path.Combine(real.SkinHome(taken.File.Id), "lore.md")))
-                        wrong.Add(Path.GetFileName(zip) + " taken in: worn " + real.ModelNow() + ", hers " + real.HerPackWorn + ", lore " + lore);
-                    checks.Add("INFO " + taken.File.Name + " taken in from " + zip + (lore ? ", with its lore" : "") + (asked.Count > 0 ? ", asked about " + string.Join(", ", asked.ToArray()) : ""));
+                    if (real.ModelNow() != taken.File.Id || real.HerPackWorn || !real.Offered.Exists(one => one.File.Id == taken.File.Id) || real.Offered.Exists(one => one.File.Id == Mods.OwnModel) || real.HerPack == null)
+                        wrong.Add(Path.GetFileName(zip) + " model selection failed.");
+                    checks.Add("INFO " + taken.File.Name + " taken in from " + zip + (asked.Count > 0 ? ", asked about " + string.Join(", ", asked.ToArray()) : ""));
                 }
-                // Her stories laid from her pack into her own file, once per pack, a piece they rewrote kept in their words.
-                string title = System.Text.RegularExpressions.Regex.Match(packLore ?? "", @"(?m)^## [^\r\n]+").Value;
-                Lore.Kept = Path.Combine(data, "personalSettings", "lore.md");
-                Lore.PackMarked = Path.Combine(data, "lore.pack");
-                Lore.PackPath = list.HerLore;
-                Directory.CreateDirectory(Path.GetDirectoryName(Lore.Kept));
-                File.WriteAllText(Lore.Kept, title + "\nTheir own words for it.\n");
-                int laid = Lore.Laid(), again = Lore.Laid();
-                string mine = File.ReadAllText(Lore.Kept);
-                if (title.Length == 0 || laid <= 0 || again > 0) wrong.Add("her stories from her pack: laid " + laid + ", then " + again);
-                if (mine.IndexOf("Their own words for it.", StringComparison.Ordinal) < 0 || mine.Split(new[] { title + "\n", title + "\r\n" }, StringSplitOptions.None).Length != 2) wrong.Add("a story they rewrote lost their words");
             }
             finally
             {
@@ -405,7 +380,7 @@ namespace DesktopNeon
                 Brain.NeonWorn = wornWas;
             }
             if (wrong.Count > 0) throw new Exception("Her own pack: " + string.Join("; ", wrong.ToArray()));
-            checks.Add("PASS her own pack: carried whole with no copy of her stories beside it, laid and worn as hers over an install from before, an earlier build's copy laid over, her folder kept honest, off or removed with no other model refused, another model taking her place, a stranger under her id logged once and replaced, her stories laid once with their edits kept");
+            checks.Add("PASS her own pack: starter art and manifest only, laid and worn as hers over an install from before, an earlier build's copy laid over, her folder kept honest, off or removed with no other model refused, another model taking her place, a stranger under her id logged once and replaced");
         }
 
         private static void HerPackPut(System.IO.Compression.ZipArchive zip, string name, byte[] bytes)
@@ -629,7 +604,7 @@ namespace DesktopNeon
                 // Her brain's prompts: the whole reply prompt's fixed part, her voice, her game reactions and their examples.
                 Brain.Nickname = "Lachy";
                 string asked = Brain.Character + Brain.Cueing + Brain.Feeling + Brain.Remembered() + "\n" + Agent.Prompt + "\n" + Reactions.Rules;
-                foreach (string[] pool in new[] { Reactions.Kills, Reactions.Streaks, Reactions.Comebacks, Reactions.Deaths, Reactions.Again, Reactions.Flashes, Reactions.Sounds, Reactions.Wins, Reactions.Unlocks })
+                foreach (string[] pool in new[] { Reactions.Kills, Reactions.Streaks, Reactions.Comebacks, Reactions.Deaths, Reactions.Again, Reactions.Flashes, Reactions.Wins, Reactions.Unlocks })
                     for (int draw = 0; draw < 6; draw++) asked += "\n" + string.Join(" | ", Reactions.ExamplesCheck(pool));
                 if (slang.IsMatch(asked)) wrong.Add("her brain was told slang: " + slang.Match(asked).Value);
                 // A pack without a personality.md: a plain one of its name, none of hers, no stories, plain set-up lines.

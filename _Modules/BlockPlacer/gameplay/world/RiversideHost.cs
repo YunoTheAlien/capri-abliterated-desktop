@@ -6,6 +6,9 @@ namespace BlockPlacer.Gameplay;
 // Invitations are ephemeral. Never serialize them into the expedition.
 public sealed class RiversideInvite
 {
+    // In-process identity only. Replace before the named pipe accepts its next
+    // client. A rejoined player may have exactly the same room and cursor.
+    internal volatile object Connection=new();
     internal Guid Pipe {get;}
     internal Guid Ticket {get;}
     internal string Address=>"BlockPlacer.Riverside."+Pipe.ToString("N");
@@ -62,11 +65,11 @@ public sealed partial class RiversideHost : IAsyncDisposable
                         hello.CancelAfter(TimeSpan.FromSeconds(4));
                         if(await Receive<Guid>(pipe,hello.Token)!=invite.Ticket)continue;
                     }
-                    if(seat==0)await room.ServePlay(pipe,seat,cancel);
-                    else await ServeGuest(pipe,cancel);
+                    if(seat==0)await room.ServePlay(pipe,seat,cancel,invite.Connection);
+                    else await ServeGuest(pipe,cancel,invite.Connection);
                 }catch(Exception e) when(e is IOException or InvalidDataException or JsonException or OperationCanceledException){
                     // A broken or malformed connection only releases its own seat.
-                }finally{pipe.Disconnect();}
+                }finally{invite.Connection=new();pipe.Disconnect();}
             }
         }catch(OperationCanceledException) when(cancel.IsCancellationRequested){}
         finally{stop.Cancel();}
@@ -91,6 +94,12 @@ public sealed class RiversideClient(RiversideInvite invite) : IAsyncDisposable
     public bool IsLan=>invite.IsLan;
     public bool Unconfirmed=>pending!=null;
 
+    // Local observers explicitly attach between requests on their own connection.
+    object? connection;
+    public PlayerEffects? WatchEffects(RiversideHost host)=>
+        !closed && Connected && !IsLan && !Unconfirmed && Latest is {} latest && connection is {} token &&
+        token==invite.Connection?host.Watch(invite,latest,token):null;
+
     // Keep at most one command in doubt. A lost reply can be recovered only
     // against the same room and the exact sequence reported by that host.
     public async Task<PlayReply> Connect(CancellationToken cancel=default){
@@ -106,6 +115,7 @@ public sealed class RiversideClient(RiversideInvite invite) : IAsyncDisposable
                 var local=new NamedPipeClientStream(".",invite.Address,PipeDirection.InOut,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly);
                 pipe=local;
                 await local.ConnectAsync(ct);
+                connection=invite.Connection;
                 await Write(pipe,invite.Ticket,ct);
             }
             var hello=await Read(0,ct);
@@ -229,7 +239,7 @@ public sealed class RiversideClient(RiversideInvite invite) : IAsyncDisposable
             throw new InvalidDataException("Bad Riverside snapshot");
         return reply;
     }
-    void Drop(){pipe?.Dispose();pipe=null;}
+    void Drop(){connection=null;pipe?.Dispose();pipe=null;}
     public async ValueTask DisposeAsync(){
         await busy.WaitAsync();
         try{closed=true;Drop();}

@@ -113,8 +113,16 @@ sealed partial class LandView
         }
         return implements[name]=new(b.Build().Terrain,null,new(0,22f/32,0));
     }
-    internal static bool IsTool(Tile t)=>ExplorerState.IsTongs(t) || t is ChestTrolley or BuilderHammer or SmithHammer or FishingRod or Pick or IronPick or Shovel or Hoe or Spear or WateringCan or Hatchet or Clippers or SolderIron or IronChisel or StoneChisel or IronSword or MatterSpewer;
+    internal static bool IsTool(Tile t)=>ExplorerState.IsTongs(t) || t is Torch or ChestTrolley or BuilderHammer or SmithHammer or FishingRod or Pick or IronPick or Shovel or Hoe or Spear or WateringCan or Hatchet or Clippers or SolderIron or IronChisel or StoneChisel or IronSword or MatterSpewer;
     internal static ToolShape Tool(Tile kind,bool unbound=false,Tile head=Air,SwordHilt hilt=default){
+        if(kind==Torch){
+            var flame=new Model3DGroup{
+                Children={LitDesign(ColonyBlocks.Shape(Torch),LampHue+LampReach)},
+                Transform=new TranslateTransform3D(-.5,-.2,-.5)
+            };
+            flame.Freeze();
+            return new(flame,null,new(0,.8f,0));
+        }
         if(kind==ChestTrolley)return TrolleyModel(head==Chest);
         if(kind==MatterSpewer)return new(Weapon(kind),null,new(-1,9f/32,0));
         if(kind==IronSword){

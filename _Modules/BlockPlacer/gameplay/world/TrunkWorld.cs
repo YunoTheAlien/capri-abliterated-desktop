@@ -31,7 +31,7 @@ public sealed partial class Valley
     bool PrivateDock(Cell at)=>platforms.Contains(at) ||
         (loaders??=Services(TrunkFleet).Select(s=>Loader(s.Origin,s.Slot)).ToHashSet()).Contains(at);
     public IEnumerable<Route> FreightEngines=>TrunkFleet==0?[]:
-        Services(TrunkFleet).Select(s=>Outbound(Loader(s.Origin,s.Slot))).OfType<Route>();
+        Services(TrunkFleet).Select(s=>Outbound(Loader(s.Origin,s.Slot))).OfType<Route>().Where(r=>!r.Vacant);
     void LoadTrunk(){
         foreach(var (origin,slot,target) in Services(TrunkFleet))
             Feed(Loader(origin,slot),consignments[target]);

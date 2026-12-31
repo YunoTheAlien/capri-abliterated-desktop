@@ -154,7 +154,7 @@ internal sealed class RiversideRailKit
                 int stock=p.Creative?int.MaxValue:p.Bag.GetValueOrDefault(Material);
                 if(land.BuildRoute(start,end.Target,Material==FreightRail,guides.ToArray(),stock,heavy) is string issue)return No(issue);
                 var run=land.Departures(start)[^1];
-                if(!p.Creative)p.PayRoute(Material,run.Cost);
+                if(!p.Creative)p.PayRoute(Material,run);
                 Cancel();return Ok($"{run.Length:0.0} blocks · {run.Capacity} slots");
             }
             if(guides.Count>=32 || land.Block(end.Before)!=Air)return No("Choose clear space for a guide");
@@ -166,9 +166,13 @@ internal sealed class RiversideRailKit
             if(cmd.Sneak){
                 var part=line.Rail?FreightRail:CoveredRun;
                 if(!p.Creative && p.Bag.GetValueOrDefault(part)>100000000-line.Cost)return No("Pack full");
+                if(line.Rail && line.FuelRange>0)return No("Pick up the vehicle first");
                 if(land.ThroughStop(line))return No("Clear the through destination first");
                 if(!land.Unlink(line))return No("Drain and wait for trains to return");
-                if(!p.Creative)p.Give(part,line.Cost);
+                if(!p.Creative){
+                    if(line.BareKits>0)FittedStock.Append(p.Bag,part,[new(new(part){BareRail=true},line.BareKits)]);
+                    p.Give(part,line.Cost);
+                }
                 return Ok("Route removed");
             }
             if(hit is {Kind:Chest}){

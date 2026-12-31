@@ -206,7 +206,7 @@ namespace DesktopNeon
     {
         internal const string FileName = "check-ins.md";
 
-        internal const string Preamble = "These lines belong to the Capri model pack. Other models use their own personality.md or the standard lines. Edit a bullet to change what she says. Put > before a bullet to turn it off. In Mainframe Settings, search for Check in on me to find the switches for each reminder.";
+        internal const string Preamble = "These are the starter check-ins. Other models use their own personality.md or the standard lines. Edit a bullet to change what she says. Put > before a bullet to turn it off. In Mainframe Settings, search for Check in on me to find the switches for each reminder.";
 
         internal const string Defaults =
             "# Check-ins\n\n" +

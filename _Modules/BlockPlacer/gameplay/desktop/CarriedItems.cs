@@ -42,7 +42,7 @@ sealed partial class LandView
         if(InventoryShape(item) is {} find)return find;
         if(AnimalFood.Feeds.ContainsKey(item) || AnimalFood.Infuse.ContainsKey(item) || AnimalFood.Grind.ContainsKey(item) ||
             item is StarShard or Carrot or Potato or >=Perch and <=PrimeMeat or >=WildTreat and <=CrystalTreat
-                or GlowingSeaCucumber or Snowball or Seeds or Litter or Berries or Apple)return GatheredModel(item);
+                or GlowingSeaCucumber or Snowball or Seeds or Litter or VineScraps or WoodAsh or Chalk or Berries or Apple)return GatheredModel(item);
         if(item is >=CoveredRun and <=GoldGrit || Valley.CanPlace(item) || Valley.WorldTile(item))return BlockMiniature(item);
         if(InventoryPixels.Items.Contains(item))return DropModel(item);
         throw new ArgumentOutOfRangeException(nameof(load),item,"Missing carried model");

@@ -66,7 +66,7 @@ public sealed partial class Valley
         Housing(lot) && Householder(lot).Owner!=null;
 
     static (int Wood,int Rock) UpgradeCost(Parcel parcel){
-        var plan=VillagePlan.For(parcel.Design,parcel.Style,parcel.Level+1);
+        var plan=VillagePlan.For(parcel.Design,parcel.Style,parcel.Level+1,windPlan:parcel.WindPlan);
         if(!VillagePlan.Residential(parcel.Design))
             return (Math.Max(2,plan.Timber-parcel.PaidWood),Math.Max(8,plan.StoneCost-parcel.PaidStone));
         return (Math.Max(0,plan.Timber-parcel.PaidWood),Math.Max(0,plan.StoneCost-parcel.PaidStone));
@@ -161,7 +161,7 @@ public sealed partial class Valley
         lot.UpgradeTicks=Math.Min(lot.UpgradeDuration,lot.UpgradeTicks+elapsed);
         if(lot.UpgradeTicks<lot.UpgradeDuration)return elapsed>0;
         var old=parcel.Plan;
-        var next=VillagePlan.For(parcel.Design,parcel.Style,parcel.Level+1);
+        var next=VillagePlan.For(parcel.Design,parcel.Style,parcel.Level+1,windPlan:parcel.WindPlan);
         if(old.Radius!=next.Radius || old.Depth!=next.Depth || !Inside(lot.Front+new Cell(0,next.Height,0)) ||
             workshop && (DamageOf(lot)>0 || SiteWarded(lot,owner.Look+1)))return false;
 
@@ -175,7 +175,7 @@ public sealed partial class Valley
             if(before==after && Equals(shape,next.Shapes.GetValueOrDefault(p)))continue;
             var at=lot.Front+p;
             if(Block(at)!=before || !Equals(DesignAt(at),shape) || Warded(at,1,owner.Look+1) ||
-               Contents(at)!=null || OrderAt(at)!=null || RestingPart(at)!=null || Animals.Displayed(at)!=null ||
+               Contents(at)!=null || OrderAt(at)!=null || RestingPart(at)!=null || PedestalOccupied(at) ||
                wheelCells.ContainsKey(at) || InBelt(at) || OnTrack(at) || TransportBusy(at) ||
                Animals.Occupied(at) || players.Any(player=>player.Touches(at)) ||
                workshop && before==Air && lot.Staff.Any(w=>WorkerAt(lot,w)==at))return false;

@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using BlockPlacer.Rendering;
+using BlockPlacer.Gameplay;
 
 namespace BlockPlacer.Workshop;
 
@@ -71,6 +72,10 @@ public sealed partial class WorkshopWindow
     static string Signed(int n)=>n>0?"+"+n:n.ToString();
     static void Values(WorkshopWindow? player,StackPanel right,GearSelection selection,int? worn,Func<int,string> name,Func<int,int,FrameworkElement> icon,ResidentKit? resident){
         bool compare=selection.Page==GearPage.Compare;
+        if(resident!=null && !compare){
+            ResidentStats(right,resident);
+            return;
+        }
         var candidate=selection.Candidate;
         int[] Scores(int? item){
             if(resident==null)return player!.Totals(item);
@@ -90,8 +95,34 @@ public sealed partial class WorkshopWindow
         }
         right.Children.Add(heading);
         GearTable(right,compare,worn,candidate,name,icon,now,after,baseline,resident==null?(compare?stats.Length:6):2,"equipment",resident==null?0:1);
-        if(resident==null)right.Children.Add(player!.ProgressLine());
-        if(!compare)right.Children.Add(resident==null?player!.Condition(now):ResidentCondition(now[1],resident.Hearts,resident.Person.HeartLimit));
+        if(resident==null){
+            right.Children.Add(player!.ProgressLine());
+            if(!compare)right.Children.Add(player.Condition(now));
+        }
+    }
+
+    static void ResidentStats(StackPanel right,ResidentKit kit){
+        var person=kit.Person;
+        right.Children.Add(Text("CURRENT",17,bright,true));
+        var header=StatRow(false,-1);
+        At(header,0,Compact("STAT",11,bright,true));
+        StatNumber(header,1,"CURRENT",true);
+        StatNumber(header,2,"BONUS",true);
+        right.Children.Add(header);
+        int index=0;
+        void Row(string label,Image icon,string value,string? bonus=null){
+            var row=StatRow(false,index++);
+            var line=Line();line.Children.Add(icon);line.Children.Add(Compact(label,14));
+            At(row,0,line);StatNumber(row,1,value);
+            if(bonus!=null)StatNumber(row,2,bonus,false,muted);
+            right.Children.Add(row);
+        }
+        Row("Health",StatIcon(0),$"{person.Health}/{Tenant.MaxHealth}");
+        int armour=person.Protection;
+        Row("Armour",StatIcon(1),armour.ToString(),armour>0?$"+{armour} equipment":null);
+        Row("Friendship",Sprite("hotbar-hud",0,17),$"{kit.Hearts}/{person.HeartLimit}");
+        Row("Sword training",StatIcon(8),$"{person.SwordDrills}/{Tenant.DrillLimit}");
+        Row("Magic training",StatIcon(5),$"{person.SpellDrills}/{Tenant.DrillLimit}");
     }
 
 

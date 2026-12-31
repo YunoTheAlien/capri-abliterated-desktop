@@ -81,7 +81,7 @@ namespace DesktopNeon
             if (want.Length >= 3 && squashed.StartsWith(want, StringComparison.Ordinal)) return 70;
             if (want.Length >= 3 && Array.Exists(words, one => one.StartsWith(want, StringComparison.Ordinal))) return 60;
             if (want.Length >= 3 && squashed.Contains(want)) return 50;
-            if (want.Length >= 4 && Distance(squashed, want) <= 1) return 45;
+            if (want.Length >= 4 && Websites.Distance(squashed, want) <= 1) return 45;
             return 0;
         }
 
@@ -91,24 +91,6 @@ namespace DesktopNeon
             if (!Uri.TryCreate(address ?? "", UriKind.Absolute, out uri) || (uri.Scheme != "http" && uri.Scheme != "https")) return "";
             string host = uri.Host.ToLowerInvariant();
             return host.StartsWith("www.", StringComparison.Ordinal) ? host.Substring(4) : host;
-        }
-
-        private static int Distance(string a, string b)
-        {
-            int[] row = new int[b.Length + 1];
-            for (int j = 0; j <= b.Length; j++) row[j] = j;
-            for (int i = 1; i <= a.Length; i++)
-            {
-                int corner = row[0];
-                row[0] = i;
-                for (int j = 1; j <= b.Length; j++)
-                {
-                    int up = row[j];
-                    row[j] = Math.Min(Math.Min(row[j] + 1, row[j - 1] + 1), corner + (a[i - 1] == b[j - 1] ? 0 : 1));
-                    corner = up;
-                }
-            }
-            return row[b.Length];
         }
 
         // Where the browser keeps them: Chromium browsers a Bookmarks file in each profile, Firefox its newest compressed

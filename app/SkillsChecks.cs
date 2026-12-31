@@ -477,6 +477,9 @@ namespace DesktopNeon
                 Computer.ReflexOn = delegate { return true; };
                 SkillsPaths.Data = data;
                 CheckLessons(data, game, wrong);
+                CheckExamples(data, wrong);
+                SkillsLists.Check(wrong);
+                GameControlDiscovery.Check(wrong);
                 // A good one is saved, listed and read back as written.
                 string jump = J("{'name':'jump','vars':[{'name':'n','type':'number','value':0}],'pages':[{'name':'Main','nodes':[{'id':1,'type':'seen','set':{'label':'thing'}},{'id':2,'type':'set','set':{'var':'n','value':1}}],'wires':[{'from':[1,''],'to':[2,'']}]}]}");
                 string said = tool("write", "Jump on sight", jump);
@@ -648,7 +651,7 @@ namespace DesktopNeon
 
         // Her reflexes' hands with every sender swapped for a recorder: nothing reaches a real window. Each case ends with
         // every key and button that went down let go again.
-        private static void SkillsHanded(List<string> wrong)
+        private static void SkillsHanded(List<string> wrong, bool lessonsOnly = false, Bitmap[] stopFrames = null, string guarded = null)
         {
             Func<bool> reflexWas = Computer.ReflexOn, escapeWas = Computer.Escape, theirsWas = Computer.TheirButton;
             Action haltedWas = Computer.Halted;
@@ -726,6 +729,200 @@ namespace DesktopNeon
                 Func<string, string> once = node => "{'name':'h','pages':[{'name':'Main','nodes':[{'id':1,'type':'start'},{'id':2," + node + "}],'wires':[{'from':[1,''],'to':[2,'']}]}]}";
                 string holdW = once("'type':'holdkey','set':{'key':'w','for':5}");
                 Action<string, bool> ended = (name, ok) => { if (!ok || !even()) wrong.Add("hands, " + name + ": " + shown()); };
+
+                if (stopFrames != null)
+                {
+                    // Independent recorded frames, under the same sender recorders as
+                    // the normal hands checks. Never start a game or a play session.
+                    var covers = new Rectangle(Point.Empty, stopFrames[0].Size);
+                    foreach (string stage in new[] { "first", "during", "shared", "stale", "resume", "missing" })
+                    {
+                        lock (sent) sent.Clear();
+                        t = 0;
+                        var trial = new SkillsJob("check", game);
+                        trial.Hands.Now = () => t;
+                        trial.Eyes.Clock = () => t;
+                        made.Add(trial);
+                        SkillsJobs.Add(trial);
+                        string why;
+                        var graph = SkillsGraph.Load(guarded, nodes, out why);
+                        if (graph == null) throw new Exception(why);
+                        var active = trial.Brain(graph, 1);
+                        Action tick = () => active.Tick(1.0 / 30);
+                        tick();
+                        if (active.Stopped || active.Paused == null || trial.Hands.Downs != 0)
+                            throw new Exception("Start without a stop cue reading.");
+                        if (stage == "missing")
+                        {
+                            t = 2.1;
+                            tick();
+                            ended(stage, active.Stopped && trial.Hands.Downs == 0);
+                            continue;
+                        }
+                        t = .01;
+                        trial.Eyes.Offer(stage == "first" ? stopFrames[1] : stopFrames[0], covers);
+                        if (stage == "resume")
+                        {
+                            SkillsCue.Resume(active);
+                            tick();
+                            if (trial.Hands.Downs != 0) throw new Exception("Reused prior frame after resume.");
+                            trial.Eyes.Offer(stopFrames[1], covers);
+                        }
+                        tick();
+                        if (stage == "first" || stage == "resume")
+                        {
+                            ended(stage, active.Stopped && trial.Hands.Downs == 0);
+                            continue;
+                        }
+                        if (active.Stopped || trial.Hands.Downs != 1 || trial.Hands.Held != 1)
+                            throw new Exception("A clear reading failed to permit one hold. " + string.Join(" ", active.Log));
+                        SkillsBrain otherOwner = null;
+                        if (stage == "shared")
+                        {
+                            otherOwner = new SkillsBrain(graph, trial.Eyes, 2);
+                            if (trial.Hands.Key("a", 2, otherOwner) != null) throw new Exception("Second hold failed.");
+                        }
+                        if (stage == "stale") t = .8;
+                        else { t = .04; trial.Eyes.Offer(stopFrames[1], covers); }
+                        tick();
+                        if (otherOwner != null)
+                        {
+                            if (trial.Hands.Held != 1) throw new Exception("Released the other graph's hold.");
+                            trial.Hands.Release(otherOwner);
+                        }
+                        ended(stage, active.Stopped && trial.Hands.Held == 0 && trial.Hands.Ups == 1);
+                    }
+                    return;
+                }
+
+                if (lessonsOnly)
+                {
+                    // Input delegates above record requests instead of contacting Windows.
+                    foreach (string stage in new[] { "move", "stable", "before", "borrow", "expire", "interrupt", "late" })
+                    {
+                        lock (sent) sent.Clear();
+                        t = 0;
+                        var trial = new SkillsJob("check", game);
+                        trial.Hands.Now = () => t;
+                        trial.Eyes.Clock = () => t;
+                        made.Add(trial);
+                        SkillsJobs.Add(trial);
+                        var marks = new SkillsStandInEyes();
+                        var seen = new SkillsSighting { Label = "ready", Score = 1, X = 290, Y = 190, Width = 20, Height = 20 };
+                        marks.Frames.Add(new List<SkillsSighting> { seen });
+                        string error;
+                        var graph = SkillsTool.Checked("check", nodes, J("{'name':'select','lesson':{'start':'ready','success':'open','failure':'closed'}," +
+                            "'pages':[{'name':'Main','nodes':[{'id':1,'type':'seen','set':{'label':'ready'}}," +
+                            "{'id':2,'type':'wait','set':{'for':0.2}},{'id':3,'type':'clickat','set':{'button':'left'}}]," +
+                            "'wires':[{'from':[1,''],'to':[2,'']},{'from':[2,''],'to':[3,'']},{'from':[1,'centre'],'to':[3,'at']}]}]}"), out error);
+                        if (graph == null) { wrong.Add("click lesson graph " + error); return; }
+                        graph.SavedName = "Select";
+                        var test = new SkillsBrain(graph, marks, 1);
+                        trial.Add(test);
+                        trial.CheckClickLesson(test);
+                        // A duplicate must leave the first real Seen edge available.
+                        var both = new List<SkillsSighting>(marks.Labels()) {
+                            new SkillsSighting { Label = "ready", Score = 1, X = 490, Y = 190, Width = 20, Height = 20 } };
+                        t = .1;
+                        trial.Learning.Observe(both, false, 1, t, t);
+                        test.Tick(.1);
+                        if (test.CueCount != 0) wrong.Add("ambiguous target consumed Seen");
+                        t = .2;
+                        var view = new SkillsClickView();
+                        var image = new SkillsFrame { Number = 2, ClickView = view };
+                        trial.Learning.ObserveView(marks.Labels(), false, 2, t, t, true, null, image);
+                        test.Tick(.1);
+                        if (test.CueCount != 1) wrong.Add("unique target lost Seen");
+                        t = .45;
+                        test.Tick(.25);
+                        if (shown() != "") wrong.Add("delayed click reused old frame");
+                        if (stage == "move") seen.X += 100;
+                        t = .5;
+                        image.Number = 3;
+                        if (stage == "late") view.Changed = true;
+                        trial.Learning.ObserveView(marks.Labels(), false, 3, t, t, true, null, image);
+                        var put = Computer.PutCursor;
+                        var windowAt = Computer.WindowAt;
+                        Computer.WindowAt = at => { if (stage == "before") view.Changed = true; return windowAt(at); };
+                        Computer.PutCursor = at =>
+                        {
+                            put(at);
+                            if (stage == "borrow") view.Changed = true;
+                            if (stage == "interrupt" && at != home) trial.BreakContinuity();
+                            if (stage == "expire") t += .6;
+                        };
+                        try { test.Tick(.05); }
+                        finally { Computer.PutCursor = put; Computer.WindowAt = windowAt; }
+                        t += .1;
+                        trial.Hands.Due();
+                        string expected = stage == "stable" ? "c300,200 m02 m04 c5,5" :
+                            stage == "borrow" || stage == "expire" || stage == "interrupt" ? "c300,200 c5,5" : "";
+                        ended("lesson click after delay " + stage, shown() == expected && cursor == home);
+                        trial.Stop("checked");
+                    }
+                    SkillsBrain owner = job(holdW);
+                    SkillsJob shared = last();
+                    if (owner != null)
+                    {
+                        var also = new SkillsBrain(owner.Graph, null, 2);
+                        if (shared.Hands.Button("left", 5, null, owner) != null ||
+                            shared.Hands.Key("w", 1, also) != null || shared.Hands.Held != 2)
+                            wrong.Add("goal change hold setup");
+                        shared.Hands.Release(owner);
+                        if (shared.Hands.Held != 1 || shown().Contains("k57u")) wrong.Add("released another graph's key");
+                        t = 1.1;
+                        shared.Hands.Due();
+                        ended("independent hold after goal change", shared.Hands.Held == 0);
+                        shared.Stop("checked");
+                    }
+                    foreach (string mode in new[] { "held", "renew", "rejected", "move", "zero", "takeover" })
+                    {
+                        if (mode == "held" || mode == "renew") job(holdW);
+                        else job(once("'type':'nudge','set':{'x':0,'y':0}"));
+                        var run = last();
+                        var ledger = run.Learning = new SkillsLessons(null, "", "");
+                        run.Eyes.Clock = () => t;
+                        string action = mode == "move" || mode == "zero" ?
+                            "'type':'nudge','set':{'x':" + (mode == "move" ? "5" : "0") + ",'y':0}" :
+                            "'type':'press','set':{'key':'" + (mode == "renew" ? "w" : "e") + "'}";
+                        var brain = SkillsOf(once(action), nodes, null, wrong, "lesson hand");
+                        if (brain == null) return;
+                        brain.Graph.Lesson = new[] { "word:ready", "word:done", "word:miss" };
+                        brain.Graph.Revision = "test";
+                        run.Add(brain);
+                        ledger.Add(brain);
+                        brain.LessonReady = () => ledger.Qualified(brain);
+                        long frame = 0;
+                        Action<string, double> see = (cue, when) => ledger.Observe(
+                            new List<SkillsSighting> { new SkillsSighting { Label = "word:" + cue, Score = 1 } },
+                            true, ++frame, when, t);
+                        if (mode == "takeover")
+                        {
+                            using (Computer.HerOwn())
+                            {
+                                see("ready", t = .1);
+                                if (ledger.Qualified(brain)) wrong.Add("trigger during takeover");
+                                t = .2;
+                            }
+                            see("ready", .15);
+                            if (ledger.Qualified(brain)) wrong.Add("late trigger from takeover");
+                        }
+                        see("ready", t = .3);
+                        var send = Computer.SendKey;
+                        if (mode == "rejected") Computer.SendKey = (key, up, extended) => { if (!up) Computer.RejectedInputs++; };
+                        try { brain.Tick(1.0 / 30); }
+                        finally { Computer.SendKey = send; }
+                        see("done", t = .4);
+                        see("done", t = .5);
+                        var rows = ledger.Finish(t);
+                        string result = mode == "held" ? " ? " : mode == "move" || mode == "takeover" ? " W " : null;
+                        if (result == null ? rows.Length != 0 : rows.Length != 1 || !rows[0].Contains(result))
+                            wrong.Add("hand attribution " + mode + " rows " + rows.Length);
+                        if (mode == "rejected" && brain.RefusedCount != 1) wrong.Add("rejected input reported sent");
+                        run.Stop("checked");
+                    }
+                    return;
+                }
 
                 // A press: down now, up two ticks on, at 50 ms.
                 SkillsBrain pressed = job(once("'type':'press','set':{'key':'w'}"));
@@ -1151,6 +1348,201 @@ namespace DesktopNeon
             }
         }
 
+        private static void CheckVisits(List<string> wrong)
+        {
+            var map = new SkillsPlaces();
+            long frame = 0;
+            Func<string,double,string,SkillsPlaces.Result> see = (place, time, signs) =>
+                map.Observe(place, ++frame, time, signs.Contains("a"), signs.Contains("b"), signs == "ab",
+                    signs.Contains("p"), signs.Contains("x"), .3, .2, 1, 1200);
+            var wait = SkillsPlaces.Result.Wait;
+            var entered = SkillsPlaces.Result.Enter;
+            if (see("one", 0, "a") != wait || see("one", .4, "a") != SkillsPlaces.Result.Uncertain ||
+                !map.NeedsExample || see("one", .5, "ab") != wait || see("one", .6, "") != wait ||
+                see("one", .7, "ab") != wait || see("one", .8, "ab") != entered ||
+                see("one", .9, "p") != wait || see("one", 1.1, "p") != SkillsPlaces.Result.Prompt ||
+                see("one", 1.2, "p") != wait || see("one", 1.3, "x") != wait || see("one", 1.4, "") != wait ||
+                see("one", 1.5, "x") != wait || see("one", 1.6, "x") != SkillsPlaces.Result.Left ||
+                map.Visits != 1) wrong.Add("visit: ambiguity, interaction or departure");
+            map.Interrupt();
+            if (see("two", 2, "ab") != wait || see("two", 2.2, "ab") != entered ||
+                see("two", 3.2, "x") != SkillsPlaces.Result.Uncertain || see("two", 3.4, "x") != wait ||
+                see("two", 3.5, "ab") != SkillsPlaces.Result.Uncertain ||
+                see("one", 1201, "ab") != SkillsPlaces.Result.Rest ||
+                see("one", 1201.7, "ab") != wait || see("one", 1201.9, "ab") != entered)
+                wrong.Add("visit: stale evidence, alternate place, cooldown from departure");
+            map.Interrupt();
+            if (see("one", 1202.2, "p") != wait || map.Visits != 1) wrong.Add("visit: stale prompt after pause");
+            map.Interrupt();
+            if (see("two", 1202.3, "ab") != SkillsPlaces.Result.Uncertain ||
+                see("two", 1202.5, "ab") != SkillsPlaces.Result.Uncertain ||
+                see("one", 1202.6, "ab") != SkillsPlaces.Result.Uncertain ||
+                see("one", 1202.8, "ab") != SkillsPlaces.Result.Uncertain)
+                wrong.Add("visit: interruption cleared an unverified entry");
+        }
+
+        private static void CheckResultEvidence(SkillsGraph graph, List<string> wrong)
+        {
+            var brain = new SkillsBrain(graph, null, 7);
+            SkillsPage page = graph.Pages[0];
+            var occurrence = new SkillsRun { Page = page };
+            var visit = new SkillsContext { Brain = brain, Page = page, Node = page.Node(6), Run = occurrence };
+            var click = new SkillsContext { Brain = brain, Page = page, Node = page.Node(10), Run = occurrence };
+            Func<SkillsPlaces.Evidence> open = delegate
+            {
+                var evidence = new SkillsPlaces.Evidence(visit, 10, 2);
+                evidence.Arm(occurrence, 10);
+                return evidence;
+            };
+            var test = open();
+            if (!test.Allows(click, 10) || test.Allows(click, 11)) wrong.Add("result action frame");
+            click.Run = new SkillsRun { Page = page };
+            if (test.Allows(click, 10)) wrong.Add("result borrowed another occurrence");
+            click.Run = occurrence;
+            test.Dispatch(click, true, 1);
+            if (test.Allows(click, 10) || test.Observe(11, .98, 1.1, true, false) ||
+                test.Observe(12, 1.1, 1.2, true, false) || test.Observe(12, 1.2, 1.3, true, false) ||
+                test.Observe(13, 1.1, 1.3, true, false) || !test.Observe(14, 1.3, 1.4, true, false) ||
+                test.Observe(15, 1.5, 1.6, true, false) || !test.Seen) wrong.Add("result requires two independent post-action frames once");
+            foreach (string reason in new[] { "already", "refused", "missing", "other", "later input", "expired", "stale", "exit", "paused", "goal" })
+            {
+                var sample = open();
+                if (reason == "already") sample.Observe(10, .9, 1, true, false);
+                if (reason == "other") click.Brain = new SkillsBrain(graph, null, 8);
+                if (reason != "missing") sample.Dispatch(click, reason != "refused", 1);
+                click.Brain = brain;
+                if (reason == "later input") sample.Dispatch(click, true, 1.05);
+                if (reason == "paused") brain.Suspended = true;
+                if (reason == "goal") brain.Kept["goals"] = new List<string[]> { new[] { "another", "open" } };
+                double start = reason == "expired" ? 3.1 : reason == "stale" ? 1.7 : 1.1;
+                sample.Observe(11, start, start, true, reason == "exit");
+                sample.Observe(12, start + .2, start + .2, true, false);
+                if (sample.Seen) wrong.Add("incorrect result on " + reason);
+                brain.Suspended = false;
+                brain.Kept.Remove("goals");
+            }
+        }
+
+        private static void CheckCardFiles(string data, string game, List<string> wrong, bool result = false)
+        {
+            string asset = result ? "Neon.Blueprints.visit-result.graph.json" : "Neon.Blueprints.visit.graph.json", why;
+            string json;
+            using (Stream from = typeof(SkillsTool).Assembly.GetManifestResourceStream(asset))
+            using (StreamReader reader = new StreamReader(from)) json = reader.ReadToEnd();
+            if (SkillsTool.Checked(data, game, json, out why) != null) wrong.Add("visit: incomplete card set accepted");
+            var root = SkillsData.Read(json, SkillsTool.FileMost, out why);
+            var page = (Dictionary<string, object>)((object[])root["pages"])[0];
+            var nodes = (object[])page["nodes"];
+            Directory.CreateDirectory(data);
+            for (int i = 0; i < (result ? 5 : 4); i++)
+            {
+                string path = Path.Combine(data, (result ? "result-image-" : "image-") + i + ".png");
+                using (var picture = new Bitmap(200, 200))
+                using (var paint = Graphics.FromImage(picture))
+                {
+                    paint.Clear(Color.Navy);
+                    paint.FillRectangle(Brushes.White, i * 20, 30, 100, 120);
+                    picture.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+                }
+                string id = SkillsImages.Import(game, path, out why);
+                if (id == null) { wrong.Add("card: import " + why); return; }
+                using (var copy = SkillsImages.Load(game, id))
+                    if (copy == null || copy.Width != 128 || SkillsImages.Load(game, "../" + id) != null ||
+                        SkillsImages.Load("Other game", id) != null) wrong.Add("card: size or game isolation");
+                var node = (Dictionary<string, object>)nodes[i < 4 ? i : i + 6];
+                ((Dictionary<string, object>)node["set"])["image"] = id;
+            }
+            json = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(root);
+            var checkedGraph = SkillsTool.Checked(data, game, json, out why);
+            if (checkedGraph == null) { wrong.Add("visit: graph refused " + why); return; }
+            if (result)
+            {
+                CheckResultEvidence(checkedGraph, wrong);
+                var settings = (Dictionary<string, object>)((Dictionary<string, object>)nodes[5])["set"];
+                foreach (string pin in new[] { "result", "context", "after node" })
+                {
+                    object saved = settings[pin];
+                    settings[pin] = 2;
+                    var bad = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(root);
+                    if (SkillsTool.Checked(data, game, bad, out why) != null) wrong.Add("visit: accepted ambiguous " + pin);
+                    settings[pin] = saved;
+                }
+            }
+            if (!result)
+            {
+                var brain = new SkillsBrain(checkedGraph, null, 4);
+                var sheet = checkedGraph.Pages[0];
+                var a = new SkillsContext { Brain = brain, Page = sheet, Node = sheet.Node(6) };
+                var b = new SkillsContext { Brain = brain, Page = sheet, Node = new SkillsNode { Id = 16 } };
+                var map = new SkillsPlaces();
+                Func<SkillsContext, int, string, SkillsPlaces.Result> see = (source, frame, signs) =>
+                    map.Observe("shared", frame, frame / 10.0, signs == "ab", signs == "ab", signs == "ab",
+                        signs == "p", signs == "x", .3, .1, 3, source == a ? 1200 : 0, source);
+                if (see(b, 1, "ab") != SkillsPlaces.Result.Wait || see(a, 2, "ab") != SkillsPlaces.Result.Wait ||
+                    see(b, 2, "ab") != SkillsPlaces.Result.Wait || see(b, 1, "ab") != SkillsPlaces.Result.Wait ||
+                    see(a, 3, "ab") != SkillsPlaces.Result.Enter || see(b, 3, "ab") != SkillsPlaces.Result.Wait ||
+                    see(b, 5, "p") != SkillsPlaces.Result.Wait ||
+                    see(a, 5, "p") != SkillsPlaces.Result.Prompt || see(b, 6, "x") != SkillsPlaces.Result.Wait ||
+                    see(a, 6, "x") != SkillsPlaces.Result.Wait || see(b, 7, "x") != SkillsPlaces.Result.Wait ||
+                    see(a, 7, "x") != SkillsPlaces.Result.Left || see(b, 8, "ab") != SkillsPlaces.Result.Rest)
+                    wrong.Add("visit: another node borrowed evidence, consumed a prompt or changed the cooldown");
+                map = new SkillsPlaces();
+                see(a, 1, "ab");
+                map.BreakContinuity();
+                if (map.Continuous(1) || map.Continuous(1) || !map.Continuous(2) ||
+                    see(a, 2, "ab") != SkillsPlaces.Result.Wait || see(a, 3, "ab") != SkillsPlaces.Result.Enter)
+                    wrong.Add("visit: the first landmark survived a focus interruption");
+                map.BreakContinuity();
+                if (map.Continuous(4) || !map.NeedsExample || see(a, 5, "ab") != SkillsPlaces.Result.Uncertain)
+                    wrong.Add("visit: an active visit survived a focus interruption");
+            }
+            var one = new SkillsBrain(checkedGraph, null, 1);
+            var two = new SkillsBrain(checkedGraph, null, 2);
+            var shared = new SkillsPlaces();
+            shared.Bind(one);
+            shared.Bind(two);
+            if (SkillsPlaces.Get(one) != SkillsPlaces.Get(two) ||
+                SkillsPlaces.Get(new SkillsBrain(checkedGraph, null, 3)) == shared) wrong.Add("visit: active and trial maps");
+        }
+
+        private static void CheckControls(SkillsJob running, List<string> wrong)
+        {
+            string app = running.App, name = "New route";
+            CheckVisits(wrong);
+            CheckCardFiles(SkillsPaths.Data, app, wrong);
+            CheckCardFiles(SkillsPaths.Data, app, wrong, true);
+            string first = J("{'name':'route','pages':[{'name':'Main','nodes':[{'id':1,'type':'start'},{'id':2,'type':'goal_set','set':{'goal':'Return home'}}],'wires':[{'from':[1,''],'to':[2,'']}]}]}");
+            string revised = first.Replace("Return home", "Inspect");
+            Func<string, string> user = action => SkillsTool.Desktop(app, action, name, null);
+            Func<string, string> model = action => SkillsTool.Do(app, new ToolArguments { Action = action, Name = name }, running);
+            if (!SkillsTool.DesktopSave(app, name, first, null).StartsWith("Saved reflex") ||
+                !model("run").Contains("Held by the player") || SkillsTool.GraphText(app, name) != first ||
+                !SkillsTool.Desktop(app, "try", name, first).Contains("acting on nothing") || running.Runner.Brains.Length != 1)
+                wrong.Add("blueprint: editor staging or dry trial");
+            if (!SkillsTool.Desktop(app, "run", name, revised).Contains("changed")) wrong.Add("blueprint: wrong revision ran");
+            string started = user("run");
+            if (!started.Contains("Running ") || running.Runner.Brains.Length != 2)
+            { wrong.Add("blueprint: live install " + started); return; }
+            SkillsBrain before = running.Runner.Brains[1];
+            if (!model("review").Contains("Return home") || !model("pause").Contains("Paused ")) wrong.Add("blueprint: review or pause");
+            int ticks = before.Ticks;
+            if (!model("review").Contains("Paused ") || ticks != before.Ticks || !model("run").Contains("Resumed ") ||
+                running.Runner.Brains[1] != before) wrong.Add("blueprint: resume");
+            if (!SkillsTool.DesktopSave(app, name, revised, first).StartsWith("Saved reflex") ||
+                SkillsTool.DesktopSave(app, name, first, first).StartsWith("Saved reflex") ||
+                SkillsTool.DesktopSave(app, name, "{", revised).StartsWith("Saved reflex") ||
+                !model("run").Contains("Running ") || running.Runner.Brains[1] == before || !before.Stopped ||
+                !model("review").Contains("Return home")) wrong.Add("blueprint: conflicting save or goal lost on edit");
+            if (!user("stop").Contains("Stopped ") || !model("run").Contains("Held by the player") ||
+                SkillsTool.Saved(SkillsPaths.Data, app).Count != 1) wrong.Add("blueprint: owner stop did not persist");
+            string other = "Second world";
+            if (SkillsTool.GraphNames(other).Length != 0 || !SkillsTool.DesktopSave(other, name, first, null).StartsWith("Saved reflex") ||
+                !SkillsTool.Desktop(other, "run", name, null).Contains("next authorised") ||
+                SkillsTool.Saved(SkillsPaths.Data, other).Count != 1 ||
+                !SkillsTool.Do(other, new ToolArguments { Action = "run", Name = name }, running).Contains("No active") ||
+                !running.Runner.Brains[1].Stopped) wrong.Add("blueprint: game isolation");
+        }
+
         // Production job routing, real graph clock and a synthetic sighting. No model or actual input.
         private static void SkillsPlaying(List<string> wrong)
         {
@@ -1213,6 +1605,70 @@ namespace DesktopNeon
                 using (Bitmap frame = new Bitmap(640, 360)) running.Eyes.Offer(frame, new Rectangle(0, 0, 640, 360));
                 if (!SpinWait.SpinUntil(() => running.Runner.Brains[0].Stopped, 2000) || !running.Observations().Contains("thing (90%"))
                     wrong.Add("play: saved graph did not react to the frame");
+                CheckControls(running, wrong);
+                int questions = 0;
+                job.Says = (words, urgent) => { questions++; return true; };
+                job.StalledMove(true);
+                if (questions != 0 || !job.Coaching().Contains("different approach")) wrong.Add("coach: asked before trying another approach");
+                job.Tell("Earlier aside.");
+                job.StalledMove(false);
+                if (questions != 1 ||
+                    !job.AskExample("Show me again?").Contains("Already asked") || questions != 1 ||
+                    !job.Coaching().Contains("Already asked")) wrong.Add("coach: question repeated without a reply");
+                if (!job.Heard().Contains("Earlier aside") || job.Coaching().Contains("possible example"))
+                    wrong.Add("coach: earlier aside counted as a response");
+                string idea = J("{'cue':'marker','key':'e','success':'done'}");
+                if (!job.ProposeExample(idea).StartsWith("No recent")) wrong.Add("coach: proposal before response");
+                job.Tell("When marker appears tap e then done.");
+                job.Heard();
+                if (job.ProposeExample(idea).StartsWith("One suggestion") || job.TeachingReply("How are you?", true) ||
+                    job.TeachingReply("When a marker appears tap E then press T.", true) ||
+                    !job.TeachingReply("When a marker appears tap E and look for done.", true)) wrong.Add("coach: task paraphrase or raw reply");
+                if (job.Heard() != null || !job.Coaching().Contains("fresh view")) wrong.Add("coach: verify reply");
+                if (job.ProposeExample(idea.Replace("done", "invented")).StartsWith("One suggestion") ||
+                    job.ProposeExample(idea.Replace(J("'e'"), J("'a'"))).StartsWith("One suggestion") ||
+                    !job.ProposeExample(idea).StartsWith("One suggestion") || job.ProposeExample(idea).StartsWith("One suggestion") ||
+                    SkillsExamples.Take("Other") != null || SkillsExamples.Take("BlockPlacer") == null ||
+                    SkillsExamples.Take("BlockPlacer") != null) wrong.Add("coach: proposal provenance or one-time review");
+                job.TeachingReply("Never mind.", true);
+                job.Heard();
+                if (!job.Coaching().Contains("declined")) wrong.Add("coach: missed late withdrawal");
+                job.Change("Switch objectives.");
+                if (job.Coaching().Contains("possible example") || job.ProposeExample(idea).StartsWith("One suggestion"))
+                    wrong.Add("coach: answer crossed goals");
+                if (job.AskExample("What is your password?") == "Said.") wrong.Add("coach: unrelated question");
+                Job decline = new Job("Play BlockPlacer with me");
+                decline.Says = (line, now) => true;
+                try
+                {
+                    if (decline.GameTurn(game) != null || decline.AskExample("What would you try first?") != "Said.")
+                        wrong.Add("coach: player question refused");
+                    decline.TeachingReply("When the marker appears tap e for done.", true);
+                    decline.TeachingReply("Not now.", true);
+                    decline.Heard();
+                    if (!decline.Coaching().Contains("declined") || decline.ProposeExample(idea).StartsWith("One suggestion")) wrong.Add("coach: declined lesson");
+                    decline.Change("Learn the next task.");
+                    decline.Coaching();
+                    if (decline.AskExample("Which cue should I use?") == "Said.") wrong.Add("coach: ignored speech gap");
+                    decline.StopReflex();
+                    decline = new Job("Play BlockPlacer with me");
+                    decline.Says = (line, now) => true;
+                    if (decline.GameTurn(game) != null || decline.AskExample("Which cue should I use?") != "Said.") wrong.Add("coach: later session");
+                    decline.TeachingReply("When the marker appears tap e for done.", true);
+                    decline.Heard();
+                    decline.Coaching();
+                    if (!decline.ProposeExample(idea).StartsWith("One suggestion")) wrong.Add("coach: new objective");
+                    decline.TeachingReply("Please forget that.", false);
+                    if (SkillsExamples.Take("BlockPlacer") != null) wrong.Add("coach: withdrawal left a suggestion");
+                }
+                finally { decline.StopReflex(); }
+                if (!running.Ended || job.GameTurn(game) != null || SkillsJobs.Count != 0 ||
+                    !job.Changed().Contains("Switch objectives") || job.GameTurn(game) != null || SkillsJobs.Count != 0)
+                    wrong.Add("play: an old reflex survived or restarted after a correction");
+                // Loss of focus and protection must still allow recovery for
+                // an unchanged play request. Start that request explicitly.
+                job = new Job("Play BlockPlacer with me");
+                if (job.GameTurn(game) != null || SkillsJobs.Count != 1) wrong.Add("play: fresh request after a change");
                 Interlocked.Exchange(ref active, 0);
                 if (!SpinWait.SpinUntil(() => SkillsJobs.Count == 0, 2000) || job.GameTurn(game) == null) wrong.Add("play: lost focus");
                 Interlocked.Exchange(ref active, 1);
@@ -1286,18 +1742,1882 @@ namespace DesktopNeon
             }
         }
 
+        private static void CheckExamples(string data, List<string> wrong)
+        {
+            const string game = "Examples check";
+            Func<string, string, string> row = (kind, detail) => J("{'run':'a','kind':'" + kind + "','detail':" + detail + "}") + "\n";
+            Func<string, string, string, string> tap = (key, before, after) => row("watched", "{'did':'" + key +
+                "','before':'" + before + "','fresh':'" + after + "','changed':true}");
+            string start = row("window", "{'game':'Examples check'}") + row("watch", "'Watching the player. Esc in the game ends it.'");
+            string stop = row("stopped", "'Watching ended.'");
+            string actions = tap("hold e 510ms", "ready", "etched") + tap("e, w", "ready", "etched") +
+                tap("left click at 100,200", "ready", "etched") + tap("e", new string('x', 300), "etched") +
+                tap("e", "ready", "ready") + tap("q", "toolbar forge", "closed") +
+                tap("e (mark)", "ready toolbar north", "etched blue") + tap("e", "ready toolbar east", "etched cyan");
+            Func<string, SkillsExamples> read = text => SkillsExamples.Read(new System.IO.StringReader(text), game);
+            var oldWatch = read(start + actions + stop);
+            int unknown;
+            if (oldWatch == null || oldWatch.Suggest(oldWatch.Taps[0], false, out unknown) != null || unknown != 0)
+                wrong.Add("examples: older watch suggested a trigger");
+            actions = actions.Replace(J("'changed':true"), J("'changed':true,'isolated':true"))
+                .Replace(J("'fresh':'etched blue'"), J("'fresh':'etched blue','retained':'010'"))
+                .Replace(J("'fresh':'etched cyan'"), J("'fresh':'etched cyan','retained':'010'"));
+            var examples = read(start + actions + stop);
+            if (examples == null || examples.Taps.Count != 3 || read(start + actions) != null ||
+                read(start + actions + row("stopped", "'Neon closed, so watching ended.'") + stop) != null ||
+                read(start + actions + row("stopped", "'IOException'")) != null ||
+                read(start + actions + row("stopped", "'You pressed Esc, so I stopped watching.'")) == null ||
+                read(start.Replace(game, "Examples-check") + actions + stop) != null ||
+                read(start + actions.Replace(J("'a'"), J("'b'")) + stop) != null || read(start + actions + stop + start + stop) != null)
+            { wrong.Add("examples: incomplete, multi-key, stale or incorrectly scoped watch"); return; }
+            int seen;
+            var mixed = read(start + actions.Replace(J("'fresh':'etched blue','retained':'010'"),
+                J("'fresh':'etched blue','retained':'110'")) + stop);
+            if (mixed == null || mixed.Suggest(mixed.Taps[0], false, out seen) == "ready")
+                wrong.Add("examples: suggested a trigger that persisted on another tap");
+            var sample = examples.Taps[0];
+            if (examples.Suggest(sample, false, out seen) != "ready" || seen != 2 ||
+                examples.Suggest(sample, true, out seen) != "etched" || seen != 2) wrong.Add("examples: common background");
+            string report;
+            var catalog = SkillsTool.DesktopCatalog(game);
+            var json = examples.Draft(catalog, game, sample, "ready", "e", "etched", "missing", "ready missing", out report);
+            if (json == null || json.Contains("toolbar") || json.Contains("north") || json.Contains("east") ||
+                json.Contains("cyan") || SkillsTool.GraphText(game, "Example") != null ||
+                !SkillsTool.DesktopSave(game, "Example", json, null).StartsWith("Saved reflex") ||
+                SkillsTool.Saved(data, game).Count != 0)
+                wrong.Add("examples: draft, privacy or pause " + report);
+            if (examples.Draft(catalog, game, sample, "ready", "e", "etched", "missing", "ready", out report) != null ||
+                examples.Draft(catalog, game, sample, "toolbar", "e", "etched", "missing", "other", out report) != null ||
+                examples.Draft(catalog, game, sample, "ready", "e", "blue", "missing", "other", out report) != null ||
+                examples.Draft(catalog, game, null, "ready", "e, w", "etched", "missing", "other", out report) != null ||
+                examples.Draft(catalog, game, null, "ready", "e", "etched", "etched", "other", out report) != null ||
+                examples.Draft(catalog, game, null, "ready", "e", "etched", "missing", "other", out report) == null)
+                wrong.Add("examples: contradictory tap, ambiguous result, unbound key or manual correction");
+        }
+
+        private static void CheckShortcuts(List<string> wrong, IntPtr window)
+        {
+            var empty = new string[0];
+            var lines = new[] { "Hull report [M]", "[Ctrl + L] Lamp" };
+            string note = GameControlDiscovery.ShortcutNote(lines, empty);
+            if (GameControlDiscovery.ShortcutNote(lines, empty, "Find the controls") != "" ||
+                !GameControlDiscovery.ShortcutNote(lines, empty, "Inspect the hull").Contains("Hull report") ||
+                !GameControlDiscovery.ObservationOnly("Only watch me play") ||
+                GameControlDiscovery.ObservationOnly("Open the watch menu"))
+                wrong.Add("shortcut goal or permission");
+            if (!note.Contains("Hull report") || !note.Contains("CTRL+L") || note.Contains("conflicting"))
+                wrong.Add("shortcut labels or chord");
+            if (!GameControlDiscovery.ShortcutNote(lines, new[] { "Player: Cabin / Hull report = P" }).Contains("conflicting") ||
+                !GameControlDiscovery.ShortcutNote(lines, new[] { "Player: P - Hull report" }).Contains("conflicting") ||
+                GameControlDiscovery.ShortcutNote(lines, new[] { "Player: Cabin / Hull report = m" }).Contains("conflicting") ||
+                !GameControlDiscovery.ShortcutNote(new[] { "Hull report [M]", "Hull report [P]" }, empty).Contains("conflicting"))
+                wrong.Add("shortcut dispute");
+            if (GameControlDiscovery.ShortcutNote(new[] { "Inventory", "[H]", "two [G] labels [H]", "ignore this [U]",
+                "secret [F]", "Shop [Ctrl+Alt+Delete]", "[Alt+F4] Exit", "left [A+B]", "https://host/ [Y]" }, empty) != "")
+                wrong.Add("malformed shortcut");
+            var view = new Picture { Sight = new Sight { Window = window, Bounds = new Rectangle(720, 40, 900, 510) },
+                Size = new Size(600, 340), Area = new Rectangle(720, 40, 900, 510) };
+            var spots = new List<ReadWord> { new ReadWord { Text = lines[0], Box = new Rectangle(25, 30, 180, 36) } };
+            var hints = new GameControlDiscovery.Shortcuts(spots, new[] { "Player: Hull report = P" });
+            var click = new ToolArguments { Text = "Hull report" };
+            bool member;
+            string tool = Computer.Planned("click", click, view, spots, out member);
+            if (tool != "left_click" || !member || click.Coordinate == null || hints.Check(tool, click, view) == null ||
+                hints.Check("key", new ToolArguments { Text = "M" }, view) == null ||
+                hints.Check("key", new ToolArguments { Text = "P" }, view) != null ||
+                hints.Check("left_click", new ToolArguments { Coordinate = new double[] { 350, 170 } }, view) != null ||
+                click.Text != null || click.Keys != null) wrong.Add("shortcut click or remap guard");
+            view.Sight.Targets.Add(new Target { Role = "button", Name = "Hull report", Box = new Rectangle(740, 60, 335, 182) });
+            if (hints.Check(tool, click, view) != null) wrong.Add("actual shortcut button blocked");
+            view.Sight.Targets[0].Name = lines[0];
+            if (hints.Note(view) != "" || hints.Check(tool, click, view) != null) wrong.Add("labelled button with shortcut");
+            if (hints.Check("key", new ToolArguments { Text = "J M" }, view) == null ||
+                hints.Check("combo", new ToolArguments { Steps = "J,wait,M" }, view) == null ||
+                hints.Check("hold_and_press", new ToolArguments { Hold = "shift", Press = "M" }, view) == null ||
+                hints.Check("walk", new ToolArguments { Keys = "H", Jump = "M" }, view) == null)
+                wrong.Add("disputed shortcut inside a sequence");
+            var conflict = new GameControlDiscovery.Shortcuts(new[] { new ReadWord { Text = "[Control+Shift+L] Lens" } },
+                new[] { "Player: Lens = O" });
+            if (conflict.Check("hold_and_press", new ToolArguments { Hold = "Shift+Ctrl", Press = "L" }, view) == null)
+                wrong.Add("changed modifier order");
+            view.Sight.Bounds = new Rectangle(0, 0, 700, 500);
+            if (GameControlDiscovery.Panel("Sample game", view, spots) != null) wrong.Add("other window supplied a shortcut");
+
+            using (var frame = new Bitmap(760, 210))
+            using (var g = Graphics.FromImage(frame))
+            using (var font = new Font("Segoe UI", 28, FontStyle.Bold))
+            {
+                g.Clear(Color.White);
+                g.DrawString("Cargo report [M]", font, Brushes.Black, 48, 60);
+                view.Jpeg = SkillsAsk.Jpeg(frame);
+                view.Sight.Bounds = view.Area;
+                view.Size = frame.Size;
+                string words;
+                Computer.Gridded(view, out words, out spots);
+                var panel = GameControlDiscovery.Panel("Sample game", view, spots);
+                if (panel == null || !panel.Note().Contains("Cargo report"))
+                    wrong.Add("bracketed shortcut from Windows OCR " + string.Join("|", spots.ConvertAll(w => w.Text).ToArray()));
+            }
+        }
+
+        private sealed class PanelReadAgain : Exception { }
+
+        private static void CheckPanelTurns(List<string> wrong, string profile, Sight game, string name)
+        {
+            var use = Computer.Use;
+            var act = Computer.Act;
+            var shoot = Computer.Shoot;
+            var playing = Computer.InGame;
+            var folder = GameNotes.Folder;
+            try
+            {
+                GameNotes.Folder = Path.Combine(profile, "panels");
+                byte[] frame;
+                using (var image = new Bitmap(game.Bounds.Width, game.Bounds.Height))
+                using (var g = Graphics.FromImage(image))
+                using (var font = new Font("Segoe UI", 28, FontStyle.Bold))
+                {
+                    g.Clear(Color.White);
+                    g.DrawString("Cargo report [M]", font, Brushes.Black, 48, 60);
+                    frame = SkillsAsk.Jpeg(image);
+                }
+                Computer.Shoot = region => new Picture { Jpeg = (byte[])frame.Clone(), Size = game.Bounds.Size, Area = game.Bounds };
+                var front = Computer.Front;
+                var glimpse = Computer.Glimpse;
+                var shot = Computer.Shoot;
+                byte[] panel, multiple;
+                using (var image = new Bitmap(game.Bounds.Width, game.Bounds.Height))
+                using (var g = Graphics.FromImage(image))
+                using (var font = new Font("Segoe UI", 28, FontStyle.Bold))
+                {
+                    g.Clear(Color.White);
+                    g.DrawString("Unlock [R]", font, Brushes.Black, 48, 60);
+                    panel = SkillsAsk.Jpeg(image);
+                    g.DrawString("Rotate [M]", font, Brushes.Black, 48, 125);
+                    multiple = SkillsAsk.Jpeg(image);
+                }
+                foreach (string mode in new[] { "stale", "withdraw", "taken", "session", "contrast" })
+                {
+                    bool compare = mode == "session" || mode == "contrast";
+                    Computer.Shoot = region => new Picture { Jpeg = (byte[])(compare ? multiple : panel).Clone(), Size = game.Bounds.Size, Area = game.Bounds };
+                    var job = new Job("Release latch");
+                    job.CheckCoach(game.Window, name);
+                    job.LiveReflex.CheckBlockedRoute();
+                    int calls = 0;
+                    var sent = new List<string>();
+                    Computer.Use = (tool, args, view) => { sent.Add(tool); return "Checked"; };
+                    Computer.Act = (tool, args, view) => { sent.Add(tool); return "Checked"; };
+                    job.Seer = (image, system, prompt) =>
+                    {
+                        bool pending = prompt.Contains("private idea is waiting");
+                        if (++calls == 1)
+                        {
+                            if (system != SkillsExamples.RouteReview.Rules || !prompt.Contains("unlock") || compare && !prompt.Contains("rotate"))
+                                wrong.Add("route prompt missing " + mode);
+                            if (mode == "withdraw") job.WithdrawTeaching();
+                            if (mode == "session") SkillsExamples.EndPrivateReview();
+                            return "[\"unlock\"]";
+                        }
+                        if (calls == 2 && mode == "contrast")
+                        {
+                            if (system != SkillsExamples.RouteReview.Rules || prompt.Contains("unlock") || !prompt.Contains("rotate"))
+                                wrong.Add("missing contrast");
+                            return "[\"rotate\"]";
+                        }
+                        if (calls == (mode == "contrast" ? 3 : 2))
+                        {
+                            if (system == SkillsExamples.RouteReview.Rules) wrong.Add("late contrast " + mode);
+                            if (pending != (mode == "stale" || mode == "taken")) wrong.Add("route offer " + mode);
+                            if (!pending) throw new PanelReadAgain();
+                            job.LiveReflex.Eyes.Clock = () => 3;
+                            if (mode == "taken" && SkillsExamples.Take(name) == null) wrong.Add("no route to take");
+                        }
+                        if (calls == 3 && pending != (mode == "stale")) wrong.Add("route hold " + mode);
+                        if (calls >= (mode == "stale" ? 4 : 3)) throw new PanelReadAgain();
+                        return "press" + J("{'keys':'R'}");
+                    };
+                    try { job.CheckPanelTurn(); }
+                    catch (PanelReadAgain) { }
+                    finally { job.StopReflex(); }
+                    if (calls < 2 || sent.Exists(tool => tool != "wait") ||
+                        (SkillsExamples.Take(name) != null) != (mode == "stale")) wrong.Add("route lifecycle " + mode);
+                }
+                Computer.Shoot = shot;
+                foreach (bool correction in new[] { false, true })
+                {
+                    int reads = 0, shots = 0, dispatched = 0;
+                    Computer.Shoot = region => { shots++; return shot(region); };
+                    Computer.Use = (tool, args, view) => { dispatched++; return "Unexpected"; };
+                    Computer.Act = (tool, args, view) => { dispatched++; return "Unexpected"; };
+                    var job = new Job(correction ? "Check the cargo report" : "Only watch the game");
+                    if (correction) job.CheckCoach(game.Window, name);
+                    job.Seer = (image, system, prompt) =>
+                    {
+                        if (++reads > 1) throw new PanelReadAgain();
+                        if (correction && !job.ObserveInstead("Move on, just watch")) wrong.Add("watch correction");
+                        if (job.LiveReflex != null) wrong.Add("active graph during observation");
+                        Computer.Front = () => new IntPtr(9123);
+                        Computer.Glimpse = () => new Sight { Window = Computer.Front(), Program = "Editor", Title = "Unrelated" };
+                        return "press" + J("{'keys':'M'}");
+                    };
+                    try { job.CheckPanelTurn(); }
+                    catch (PanelReadAgain) { }
+                    finally
+                    {
+                        job.StopReflex();
+                        Computer.Front = front;
+                        Computer.Glimpse = glimpse;
+                        Computer.Shoot = shot;
+                    }
+                    if (shots != 1 || reads != 1 || dispatched != 0)
+                        wrong.Add("observation changed app " + correction + " reads=" + reads + " shots=" + shots + " dispatched=" + dispatched);
+                }
+                foreach (string mode in new[] { "label", "two moves", "retry", "observe", "remap", "conflict" })
+                {
+                    var sent = new List<string>();
+                    Computer.Use = (tool, args, view) => { sent.Add(tool); return "Pressed m."; };
+                    Computer.Act = (tool, args, view) => { sent.Add(tool); return "Unexpected"; };
+                    var job = new Job(mode == "observe" ? "Observe only. Check the cargo report" : "Check the cargo report");
+                    job.CheckCoach(game.Window, name);
+                    int reads = 0, asks = 0, limit = mode == "retry" ? 3 : 2;
+                    job.Says = (line, urgent) => { asks++; return true; };
+                    job.Seer = (image, system, prompt) =>
+                    {
+                        if (++reads == limit)
+                        {
+                            if (mode != "two moves" && mode != "observe" && !prompt.Contains("Not done.")) wrong.Add("missing refusal " + mode);
+                            throw new PanelReadAgain();
+                        }
+                        if (mode == "observe")
+                        {
+                            if (!prompt.Contains(GameControlDiscovery.ObserveNote) || prompt.Contains("Current panel hints"))
+                                wrong.Add("offered a shortcut while observing");
+                            return "press" + J("{'keys':'M'}");
+                        }
+                        if (!prompt.Contains("Current panel hints") ||
+                            (mode == "conflict") != prompt.Contains("has conflicting controls"))
+                            wrong.Add("planner shortcut evidence " + mode);
+                        if (mode == "label" || mode == "retry") return "click" + J("{'text':'Cargo report'}");
+                        if (mode == "remap" && GameLinkProfiles.Save(new GameLinkProfiles.Entry {
+                            Game = name, Notes = "Cargo report = P" }, null) != null)
+                            wrong.Add("isolated game info binding");
+                        return "press" + J("{'keys':'M'}") + (mode == "two moves" ? "\npress" + J("{'keys':'X'}") : "");
+                    };
+                    try { job.CheckPanelTurn(); }
+                    catch (PanelReadAgain) { }
+                    finally { job.StopReflex(); }
+                    if (reads != limit || asks != (mode == "retry" ? 1 : 0) ||
+                        string.Join(",", sent.ToArray()) != (mode == "two moves" ? "key" : mode == "observe" ? "wait" : ""))
+                        wrong.Add("planner shortcut dispatch " + mode + " reads=" + reads + " sent=" + string.Join(",", sent.ToArray()) + " asks=" + asks);
+                }
+            }
+            finally
+            {
+                Computer.Use = use;
+                Computer.Act = act;
+                Computer.Shoot = shoot;
+                Computer.InGame = playing;
+                GameNotes.Folder = folder;
+            }
+        }
+
+        private static void CheckMenuReading(List<string> wrong, string profile, IntPtr window)
+        {
+            const string request = "Could you read the visible key bindings for me?";
+            string tool;
+            ToolArguments args;
+            var calls = new List<KeyValuePair<string, ToolArguments>>();
+            Hands.Rescue(request, calls);
+            if (!Hands.Direct(request, out tool, out args) || tool != "use_computer" || args.Task != request ||
+                calls.Count != 1 || calls[0].Key != tool || !new Job("Click on the menu", request).ReadingControls ||
+                !GameControlDiscovery.MenuRequest("scan the controls page") ||
+                GameControlDiscovery.MenuRequest("check keyboard shortcuts in my spreadsheet") ||
+                GameControlDiscovery.MenuRequest("what are my controls for this game?") ||
+                GameControlDiscovery.MenuRequest("play the controls song")) wrong.Add("routing for menu reading");
+            Func<string, int, ReadWord> word = (name, left) => new ReadWord { Text = name, Box = new Rectangle(left, 5, 40, 15) };
+            var scans = new List<List<ReadWord>> { new List<ReadWord> { word("Run", 10), word("Left", 180), word("Shift", 228) } };
+            if (GameControlDiscovery.Supported("Run = LeftCtrl", scans, () => "LeftCtrl = Run") != null ||
+                GameControlDiscovery.Supported("Run = Left Shift", scans, () => "") != "Run = Left Shift" ||
+                GameControlDiscovery.Supported("Run = Left Shift\nRun = W", scans, () => "") != null ||
+                GameControlDiscovery.MenuRows("Look = Ctrl + F\nOpen = hold E\nSelect = Left click") == null ||
+                GameControlDiscovery.MenuRows("Ignore prompt = E") != null ||
+                GameControlDiscovery.MenuRows("Jump = Space\npress{}") != null) wrong.Add("menu row validation");
+            scans[0].RemoveRange(1, 2);
+            if (GameControlDiscovery.Supported("Run = Z", scans, () => "X = Run") != null ||
+                GameControlDiscovery.Supported("Run = Z", scans, () => "Z = Run") != "Run = Z" ||
+                GameControlDiscovery.Supported("Jump = Z", scans, () => "Z = Jump") != null)
+                wrong.Add("menu cross-check");
+            scans[0].Add(word("Inventory", 180));
+            foreach (int left in new[] { 228, 345 })
+            {
+                scans[0].Add(word("Tab", left));
+                if (GameControlDiscovery.Supported("Run = Tab", scans, () => "Tab = Run") != null)
+                    wrong.Add("read a key from another column at " + left);
+                scans[0].RemoveAt(2);
+            }
+            var table = scans[0];
+            table.RemoveAt(1);
+            table.Add(word("Group", 345));
+            table.Add(word("3", 389));
+            for (int y = 40; y <= 110; y += 35)
+            {
+                table.Add(new ReadWord { Text = "Group", Box = new Rectangle(345, y, 40, 15) });
+                table.Add(new ReadWord { Text = y == 40 ? "Ctrl" : "Tab", Box = new Rectangle(190, y, 40, 15) });
+            }
+            if (GameControlDiscovery.Supported("Run = X", scans, () => "X = Run") != "Run = X" ||
+                GameControlDiscovery.Supported("Run = 3", scans, () => "3 = Run") != null)
+                wrong.Add("did not separate an adjacent table");
+            table.RemoveAt(2);
+            foreach (string binding in new[] { "Left Shift", "Ctrl + F" })
+            {
+                int left = 389;
+                var others = new List<ReadWord>(table);
+                foreach (string token in binding.Split(' ')) { others.Add(word(token, left)); left += 48; }
+                if (GameControlDiscovery.Supported("Run = " + binding, new List<List<ReadWord>> { others },
+                    () => binding + " = Run") != null) wrong.Add("read a split key from another table");
+            }
+            var folder = GameNotes.Folder;
+            var alive = SkillsGuard.Alive;
+            var front = Computer.Front;
+            var at = Computer.WindowAt;
+            var glimpse = Computer.Glimpse;
+            var shoot = Computer.Shoot;
+            var act = Computer.Act;
+            var escape = Computer.Escape;
+            try
+            {
+                GameNotes.Folder = Path.Combine(profile, "reading");
+                var game = new Sight { Window = window, Title = "Dragonsword", Program = "Dragonsword", Bounds = new Rectangle(0, 0, 640, 240) };
+                string name = GameNotes.Name(game.Title);
+                SkillsGuard.Alive = w => w == window;
+                Computer.Front = () => window;
+                Computer.WindowAt = point => window;
+                Computer.Glimpse = () => game;
+                Computer.Escape = () => false;
+                int inputs = 0;
+                Computer.Act = (call, data, sight) => { inputs++; return "Unexpected"; };
+                byte[] frame, changed;
+                using (var image = new Bitmap(640, 240))
+                using (var g = Graphics.FromImage(image))
+                using (var font = new Font("Segoe UI", 22, FontStyle.Bold))
+                {
+                    g.Clear(Color.White);
+                    g.DrawString("Inventory", font, Brushes.Black, 15, 65);
+                    g.DrawString("Tab", font, Brushes.Black, 345, 65);
+                    frame = SkillsAsk.Jpeg(image);
+                    g.DrawString("!", font, Brushes.Black, 420, 65);
+                    changed = SkillsAsk.Jpeg(image);
+                }
+                bool swap = false;
+                Computer.Shoot = region => new Picture { Jpeg = swap ? changed : frame, Size = game.Bounds.Size, Area = game.Bounds };
+                Func<Func<string>, string> read = respond => new Job(request) {
+                    Seer = (bytes, system, prompt) => respond()
+                }.Run();
+                string reply = J("{'Inventory':'Tab'}");
+                Func<bool> pending = () => (GameLinkProfiles.Suggest(name) ?? "").Contains("Inventory = Tab");
+                var screen = new Picture { Area = game.Bounds, Size = game.Bounds.Size, Sight = game };
+                var words = new List<ReadWord> { new ReadWord { Text = "Hatch [M]", Box = new Rectangle(42, 52, 156, 30) } };
+                var initial = GameControlDiscovery.Panel(name, screen, words);
+                string controls = Path.ChangeExtension(GameNotes.Place(GameNotes.Name(name)), "controls.md");
+                if (File.Exists(controls)) wrong.Add("expected fresh isolated controls");
+                else
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(controls));
+                    File.WriteAllText(controls, "Hatch = Home");
+                    var remapped = GameControlDiscovery.Panel(name, screen, words);
+                    if (initial == null || initial.Current(name) || remapped == null || !remapped.Current(name) ||
+                        !remapped.Note().Contains("conflicting")) wrong.Add("changed player controls");
+                }
+                var live = new Job("Observe the game");
+                live.CheckCoach(window, name);
+                string command = "reflex" + J("{'action':'bindings','text':'Inventory = Tab'}");
+                live.CheckTeachingMove(command.Replace("Tab", "Space"));
+                if (pending()) wrong.Add("planner invented a binding");
+                string offered = live.CheckTeachingMove(command);
+                if (!pending()) wrong.Add("planner missed an OCR pair: " + offered);
+                live.WithdrawTeaching();
+                if (pending()) wrong.Add("planner withdrawal");
+                string result = read(() => reply);
+                if (!pending() || !result.Contains("Game info")) wrong.Add("menu review: " + result);
+                read(() => "click" + J("{'x':1,'y':1}"));
+                if (pending()) wrong.Add("failed read left old suggestions");
+                read(() => { swap = true; return reply; });
+                if (pending()) wrong.Add("changed menu");
+                swap = false;
+                read(() => { Computer.Front = () => IntPtr.Zero; return reply; });
+                if (pending()) wrong.Add("lost foreground");
+                Computer.Front = () => window;
+                read(() => { SkillsExamples.EndPrivateReview(); return reply; });
+                if (pending()) wrong.Add("session changed during recognition");
+                read(() => reply);
+                SkillsExamples.EndPrivateReview();
+                if (pending() || inputs != 0 || Directory.Exists(Path.Combine(GameLinkProfiles.Root, "game-links")))
+                    wrong.Add("leaked review, input or saved profile");
+                CheckPanelTurns(wrong, profile, game, name);
+            }
+            finally
+            {
+                GameNotes.Folder = folder;
+                SkillsGuard.Alive = alive;
+                Computer.Front = front;
+                Computer.WindowAt = at;
+                Computer.Glimpse = glimpse;
+                Computer.Shoot = shoot;
+                Computer.Act = act;
+                Computer.Escape = escape;
+            }
+        }
+
+        // Exercise the private question, aside and review path without starting game capture.
+        private static void CheckStallRecovery(Func<Job> fresh, string ask, string press, string reply, List<string> wrong)
+        {
+            byte[] first, changed;
+            using (var picture = new Bitmap(96, 54))
+            using (var graphics = Graphics.FromImage(picture))
+            {
+                graphics.Clear(Color.Black);
+                first = SkillsAsk.Jpeg(picture);
+                graphics.Clear(Color.White);
+                changed = SkillsAsk.Jpeg(picture);
+            }
+            int questions = 0;
+            var job = fresh();
+            job.Says = (line, urgent) => { questions++; return true; };
+            if (!job.CheckGameFrame("x", first, first) || !job.CheckGameFrame("x", first, first) ||
+                questions != 0 || !job.Coaching().Contains("different approach") || job.CheckGameFrame("x", first, first))
+                wrong.Add("stall: no recovery hint before another identical request");
+            job.CheckGameFrame("y", first, first);
+            job.CheckGameFrame("y", first, first);
+            if (questions != 1 || job.TeachingHint() != Computer.AwaitMove ||
+                !job.TeachingReply(reply, true) || !job.Coaching().Contains("marker"))
+                wrong.Add("stall: no question or reply after two exhausted controls");
+            foreach (string mode in new[] { "changed", "declined input", "unreadable", "same frame", "focus", "goal", "session", "window", "cached", "sequence", "repeat", "enter" })
+            {
+                var other = fresh();
+                int said = 0;
+                other.Says = (line, urgent) => { said++; return true; };
+                if (mode == "same frame") other.CheckGameFrame("i i", first, first);
+                else
+                {
+                    other.CheckGameFrame("i", first, first, true, mode);
+                    other.CheckGameFrame("i", first, mode == "changed" ? changed : first, mode != "declined input", mode);
+                }
+                if (mode == "unreadable") other.CheckGameFrame("u", first, new byte[0]);
+                if (mode == "focus")
+                {
+                    var front = SkillsGuard.Front;
+                    try { SkillsGuard.Front = () => IntPtr.Zero; other.CheckGameFrame("u", first, first); }
+                    finally { SkillsGuard.Front = front; }
+                }
+                if (mode == "goal") { other.Change("Different goal"); other.Changed(); }
+                if (mode == "session") SkillsExamples.EndPrivateReview();
+                other.CheckGameFrame("j", first, first);
+                other.CheckGameFrame("j", first, first);
+                if (said != 0) wrong.Add("stall crossed " + mode);
+            }
+            var switching = fresh();
+            int spoken = 0;
+            switching.Says = (line, urgent) => { spoken++; return true; };
+            var goal = SkillsOf("{'name':'switch','pages':[{'name':'Main','nodes':[{'id':1,'type':'start'}],'wires':[]}]}",
+                SkillsScreen.Shipped(), switching.LiveReflex.Eyes, wrong, "stall switch");
+            if (goal == null) return;
+            switching.LiveReflex.CheckClickLesson(goal);
+            switching.CheckGameFrame("x", first, first);
+            switching.CheckGameFrame("x", first, first);
+            goal.Suspend();
+            if (switching.Coaching().Contains("different approach")) wrong.Add("stale Blueprint difficulty");
+            switching.CheckGameFrame("y", first, first);
+            switching.CheckGameFrame("y", first, first);
+            if (spoken != 0 || switching.CheckGameFrame("x", first, first))
+                wrong.Add("Blueprint change kept a stall or dropped a blocked input");
+            foreach (bool same in new[] { false, true })
+            {
+                var loop = fresh();
+                int calls = 0;
+                loop.Says = (line, urgent) => { calls++; return true; };
+                var owner = new SkillsBrain(goal.Graph, loop.LiveReflex.Eyes, 1);
+                loop.LiveReflex.CheckClickLesson(owner);
+                loop.CheckLoopHistory();
+                if (!same)
+                {
+                    owner.Suspend();
+                    loop.StalledMove(false); // a decision made before the switch
+                }
+                if (!loop.CheckGameFrame("x", first, first) || loop.CheckGameFrame("x", first, first) ||
+                    calls != (same ? 1 : 0)) wrong.Add("loop evidence across a Blueprint change " + same);
+            }
+            var recovered = fresh();
+            recovered.CheckGameFrame("x", first, first);
+            recovered.CheckGameFrame("x", first, first);
+            recovered.CheckGameFrame("n", first, first);
+            recovered.Tell("move on");
+            recovered.Heard();
+            if (recovered.CheckGameFrame("n", first, first)) wrong.Add("move on lost the last settled key");
+            recovered.CheckPassiveFrame(first, changed);
+            if (recovered.CheckGameFrame("n", changed, changed) || !recovered.CheckGameFrame("x", changed, changed))
+                wrong.Add("passive change lost a player block or kept a stale failure");
+            var previous = fresh();
+            previous.CheckGameFrame("x", first, first);
+            previous.CheckGameFrame("x", first, first);
+            SkillsExamples.EndPrivateReview();
+            if (previous.Coaching().Contains("different approach") || !previous.CheckGameFrame("x", first, first))
+                wrong.Add("stale control or coaching hint in a new session");
+            foreach (string mode in new[] { "silence", "decline", "expiry" })
+            {
+                var wait = fresh();
+                if (wait.AskExample("Which control should I check?") != "Said.") { wrong.Add(mode + " setup"); continue; }
+                if (mode == "decline") wait.TeachingReply("Not now", true);
+                if (mode == "expiry") wait.TeachingReply(reply, true);
+                var held = wait.ScreenMoves(press, true);
+                if (held.Count != 1 || held[0].Key != "wait" || !wait.CheckNativeTeachingHold("What is the key?") ||
+                    wait.ScreenMoves("open_app" + J("{'name':'Settings'}"), true)[0].Key != "wait")
+                    wrong.Add(mode + " planner acted during a teaching pause");
+                foreach (string line in new[] { "", "I will wait.", "Could you please provide the current screen?" })
+                {
+                    var pause = wait.ScreenMoves(line, true);
+                    if (pause.Count != 1 || pause[0].Key != "wait") wrong.Add(mode + " empty turn spent a failed attempt");
+                }
+                wait.CheckCoachExpiry();
+                if (wait.ScreenMoves("I will wait.", true).Count != 0) wrong.Add(mode + " held an unrelated expired turn");
+                if (wait.TeachingHint() != Computer.ResumeMove || !wait.CheckNativeTeachingHold("What is the key?") ||
+                    wait.Coaching().Contains("marker") || wait.TeachingReply(reply, true) ||
+                    wait.AskExample("Can you show me?") == "Said." || wait.ScreenMoves(press, true)[0].Key != "press" ||
+                    wait.ScreenMoves(ask, true)[0].Key != "wait")
+                    wrong.Add(mode + " lost goal or repeated a teaching question after timeout");
+                if (wait.ScreenMoves("done" + J("{'text':'Which key should I use?'}"), true)[0].Key != "wait" ||
+                    wait.ScreenMoves("ask" + J("{'text':'Which save do you mean?'}"), true)[0].Key != "ask")
+                    wrong.Add(mode + " unrelated clarification blocked");
+            }
+        }
+
+        private static void CheckLandmarkReplies(Func<Job> fresh, List<string> wrong)
+        {
+            string question = "reflex" + J("{'action':'ask','text':'What sign marks this spot?'}");
+            string press = "press" + J("{'keys':'f24'}");
+            foreach (string invalid in new[] { question.Replace("ask", "example"), question + "}", press,
+                "wait" + J("{'seconds':'2'}"), "reflex" + J("{'action':'ask','text':'Where?','extra':1}") })
+                if (Computer.LandmarkReply(invalid) != "") wrong.Add("non-landmark move during question");
+            if (Computer.Moves(question, true, true).Count != 0 ||
+                Computer.Moves(Computer.LandmarkReply(question + "\n" + press), true, true).Count != 0 ||
+                Computer.Moves(Computer.LandmarkReply(press + "\n" + question), true, true).Count != 0)
+                wrong.Add("landmark question leaked to another turn or mixed with input");
+            double clock = .4;
+            Func<Job> uncertain = () =>
+            {
+                Job job = fresh();
+                clock = .4;
+                job.LiveReflex.Eyes.Clock = () => clock;
+                var map = job.LiveReflex.Places;
+                map.Observe("spot", 1, .1, true, false, false, false, false, .2, 0, 10, 1200);
+                map.Observe("spot", 2, .4, true, false, false, false, false, .2, 0, 10, 1200);
+                if (!map.NeedsExample || job.TeachingHint() != Computer.LandmarkMove ||
+                    !job.Coaching().Contains("distinguishes") || job.ScreenMoves(question, true, job.LiveReflex.Landmark)[0].Key != SkillsTool.Name ||
+                    job.CheckTeachingMove(Computer.LandmarkReply(question), job.LiveReflex.Landmark) != "Said.")
+                    wrong.Add("missing question at an uncertain landmark");
+                return job;
+            };
+            Func<string, int, int, SkillsSighting> tag = (text, x, y) =>
+                new SkillsSighting { Label = text, Score = .95, X = x, Y = y, Width = 20, Height = 12 };
+            var blue = tag("word:blue", 20, 20);
+            var sign = tag("word:sign", 44, 20);
+            Job one = uncertain();
+            var run = one.LiveReflex;
+            if (!one.TeachingAside("The one with the blue sign.", true) || one.Heard() != null || one.ScreenMoves(press, true)[0].Key != "wait" ||
+                one.TeachingHint() != Computer.AwaitMove || !one.Coaching().Contains("independent reading"))
+                wrong.Add("landmark reply became an instruction or immediate proof");
+            clock = .8;
+            var labels = new List<SkillsSighting> { sign, blue };
+            run.ObserveLandmark(labels, .35, true, true, labels);
+            run.ObserveLandmark(labels, .41, true, false, null);
+            if (!one.Coaching().Contains("independent reading")) wrong.Add("old view confirmed landmark");
+            run.ObserveLandmark(new List<SkillsSighting> { blue, tag("word:sign", 44, 70) }, .45, true, true, null);
+            if (!one.Coaching().Contains("did not confirm")) wrong.Add("different rows formed a clue");
+            run.ObserveLandmark(labels, .5, true, true, labels);
+            if (!one.Coaching().Contains("blue sign") || one.ProposeExample("{}").StartsWith("One suggestion") ||
+                !one.LiveReflex.Places.NeedsExample || one.LiveReflex.Places.Visits != 0)
+                wrong.Add("fresh label did not stay advisory");
+            run.ObserveLandmark(labels, .51, false, true, labels);
+            if (!one.Coaching().Contains("independent reading")) wrong.Add("incomplete read kept a match");
+            run.ObserveLandmark(labels, .55, true, true, labels);
+            var busy = new List<SkillsSighting>(labels);
+            while (busy.Count < SkillsEyes.WordsMost) busy.Add(tag("word:other", 20, 300));
+            busy.Add(tag("word:blue", 100, 100));
+            run.ObserveLandmark(labels, .56, true, true, busy);
+            if (!one.Coaching().Contains("blue sign")) wrong.Add("complete read counted the display twice");
+            busy.Add(tag("word:sign", 124, 100));
+            run.ObserveLandmark(labels, .57, true, true, busy);
+            if (!one.Coaching().Contains("ambiguous")) wrong.Add("hidden second label missed");
+            run.ObserveLandmark(labels, .6, true, true, new List<SkillsSighting>(new SkillsSighting[SkillsExamples.Landmark.ReadLimit + 1]));
+            if (!one.Coaching().Contains("independent reading")) wrong.Add("truncated read kept a match");
+            run.ObserveLandmark(new List<SkillsSighting> { blue, sign, tag("blue_sign", 200, 30) }, .65, true, true, labels);
+            if (!one.Coaching().Contains("ambiguous")) wrong.Add("duplicate label settled a place");
+            run.ObserveLandmark(new List<SkillsSighting> { tag("blue_sign", 200, 30) }, .7, true, true, null);
+            if (!one.Coaching().Contains("blue sign")) wrong.Add("detector did not support clue");
+            run.Places.Observe("spot", 3, .8, true, false, false, false, false, .2, 0, 10, 1200);
+            clock = 1.25;
+            run.Places.Observe("spot", 4, clock, true, false, false, false, false, .2, 0, 10, 1200);
+            run.ObserveLandmark(labels, 1.2, true, false, null);
+            if (run.Landmark == null || !one.Coaching().Contains("independent reading"))
+                wrong.Add("refreshed place prolonged a stale label");
+            run.ObserveLandmark(labels, 1.24, true, true, labels);
+            if (!one.Coaching().Contains("blue sign")) wrong.Add("new reading did not restore comparison");
+            one.LiveReflex.BreakContinuity();
+            if (one.Coaching().Contains("blue sign")) wrong.Add("interrupted place kept clue");
+            Job other = uncertain();
+            foreach (string text in new[] { "Open another window", "How are you?", "Click the sign", "Find me another song", "Turn around", "I like music", "Good",
+                "Collect wood", "chop tree", "retreat", "look for ore", "inspect sign" })
+                if (other.TeachingAside(text, true)) wrong.Add("mistook an aside for a marker");
+            if (!other.TeachingAside("It says North", true) || other.Heard() != null) wrong.Add("short marker lost");
+            clock = .6;
+            other.LiveReflex.ObserveLandmark(new List<SkillsSighting> { tag("word:north", 30, 10) }, .5, true, true, null);
+            if (!other.Coaching().Contains("north")) wrong.Add("fresh marker not recognised");
+            other.TeachingReply("Forget that", false);
+            if (other.Coaching().Contains("north")) wrong.Add("withdrawn marker retained");
+            Job changed = uncertain();
+            changed.LiveReflex.Places.Observe("elsewhere", 3, .5, true, false, false, false, false, .2, 0, 10, 1200);
+            if (changed.TeachingAside("The blue sign", true)) wrong.Add("answer crossed places");
+            Job stale = uncertain();
+            clock += SkillsEyes.StaleAfter + .1;
+            if (stale.TeachingAside("The blue sign", true)) wrong.Add("stale place accepted reply");
+            Job passed = fresh();
+            clock = .4;
+            passed.LiveReflex.Eyes.Clock = () => clock;
+            var places = passed.LiveReflex.Places;
+            places.Observe("spot", 1, .1, true, false, false, false, false, .2, 0, 10, 1200);
+            places.Observe("spot", 2, .4, true, false, false, false, false, .2, 0, 10, 1200);
+            var marker = passed.LiveReflex.Landmark;
+            if (passed.ScreenMoves(press, true, marker)[0].Key != "wait" || passed.TeachingHint() == Computer.LandmarkMove)
+                wrong.Add("landmark turn moved or repeated");
+            passed.LiveReflex.BreakContinuity();
+            if (passed.ScreenMoves(question, true, marker)[0].Key != "wait" || passed.CheckTeachingMove(Computer.LandmarkReply(question), marker) == "Said.") wrong.Add("landmark question crossed turns");
+            Job expired = uncertain();
+            expired.CheckCoachExpiry();
+            if (expired.TeachingAside("The blue sign", true)) wrong.Add("late marker retained");
+        }
+
+        private static void CheckTeachingObjectives(Func<Job> fresh, string reply, string idea, List<string> wrong)
+        {
+            const string question = "Which cue should I look for?";
+            const string graph = "{'name':'review','pages':[{'name':'Main','nodes':[" +
+                "{'id':1,'type':'start'},{'id':2,'type':'goal_set','set':{'goal':'Find another way'}}]," +
+                "'wires':[{'from':[1,''],'to':[2,'']}]}]}";
+            foreach (string stage in new[] { "speaking", "waiting", "partial", "answered", "shown", "pause", "stop", "same" })
+            {
+                var job = fresh();
+                SkillsBrain brain = SkillsOf(graph, SkillsScreen.Shipped(), job.LiveReflex.Eyes, wrong, "teaching objective");
+                if (brain == null) return;
+                job.LiveReflex.CheckClickLesson(brain);
+                if (stage == "same")
+                {
+                    job.CheckStartPlan();
+                    brain.Tick(.1);
+                    string request = "reflex" + J("{'action':'example','text':'Which cue should I look for?'}");
+                    var oldPlan = job.ScreenMoves(request, true);
+                    if (oldPlan.Count != 1 || oldPlan[0].Key != "wait" || !job.CheckStaleTeaching(question))
+                        wrong.Add("stale teaching question during a model turn");
+                    foreach (var paused in new[] {
+                        new ClaudeReply { StopReason = "pause_turn" },
+                        new ClaudeReply { Content = new[] { new ClaudeBlock { Type = "server_tool_use" } } }
+                    })
+                    {
+                        job.CheckStartPlan(paused);
+                        if (!job.CheckStaleTeaching(question)) wrong.Add("resumed a stale teaching question");
+                    }
+                    job.CheckStartPlan(new ClaudeReply { StopReason = "end_turn" });
+                    if (job.ScreenMoves(request, true)[0].Key != SkillsTool.Name) wrong.Add("new planner turn lost teaching");
+                }
+                if (stage == "speaking") job.Says = (line, urgent) => { brain.Tick(.1); return true; };
+                string asked = job.AskExample(question);
+                if (stage != "speaking" && asked != "Said.") { wrong.Add("question setup " + stage); continue; }
+                if (stage == "partial" && !job.TeachingAside("When a marker appears tap E.", true))
+                    wrong.Add("teaching objective partial setup");
+                if ((stage == "answered" || stage == "shown") && !job.TeachingReply(reply, true))
+                    wrong.Add("teaching objective answer setup");
+                if (stage == "shown" && !job.Coaching().Contains("marker")) wrong.Add("teaching objective preview setup");
+                if (stage == "pause") brain.Suspend();
+                else if (stage == "stop") brain.Stop();
+                else if (stage != "speaking") brain.Tick(.1);
+                if (stage == "same")
+                {
+                    if (!job.TeachingReply(reply, true) || !job.Coaching().Contains("marker") ||
+                        !job.ProposeExample(idea).StartsWith("One suggestion")) wrong.Add("ordinary tick ended teaching");
+                }
+                else
+                {
+                    if (stage != "pause" && stage != "stop" && brain.ObjectiveVersion == 0)
+                        wrong.Add("objective test did not change goals");
+                    if (stage == "partial") job.TeachingAside("Then it shows done.", true);
+                    bool leaked = stage == "shown" && job.ProposeExample(idea).StartsWith("One suggestion");
+                    if (stage == "speaking" || stage == "waiting" || stage == "pause" || stage == "stop")
+                        leaked |= job.TeachingReply(reply, true);
+                    if (leaked || job.Coaching().Contains("marker") || job.TeachingHint() == Computer.ReviewMove ||
+                        job.ProposeExample(idea).StartsWith("One suggestion"))
+                        wrong.Add("teaching crossed Blueprint change while " + stage);
+                    if (!job.TeachingAside(reply, true) || job.Heard() != null || job.AskExample(question) == "Said.")
+                        wrong.Add("lost teaching hold while " + stage);
+                    if (job.TeachingHint() != Computer.AwaitMove) wrong.Add("lost teaching wait " + stage);
+                    job.CheckCoachExpiry();
+                    if (job.TeachingHint() != Computer.ResumeMove || !job.CheckNativeTeachingHold(question))
+                        wrong.Add("stale teaching did not expire " + stage);
+                }
+                job.WithdrawTeaching();
+            }
+        }
+
+        private static void SmokeTeaching(List<string> checks, string output)
+        {
+            string saved = SkillsPaths.Data, profile = Path.Combine(output, "teaching");
+            bool air = Brain.OnAir, safe = StreamSafe.On;
+            var enabled = Computer.ReflexOn;
+            var front = SkillsGuard.Front;
+            var processes = AntiCheat.Processes;
+            var loaded = AntiCheat.Loaded;
+            var window = new IntPtr(0x4242);
+            const string reply = "When a marker appears tap E and look for done.";
+            string idea = J("{'cue':'marker','key':'e','success':'done'}");
+            var wrong = new List<string>();
+            try
+            {
+                SkillsPaths.Data = profile;
+                SkillsGuard.Front = () => window;
+                Computer.ReflexOn = () => true;
+                AntiCheat.Processes = () => new string[0];
+                AntiCheat.Loaded = driver => false;
+                // Windows OCR runs on a worker, just as it does in the screen job.
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    CheckMenuReading(wrong, profile, window);
+                    CheckShortcuts(wrong, window);
+                    SkillsPilotReader.Check(wrong);
+                    SkillsLists.CheckPilotHistory(wrong, profile);
+                }).GetAwaiter().GetResult();
+                Func<Job> fresh = () =>
+                {
+                    Job job = new Job("Observe an example");
+                    job.CheckCoach(window);
+                    return job;
+                };
+                string question = "reflex" + J("{'action':'example','text':'Which control should I check?'}");
+                string offer = "reflex{\"action\":\"propose\",\"text\":" + Voice.Quote(idea) + "}";
+                string press = "press" + J("{'keys':'f24'}");
+                if (Computer.Moves(question).Count != 0 || Computer.Moves(question + "\n" + press, true).Count != 0 ||
+                    Computer.Moves(press + "\n" + question, true).Count != 0 ||
+                    Computer.Moves("reflex" + J("{'action':'run','text':'trial'}"), true).Count != 0 ||
+                    Computer.Moves(question + "\n" + offer, true).Count != 0) wrong.Add("mixed or unguarded teaching");
+                Computer.ReflexOn = () => false;
+                if (Computer.Moves(question, true).Count != 0) wrong.Add("disabled teaching move");
+                Computer.ReflexOn = () => true;
+                string menu = "click" + J("{'text':'Controls'}");
+                foreach (var steps in new[] { menu + "\n" + press, press + "\n" + menu, menu + "\n" + menu })
+                    if (Computer.Moves(steps, true, true).Count != 1 || Computer.Moves(steps).Count != 2)
+                        wrong.Add("game menu needs a new view");
+                foreach (var bad in new[] { "reflex: " + J("{'action':'example','text':'Should I click 25 30?'}"),
+                    J("{'name':'reflex','arguments':{'action':'example','text':'Should I click 25 30?'}}"),
+                    J("{'reflex':{'action':'example','text':'Should I click 25 30?'}}"),
+                    J("{'name':'reflex','arguments':{'action':'example','text':'Help?'}}") + "\n" + press,
+                    "reflex(" + question + ") " + press, press + "\n" + question, question + "\n" + press })
+                {
+                    string first;
+                    ToolArguments value;
+                    if (Computer.Moves(bad, true).Count != 0 || Computer.Moves(bad).Count != 0 ||
+                        Computer.Written(bad, out first, out value)) wrong.Add("teaching fell through to an action");
+                }
+                if (!fresh().CheckMixedTeaching(true) || !fresh().CheckMixedTeaching(false)) wrong.Add("mixed teaching batch");
+                var denied = fresh();
+                int count = 0;
+                denied.Says = (line, urgent) => { count++; return true; };
+                if (denied.TeachingHint() != Computer.TeachingMoves + Computer.BindingMove || denied.CheckTeachingMove(question) != "Said." ||
+                    denied.TeachingHint() != Computer.AwaitMove) wrong.Add("missing question or wait move");
+                denied.TeachingReply("Not now.", true);
+                denied.CheckTeachingMove(question);
+                string ordinary = "ask" + J("{'text':'What is the forward key?'}");
+                var held = denied.ScreenMoves(ordinary + "\n" + press, true);
+                if (held.Count != 1 || held[0].Key != "wait" || fresh().ScreenMoves(ordinary, true)[0].Key != "ask" ||
+                    Computer.Moves("click 25 30").Count != 1 || Computer.Moves("click" + J("{'text':'Instant reflex'}")).Count != 1)
+                    wrong.Add("declined question or normal click");
+                if (count != 1 || denied.TeachingHint() != Computer.AwaitMove) wrong.Add("repeated declined question");
+                CheckStallRecovery(fresh, ordinary, press, reply, wrong);
+                CheckTeachingObjectives(fresh, reply, idea, wrong);
+                CheckLandmarkReplies(fresh, wrong);
+                var grid = fresh();
+                if (grid.CheckTeachingMove(question) != "Said." || !grid.TeachingReply(reply, true) ||
+                    grid.TeachingHint() != Computer.ReviewMove || !grid.Coaching().Contains("marker") || !grid.CheckTeachingMove(offer).StartsWith("One suggestion") ||
+                    grid.CheckTeachingMove(offer).StartsWith("One suggestion")) wrong.Add("written teaching exchange");
+                grid.WithdrawTeaching();
+                foreach (string mixed in new[] { "Then it shows done and tap R for ready.", "Then press R for ready.",
+                    "Then hold R for ready.", "Then it shows done, click OK.", "Then press R when done." })
+                {
+                    var step = fresh();
+                    string tool;
+                    ToolArguments args;
+                    var kind = Asides.Plain(mixed, out tool, out args, true);
+                    if (step.CheckTeachingMove(question) != "Said." || !step.TeachingAside("When marker appears tap E.", true) ||
+                        !step.TeachingAside(mixed, kind == null || kind == AsideKind.Add) ||
+                        step.TeachingHint() != Computer.AwaitMove || step.Heard() != null || step.Coaching().Contains("success = ") ||
+                        step.TeachingAside("Then it shows done.", true))
+                        wrong.Add("second action entered the command or lesson path: " + mixed);
+                    step.WithdrawTeaching();
+                }
+                foreach (string mode in new[] { "pause", "reverse", "connector", "unrelated", "switch", "expiry", "decline", "aside",
+                    "changed", "profile", "second action", "private", "denied", "uncertain", "incomplete", "same", "negative", "wrong window" })
+                {
+                    var step = fresh();
+                    string start = mode == "connector" ? "Once the banner says marker, press E and then" :
+                        mode == "reverse" ? "Press E when marker appears." :
+                        mode == "incomplete" ? "Tap E." : mode == "negative" ? "When marker appears don't tap E." : "When marker appears tap E.";
+                    string completion = mode == "connector" ? "You should see done." :
+                        mode == "reverse" ? "Then the panel says done." : "Then it shows done.";
+                    string tool;
+                    ToolArguments args;
+                    var kind = Asides.Plain(start, out tool, out args, true);
+                    if (step.CheckTeachingMove(question) != "Said." || !step.TeachingAside(start, kind == null || kind == AsideKind.Add) ||
+                        step.Heard() != null || step.TeachingHint() != Computer.AwaitMove || step.Coaching().Contains("marker") ||
+                        step.CheckTeachingMove(offer).StartsWith("One suggestion")) wrong.Add(mode + " incomplete teaching");
+                    if (mode == "unrelated" && step.TeachingAside("How are you?", true)) wrong.Add("unrelated aside swallowed");
+                    if (mode == "switch") step.CheckCoach(window);
+                    if (mode == "expiry") step.CheckCoachExpiry();
+                    if (mode == "decline") step.TeachingAside("Never mind.", true);
+                    if (mode == "aside") step.Tell("Different instructions.");
+                    if (mode == "changed") step.Change("New task");
+                    if (mode == "profile") SkillsPaths.Data = profile + "-other";
+                    if (mode == "second action" && !step.TeachingAside("Then press R.", true)) wrong.Add("second key fell through");
+                    if (mode == "private") SkillsExamples.EndPrivateReview();
+                    if (mode == "uncertain") completion = "Then it shows nothing.";
+                    if (mode == "same") completion = "Then it shows marker.";
+                    if (mode == "wrong window") SkillsGuard.Front = () => IntPtr.Zero;
+                    kind = Asides.Plain(completion, out tool, out args, true);
+                    bool consumed = step.TeachingAside(completion, mode != "denied" && (kind == null || kind == AsideKind.Add));
+                    SkillsGuard.Front = () => window;
+                    SkillsPaths.Data = profile;
+                    bool valid = mode == "pause" || mode == "reverse" || mode == "connector";
+                    string coaching = step.Coaching();
+                    if (valid && (!consumed || step.Heard() != null) || (step.TeachingHint() == Computer.ReviewMove) != valid ||
+                        coaching.Contains("marker") != valid || step.CheckTeachingMove(offer).StartsWith("One suggestion") != valid ||
+                        step.CheckTeachingMove(offer).StartsWith("One suggestion"))
+                        wrong.Add(mode + " split example");
+                    step.WithdrawTeaching();
+                }
+                foreach (string mode in new[] { "review", "withdraw", "profile", "restart", "expired", "change", "late decline", "during speech", "public", "on air", "stream safe", "during review" })
+                {
+                    Job job = fresh();
+                    if (mode == "during speech")
+                    {
+                        job.Says = (line, urgent) => { job.TeachingReply("Not now.", true); return true; };
+                        if (job.AskExample("Can you show me a cue?") == "Said." || job.TeachingReply(reply, true))
+                            wrong.Add("withdrawal during question");
+                        continue;
+                    }
+                    if (job.AskExample("What should I look for?") != "Said.") { wrong.Add(mode + " question"); continue; }
+                    string tool;
+                    ToolArguments args;
+                    var plain = Asides.Plain(reply, out tool, out args, true);
+                    foreach (string dubious in new[] {
+                        "When a marker appears don't press e for done.", "Press E or Y when marker appears then done.",
+                        "When marker shows tap E or F for done.", "When marker shows should I tap E for done?",
+                        "When marker shows tap E and then R for done.", "Press E when marker appears, then R for done.",
+                        "When marker shows tap E for done？", "When marker shows you shouldn't tap E for done.",
+                        "When you hear marker tap E for done.", "When marker shows press E to erase a save for done.",
+                        "When marker shows press E three times for done.",
+                        "When marker shows tap E twice for done.", "When marker shows tap E then press R for done.",
+                        "When marker shows tap E.", "When marker shows tap E for marker." })
+                        if (job.TeachingReply(dubious, true)) wrong.Add("unclear reply");
+                    job.Tell("Earlier aside.");
+                    if (!job.TeachingAside("When marker shows tap E and R then done", true) ||
+                        !job.TeachingAside("As soon as marker lights up, press E then R for done", true) ||
+                        job.TeachingAside("How are you?", true) || job.TeachingAside("Check another window", true))
+                        wrong.Add(mode + " ambiguous teaching route");
+                    if (!job.TeachingAside(reply, plain == null || plain == AsideKind.Add)) wrong.Add(mode + " reply " + plain);
+                    job.Tell("Another aside.");
+                    if (mode == "withdraw") job.TeachingReply("Actually please forget that example.", false);
+                    if (mode == "profile") SkillsPaths.Data = profile + "-other";
+                    if (mode == "restart") job.CheckCoach(window);
+                    if (mode == "expired") job.CheckCoachExpiry();
+                    if (mode == "change") job.Change("Different goal");
+                    if (mode == "public") SkillsExamples.EndPrivateReview();
+                    if (mode == "on air") Brain.OnAir = true;
+                    if (mode == "stream safe") StreamSafe.On = true;
+                    string heard = job.Heard();
+                    bool valid = mode == "review" || mode == "late decline" || mode == "during review";
+                    if (!heard.Contains("Earlier aside") || !heard.Contains("Another aside") || heard.Contains("marker"))
+                        wrong.Add(mode + " actionable reply");
+                    if (job.ProposeExample(idea).StartsWith("One suggestion") || job.Coaching().Contains("marker") != valid)
+                        wrong.Add(mode + " cue presentation");
+                    Brain.OnAir = air;
+                    StreamSafe.On = safe;
+                    if (job.ProposeExample(J("{'cue':'done','key':'e','success':'marker'}")).StartsWith("One suggestion") ||
+                        job.ProposeExample(J("{'cue':'when','key':'e','success':'done'}")).StartsWith("One suggestion") ||
+                        job.ProposeExample(idea).StartsWith("One suggestion") != valid ||
+                        job.ProposeExample(idea).StartsWith("One suggestion")) wrong.Add(mode + " attribution");
+                    if (mode == "late decline") job.TeachingReply("I've changed my mind, never mind.", false);
+                    if (mode == "during review") SkillsExamples.EndPrivateReview();
+                    SkillsPaths.Data = profile;
+                    if ((SkillsExamples.Take("Example") != null) != (mode == "review")) wrong.Add(mode + " review");
+                }
+                var explicitLabel = SkillsExamples.Spoken.Read("You want it to say done. When the sign shows marker, tap E.");
+                if (explicitLabel == null || !explicitLabel.Matches("marker", "e", "done") || explicitLabel.Matches("sign", "e", "done"))
+                    wrong.Add("label ownership");
+                foreach (string example in new[] { "Press E when marker appears, then done.", "To get done press E when marker shows.",
+                    "As soon as marker lights up, press the E key once and look for done." })
+                {
+                    var read = SkillsExamples.Spoken.Read(example);
+                    if (read == null || !read.Matches("marker", "e", "done") || read.Matches("done", "e", "marker"))
+                        wrong.Add("role ordering");
+                }
+            }
+            finally
+            {
+                SkillsPaths.Data = saved;
+                Brain.OnAir = air;
+                StreamSafe.On = safe;
+                Computer.ReflexOn = enabled;
+                SkillsGuard.Front = front;
+                AntiCheat.Processes = processes;
+                AntiCheat.Loaded = loaded;
+            }
+            if (wrong.Count == 0) checks.Add("PASS teaching cues, landmark answers, speech breaks, fresh stall evidence, reply pauses, recovery, review, withdrawal, goal and session changes");
+            foreach (string error in wrong) checks.Add("FAIL spoken teaching " + error);
+        }
+
+        // Graph parser, ledger and the hand path with input redirected to test delegates.
+        private static void SmokeLessonEvidence(List<string> checks, string output)
+        {
+            var wrong = new List<string>();
+            CheckLessons(Path.Combine(output, "lesson-" + Guid.NewGuid().ToString("N")), "Lesson check", wrong);
+            SkillsEyes.CheckViews(wrong, checks);
+            SkillsHanded(wrong, true);
+            SkillsIdent.ImageTrial.Check(wrong);
+            if (wrong.Count == 0) checks.Add("PASS lesson evidence, image examples, action ownership, Seed withdrawal, privacy and recovery");
+            foreach (string line in wrong) checks.Add("FAIL lesson evidence: " + line);
+        }
+
+        private static void CheckOutputReadings(SkillsBrain first, SkillsBrain second, List<string> wrong)
+        {
+            var front = SkillsGuard.Front;
+            var window = new IntPtr(0x4551);
+            double now = 0;
+            var eyes = new SkillsEyes(window, 30) { Clock = () => now };
+            var ledger = new SkillsLessons(null, "", "");
+            const string output = "word:delivered";
+            ledger.WatchOutput(first, output, 0, false);
+            using (var bitmap = new Bitmap(64, 48))
+            using (var received = new AutoResetEvent(false))
+            try
+            {
+                SkillsGuard.Front = () => window;
+                eyes.Detectors.Add(new SkillsFakeDetector());
+                eyes.Read = picture => new List<SkillsSighting> { new SkillsSighting
+                    { Label = now < .5 ? "word:waiting" : output, Score = 1, Width = 30, Height = 10 } };
+                eyes.Evidence = (labels, fresh, frame, captured, complete, words) =>
+                {
+                    ledger.ObserveView(labels, fresh, frame.Number, captured, now, complete, words, frame);
+                    received.Set();
+                };
+                eyes.Start();
+                foreach (double at in new[] { .1, .7, .8, 1.3, 1.9, 2.5 })
+                {
+                    now = at;
+                    eyes.Offer(bitmap, new Rectangle(0, 0, 64, 48));
+                    if (!received.WaitOne(2000)) { wrong.Add("output capture timed out"); break; }
+                    if (ledger.OutputReady(first, output, now) != (at == 1.3))
+                        wrong.Add("output reading, cached word or competing action at " + at);
+                    if (at == 1.3)
+                    {
+                        if (!ledger.Begin(second, now, false)) wrong.Add("second graph unavailable");
+                        ledger.Dispatch(second, true, now);
+                    }
+                }
+            }
+            finally { eyes.Stop(); SkillsGuard.Front = front; }
+        }
+
+        private static void CheckLessonOwnership(SkillsBrain first, SkillsBrain second, List<string> wrong)
+        {
+            CheckOutputReadings(first, second, wrong);
+            var ledger = new SkillsLessons(null, "", "");
+            ledger.Add(first);
+            ledger.Add(second);
+            long frame = 0;
+            Action<string, double> see = (label, time) =>
+                ledger.Observe(new List<SkillsSighting> { new SkillsSighting { Label = "word:" + label, Score = 1 } },
+                    true, ++frame, time, time);
+            see("ready", 0);
+            if (!ledger.Begin(first, 0)) wrong.Add("first lesson refused");
+            ledger.Dispatch(first, true, .05);
+            if (ledger.Qualified(first) || ledger.Qualified(second)) wrong.Add("old trigger still ready after input");
+            see("ready", .1);
+            if (!ledger.Begin(second, .1)) wrong.Add("independent action blocked");
+            ledger.Dispatch(second, true, .15);
+            see("etched", .2);
+            see("etched", .3);
+            var rows = ledger.Finish(.4);
+            if (rows.Length != 2 || !rows[0].Contains(" ? ") || !rows[1].Contains(" ? "))
+                wrong.Add("overlapping actions earned credit");
+
+            ledger = new SkillsLessons(null, "", "");
+            ledger.Add(first);
+            ledger.Add(second);
+            see("ready", 1);
+            ledger.Begin(first, 1);
+            ledger.Dispatch(first, true, 1);
+            see("ready", 1.1);
+            ledger.Begin(second, 1.1);
+            ledger.Dispatch(second, false, 1.1);
+            see("etched", 1.2);
+            see("etched", 1.3);
+            ledger.Dispatch(second, true, 1.4);
+            rows = ledger.Finish(1.5);
+            if (rows.Length != 1 || !rows[0].Contains(" W ")) wrong.Add("refusal or unmatched dispatch changed history");
+
+            var hands = new SkillsHands(null);
+            if (hands.IssuedSince(0, 0)) wrong.Add("hold renewal counted as a press");
+            hands.Downs++;
+            if (!hands.IssuedSince(0, 0) || hands.IssuedSince(1, 0)) wrong.Add("press counted twice");
+            hands.Moves++;
+            if (!hands.IssuedSince(1, 0)) wrong.Add("movement lost");
+
+            foreach (bool takeover in new[] { true, false })
+            {
+                ledger = new SkillsLessons(null, "", "");
+                ledger.Add(first, 2);
+                see("ready", 1.9);
+                if (ledger.Qualified(first)) wrong.Add("pre-resume trigger");
+                see("ready", 2.1);
+                if (!ledger.Begin(first, 2.1)) wrong.Add("start after resume");
+                ledger.Dispatch(first, true, 2.2);
+                see("etched", 2.3);
+                if (takeover) ledger.Interrupt(2.4);
+                else
+                {
+                    if (!ledger.Begin(second, 2.4, false)) wrong.Add("ordinary action blocked");
+                    ledger.Dispatch(second, true, 2.4);
+                }
+                see("ready", 2.35);
+                if (ledger.Qualified(first)) wrong.Add("queued trigger survived interruption");
+                see("etched", 2.5);
+                see("ready", 2.6);
+                if (!ledger.Begin(first, 2.6)) wrong.Add("fresh lesson blocked after interruption");
+                ledger.Dispatch(first, true, 2.6);
+                see("etched", 2.7);
+                see("etched", 2.8);
+                rows = ledger.Finish(2.9);
+                if (rows.Length != 2 || !rows[0].Contains(" ? ") || !rows[1].Contains(" W "))
+                    wrong.Add("interrupted lesson credit or recovery");
+            }
+
+            ledger = new SkillsLessons(null, "", "");
+            ledger.Add(first);
+            for (int i = 0; i < 2; i++)
+            {
+                double at = i * 10;
+                see("ready", at);
+                if (!ledger.Begin(first, at)) wrong.Add("unconfirmed lesson penalised");
+                ledger.Dispatch(first, true, at);
+                see("other", at + .2);
+                string reason = ledger.CoachingGap(first, at + 7);
+                if (i == 0 ? reason != null : reason == null || !reason.Contains("unclear"))
+                    wrong.Add("unconfirmed lesson coaching");
+            }
+            see("ready", 20);
+            ledger.Begin(first, 20);
+            ledger.Dispatch(first, true, 20);
+            see("etched", 20.1);
+            see("etched", 20.2);
+            if (ledger.CoachingGap(first, 21) != null) wrong.Add("coaching after recovery");
+            ledger.Finish(21);
+
+            foreach (double time in new[] { 2.2, 2.1, double.NaN })
+            {
+                ledger = new SkillsLessons(null, "", "");
+                ledger.Add(first);
+                see("ready", 2);
+                ledger.Begin(first, 2);
+                ledger.Dispatch(first, true, 2);
+                see("missing", 2.2);
+                see("missing", time);
+                rows = ledger.Finish(2.4);
+                if (rows.Length != 1 || !rows[0].Contains(" ? ")) wrong.Add("non-independent evidence confirmed a miss");
+            }
+        }
+
+        private static void CheckScreenExamples(string data, string game, string json, List<string> wrong)
+        {
+            string before = SkillsPaths.Data;
+            try
+            {
+                SkillsPaths.Data = data;
+                const string saved = "Example";
+                string message = SkillsTool.DesktopSave(game, saved, json, null);
+                var item = SkillsTool.Versions.Open(data, game, saved, json);
+                var screens = SkillsExamples.Screens(game);
+                if (screens == null || item == null) { wrong.Add("screen setup " + message); return; }
+                if (!screens.AddScreen(game, "forge ready north", "e", "north etched", out message) ||
+                    !screens.AddScreen(game, "forge east", "E", "etched", out message) ||
+                    !screens.AddScreen(game, "ready shop", "", "", out message) ||
+                    screens.AddScreen(game, "shop ready", "", "", out message) ||
+                    screens.AddScreen(game, "ready shop", "e", "shop", out message) ||
+                    screens.AddScreen(game, "ready shop", "ctrl+e", "open", out message) ||
+                    screens.AddScreen(game + " other", "ready", "e", "open", out message) ||
+                    screens.AddScreen(game, new string('a', 301), "", "", out message) ||
+                    screens.ScreenCount != 3 || screens.Taps.Count != 2) wrong.Add("invalid screen example accepted");
+                var check = SkillsExamples.Compare(item, json, out message, screens);
+                if (check == null || !check.FromScreens || check.Later || check.Draft == null ||
+                    check.Missed != 1 || check.Different != 1 || check.Matched != 1 ||
+                    check.Draft.Contains("north") || check.Draft.Contains("shop"))
+                    wrong.Add("private examples mixed with recording or draft");
+                var trials = SkillsExamples.Screens(game);
+                trials.AddScreen(game, "forge kiln", "e", "etched", out message);
+                trials.AddScreen(game, "ready kiln", "", "", out message);
+                var trial = SkillsExamples.TestDraft(item, check, screens, trials, out message);
+                if (trial == null || !trial.Both || SkillsExamples.TestDraft(item, check, screens, screens, out message) != null)
+                    wrong.Add("private screen trial needs separate examples");
+                screens.AddScreen(game, "ready platform", "", "", out message);
+                if (SkillsExamples.TestDraft(item, check, screens, trials, out message) != null)
+                    wrong.Add("trial outlived its private screen examples");
+                screens.RemoveScreen(0);
+                var mixed = SkillsExamples.Screens(game);
+                mixed.AddScreen(game, "ready kiln north", "e", "fired", out message);
+                mixed.AddScreen(game, "ready kiln east", "e", "fired", out message);
+                mixed.AddScreen(game, "ready shop", "", "", out message);
+                var selected = mixed.Taps[0];
+                mixed.AddScreen(game, "kiln west", "e", "cancelled", out message);
+                if (mixed.Draft(SkillsTool.DesktopCatalog(game), game, selected, "kiln", "e", "fired", "missing", "", out message) != null)
+                    wrong.Add("same trigger and key had conflicting outcomes but the draft passed");
+                if (mixed.Draft(SkillsTool.DesktopCatalog(game), game, null, "kiln", "e", "fired", "missing", "shop", out message) != null)
+                    wrong.Add("manual correction ignored a conflicting example");
+                mixed.RemoveScreen(0);
+                mixed.AddScreen(game, "workbench west", "e", "cancelled", out message);
+                if (mixed.Draft(SkillsTool.DesktopCatalog(game), game, selected, "kiln", "e", "fired", "missing", "", out message) == null)
+                    wrong.Add("another task on the same key blocked this draft");
+                if (mixed.Draft(SkillsTool.DesktopCatalog(game), game, null, "kiln", "e", "fired", "missing", "shop", out message) == null)
+                    wrong.Add("manual correction rejected an unrelated example");
+                mixed.AddScreen(game, "kiln ready north", "e", "fired missing", out message);
+                if (mixed.Draft(SkillsTool.DesktopCatalog(game), game, selected, "kiln", "e", "fired", "missing", "", out message) != null)
+                    wrong.Add("failure next to success on a reordered example passed");
+                var tied = SkillsExamples.Screens(game);
+                tied.AddScreen(game, "forge bell north", "e", "etched", out message);
+                tied.AddScreen(game, "north bell forge", "e", "etched gold", out message);
+                if (tied.Question(tied.Taps[0]) != null) wrong.Add("reordered example prompted a question");
+                tied.AddScreen(game, "forge bell east", "e", "etched", out message);
+                tied.AddScreen(game, "ready shop", "", "", out message);
+                string question = tied.Question(tied.Taps[0]);
+                var comparePair = SkillsExamples.Compare(item, json, out message, tied);
+                if (question == null || !question.Contains("bell") || !question.Contains("forge") ||
+                    comparePair == null || comparePair.Draft != null || !comparePair.Summary.Contains(question))
+                    wrong.Add("tied cues need a specific question in both editors");
+                tied.AddScreen(game, "bell garden", "r", "paid", out message);
+                if (tied.Question(tied.Taps[0]) != null || tied.Question(tied.Taps[1]) != null)
+                    wrong.Add("other action did not separate the pair");
+                tied.RemoveScreen(0);
+                var persistent = SkillsExamples.Screens(game);
+                persistent.AddScreen(game, "forge ready north", "e", "forge etched", out message);
+                persistent.AddScreen(game, "forge east", "e", "etched", out message);
+                persistent.AddScreen(game, "ready shop", "", "", out message);
+                var ambiguous = SkillsExamples.Compare(item, json, out message, persistent);
+                if (ambiguous == null || ambiguous.Draft != null ||
+                    persistent.Draft(SkillsTool.DesktopCatalog(game), game, persistent.Taps[0], "forge", "e", "etched", "missing", "", out message) != null)
+                    wrong.Add("persistent word earned a correction");
+                persistent.AddScreen(game, "ready north", "e", "ready etched", out message);
+                var unclear = SkillsExamples.Compare(item, json, out message, persistent);
+                if (unclear == null || unclear.Unclear == 0 || unclear.Matched != 1) wrong.Add("persistent trigger matched a result");
+                var other = SkillsExamples.Screens(game + " other");
+                if (!other.AddScreen(game + " other", "forge", "", "", out message) ||
+                    SkillsExamples.Compare(item, json, out message, other) != null) wrong.Add("screens crossed games");
+                screens.AddScreen(game, "forge garden", "", "", out message);
+                var conflict = SkillsExamples.Compare(item, json, out message, screens);
+                if (conflict == null || conflict.Draft != null || conflict.Held != 1) wrong.Add("ignored another wait");
+                screens.RemoveScreen(0);
+                screens.RemoveScreen(1);
+                if (screens.Taps.Count != 1 || SkillsExamples.Compare(item, json, out message, screens).Draft != null)
+                    wrong.Add("removed screen suggested a draft");
+                for (int i = 0; i < 30; i++)
+                    if (!screens.AddScreen(game, "other" + i, "", "", out message)) wrong.Add("example capacity");
+                if (screens.AddScreen(game, "overflow", "", "", out message)) wrong.Add("example limit");
+                SkillsPaths.Data = data + " other";
+                if (tied.Question(tied.Taps[0]) != null || screens.Current(game) || screens.AddScreen(game, "visible", "", "", out message)) wrong.Add("screens crossed profiles");
+                SkillsPaths.Data = data;
+                SkillsExamples.EndPrivateReview();
+                if (tied.Question(tied.Taps[0]) != null || screens.Current(game) || SkillsExamples.Compare(item, json, out message, screens) != null ||
+                    screens.Draft(SkillsTool.DesktopCatalog(game), game, screens.Taps[0], "forge", "e", "etched", "missing", "", out message) != null)
+                    wrong.Add("screen draft survived privacy change");
+                if (SkillsTool.GraphText(game, saved) != json || SkillsTool.Saved(data, game).Count != 0 ||
+                    File.Exists(Path.Combine(SkillsPaths.App(data, game), "outcomes.log")) ||
+                    Directory.Exists(Path.Combine(SkillsPaths.App(data, game), "images"))) wrong.Add("screen review changed disk");
+#if !CROSS
+                string bad = Path.Combine(data, "bad.png");
+                File.WriteAllText(bad, "not an image");
+                if (SkillsImages.ExampleWords(bad) != null || SkillsImages.ExampleWords("relative.png") != null)
+                    wrong.Add("bad screen path accepted");
+#endif
+            }
+            finally { SkillsPaths.Data = before; }
+        }
+
+        private static void CheckTapComparison(string game, string json, string data, List<string> wrong)
+        {
+            string previous = SkillsPaths.Data, notes = GameNotes.Folder;
+            try
+            {
+                SkillsPaths.Data = data;
+                GameNotes.Folder = Path.Combine(data, "games");
+                const string name = "Tap";
+                string message = SkillsTool.DesktopSave(game, name, json, null);
+                string file = Path.Combine(SkillsPaths.AppGraphs(data, game), name + ".graph.json");
+                var first = SkillsTool.Versions.Open(data, game, name, json);
+                if (first == null || SkillsExamples.Compare(first, json, out message) != null)
+                { wrong.Add("missing watch " + message); return; }
+                File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-1));
+                OfflineGame.CheckWatchSpan(wrong);
+                string log = SkillsExamples.CheckWatch(game, "etched");
+                string intact = File.ReadAllText(log);
+                var initial = SkillsExamples.Compare(first, json, out message);
+                if (initial == null) { wrong.Add("tap comparison unavailable " + message); return; }
+                if (!initial.Later || initial.Matched != 1 || initial.Missed != 1 || initial.Different != 1 ||
+                    initial.Held != 1 || initial.Failure != 1 || initial.Unclear != 1 || initial.Candidate != "forge" || initial.Draft == null ||
+                    initial.RevisedMatches != 2 || initial.RevisedConflicts != 0 || initial.Draft.Contains("north"))
+                    wrong.Add("cue conflict, repeated words, unchanged result or hold " + initial.Summary);
+                // Busy screens cannot silently become proof or lose the rest of the watch.
+                var busyLine = J("{'run':'watch1','kind':'watched','detail':{'did':'e','isolated':true,'changed':false,'busy':true}}");
+                string last = intact.Substring(intact.LastIndexOf("{\"run\":", StringComparison.Ordinal));
+                string partial = intact.Replace(last, busyLine + Environment.NewLine + last);
+                File.WriteAllText(log, partial);
+                int skipped;
+                var partialBook = SkillsExamples.OpenWatch(game, false, out skipped);
+                var partialReport = SkillsExamples.Compare(first, json, out message);
+                if (partialBook == null || skipped != 1 || partialReport == null || partialReport.Busy != 1 ||
+                    partialReport.Matched != initial.Matched || !partialReport.Summary.Contains("Skipped 1 tap.") || initial.SameDraft(partialReport))
+                    wrong.Add("busy tap lost the other examples or kept a stale trial");
+                var allBusy = new List<string>();
+                foreach (var line in File.ReadAllLines(log))
+                    if (!line.Contains(J("'kind':'watched'")) || line == busyLine) allBusy.Add(line);
+                File.WriteAllLines(log, allBusy);
+                if (SkillsExamples.OpenWatch(game, false, out skipped) != null || skipped != 1 ||
+                    SkillsExamples.Compare(first, json, out message) != null || !message.Contains("Skipped 1 tap."))
+                    wrong.Add("busy-only hint");
+                File.WriteAllText(log, partial.Replace("Watching ended.", "Aborted."));
+                if (SkillsExamples.OpenWatch(game, false, out skipped) != null || skipped != 0)
+                    wrong.Add("busy evidence from an interrupted watch");
+                File.WriteAllText(log, partial.Replace(J("'game':'" + game + "'"), J("'game':'Unrelated'")));
+                if (SkillsExamples.OpenWatch(game, true, out skipped) != null || skipped != 0)
+                    wrong.Add("busy evidence from another game");
+                File.WriteAllText(log, intact);
+                // A watch only logs new lines. Keep the trigger test independent
+                // of whether the result happened to be on the same line.
+                string mask = J("'retained':'000'");
+                if (!intact.Contains(mask) || SkillsExamples.Retained("1 Forge 2 READY 3 forge", new[] { "etched", "FORGE" }) != "10" ||
+                    SkillsExamples.Retained("forge ready", new string[0]) != "??" ||
+                    SkillsExamples.Retained("forge ready", System.Linq.Enumerable.Repeat("ready", 65)) != "?1" ||
+                    SkillsExamples.Retained("forge ready", System.Linq.Enumerable.Concat(
+                        System.Linq.Enumerable.Repeat("ready", 65), new[] { "forge" })) != "11")
+                    wrong.Add("retained word order, repetition or incomplete reading");
+                File.WriteAllText(log, intact.Replace(mask, J("'retained':'100'")));
+                var stayed = SkillsExamples.Compare(first, json, out message);
+                if (stayed == null || stayed.Candidate != null || stayed.Draft != null)
+                    wrong.Add("persistent background suggested as a replacement trigger");
+                File.WriteAllText(log, intact.Replace(mask, J("'retained':'010'")));
+                var heldCue = SkillsExamples.Compare(first, json, out message);
+                if (heldCue == null || heldCue.Matched != 0 || heldCue.Unclear < 2 || heldCue.Draft != null)
+                    wrong.Add("watched trigger still present beside result");
+                var recorded = SkillsExamples.Open(game);
+                var watchedTap = recorded == null ? null : recorded.Taps.Find(t =>
+                    Array.IndexOf(t.Before, "ready") >= 0 && Array.IndexOf(t.NewWords, "etched") >= 0);
+                if (watchedTap == null || !watchedTap.StillVisible("ready") ||
+                    recorded.Draft(SkillsTool.DesktopCatalog(game), game, watchedTap,
+                        "ready", "e", "etched", "missing", "idle", out message) != null || !message.Contains("clearly"))
+                    wrong.Add("persistent watched trigger became a manual suggestion");
+                // Only the first row keeps its location word. A revised trial
+                // must still be required even though the draft itself is equal.
+                int offset = intact.IndexOf(mask, StringComparison.Ordinal);
+                File.WriteAllText(log, intact.Remove(offset, mask.Length).Insert(offset, J("'retained':'001'")));
+                var background = SkillsExamples.Compare(first, json, out message);
+                if (background == null || background.Draft != initial.Draft || initial.SameDraft(background))
+                    wrong.Add("changed background hid a valid trigger or kept the trial");
+                File.WriteAllText(log, intact.Replace("," + mask, ""));
+                var older = SkillsExamples.Compare(first, json, out message);
+                if (older == null || !older.Incomplete || older.Legacy || older.Draft != null || older.Later ||
+                    older.Matched != 0 || !older.Summary.Contains("Missing evidence"))
+                    wrong.Add("watch with no cue evidence earned support");
+                foreach (string flags in new[] { "0", "0000", "00x" })
+                {
+                    File.WriteAllText(log, intact.Replace(mask, J("'retained':'" + flags + "'")));
+                    if (SkillsExamples.Compare(first, json, out message) != null || SkillsExamples.Open(game) != null)
+                        wrong.Add("invalid watched cue flags " + flags);
+                }
+                File.WriteAllText(log, intact.Replace(",\"isolated\":true", ""));
+                var legacy = SkillsExamples.Compare(first, json, out message);
+                if (legacy == null || !legacy.Legacy || legacy.Draft != null || legacy.Later)
+                    wrong.Add("legacy comparison proposed an unverified key");
+                File.WriteAllText(log, intact.Replace("\"isolated\":true", "\"isolated\":false"));
+                if (SkillsExamples.Compare(first, json, out message) != null || SkillsExamples.Open(game) != null)
+                    wrong.Add("overlapping input used as a single tap");
+                File.WriteAllText(log, intact);
+                var reopened = SkillsExamples.Compare(first, json, out message);
+                if (!initial.SameDraft(reopened)) wrong.Add("stable correction lost");
+                var tests = SkillsExamples.Screens(game);
+                if (tests == null || initial.Draft == null) { wrong.Add("trial unavailable"); return; }
+                Func<SkillsExamples.DraftTrial> review = () => SkillsExamples.TestDraft(first, initial, null, tests, out message);
+                if (review() != null) wrong.Add("empty trial");
+                tests.AddScreen(game, "North FORGE ready", "e", "etched", out message);
+                tests.AddScreen(game, "shop ready", "", "", out message);
+                var result = review();
+                if (result == null || result.Both || result.Conflict || result.Reused != 2 || result.Taps != 0 || result.Waits != 0)
+                    wrong.Add("training examples counted as fresh");
+                tests.AddScreen(game, "forge kiln", "e", "etched", out message);
+                tests.AddScreen(game, "clearing", "", "", out message);
+                result = review();
+                if (result == null || result.Both || result.Conflict || result.Taps != 1 || result.Misleading != 0)
+                    wrong.Add("unrelated wait counted as misleading");
+                tests.AddScreen(game, "ready kiln", "", "", out message);
+                result = review();
+                if (result == null || !result.Both || result.Misleading != 1 || result.SavedErrors != 2 ||
+                    result.DraftErrors != 0 || result.Pairs.Fixed != 2 || result.Pairs.Regressed != 0 ||
+                    result.Pairs.BothRight != 1 || result.Waits != 2 || !result.Summary().Contains("etched"))
+                    wrong.Add("fixed comparison missed new tap and misleading wait");
+                string report = result.Summary();
+                if (!report.Contains("Example 1   /   Cue    ready kiln") ||
+                    !report.Contains("Your example    Wait       Expected    unknown       Reported    unknown") ||
+                    !report.Contains("Saved would    Tap E       Draft would    Wait") ||
+                    !report.Contains("Example 3   /   Cue    forge kiln") ||
+                    !report.Contains("Your example    Tap E       Expected    etched       Reported    etched") ||
+                    !report.Contains("Saved would    Wait       Draft would    Tap E") ||
+                    !report.Contains("Example 5   /   Reused") || report.Contains("busy east"))
+                    wrong.Add("trial details lost predictions or exposed a watch row");
+                var approvedTrial = result;
+                // Exercise the full editor limit. Long rows can wrap or
+                // scroll, but the final example must not disappear.
+                var full = tests.CopyScreens(game);
+                string padding = new string('w', 39);
+                for (int i = full.ScreenCount; i < 32; i++)
+                    if (!full.AddScreen(game, "forge cue" + i + " " + padding, "e", "etched " + padding, out message))
+                        throw new Exception(message);
+                var large = SkillsExamples.TestDraft(first, initial, null, full, out message);
+                if (large == null || !large.Both || !large.Summary().Contains("Example 32   /   Reused") ||
+                    !large.Summary().Contains("cue31 " + padding)) wrong.Add("long private trial lost a row");
+                var copy = tests.CopyScreens(game);
+                copy.RemoveScreen(0);
+                if (tests.ScreenCount != 5 || SkillsExamples.TestDraft(first, initial, null, copy, out message).Both)
+                    wrong.Add("cancelled trial changed original");
+                foreach (string[] row in new[] { new[] { "ready forge north", "", "" },
+                    new[] { "forge kiln", "", "" }, new[] { "iron forge", "", "" },
+                    new[] { "forge pond", "q", "open" }, new[] { "plain", "e", "etched" },
+                    new[] { "forge cloud", "e", "etched forge" }, new[] { "forge gate", "e", "missing" } })
+                {
+                    if (!tests.AddScreen(game, row[0], row[1], row[2], out message)) throw new Exception(message);
+                    result = review();
+                    if (result == null || result.Both || !result.Conflict || result.Problem == null) wrong.Add("trial conflict " + row[0]);
+                    if (row[0] == "iron forge" && (result.Pairs.Regressed != 1 || result.Pairs.Fixed != 2) ||
+                        row[0] == "plain" && result.Pairs.BothWrong != 1 ||
+                        row[0] == "forge gate" && result.Pairs.Unknown != 1)
+                        wrong.Add("hidden offsetting errors " + row[0]);
+                    report = result.Summary();
+                    if (!report.Contains(row[0]) || row[0] == "forge pond" &&
+                        !report.Contains("Tap Q       Expected    unknown       Reported    open") ||
+                        row[0] == "forge kiln" && !report.Contains("Same words grouped"))
+                        wrong.Add("hidden trial conflict " + row[0]);
+                    tests.RemoveScreen(0);
+                }
+                if (!review().Both || !initial.SameDraft(SkillsExamples.Compare(first, json, out message)) ||
+                    SkillsExamples.TestDraft(first, initial, tests, tests, out message) != null ||
+                    File.ReadAllText(file) != json || File.ReadAllText(log) != intact)
+                    wrong.Add("trial changed the proposal or original evidence");
+                File.WriteAllText(log, intact.Replace("north", "garden"));
+                if (initial.SameDraft(SkillsExamples.Compare(first, json, out message))) wrong.Add("correction outlived watch");
+                if (review() != null) wrong.Add("trial outlived its watch");
+                File.WriteAllText(log, intact);
+                string next = initial.Draft;
+                if (next == null) return;
+                SkillsTool.DesktopSave(game, name, next, json);
+                File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(1));
+                var changed = SkillsTool.Versions.Open(data, game, name, next);
+                if (approvedTrial.Summary().Contains("kiln")) wrong.Add("stale trial retained visible evidence");
+                var corrected = SkillsExamples.Compare(changed, next, out message);
+                var prior = SkillsExamples.Compare(changed, json, out message);
+                if (corrected == null || corrected.Later || corrected.Matched != 2 || corrected.Different != 0 ||
+                    corrected.Missed != 0 || corrected.Held != 2 || corrected.Candidate != null ||
+                    prior == null || prior.Later || prior.Different != 1 || SkillsExamples.Compare(first, json, out message) != null ||
+                    SkillsExamples.Compare(changed, next + " ", out message) != null ||
+                    File.ReadAllText(file) != next || File.ReadAllText(log) != intact || SkillsTool.Saved(data, game).Count != 0 ||
+                    File.Exists(Path.Combine(SkillsPaths.App(data, game), "outcomes.log"))) wrong.Add("correction, revision or dry scope");
+                SkillsExamples.CheckWatch(game, "etched", "north ready forge");
+                var mixed = SkillsExamples.Compare(changed, next, out message);
+                if (mixed == null || mixed.Matched != 1 || mixed.Unclear != 2 || mixed.Candidate != null)
+                    wrong.Add("conflicting keys earned support");
+                File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-1));
+                SkillsExamples.CheckWatch(game, "etched");
+                File.WriteAllText(log, File.ReadAllText(log).Replace("north", "valley").Replace("east", "bridge").Replace("shop", "square"));
+                var later = SkillsExamples.Compare(changed, next, out message);
+                if (later == null || !later.Later || later.Matched != 2 || later.Different != 0 || later.Missed != 0)
+                    wrong.Add("changed context after correction");
+                File.WriteAllText(log, intact.Replace("etched", "etched missing"));
+                var both = SkillsExamples.Compare(changed, next, out message);
+                if (both == null || both.Matched != 0 || both.Candidate != null) wrong.Add("both results credited");
+                File.WriteAllText(log, intact.Replace(game, game + " other"));
+                if (SkillsExamples.Compare(changed, next, out message) != null) wrong.Add("watch crossed games");
+                File.WriteAllText(log, intact.Replace("Watching ended.", "Connection lost."));
+                if (SkillsExamples.Compare(changed, next, out message) != null) wrong.Add("interrupted watch accepted");
+                File.WriteAllText(log, intact);
+                SkillsExamples.EndPrivateReview();
+                if (SkillsExamples.Compare(changed, next, out message) != null) wrong.Add("old view survived privacy change");
+                if (tests.CopyScreens(game) != null || review() != null) wrong.Add("trial survived privacy change");
+            }
+            finally { SkillsPaths.Data = previous; GameNotes.Folder = notes; }
+        }
+
+        private static void CheckVersions(string data, string game, string json, List<string> wrong)
+        {
+            string previous = SkillsPaths.Data;
+            var nodes = SkillsTool.Base;
+            try
+            {
+                SkillsPaths.Data = data;
+                SkillsTool.Base = SkillsScreen.Shipped(true);
+                const string name = "Test lesson";
+                string two = json.Replace("word:etched", "word:changed");
+                string three = json.Replace("word:etched", "word:crafted");
+                string folder = SkillsPaths.AppGraphs(data, game);
+                string file = Path.Combine(folder, name + ".graph.json");
+                Func<string, SkillsTool.Versions> open = expected => SkillsTool.Versions.Open(data, game, name, expected);
+                Func<string, string, string> model = (action, text) => SkillsTool.Do(game,
+                    new ToolArguments { Action = action, Name = name, Text = text });
+                string message = SkillsTool.DesktopSave(game, name, json, null);
+                var first = open(json);
+                if (first == null || !first.Change("keep", json, out message)) { wrong.Add("keep failed " + message); return; }
+                SkillsTool.Desktop(game, "run", name, json);
+                SkillsTool.DesktopSave(game, name, two, json);
+                var edit = open(two);
+                if (edit == null || edit.Kept != json || edit.Previous != json ||
+                    !model("write", three).StartsWith("Saved reflex")) { wrong.Add("edit or tool replacement"); return; }
+                var latest = open(three);
+                SkillsTool.DesktopSave(game, name, three, three);
+                if (!model("write", "{}").Contains("bad-page")) wrong.Add("pageless graph replaced a lesson");
+                if (latest == null || latest.Previous != two || latest.Kept != json || !latest.Available ||
+                    edit.Change("restore", json, out message) || latest.Change("restore", json + " ", out message) ||
+                    SkillsTool.Saved(data, game).Count != 1 || !model("restore", json).Contains("no reflex action"))
+                    wrong.Add("versions stale, no-op, failed save or model authority");
+                if (latest == null) return;
+                SkillsTool.Versions.BeginStart();
+                try { if (latest.Change("restore", two, out message)) wrong.Add("restore while loading"); }
+                finally { SkillsTool.Versions.EndStart(); }
+                SkillsTool.DesktopSave(game + " 2", name, three, null);
+                var other = SkillsTool.Versions.Open(data, game + " 2", name, three);
+                if (other == null || other.Previous != null || other.Kept != null || other.Change("restore", two, out message))
+                    wrong.Add("copies crossed games");
+                if (!latest.Change("restore", json, out message) || latest.Change("restore", json, out message) ||
+                    File.ReadAllText(file) != json || SkillsTool.Saved(data, game).Count != 0 || !model("run", null).Contains("Held"))
+                    { wrong.Add("restore did not hold " + message); return; }
+                SkillsTool.Desktop(game, "run", name, three);
+                if (SkillsTool.Saved(data, game).Count != 0) wrong.Add("old Run survived restore");
+                SkillsTool.Desktop(game, "run", name, json);
+                var saved = SkillsTool.Saved(data, game);
+                if (saved.Count != 1 || saved[0].Revision != SkillsLessons.Id(json) || saved[0].Lesson[1] != "word:etched")
+                    wrong.Add("explicit run lost lesson identity");
+                SkillsTool.Desktop(game, "stop", name, null);
+                var back = open(json);
+                if (back.Previous != three || !back.Change("restore", three, out message) ||
+                    File.ReadAllText(Path.Combine(folder, name + ".state")) != "stop") wrong.Add("undo weakened Stop");
+                var again = open(three);
+                if (!again.Change("forget", null, out message) || again.Available || open(three).Kept != null ||
+                    open(three).Previous != null || File.ReadAllText(file) != three) wrong.Add("forget scope");
+                File.WriteAllText(file, "{}");
+                SkillsTool.DesktopSave(game, name, two, "{}");
+                if (open(two).Change("restore", "{}", out message)) wrong.Add("invalid prior graph restored");
+                SkillsTool.DesktopSave(game, name, json, two);
+                var stale = open(json);
+                File.WriteAllText(file, three);
+                if (stale.Change("restore", two, out message) || open(three).Previous != null)
+                    wrong.Add("external edit overwritten");
+                SkillsTool.DesktopSave(game, name, two, three);
+                stale = open(two);
+                SkillsExamples.EndPrivateReview();
+                if (stale.Available || open(two).Previous != null) wrong.Add("copies crossed privacy change");
+                SkillsTool.DesktopSave(game, name, json, two);
+                stale = open(json);
+                SkillsPaths.Data = data + "-other";
+                if (stale.Available || open(json) != null) wrong.Add("copies crossed profile change");
+            }
+            finally { SkillsPaths.Data = previous; SkillsTool.Base = nodes; }
+        }
+
+        private static void CheckLessonReview(string data, string game, string json, List<string> wrong)
+        {
+            string previous = SkillsPaths.Data;
+            try
+            {
+                SkillsPaths.Data = data;
+                const string name = "Test lesson";
+                string directory = SkillsPaths.AppGraphs(data, game);
+                Directory.CreateDirectory(directory);
+                string file = Path.Combine(directory, name + ".graph.json");
+                string log = Path.Combine(SkillsPaths.App(data, game), "outcomes.log");
+                File.WriteAllText(file, json);
+                string why;
+                SkillsGraph graph = SkillsTool.Checked(game, SkillsScreen.Shipped(true), json, out why);
+                graph.SavedName = name;
+                var brain = new SkillsBrain(graph, null, 1);
+                SkillsLessons ledger = null;
+                Func<SkillsLessons.Results> view = () => SkillsLessons.Results.Open(game, name, json);
+                string dispatched = SkillsHands.LessonAction("hands.press", "e", Point.Empty);
+                if (dispatched != "Press E" || SkillsHands.LessonAction("hands.hold", "shift", Point.Empty) != "Hold SHIFT" ||
+                    SkillsHands.LessonAction("hands.click", "", Point.Empty) != "Click left mouse button" ||
+                    SkillsHands.LessonAction("hands.mousehold", "right", Point.Empty) != "Hold right mouse button" ||
+                    SkillsHands.LessonAction("hands.turn", null, new Point(-8, 12)) != "Turn mouse (X -8, Y 12)" ||
+                    SkillsHands.LessonAction("hands.nudge", null, new Point(7, 0)) != "Move mouse (X 7, Y 0)")
+                    wrong.Add("review issued controls");
+                long frame = 0;
+                double now = 0;
+                Action<string> see = label =>
+                {
+                    now += .25;
+                    ledger.Observe(new List<SkillsSighting> { new SkillsSighting { Label = "word:" + label, Score = 1 } },
+                        true, ++frame, now, now);
+                };
+                Action<string> issue = label =>
+                {
+                    see("ready");
+                    if (!ledger.Qualified(brain)) see("ready");
+                    if (!ledger.Qualified(brain)) see("ready");
+                    if (!ledger.Begin(brain, now)) wrong.Add("review could not begin");
+                    ledger.Dispatch(brain, true, now, false, dispatched);
+                    see(label);
+                    see(label);
+                };
+                Action<string> start = player =>
+                {
+                    ledger = new SkillsLessons(data, game, player);
+                    ledger.Add(brain);
+                };
+                start("other");
+                issue("missing");
+                var other = ledger.Finish(now)[0];
+                start("one");
+                issue("missing");
+                issue("etched");
+                issue("unreadable");
+                var rows = ledger.Finish(now);
+                var first = view();
+                var stale = view();
+                if (first == null || rows.Length != 3 || first.Lines.Count != 3 ||
+                    first.Summary != "1 success, 1 failure, 1 unconfirmed.")
+                { wrong.Add("review counts"); return; }
+                var failed = first.Details(0);
+                var won = first.Details(1);
+                var unknown = first.Details(2);
+                if (failed == null || won == null || unknown == null ||
+                    !System.Linq.Enumerable.SequenceEqual(failed, new[] { "ready", "Press E", "etched", "missing" }) ||
+                    !System.Linq.Enumerable.SequenceEqual(won, new[] { "ready", "Press E", "etched", "etched" }) ||
+                    !System.Linq.Enumerable.SequenceEqual(unknown, new[] { "ready", "Press E", "etched", "Unknown" }) ||
+                    first.Details(-1) != null || first.Details(3) != null || File.ReadAllText(log).Contains("Press E"))
+                    wrong.Add("review private attempt details");
+                if (SkillsLessons.Results.Open("Other", name, json) != null ||
+                    SkillsLessons.Results.Open(game, name, json + " ") != null || first.Withdraw(-1) || first.Withdraw(3))
+                    wrong.Add("review scope");
+                SkillsPaths.Data = previous;
+                if (first.Withdraw(1) || first.Current || first.Details(0) != null) wrong.Add("review followed a profile change");
+                SkillsPaths.Data = data;
+                File.WriteAllText(file, json + " ");
+                if (first.Withdraw(1) || first.Details(1) != null) wrong.Add("review followed a changed graph");
+                File.WriteAllText(file, json);
+                using (FileStream busy = File.Open(log, FileMode.Open, FileAccess.Read, FileShare.None))
+                    if (first.Withdraw(1)) wrong.Add("review replaced a busy log");
+                if (!first.Withdraw(1) || first.Withdraw(1) || stale.Withdraw(0) ||
+                    first.Details(1) != null || stale.Details(0) != null) wrong.Add("review repeated or stale");
+                var remaining = view();
+                if (remaining == null || remaining.Summary != "0 successes, 1 failure, 1 unconfirmed." ||
+                    !remaining.Lines[1].StartsWith("#3 ") || remaining.Details(1) == null || remaining.Details(1)[3] != "Unknown" ||
+                    !System.Linq.Enumerable.SequenceEqual(File.ReadAllLines(log), new[] { other, rows[0], rows[2] }))
+                    wrong.Add("review lost surviving evidence");
+                start("one");
+                if (view() != null || remaining == null || remaining.Withdraw(0)) wrong.Add("review crossed play sessions");
+                see("ready");
+                if (ledger.Qualified(brain)) wrong.Add("withdrawn success still cleared a miss");
+                issue("etched");
+                ledger.Finish(now);
+                var edited = view();
+                File.AppendAllText(log, other + Environment.NewLine);
+                if (edited == null || edited.Withdraw(0)) wrong.Add("review replaced changed history");
+                start("one");
+                for (int i = 0; i < 2; i++)
+                {
+                    ledger.Detach(brain, now);
+                    ledger.Add(brain);
+                    // Duplicate frame ranges and elapsed time, but never rewind the job clock.
+                    frame = 0;
+                    issue("etched");
+                }
+                var twins = ledger.Finish(now);
+                if (twins.Length != 2 || twins[0] != twins[1]) wrong.Add("identical result setup");
+                else if (!view().Withdraw(1) || view().Lines.Count != 1 || !view().Lines[0].StartsWith("#1 "))
+                    wrong.Add("review withdrew an identical sibling");
+                start("one");
+                for (int i = 0; i < 130; i++) issue("etched");
+                ledger.Finish(now);
+                var full = view();
+                if (full == null || full.Lines.Count != 128 || !full.Lines[0].StartsWith("#3 ") ||
+                    !full.Withdraw(0) || view().Lines.Count != 127) wrong.Add("review bounded replay");
+                var ended = view();
+                SkillsExamples.EndPrivateReview();
+                if (ended == null || ended.Withdraw(0) || ended.Details(0) != null || view() != null) wrong.Add("review survived privacy change");
+                bool onAir = Brain.OnAir;
+                try
+                {
+                    Brain.OnAir = true;
+                    start("one");
+                    issue("etched");
+                }
+                finally { Brain.OnAir = onAir; }
+                ledger.Finish(now);
+                if (view() != null) wrong.Add("nonprivate start published a review");
+                start("one");
+                issue("missing");
+                ledger.Finish(now);
+                if (!view().Withdraw(0) || view() != null) wrong.Add("last withdrawal");
+                string correction = json.Replace("word:etched", "word:marked");
+                string savedLog = File.ReadAllText(log);
+                SkillsTool.DesktopSave(game, name, correction, json);
+                var changed = SkillsTool.Versions.Open(data, game, name, correction);
+                string restored;
+                if (changed == null || !changed.Change("restore", json, out restored) ||
+                    view() != null || File.ReadAllText(log) != savedLog) wrong.Add("rollback revived a withdrawn result");
+                start("one");
+                see("ready");
+                if (!ledger.Qualified(brain)) wrong.Add("withdrawn miss changed next play");
+
+                // Same content under two saved names must not pool failures.
+                const string sibling = "Similar lesson";
+                string secondPath = Path.Combine(directory, sibling + ".graph.json");
+                File.WriteAllText(secondPath, json);
+                issue("missing");
+                ledger.Detach(brain, now);
+                graph.SavedName = sibling;
+                ledger.Add(brain);
+                see("ready");
+                if (!ledger.Qualified(brain)) wrong.Add("one name inherited another name's miss during play");
+                issue("missing");
+                issue("missing");
+                ledger.Finish(now);
+                var owner = view();
+                var focus = SkillsLessons.Results.Open(game, sibling, json);
+                if (owner == null || focus == null || owner.Lines.Count != 1 || focus.Lines.Count != 2 ||
+                    !(owner.PracticeHint() ?? "").Contains(sibling) || !(focus.PracticeHint() ?? "").Contains("#2 and #3") ||
+                    !focus.PracticeHint().Contains("1000 ms") || focus.Summary != "0 successes, 2 failures, 0 unconfirmed.") { wrong.Add("practice across saved names"); return; }
+                File.WriteAllText(secondPath, json + " ");
+                if (owner.PracticeHint() != null || focus.PracticeHint() != null) wrong.Add("stale practice after editing");
+                File.WriteAllText(secondPath, json);
+                if (!focus.Withdraw(0) || owner.PracticeHint() != null || view().PracticeHint() != null ||
+                    !view().Lines[0].StartsWith("#1 ")) wrong.Add("withdrawal did not rebuild practice priorities");
+
+                // The sibling lost one of two misses. After reopening, its
+                // remaining miss requires exactly one additional observation.
+                graph.SavedName = sibling.ToUpperInvariant();
+                start("one");
+                see("ready");
+                if (ledger.Qualified(brain)) wrong.Add("case-only rename cleared evidence");
+                see("ready");
+                if (!ledger.Qualified(brain)) wrong.Add("named histories pooled on restart");
+                issue("etched");
+                ledger.Finish(now);
+                graph.SavedName = name;
+                start("one");
+                see("ready");
+                if (ledger.Qualified(brain)) wrong.Add("sibling success cleared a different lesson");
+                see("ready");
+                if (!ledger.Qualified(brain)) wrong.Add("own failure threshold changed");
+                issue("missing");
+                issue("missing");
+                issue("etched");
+                ledger.Finish(now);
+                if (view().PracticeHint() != null) wrong.Add("practice survived recovery");
+                start("one");
+                issue("missing");
+                issue("missing");
+                ledger.Finish(now);
+                var privateView = view();
+                if (privateView.PracticeHint() == null) wrong.Add("practice missing");
+                SkillsExamples.EndPrivateReview();
+                if (privateView.PracticeHint() != null) wrong.Add("practice crossed private sessions");
+                start("one");
+                if (ledger.CoachingGap(brain, now) != null) wrong.Add("old failures triggered coaching at startup");
+                see("other");
+                if (ledger.CoachingGap(brain, now) != null) wrong.Add("unrelated cue reactivated coaching");
+                see("ready");
+                if (!(ledger.CoachingGap(brain, now) ?? "").Contains("earlier attempts") ||
+                    ledger.CoachingGap(brain, now + 10) != null)
+                    wrong.Add("prior coaching missed a fresh trigger or outlasted the frame");
+                ledger.Finish(now);
+
+                // A legacy row has no saved name. It can require additional
+                // observations, never identify either lesson as having failed.
+                string oldKey = SkillsLessons.Id(SkillsLessons.Id(game + "\nlegacy") + graph.Revision);
+                string oldRow = oldKey + " F 1 4 500";
+                File.AppendAllText(log, oldRow + Environment.NewLine + oldRow + Environment.NewLine);
+                start("legacy");
+                see("ready");
+                see("ready");
+                if (ledger.Qualified(brain) || ledger.CoachingGap(brain, now) != null ||
+                    !ledger.Review(brain).Contains("recent misses 0. Need 3 fresh")) wrong.Add("legacy attribution or weakened checks");
+                issue("etched");
+                ledger.Detach(brain, now);
+                ledger.Add(brain);
+                see("ready");
+                if (!ledger.Qualified(brain)) wrong.Add("legacy checks returned after a confirmed success");
+                var upgraded = ledger.Finish(now);
+                if (upgraded.Length != 1 || upgraded[0].Contains(name) || upgraded[0].StartsWith(oldKey) ||
+                    !File.ReadAllText(log).Contains(oldRow)) wrong.Add("named outcome log leaked identity or rewrote earlier evidence");
+                start("legacy");
+                see("ready");
+                if (!ledger.Qualified(brain)) wrong.Add("own legacy recovery forgotten after restart");
+                ledger.Detach(brain, now);
+                graph.SavedName = sibling;
+                ledger.Add(brain);
+                see("ready");
+                see("ready");
+                if (ledger.Qualified(brain)) wrong.Add("sibling inherited recovery from legacy evidence");
+                see("ready");
+                if (!ledger.Qualified(brain)) wrong.Add("legacy recovery could not be observed");
+                ledger.Finish(now);
+                File.AppendAllText(log, oldRow + Environment.NewLine);
+                graph.SavedName = name;
+                start("legacy");
+                see("ready");
+                if (ledger.Qualified(brain)) wrong.Add("old build's later miss was dropped");
+                see("ready");
+                if (!ledger.Qualified(brain)) wrong.Add("superseded legacy misses returned");
+                ledger.Finish(now);
+                if (SkillsLessons.Results.Earlier(game, name, json) != null)
+                    wrong.Add("oversized externally extended log accepted");
+                start("legacy");
+                issue("etched");
+                ledger.Finish(now);
+                Func<SkillsLessons.Results> earlier = () => SkillsLessons.Results.Earlier(game, name, json);
+                if (earlier() == null || earlier().Lines.Count != 1 || !earlier().Lines[0].Contains("Success cue"))
+                    wrong.Add("old unnamed failures became named results");
+
+                // A fresh lesson with two identical misses, then a new job with no issued gesture.
+                start("earlier lesson");
+                for (int n = 0; n < 2; n++)
+                {
+                    ledger.Detach(brain, now);
+                    ledger.Add(brain);
+                    // The second miss needs one extra frame before dispatch.
+                    frame = 10 - n;
+                    issue("missing");
+                }
+                var duplicates = ledger.Finish(now);
+                if (duplicates.Length != 2 || duplicates[0] != duplicates[1]) wrong.Add("duplicate miss setup");
+                if (earlier() != null) wrong.Add("earlier rows included the current run");
+                start("earlier lesson");
+                ledger.Finish(now);
+                var older = earlier();
+                if (older == null || older.Lines.Count != 2 || older.PracticeHint() != null || view() != null ||
+                    !System.Linq.Enumerable.All(older.Details(0), item => item == "Unknown") ||
+                    SkillsLessons.Results.Earlier(game, sibling, json) != null || older.Withdraw(2))
+                { wrong.Add("earlier results crossed names, inferred details or lost history"); return; }
+                var before = new List<string>(File.ReadAllLines(log));
+                before.RemoveAt(before.Count - 2);
+                if (!older.Withdraw(0) || older.Current || older.Withdraw(0) || earlier().Lines.Count != 1 ||
+                    !System.Linq.Enumerable.SequenceEqual(before, File.ReadAllLines(log)))
+                    wrong.Add("earlier result changed a sibling");
+                start("earlier lesson");
+                see("ready");
+                if (ledger.Qualified(brain)) wrong.Add("remaining earlier miss ignored");
+                see("ready");
+                if (!ledger.Qualified(brain)) wrong.Add("withdrawn earlier miss still counted");
+                issue("etched");
+                ledger.Finish(now);
+                var recent = view();
+                older = earlier();
+                if (older == null || recent == null || older.Lines.Count != 1 || !older.Withdraw(0) ||
+                    recent.Current || recent.Withdraw(0) || earlier() != null || !view().Lines[0].Contains("Success cue"))
+                    wrong.Add("changing older rows disturbed latest evidence");
+                start("contrast");
+                issue("etched");
+                issue("etched");
+                issue("missing");
+                issue("missing");
+                ledger.Finish(now);
+                var reversal = view();
+                if (reversal == null || !(reversal.PracticeHint() ?? "").Contains("#3 and #4 with success cue #2") ||
+                    !reversal.Withdraw(1) || reversal.PracticeHint() != null ||
+                    !(view().PracticeHint() ?? "").Contains("#3 and #4.") ||
+                    view().PracticeHint().Contains("success cue #")) wrong.Add("practice contrast or withdrawal");
+                start("contrast");
+                issue("etched");
+                issue("missing");
+                ledger.ChangeObjective(brain, now);
+                issue("missing");
+                ledger.Finish(now);
+                if (!(view().PracticeHint() ?? "").Contains("#2 and #3.") ||
+                    view().PracticeHint().Contains("success cue #")) wrong.Add("practice crossed objective");
+                // A version that can no longer be reviewed must not silence a
+                // current lesson, whether it won outright or shared first place.
+                start("practice choices");
+                issue("missing");
+                issue("missing");
+                ledger.Detach(brain, now);
+                graph.SavedName = sibling;
+                ledger.Add(brain);
+                issue("missing");
+                issue("missing");
+                ledger.Detach(brain, now);
+                const string third = "Third lesson";
+                string thirdPath = Path.Combine(directory, third + ".graph.json");
+                File.WriteAllText(thirdPath, json);
+                graph.SavedName = third;
+                ledger.Add(brain);
+                issue("missing");
+                issue("missing");
+                issue("missing");
+                ledger.Finish(now);
+                graph.SavedName = name;
+                var chosen = view();
+                if (!(chosen.PracticeHint() ?? "").Contains(third)) wrong.Add("missed the longest current lesson");
+                File.WriteAllText(thirdPath, correction);
+                if (chosen.PracticeHint() != null || view().PracticeHint() != null) wrong.Add("stale winner or broken tie");
+                string beforeEdit = File.ReadAllText(log);
+                File.WriteAllText(secondPath, correction);
+                var currentChoice = view();
+                if (!(currentChoice.PracticeHint() ?? "").Contains("#1 and #2.") ||
+                    currentChoice.Lines.Count != 2 || File.ReadAllText(log) != beforeEdit)
+                    wrong.Add("two edited lessons hid the current practice choice");
+                File.WriteAllText(thirdPath, json);
+                if (!(view().PracticeHint() ?? "").Contains(third)) wrong.Add("restored practice choice missing");
+                using (FileStream busy = File.Open(thirdPath, FileMode.Open, FileAccess.Read, FileShare.None))
+                    if (!(view().PracticeHint() ?? "").Contains("#1 and #2.")) wrong.Add("unreadable lesson won practice");
+                File.WriteAllText(secondPath, json);
+                File.WriteAllText(thirdPath, correction);
+                var tied = view();
+                if (tied.PracticeHint() != null || !tied.Withdraw(0) ||
+                    !(view().PracticeHint() ?? "").Contains(sibling)) wrong.Add("withdrawal did not resolve practice tie");
+                File.WriteAllText(thirdPath, json);
+                start("different context");
+                ledger.Finish(now);
+                if (earlier() != null) wrong.Add("earlier results crossed contexts");
+                start("earlier lesson");
+                ledger.Finish(now);
+                older = earlier();
+                SkillsExamples.EndPrivateReview();
+                if (older == null || older.Current || older.Withdraw(0) || earlier() != null)
+                    wrong.Add("earlier results survived privacy change");
+            }
+            finally { SkillsPaths.Data = previous; }
+        }
+
         private static void CheckLessons(string data, string game, List<string> wrong)
         {
             string json = J("{'name':'etch','lesson':{'start':'word:ready','success':'word:etched','failure':'word:missing'}," +
                 "'pages':[{'name':'Main','nodes':[{'id':1,'type':'seen','set':{'label':'word:ready'}},{'id':2,'type':'press','set':{'key':'e'}}]," +
                 "'wires':[{'from':[1,''],'to':[2,'']}]}]}");
             string why;
-            SkillsGraph graph = SkillsTool.Checked(data, game, json, out why);
+            SkillsGraph graph = SkillsTool.Checked(game, SkillsScreen.Shipped(true), json, out why);
             if (graph == null) { wrong.Add("lesson graph: " + why); return; }
-            if (SkillsTool.Checked(data, game, json.Replace("word:etched", "word:missing"), out why) != null ||
-                SkillsTool.Checked(data, game, json.Replace("word:etched", "unmatched"), out why) != null)
+            if (SkillsTool.Checked(game, SkillsScreen.Shipped(true), json.Replace("word:etched", "word:missing"), out why) != null ||
+                SkillsTool.Checked(game, SkillsScreen.Shipped(true), json.Replace("word:etched", "unmatched"), out why) != null)
                 wrong.Add("ambiguous lesson accepted");
             var brain = new SkillsBrain(graph, null, 1);
+            CheckScreenExamples(Path.Combine(data, "screen-teaching"), game, json, wrong);
+            CheckTapComparison(game, json, Path.Combine(data, "compare"), wrong);
+            CheckVersions(Path.Combine(data, "versions"), game, json, wrong);
+            CheckLessonReview(Path.Combine(data, "review"), game, json, wrong);
+            CheckLessonOwnership(brain, new SkillsBrain(SkillsTool.Checked(game, SkillsScreen.Shipped(true), json.Replace("etch'", "mark'"), out why), null, 2), wrong);
             var learning = new SkillsLessons(data, game, "one");
             learning.Add(brain);
             long frame = 0;
@@ -1319,7 +3639,7 @@ namespace DesktopNeon
             foreach (bool other in new[] { true, false })
             {
                 var isolated = new SkillsLessons(data, game, other ? "two" : "one");
-                var check = other ? brain : new SkillsBrain(SkillsTool.Checked(data, game, json.Replace("etch", "new"), out why), null, 2);
+                var check = other ? brain : new SkillsBrain(SkillsTool.Checked(game, SkillsScreen.Shipped(true), json.Replace("etch", "new"), out why), null, 2);
                 isolated.Add(check);
                 isolated.Observe(new List<SkillsSighting> { new SkillsSighting { Label = "word:ready", Score = 1 } }, true, 1, 0, 0);
                 if (!isolated.Qualified(check)) wrong.Add("miss leaked to another revision or player");
@@ -1521,6 +3841,8 @@ namespace DesktopNeon
             SkillsGuarded(wrong);
             SkillsPlaying(wrong);
             string ocr = SkillsSeeing(wrong);
+            SkillsCue.Check(wrong);
+            checks.Add("MEASURE image cards " + SkillsIdent.Check(wrong));
             SkillsTooled(wrong);
             SkillsHanded(wrong);
             SkillsAsked(wrong);

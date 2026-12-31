@@ -28,7 +28,10 @@ namespace DesktopNeon
             Text = text;
             Full = full;
             Problem = problem;
-            Actions = actions;
+            // An engine fallback can also be a microphone problem. Keep both choices
+            // on the same row as the quiet-mic pair, without replacing another fix.
+            Actions = actions.Length == 1 && actions[0] == HearingAction.Windows ?
+                new[] { HearingAction.Windows, HearingAction.Pick } : actions;
         }
 
         internal string Said { get { return Full ?? Text; } }
@@ -334,7 +337,7 @@ namespace DesktopNeon
             string name = device == null ? windows && !hearingOffline ? "default mic" : "mic" : device.Name;
             if (windows && !hearingOffline && device != null) name = "default mic (" + name + ")";
             bool open = chatting && (local ? earsReady : ears.Listening);
-            return new HearingStatus("Hearing: " + engineName + " · " + name + " · " + (open ? "working" : chatting ? "starting" : "ready"), false);
+            return new HearingStatus("Hearing: " + engineName + " · " + name + " · " + (open ? "working" : chatting ? "starting" : "ready"), false, HearingAction.Pick);
         }
 
         private void UpdateHearing()
@@ -561,26 +564,26 @@ namespace DesktopNeon
                 voice.Key = "hearing-test-key";
                 voice.VoiceId = "hearing-test-voice";
                 ShowVoice(false);
-                expect("Hearing: ElevenLabs · Realtek · ready", false, "");
+                expect("Hearing: ElevenLabs · Realtek · ready", false, "Pick another mic");
                 voice.Key = voice.VoiceId = null;
                 ShowVoice(false);
-                expect("Hearing: her own ears · Realtek · ready", false, "");
+                expect("Hearing: her own ears · Realtek · ready", false, "Pick another mic");
                 preferences.Mic = "usb";
                 ears.Chosen = "usb";
                 StartLocal();
-                expect("Hearing: her own ears · USB Mic · working", false, "");
+                expect("Hearing: her own ears · USB Mic · working", false, "Pick another mic");
                 if (opened.Count != 0 || Hearing.Own != parakeet) throw new Exception("Auto didn't prefer ready own ears.");
                 preview("working");
                 StopChat();
                 ownEarsTest = false;
                 preferences.Mic = null;
                 StartLocal();
-                expect("Hearing: Windows speech · default mic (Realtek) · working", false, "");
+                expect("Hearing: Windows speech · default mic (Realtek) · working", false, "Pick another mic");
                 if (dictation == null || opened.Count != 1 || Hearing.Own != null) throw new Exception("Auto didn't fall back to Windows speech.");
                 currentDefault = "usb";
                 RefreshHearingDevices();
                 CheckHearing(dictationMicAt + 1);
-                expect("Hearing: Windows speech · default mic (USB Mic) · working", false, "");
+                expect("Hearing: Windows speech · default mic (USB Mic) · working", false, "Pick another mic");
                 if (opened.Count != 2 || !opened[0].Disposed) throw new Exception("Default input change didn't restart Windows speech.");
                 ownEarsTest = true;
                 if (!EarsArrived() || dictation != null || !opened[1].Disposed || Hearing.Own != parakeet) throw new Exception("Auto didn't hand Windows speech over to newly ready own ears.");
@@ -627,7 +630,7 @@ namespace DesktopNeon
                 CheckHearingSignal(now);
                 expect("Mic is too quiet: raise its input volume", true, "Test mic | Pick another mic");
                 HeardLevel(0.03);
-                expect("Hearing: Windows speech · default mic (Realtek) · working", false, "");
+                expect("Hearing: Windows speech · default mic (Realtek) · working", false, "Pick another mic");
                 // A real problem while she's still saying a reply shows under VOICE, waits for her to finish, then is said once
                 // unless her hearing recovered meanwhile. A reply has its own ticket, which tells it from her last ears note.
                 talkState = TalkState.Talking;
@@ -712,7 +715,7 @@ namespace DesktopNeon
                 if (HearingChoice != 1 || dictation != null || Hearing.Own != parakeet) throw new Exception("Switch from Windows speech to own ears failed.");
                 HeardLevel(0.03);
                 HearingResult("No words came back", false); HearingResult("No words came back", false); HearingResult("No words came back", false);
-                expect("Her ears failed: No words came back", true, "Use Windows speech");
+                expect("Her ears failed: No words came back", true, "Use Windows speech | Pick another mic");
                 mainframe.PressHearing(0);
                 if (HearingChoice != 2 || dictation == null || Hearing.Own != null) throw new Exception("Switch from own ears to Windows speech failed.");
                 HeardLevel(0.03);
@@ -721,7 +724,7 @@ namespace DesktopNeon
                 CheckHearingSignal(clock.Elapsed.TotalSeconds);
                 expect("Windows speech failed: No words came back", true, "Use her own ears");
                 dictation.Partial("I can hear words");
-                expect("Hearing: Windows speech · default mic (Realtek) · working", false, "");
+                expect("Hearing: Windows speech · default mic (Realtek) · working", false, "Pick another mic");
                 HearingResult("The recognizer could not load", false);
                 expect("Windows speech failed: The recognizer could not load", true, "Use her own ears");
                 HearingResult(null, true);
@@ -779,7 +782,7 @@ namespace DesktopNeon
                 hearingSpeechProblem = null;
                 preferences.Hearing = 1;
                 parakeet.Language = "ja";
-                expect("Her ears don't know this language yet", true, "Use Windows speech");
+                expect("Her ears don't know this language yet", true, "Use Windows speech | Pick another mic");
                 parakeet.Language = "en";
                 int changes = 0;
                 HearingChanges notifications = new HearingChanges(delegate { changes++; });
@@ -845,8 +848,44 @@ namespace DesktopNeon
                             overlap = mainframe.Overlap(); text = mainframe.TextFits();
                             if (overlap != null || text != null || !mainframe.HearingActionsFit) throw new Exception("Hearing main layout " + dpi + ": " + overlap + "; " + text + ".");
                         }
+                        // The visible Brain page spaces only the rows on screen. Exercise
+                        // a one-to-two transition without another layout between warnings.
+                        mainframe.ShowSetupPage(true);
+                        mainframe.VoiceNote("", false);
+                        mainframe.VoiceNote("Windows plays Microphone (USB Mic) out of Speakers (Listen to this device), so screen shares and recordings carry it.", true);
+                        foreach (HearingStatus state in new[] {
+                            new HearingStatus("Windows is blocking the mic", true, HearingAction.Privacy),
+                            new HearingStatus("Mic is too quiet: raise its input volume", true, HearingAction.Test, HearingAction.Pick),
+                            new HearingStatus("Mic muted in Windows", true, HearingAction.Sound, HearingAction.Test),
+                            new HearingStatus("No mic found", true, HearingAction.Sound, HearingAction.Type),
+                            new HearingStatus("Online speech recognition is off", true, HearingAction.Speech, HearingAction.Own),
+                            new HearingStatus("Her ears aren't installed", true, HearingAction.Own, HearingAction.Windows),
+                            new HearingStatus("Windows speech hears a different mic: Windows default", true, HearingAction.Own, HearingAction.Sound),
+                            new HearingStatus("Windows speech failed", true, HearingAction.Own, HearingAction.Type),
+                            new HearingStatus("Windows speech failed", true, HearingAction.Speech, HearingAction.Type),
+                            new HearingStatus("Windows speech failed", true, HearingAction.Test, HearingAction.Type),
+                            new HearingStatus(HearingStatus.BluetoothMic, false, HearingAction.Pick, HearingAction.Own),
+                            new HearingStatus(HearingStatus.BluetoothMic, false, HearingAction.Pick),
+                            new HearingStatus("Her ears failed: No words came back", true, HearingAction.Windows),
+                            new HearingStatus("Hearing: Windows speech", false, HearingAction.Pick) })
+                        {
+                            mainframe.ShowHearing(state);
+                            if (!mainframe.HearingActionsFit) throw new Exception("Hearing Brain layout " + dpi + ": " + mainframe.HearingActionsMisfit);
+                            string take = mainframe.HearingButtons == "Test mic | Pick another mic" ? "mic-quiet" :
+                                mainframe.HearingButtons == "Use Windows speech | Pick another mic" ? "mic-windows" :
+                                mainframe.HearingText == "Hearing: Windows speech" ? "mic-ready" : null;
+                            if (take != null && dpi != 192)
+                                using (Bitmap panel = Shot(mainframe, "Mainframe"))
+                                {
+                                    mainframe.DrawToBitmap(panel, new Rectangle(Point.Empty, mainframe.Size));
+                                    using (var crop = panel.Clone(mainframe.HearingPicture, panel.PixelFormat))
+                                        crop.Save(Path.Combine(output, take + "-" + dpi * 100 / 96 + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                                }
+                        }
+                        mainframe.ShowSetupPage(false);
                     }
                 }
+                checks.Add("PASS Brain mic actions stay together and clear of shortcuts and the Windows playback warning through hearing changes at 100%, 150% and 200%");
                 foreach (string ask in new[] { "why can't you hear me", "my mic isn't working", "how do I change how you hear me" })
                 {
                     string facts = SelfKnow.Matching(ask);

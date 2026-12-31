@@ -32,7 +32,7 @@ public sealed partial class Valley
         public bool Fleet {get;internal set;}
         public bool Relay {get;internal set;}
         // An idle relay train waits off the shared platform, not across the approach.
-        public bool Stabled=>Manual==null && Home && (Fleet || Siding || Relay);
+        public bool Stabled=>Vacant || Manual==null && Home && (Fleet || Siding || Relay);
         public bool Hold {get;internal set;}
         public SignalRule? Rule {get;internal set;}
         internal bool Red;
@@ -224,7 +224,7 @@ public sealed partial class Valley
             if(OnTrack(cell) && (manual || !bearing.ContainsKey(cell)) || Reserved(cell) || InBelt(cell))
                 return "Pier crosses another route";
             var kind=Block(cell);
-            if(kind==Lava || Device(kind) || kind is Chest or Pedestal or TripHammer ||
+            if(kind==Lava || Device(kind) || kind is Chest or Pedestal or SoulConverter or TripHammer ||
                 IsShaft(kind) || Wheel(kind) || Station(kind))return "Pier blocked";
             feet.Add(cell);
             if(Solid(kind)){floor=cell.Y+1;return null;}
@@ -281,7 +281,7 @@ public sealed partial class Valley
         if(driven.Any(t=>t.From==line.From || t.Manual!.Here.Line==line ||
             t.Manual.Trail.Any(s=>s.Start.Line==line) || t.Manual.Goal?.Line==line ||
             t.Manual.Moves.Any(m=>m.Start.Line==line)))return false;
-        if(line.Kit.Rack!=null || ThroughStop(line))return false;
+        if(line.VehicleName!=null || line.Kit.Rack!=null || line.Body!=null || ThroughStop(line))return false;
         if(!HasRoute(line) || !line.Home || !routes[line.From].Home || line.Scheduled ||
             line.Crossings.Any(c=>!c.Opposite.Zone.Owner.Home || c.Opposite.Zone.Owner.Scheduled))return false;
         if(line.Rail){
@@ -428,6 +428,8 @@ public sealed partial class Valley
         var lines=stops[from];
         if(enabled && lines.Count<2)return "Add a second track from this chest";
         if(source.Fleet==enabled)return null;
+        if(lines.Any(r=>r.Vacant || r.Siding && r.Body!=null))return "Replace the missing train or remove its body first";
+        if(!enabled && lines.Any(r=>r.Siding && r.VehicleName!=null))return "Clear other train names first";
         if(!enabled && lines.Any(r=>r.Siding && r.Kit.Rack!=null))return "Remove other train upgrades first";
         if(lines.Any(r=>r.Bound))return "Clear through routes first";
         if(lines.Any(r=>!r.Home || r.Manual!=null || r.Scheduled))return "Drain and wait for trains to return";
@@ -464,7 +466,7 @@ public sealed partial class Valley
         int start=lines.IndexOf(current);
         for(int i=0;i<lines.Count;i++){
             var choice=lines[(start+i+(current.ReturnAt>0?1:0))%lines.Count];
-            if(!choice.RunsForward || choice.Scheduled || choice.Stopped || choice.Drain || choice.Sections.Any(s=>s.Blocked) ||
+            if(choice.Vacant || !choice.RunsForward || choice.Scheduled || choice.Stopped || choice.Drain || choice.Sections.Any(s=>s.Blocked) ||
                 !Accepts(choice.To,item,n,liquid))continue;
             SelectLine(current,choice);
             return choice;

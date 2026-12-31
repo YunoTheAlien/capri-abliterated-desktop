@@ -1,0 +1,19 @@
+{
+  "type": "ident",
+  "title": "Image in area",
+  "group": "Eyes",
+  "about": "Fires once when the picture appears. Use fractions of the window for the search area and Size for the picture's expected width. Set the area to the picture's bounds for a fixed icon. At least is the minimum similarity. Transparent parts are ignored. Instructions are for review only.",
+  "ins": [],
+  "outs": [["centre", "point"], ["score", "number"], ["size", "number"]],
+  "set": [
+    { "key": "image", "type": "text", "def": "" },
+    { "key": "instruction", "type": "text", "def": "" },
+    { "key": "left", "type": "number", "def": 0, "min": 0, "max": 1 },
+    { "key": "top", "type": "number", "def": 0, "min": 0, "max": 1 },
+    { "key": "width", "type": "number", "def": 1, "min": 0, "max": 1 },
+    { "key": "height", "type": "number", "def": 1, "min": 0, "max": 1 },
+    { "key": "size", "type": "number", "def": 0.1, "min": 0.01, "max": 1 },
+    { "key": "at least", "type": "number", "def": 0.9, "min": 0.5, "max": 1 }
+  ],
+  "uses": "eyes.ident"
+}

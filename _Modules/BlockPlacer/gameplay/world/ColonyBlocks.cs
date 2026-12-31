@@ -25,7 +25,7 @@ public static class ColonyBlocks
         new("tile","Roof slab",Pebble),new("K","Verge",Pebble),new("underL","Corbel"),
         new("brick","Masonry",Pebble),new("A","Cut stone",Pebble),new("B","Fieldstone",Pebble),
         new("C","Footing",Pebble),new("cap","Stone slab",Pebble),
-        new("elbow","Bracket"),new("hook","Hook"),new("light","Lantern",CoalPiece),
+        new("elbow","Bracket"),new("hook","Hook"),new("light","Lantern",CoalPiece),new("torch","Torch",CoalPiece),
         new("M","Firelight",CoalPiece),new("N","Iron trim",RawIron),new("rope","Rope",Fibre),
         new("canvas","Sailcloth",Fibre),new("cloth","Pennant",Fibre),new("R","Banner",Fibre),
         new("crate","Crate"),new("bookcase","Bookcase"),new("vials","Bottles",Sand),new("target","Target"),
@@ -76,7 +76,7 @@ public static class ColonyBlocks
         [DecorMasonry]=new("brick",0),[DecorStone]=new("A",0),[DecorFieldstone]=new("B",0),
         [DecorFooting]=new("C",0),[DecorStoneSlab]=new("cap",0),[DecorOakBracket]=new("elbow",0),
         [DecorBirchBracket]=new("elbow",1),[DecorStarBracket]=new("elbow",2),[DecorOakHook]=new("hook",0),
-        [DecorBirchHook]=new("hook",1),[DecorStarHook]=new("hook",2),[DecorLantern]=new("light",0),
+        [DecorBirchHook]=new("hook",1),[DecorStarHook]=new("hook",2),[DecorLantern]=new("light",0),[Torch]=new("torch"),
         [DecorFirelight]=new("M",0),[DecorIronTrim]=new("N",0),[DecorRope]=new("rope",0),
         [DecorOakSailcloth]=new("canvas",0),[DecorBirchSailcloth]=new("canvas",1),[DecorStarSailcloth]=new("canvas",2),
         [DecorOakPennant]=new("cloth",0),[DecorBirchPennant]=new("cloth",1),[DecorStarPennant]=new("cloth",2),
@@ -100,7 +100,7 @@ public static class ColonyBlocks
         [DecorMasonrySlab]=new("brickSlab"),[DecorMasonryStairs]=new("brickStep"),
     }.Concat(Carvings.Pieces().Select(p=>new KeyValuePair<Tile,ColonyChoice>(p.Item,new(p.Part.Key)))).ToDictionary();
     public static bool Decor(Tile t)=>Carvings.Includes(t) || t is >=DecorOakFrame and <=DecorStoneStairs or >=DecorOakCabinet and <=DecorStarRunner
-        or DecorMasonrySlab or DecorMasonryStairs;
+        or DecorMasonrySlab or DecorMasonryStairs or Torch;
     static readonly Lazy<HashSet<BlockDesign>> finishes=new(()=>Items.Keys.SelectMany(t=>
         Enumerable.Range(0,8).Select(i=>Shape(t,i))).ToHashSet());
     public static bool Finished(BlockDesign d)=>finishes.Value.Contains(d) || WorkplaceStone.Finished(d);
@@ -111,7 +111,7 @@ public static class ColonyBlocks
     public static bool Shaped(Tile t)=>t==CustomBlock || BoundaryParts.Supports(t) || Decor(t);
     public static string Label(Tile t){
         var c=Items[t];var name=Lookup(c).Name;
-        return Carvings.Includes(t) || c.Key is "stoneStep" or "brickStep" or "brickSlab" or "brick" or "A" or "B" or "C" or "cap" or "light" or "M" or "N" or "rope" or "O" or "P" or "Q"
+        return Carvings.Includes(t) || c.Key is "stoneStep" or "brickStep" or "brickSlab" or "brick" or "A" or "B" or "C" or "cap" or "torch" or "light" or "M" or "N" or "rope" or "O" or "P" or "Q"
             ?name:VillagePlan.Styles[c.Family]+" "+name.ToLowerInvariant();
     }
     public static BlockDesign Shape(Tile t,int pose=0)=>Design(Items[t] with{Turns=pose&3,Inverted=(pose&4)!=0});
@@ -122,6 +122,10 @@ public static class ColonyBlocks
     public static bool Matches(Tile t,BlockDesign design)=>Decor(t) && Pose(t,design)>=0;
     public static IEnumerable<KeyValuePair<Tile,ExplorerState.Formula>> Recipes(){
         foreach(var (tile,c) in Items){
+            if(tile==Torch){
+                yield return new(tile,new(Table,2,600,new(2,Stick),new(1,CoalPiece,Charcoal)));
+                continue;
+            }
             var part=Lookup(c);var station=part.Raw is Pebble or Brick?Stonecutter:JoinerBench;
             var wood=VillagePlan.Beam(c.Family);
             ExplorerState.Ingredient[] costs=part.Raw switch{
@@ -142,7 +146,8 @@ public static class ColonyBlocks
     public static BlockDesign Design(ColonyChoice choice){
         if(!choice.Valid)throw new ArgumentException("Unknown colony piece");
         return cache.GetOrAdd(choice,static c=>{
-            var original=Make(c.Key,c.Family);
+            // The high pose bit selects the wall bracket for a torch. Flames stay upright.
+            var original=c.Key=="torch"?TorchShape(c.Inverted):Make(c.Key,c.Family);
             if(c.Turns==0 && !c.Inverted)return original;
             // Keep boxes axis-aligned on the sixteenth grid for exact collision and face culling.
             var result=original.Parts.Select(part=>{
@@ -150,11 +155,32 @@ public static class ColonyBlocks
                 for(int i=0;i<c.Turns;i++){
                     p=new(1-p.Z,p.Y,p.X);size=new(size.Z,size.Y,size.X);
                 }
-                if(c.Inverted)p.Y=1-p.Y;
+                if(c.Inverted && c.Key!="torch")p.Y=1-p.Y;
                 return part with{Centre=p,Size=size};
             });
             return new BlockDesign(result.ToArray());
         });
+    }
+    static BlockDesign TorchShape(bool wall){
+        List<DesignPart> parts=[];
+        void Box(uint colour,float x,float y,float z,float w,float h,float d)=>
+            parts.Add(new(new Vector3(x+w/2,y+h/2,z+d/2)/16,new Vector3(w,h,d)/16,Quaternion.Identity,colour,0));
+        if(wall){
+            Box(0x453B38,6,2,0,4,5,1);
+            Box(0x826249,7,4,1,2,1,5);
+        }
+        int foot=wall?2:0;
+        Box(0x603920,7,foot,7,2,4-foot,2);
+        Box(0x433633,6.5f,4,6,3,1,3.5f);
+        Box(0x945126,7,5,7,2,4,2);
+        Box(0x402C26,6.5f,9,6.5f,3,1,3);
+        Box(0xB47335,6,10,6,4,1,4);
+        Box(0xEC661C,6.5f,11,6.5f,3,1,3);
+        Box(0xFFDB65,7,12,7,2,2,2);
+        Box(0xFFA125,6,12,7,1,1,2);
+        Box(0xFF8618,9,12,7,1,3,1);
+        Box(0xFFF2A7,7,14,8,1,2,1);
+        return new(parts.ToArray());
     }
     // Screen-facing conventions used by the exhibition. Match the menu geometry exactly.
     public static ColonyChoice ForPlot(string key,int family)=>key switch{

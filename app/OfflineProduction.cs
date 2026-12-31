@@ -20,7 +20,13 @@ namespace DesktopNeon
             return !Unsafe(s) && Has(s, @"\bcharacter\b") && Has(s, @"\bcrafting\b");
         }
 
-        private Screen Hover(Point p, int delay, out bool green)
+        private static bool SameStockSlot(Rectangle original, Rectangle current, Point expected, Point actual)
+        {
+            return original == current && current.Contains(actual) &&
+                Math.Abs(expected.X - actual.X) <= 2 && Math.Abs(expected.Y - actual.Y) <= 2;
+        }
+
+        private Screen Hover(Point p, int delay, out bool green, Action<Screen, Bitmap, Action> inspectSlot = null)
         {
             Guard(true);
             var area = Computer.ClientArea(window);
@@ -30,8 +36,17 @@ namespace DesktopNeon
             {
                 Computer.ReflexBorrow(pos);
                 Thread.Sleep(delay);
+                Action requireSlot = () => {
+                    Guard(true);
+                    var actual = Computer.CursorAt();
+                    if (!SameStockSlot(area, Computer.ClientArea(window), pos, actual) ||
+                        Computer.WindowAt(actual) != window || Computer.TheirButton())
+                        throw new InvalidOperationException("Stopped: inventory slot or cursor changed");
+                };
+                if (inspectSlot != null) requireSlot();
                 using (var frame = Frame())
                 {
+                    if (inspectSlot != null) requireSlot();
                     int count = 0;
                     for (int x = Math.Max(0, p.X - 80); x < Math.Min(p.X + 80, frame.Width); x += 2)
                     for (int y = Math.Max(0, p.Y - 80); y < Math.Min(p.Y + 80, frame.Height); y += 2)
@@ -42,6 +57,7 @@ namespace DesktopNeon
                     green = count >= 24;
                     Screen read = Inspect(frame);
                     Log("hover", new { x = p.X, y = p.Y, count, observed = read.Text });
+                    if (inspectSlot != null) inspectSlot(read, frame, requireSlot);
                     return read;
                 }
             }
@@ -166,6 +182,90 @@ namespace DesktopNeon
 
         private readonly HashSet<string> transferred = new HashSet<string>(), rechecked = new HashSet<string>();
         private bool produced, pickedUp;
+
+        private void FinishFirstPlate()
+        {
+            // Placing the furnace and loading its slots invalidated the pre-smelt bag.
+            // Make the next goal wait for stock even when the normal interval has not elapsed.
+            stage = null;
+            produced = collectingStone = auditInventory = false;
+            inventory.Clear();
+            recentHarvest.Clear();
+            stockNote = "";
+            stockTaken = false;
+        }
+
+        private bool WaitingForStock()
+        {
+            return !stockTaken && goalsDone != null && goalsDone.ContainsKey("first-plate");
+        }
+        private bool collectingStone, furnaceCraftRequested, usingPlacedFurnace;
+        private bool recoveryCraft;
+        private int furnaceSearches;
+
+        // The starter furnace may have been placed before this run began.
+        private enum FurnaceStep { Select, Inspect, GatherStone, Craft, Recheck }
+
+        private static FurnaceStep FurnacePlan(bool held, bool nearby, int stone, bool attempted)
+        {
+            if (nearby) return FurnaceStep.Inspect;
+            if (held) return FurnaceStep.Select;
+            if (attempted) return FurnaceStep.Recheck;
+            return stone >= 5 ? FurnaceStep.Craft : FurnaceStep.GatherStone;
+        }
+
+        private bool FirstPlateStock()
+        {
+            return Goal != null && Goal.id == "first-plate" && stockTaken && inventory != null;
+        }
+
+        private bool CanCraftFurnace(Screen view)
+        {
+            return FirstPlateStock() && !inventory.ContainsKey("stone furnace") && !placedAt.ContainsKey("stone furnace") &&
+                !furnaceCraftRequested && Held("stone") >= 5 && World(view);
+        }
+
+        private bool PrepareFurnace(Screen view)
+        {
+            if (!FirstPlateStock() || FurnacePanel(view)) return false;
+            Point spot;
+            int stone = Held("stone");
+            FurnaceStep next = FurnacePlan(inventory.ContainsKey("stone furnace"),
+                placedAt.TryGetValue("stone furnace", out spot), stone, furnaceCraftRequested);
+            if (next == FurnaceStep.Select) return false;
+            if (next == FurnaceStep.Recheck)
+                throw new InvalidDataException("Craft attempted but furnace missing on stock check. Check inventory before retrying.");
+            if (Character(view))
+            {
+                MapKey("e", 100, "Return to the world before checking the missing furnace");
+                return true;
+            }
+            if (!World(view)) throw new InvalidDataException("Cannot confirm ground for furnace recovery.");
+            if (next == FurnaceStep.Inspect)
+            {
+                worksite = spot;
+                usingPlacedFurnace = true;
+                return false;
+            }
+            if (next == FurnaceStep.Craft)
+            {
+                if (++furnaceSearches > 2) throw new InvalidDataException("Furnace recipe still unconfirmed after checking stock.");
+                recoveryCraft = true;
+                crafting = "stone furnace";
+                craftStage = "open";
+                Log("smelt", new { step = "craft missing starter furnace", stone });
+                return true;
+            }
+            if (collectingStone || !palette.ContainsKey("stone"))
+                throw new InvalidDataException("No verified stone supply for a furnace.");
+            collectingStone = true;
+            route = new[] { new Gather { resource = "stone", quantity = Total("stone") + 5 - stone, purpose = "craft the missing starter furnace" } };
+            lastDistance = walks = blocked = 0;
+            triedMap = auditInventory = false;
+            NextResource(new Dictionary<string, Point>());
+            Log("gather-for", new { goal = Goal.id, route });
+            return true;
+        }
         private int handFails;
 
         // A fixed hand step that fails is logged and counted, not fatal: after two the goal
@@ -184,15 +284,17 @@ namespace DesktopNeon
 
         private bool Production(Screen view, Size size)
         {
+            if (goals != null && (Goal == null || Goal.id != "first-plate")) return false;
             if (stage == null)
             {
                 if (!File.Exists(skillFile + ".gather.json")) return false;
-                bool holding = World(view) && File.Exists(skillFile + ".production.json");
+                bool holding = World(view) && (FirstPlateStock() || File.Exists(skillFile + ".production.json"));
                 if (!Character(view) && !holding && !Machine(view) && !FurnacePanel(view)) return false;
                 string proof = skillFile + ".gather.json." + process.StartTime.ToUniversalTime().Ticks + ".progress";
                 if (!File.Exists(proof)) return false;
                 NextResource(new Dictionary<string, Point>());
                 if (resource != null || !mined.ContainsKey("coal") || !mined.ContainsKey("iron ore")) return false;
+                if (PrepareFurnace(view)) return true;
                 string file = skillFile + ".production.json";
                 string recipePath = Path.Combine(root, @"data\base\prototypes\recipe.lua");
                 var recipe = Regex.Match(File.ReadAllText(recipePath), "(?m)^[ \\t]*name\\s*=\\s*\"iron-plate\",[\\s\\S]{1,480}?^[ \\t]*\\},");
@@ -219,7 +321,7 @@ namespace DesktopNeon
                 if (!Regex.IsMatch(Field(design, "product"), "^iron plates?$", RegexOptions.IgnoreCase) || first != "coal" && first != "iron ore")
                     throw new InvalidDataException("Smelting recipe needs review");
                 ingredients = new[] { first, first == "coal" ? "iron ore" : "coal" };
-                stage = FurnacePanel(view) ? "feed" : holding || Machine(view) ? "place" : "select";
+                stage = FurnacePanel(view) ? "feed" : usingPlacedFurnace ? "inspect" : holding || Machine(view) ? "place" : "select";
             }
             if (Unsafe(view) || Defeat(view)) throw new InvalidOperationException("Production view unclear");
             // Taking stock empties her hand, so a world view does not mean she holds the furnace:
@@ -274,7 +376,7 @@ namespace DesktopNeon
                 bool ignore;
                 var hint = Hover(worksite, 500, out ignore);
                 if (ignore || !Machine(hint) || !Machine(Hover(worksite, 260, out ignore)) || ignore) throw new InvalidOperationException("No furnace at placement");
-                Learn("green furnace preview", "place", "Stone furnace", true);
+                if (!usingPlacedFurnace) Learn("green furnace preview", "place", "Stone furnace", true);
                 ClickAt(worksite, "Open stone furnace", false);
                 stage = "feed";
             }

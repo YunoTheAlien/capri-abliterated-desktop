@@ -27,18 +27,48 @@ public sealed partial class RiverProfile
         return away*belt*belt*(3-2*belt)*ridge*ridge;
     }
     internal readonly record struct Vent(double Strength,double Distance,double Radius,double Height);
+    // Leave room for forest, settlements and other landmarks. Even the two
+    // closest adjacent cells leave 4000 blocks between their crater centres.
+    public int VentStep=>Fields?8192:relief && RegionalTerrain?1600:900;
+    (long X,long Z)? Candidate(int i,int j){
+        int step=VentStep;
+        if(Fields){
+            // One site per cell prevents empty runs. Orthogonal neighbours
+            // differ by at most 12383 and 4191, under 15000 even on a diagonal offset.
+            long Offset(int n,int salt){
+                uint h=unchecked((uint)(i*73856093^j*83492791^seed^salt));
+                h=unchecked((h^(h>>16))*0x7feb352du);
+                h=unchecked((h^(h>>15))*0x846ca68bu);
+                return (long)n*step+2000+(h^(h>>16))%(step-4000);
+            }
+            return (Offset(i,13461),Offset(j,75610));
+        }
+        if(Hash(i,10,j,6111)>.35)return null;
+        double margin=relief && RegionalTerrain?.27:0;
+        long a=(long)i*step+(int)(step*(margin+(1-2*margin)*Hash(i,10,j,6112)));
+        long b=(long)j*step+(int)(step*(margin+(1-2*margin)*Hash(i,10,j,6113)));
+        return (a,b);
+    }
+    bool OnBank(long x,long z){
+        var section=Section((int)z);
+        return Math.Abs(x-section.Centre)-section.Width<120;
+    }
+    public (int X,int Z)? Crater(int i,int j){
+        if(Candidate(i,j) is not {} c || Math.Abs(c.X)>=Valley.Limit || Math.Abs(c.Z)>=Valley.Limit ||
+           OnBank(c.X,c.Z))return null;
+        return ((int)c.X,(int)c.Z);
+    }
+    internal bool BurnZone(int x,int z,Vent vent)=>vent.Strength>0 &&
+        (vent.Strength>.28 || vent.Strength>.14+.095*GroveNoise(x/42d,z/42d,6230)+.04*GroveNoise(x/13d,z/13d,6231));
     internal Vent VentAt(int x,int z){
-        const int step=900;
+        int step=VentStep;
         Vent result=default;
         // At most four candidates can reach the column, including below zero.
         for(int i=(int)Math.Floor((x-184d)/step);i<=(int)Math.Floor((x+184d)/step);i++)
         for(int j=(int)Math.Floor((z-184d)/step);j<=(int)Math.Floor((z+184d)/step);j++){
-            if(Hash(i,10,j,6111)>.35)continue;
-            long a=(long)i*step+(int)(step*Hash(i,10,j,6112));
-            long b=(long)j*step+(int)(step*Hash(i,10,j,6113));
-            if(Math.Abs(a-x)>184 || Math.Abs(b-z)>184)continue;
-            var section=Section((int)b);
-            if(Math.Abs(a-section.Centre)-section.Width<120)continue;
+            if(Candidate(i,j) is not {} c)continue;
+            var (a,b)=c;
+            if(Math.Abs(a-x)>184 || Math.Abs(b-z)>184 || OnBank(a,b))continue;
             double radius=130+50*Hash(i,10,j,6114);
             double distance=Math.Sqrt((a-x)*(a-x)+(b-z)*(b-z))+3*GroveNoise(x/12d,z/12d,6116);
             double strength=1-distance/radius;

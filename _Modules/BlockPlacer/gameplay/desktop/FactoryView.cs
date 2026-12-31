@@ -11,6 +11,33 @@ sealed partial class LandView
     {
         const string steelRim="#525961",darkIron="#302D35",copperTrim="#C37942",lightEdge="#E5AE62",
             woodCase="#884B2C",signal="#62D4BF";
+        public void QuernRunner(bool driven=false){
+            // Same 32-cell profile and grain as grinderStudy in tools/crafting/refinements.mjs,
+            // laid flat with a feed eye. Only emit the exposed faces of the solid stone.
+            static string? Stone(int x,int z){
+                double r2=(x-15.5)*(x-15.5)+(z-16)*(z-16);
+                if(r2>169 || r2<6.25)return null;
+                if(r2>144)return "#C6BBA5";
+                return ((x*7+z*19+x*z*3)%17) switch{2=>"#8D8173",5=>"#B2A896",_=>"#A69985"};
+            }
+            for(int z=3;z<=29;z++)for(int x=3;x<=28;x++){
+                if(Stone(x,z) is not {} stone)continue;
+                var tint=Shades(stone);
+                int end=x+1;
+                while(Stone(end,z)==stone)end++;
+                for(int face=0;face<2;face++)
+                    Quad(tint[face],face,x/32d,14/32d,(z-.5)/32,(end-x)/32d,6/32d,1/32d);
+                for(;x<end;x++)for(int face=2;face<6;face++){
+                    var n=sides[face];
+                    if(Stone(x+n.X,z+n.Z)==null)
+                        Quad(tint[face],face,x/32d,14/32d,(z-.5)/32,1/32d,6/32d,1/32d);
+                }
+                x--;
+            }
+            if(driven)return;
+            C(steelRim,25,20,16,4,2,4);C(woodCase,25,22,16,3,6,3);
+            C(lightEdge,25,28,16,3.5,1.5,3.5);
+        }
         public void DeviceArt(Tile kind,int x,int y,int z,int facing,bool icon=false){
             double cx=x*32d+16,cy=y*32d,cz=z*32d+16;
             void B(string colour,double a,double b,double c,double w,double h,double d,double roll=0)=>
@@ -21,10 +48,43 @@ sealed partial class LandView
                 for(int i=0;i<14;i++)B(i%4==0?lightEdge:colour,i*7%19-9,6+i%4*3,i*13%17-8,6,6,6,i*33);
                 return;
             }
-            if(kind is GoldRack or DiamondRack or TrainMotor or TrainTank){
-                string trim=kind switch{GoldRack=>"#F9B735",DiamondRack=>"#59E6DE",TrainMotor=>copperTrim,_=>"#459BD1"};
+            if(Valley.BatteryCapacity(kind)>0){
+                bool radiant=kind==RadiantBattery;
+                string metal=radiant?"#EDAC47":copperTrim;
+                B(darkIron,0,3,0,18,4,15);
+                B(steelRim,0,7,0,15,19,12);
+                B("#0B2A3F",0,8,5,13,18,4);
+                B(radiant?"#5D44AE":"#13697C",0,9,7,10,16,2);
+                for(int i=0;i<3;i++)B(radiant?"#D7A4FF":"#62F4E7",0,10+i*5,8.5,7,3,1);
+                foreach(int side in new[]{-1,1}){
+                    B(metal,side*8,8,0,3,18,15);
+                    B(lightEdge,side*4,29,0,4,4,6);
+                }
+                foreach(int h in new[]{5,25})B(metal,0,h,0,20,4,17);
+                return;
+            }
+            if(UpgradeItems.IsUpgrade(kind)){
+                string trim=CapacityRack.Find(kind)?.Colour ?? (kind==TrainMotor?copperTrim:"#459BD1");
                 B(darkIron,0,3,0,26,4,20);
-                if(kind==TrainTank){
+                if(kind==SoulEngine){
+                    // Twin copper coils flank a bright crystal inside the steel cage.
+                    B(steelRim,0,6,0,24,4,18);
+                    foreach(int side in new[]{-1,1}){
+                        B(darkIron,side*9,9,0,5,18,13);
+                        for(int j=0;j<4;j++)B(copperTrim,side*9,10+j*4,0,7,2,16);
+                        B(lightEdge,side*9,25,0,6,2,14);
+                    }
+                    B("#235190",0,9,2,10,17,11);
+                    B("#46E7EA",0,12,8,7,10,3);
+                    B("#CEFFFA",-1,15,10,3,6,1);
+                    B("#66DCEB",0,24,2,6,3,7);
+                    B(steelRim,0,27,0,20,3,10);
+                }else if(kind==FuelSaver){
+                    B(steelRim,0,5,0,22,18,15);
+                    for(int j=-1;j<=1;j++)B(copperTrim,0,12+j*5,0,24,2,18);
+                    B(darkIron,0,12,10,13,12,4);B("#FFAA45",0,12,13,7,6,3);
+                    B(lightEdge,0,24,0,12,3,10);
+                }else if(kind==TrainTank){
                     B(steelRim,0,6,0,18,19,16);B(trim,0,7,0,12,14,18);
                     B(lightEdge,0,23,0,20,3,18);B(darkIron,0,26,0,8,4,7);
                 }else if(kind==TrainMotor){
@@ -37,6 +97,14 @@ sealed partial class LandView
                     for(int j=0;j<3;j++)B(trim,0,6+9*j,0,24,3,18);
                     B(lightEdge,0,13,10,6,7,3);
                 }
+                return;
+            }
+            if(kind==RotaryQuern){
+                B(woodCase,0,0,0,28,6,28);B(copperTrim,0,6,0,29,1.5,29);
+                B(darkIron,0,7.5,0,26,2,26);B("#706A63",0,9.5,0,25,4.5,25);
+                B(darkIron,0,6,13,8,4,3);B(lightEdge,0,5,13,10,1,5);
+                foreach(int s in new[]{-1,1})B(steelRim,10*s,0,0,2,6,29);
+                if(icon)QuernRunner();
                 return;
             }
             if(kind==FreightRail){RailKit();return;}
@@ -77,8 +145,9 @@ sealed partial class LandView
         public void Rotor(Tile kind){
             if(kind==MechanicalArm){
                 C(copperTrim,16,21,16,8,7,8);C(lightEdge,23,25,16,16,4,5);
-                C(darkIron,30,17,16,4,10,4);
-                foreach(int s in new[]{-1,1})C(steelRim,30,13,16+s*3,3,6,2);
+                // Straddle the input bearing when the arm turns over the axle.
+                C(darkIron,30,20,16,4,7,10);
+                foreach(int s in new[]{-1,1})C(steelRim,30,13,16+s*4.25,3,8,2);
                 return;
             }
             double r=kind==PoweredGrinder?9:4;
@@ -119,7 +188,7 @@ sealed partial class LandView
         public Vector3? CarAt(int index){
             var (model,pose,_)=cars[index];
             var m=pose.Matrix;
-            return Root.Children.Contains(model)?new((float)m.OffsetX,(float)m.OffsetY,(float)m.OffsetZ):null;
+            return Root.Children.Contains(model) || index==0 && custom!=null && Root.Children.Contains(custom)?new((float)m.OffsetX,(float)m.OffsetY,(float)m.OffsetZ):null;
         }
         public bool Shows(Valley.RailLight aspect)=>lamps.Any(l=>l.Lamp.Content==(l.Head.Chain?singles:lenses)[(int)aspect]);
         readonly List<(ModelVisual3D Lamp,Valley.RailHead Head)> lamps=[];
@@ -129,6 +198,21 @@ sealed partial class LandView
         readonly AxisAngleRotation3D spin=new(new(0,0,1),0),drivers=new(new(0,0,1),0);
         readonly TranslateTransform3D crank=new();
         readonly ModelVisual3D freight=new();
+        TrainBody? body;
+        ModelVisual3D? custom;
+        void CustomTrain(TrainBody? next){
+            if(body==next)return;
+            if(custom!=null)Root.Children.Remove(custom);
+            body=next;custom=null;
+            if(next==null)return;
+            custom=new ModelVisual3D{Content=Chassis(next),Transform=cars[0].Pose};
+            foreach(int i in new[]{next.Rear,next.Front}){
+                var placement=new Transform3DGroup();
+                placement.Children.Add(new RotateTransform3D(spin));
+                placement.Children.Add(new TranslateTransform3D(next.Axle(i),(4+Radius(false))/32d,0));
+                custom.Children.Add(new ModelVisual3D{Content=Wheelset(false),Transform=placement});
+            }
+        }
         internal static readonly bool Armoured=Environment.GetCommandLineArgs().Contains("--armoured-hauler");
         static Model3D[] Lenses(bool chain)=>new[]{"!48FF89","!FF3024","!FFB326","!FF3024"}.Select((colour,i)=>{
             var b=new Batch();
@@ -269,6 +353,11 @@ sealed partial class LandView
         }
 
         public void PositionCars(Valley.Route route,Valley.TrainPose train){
+            CustomTrain(route.Body);
+            if(custom!=null){
+                if(train.Stabled)Root.Children.Remove(custom);
+                else if(!Root.Children.Contains(custom))Root.Children.Add(custom);
+            }
             float along=train.Along;
             if(route.Heavy && !train.Stabled){
                 spin.Angle=-along*32/Radius(false)*180/Math.PI;
@@ -285,7 +374,10 @@ sealed partial class LandView
                     if(Root.Children.Contains(model))Root.Children.Remove(model);
                     continue;
                 }
-                if(!Root.Children.Contains(model))Root.Children.Add(model);
+                if(custom!=null){
+                    if(Root.Children.Contains(model))Root.Children.Remove(model);
+                    if(wagon)continue;
+                }else if(!Root.Children.Contains(model))Root.Children.Add(model);
                 var (p,v)=wagon?train.Wagon:train.Front;
                 var m=Matrix3D.Identity;
                 m.Rotate(new(new(0,0,1),Math.Asin(Math.Clamp(v.Y,-1,1))*180/Math.PI));

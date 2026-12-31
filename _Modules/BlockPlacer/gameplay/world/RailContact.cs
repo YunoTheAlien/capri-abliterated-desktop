@@ -76,7 +76,9 @@ public sealed partial class Valley
             if(!line.Rail || line.Stabled)continue;
             var pose=line.Presentation(PulseFraction);
             if(pose.Stabled)continue;
-            if(line.Heavy){
+            if(line.Body is {} body){
+                Add(line,true,pose.Front.Point,pose.Front.Axis,body.Length*.5f,1.25f,.1f,1+body.Plan.Size(0).Y*.8f);
+            }else if(line.Heavy){
                 Add(line,true,pose.Front.Point,pose.Front.Axis,2.8f,1.25f,.1f,3.4f);
                 Add(line,true,pose.Wagon.Point,pose.Wagon.Axis,2.05f,1.25f,.1f,2.35f);
             }else Add(line,true,pose.Front.Point,pose.Front.Axis,.75f,.63f,.1f,1.15f);

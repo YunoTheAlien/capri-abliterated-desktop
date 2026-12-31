@@ -5,8 +5,16 @@ public sealed partial class ExplorerState
 {
     public bool FeedGrinder(Valley land,Cell at){
         var item=Held();
-        if(Creative || Bag.GetValueOrDefault(item)<1 || Trace(land)?.Target!=at || !land.FeedGrinder(at,item))return false;
+        if(Creative || Bag.GetValueOrDefault(item)<1 || Trace(land)?.Target!=at || !land.FeedGrinder(at,item,byHand:true))return false;
         Spend(item);return true;
+    }
+    public void PayRoute(Tile kit,Valley.Route route){
+        if(kit!=FreightRail){PayRoute(kit,route.Cost);return;}
+        if(!route.Rail || Bag.GetValueOrDefault(kit)<route.Cost)throw new InvalidOperationException("Missing rail kits");
+        List<PartRun> parts=[];
+        Spend(kit,route.Cost,parts);
+        route.BareKits=parts.Where(p=>p.Part.BareRail).Sum(p=>p.Count);
+        route.Vacant=route.BareKits>0;
     }
     public void PayRoute(Tile kit,int count){
         if(kit is not (FreightRail or CoveredRun) || count<1 || Bag.GetValueOrDefault(kit)<count)
@@ -36,6 +44,8 @@ public sealed partial class Valley
         public Tile Output {get;set;}
         public int Left {get;set;}
         public int Work {get;set;}
+        [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public bool HandTurn {get;set;}
         public bool Paused {get;set;}
     }
     readonly Dictionary<Cell,DeviceState> devices=[];
@@ -49,7 +59,7 @@ public sealed partial class Valley
     public bool TransportBusy(Cell p)=>stopPads.ContainsKey(p) || sockets.Contains(p) && Block(p)==Air ||
         DeviceAt(p)?.Left>0 || stops.ContainsKey(p) || destinations.ContainsKey(p) ||
         bearing.ContainsKey(p) || signalPorts.ContainsKey(p);
-    public bool TransferPort(Cell p)=>Contents(p)!=null || Pulley(p)!=null || Block(p) is PoweredGrinder or TripHammer;
+    public bool TransferPort(Cell p)=>Contents(p)!=null || Pulley(p)!=null || Block(p) is RotaryQuern or PoweredGrinder or TripHammer;
     static bool InRange(Cell p,Cell q,int range){
         double x=p.X-(double)q.X,y=p.Y-(double)q.Y,z=p.Z-(double)q.Z;
         return x*x+y*y+z*z<=range*range;
@@ -78,9 +88,20 @@ public sealed partial class Valley
     };
     void Grind(DeviceState node,int ms){
         if(node.Work==0 || ms<=0)return;
-        node.Work=Math.Max(0,node.Work-ms);CargoRevision++;
+        node.Work=Math.Max(0,node.Work-ms);
+        if(node.Work==0)node.HandTurn=false;
+        CargoRevision++;
     }
-    public bool FeedGrinder(Cell at,Tile item){
+    const int HandCycle=1600;
+    public bool FeedGrinder(Cell at,Tile item,bool byHand=false){
+        if(Block(at)==RotaryQuern){
+            var quern=devices[at];
+            if(item!=Wheat || quern.Left!=0)return false;
+            bool powered=Powered(at,2);
+            if(!powered && !byHand)return false;
+            quern.Output=Flour;quern.Left=1;quern.HandTurn=!powered;
+            quern.Work=powered?CycleMs:HandCycle;CargoRevision++;return true;
+        }
         if(Block(at)!=PoweredGrinder || devices[at].Left!=0 || !Powered(at,4))return false;
         var result=GrindResult(item);
         if(result.Count==0)return false;
@@ -105,7 +126,7 @@ public sealed partial class Valley
             var line=Line(belt);
             return line.Intake==target && Powered(target) && BeltClear(belt) && line.Add(item,line.Input);
         }
-        if(Block(target)==PoweredGrinder)return FeedGrinder(target,t);
+        if(Block(target) is RotaryQuern or PoweredGrinder)return FeedGrinder(target,t);
         if(Block(target)!=TripHammer || OrderAt(target)!=null || RestingPart(target)!=null || devices[target].Left!=0)
             return false;
         var product=WorkshopRecipes.Press(t);
@@ -149,6 +170,17 @@ public sealed partial class Valley
         }
         if(state.Paused)return false;
         var kind=Block(pos);
+        if(kind==RotaryQuern){
+            if(state.Work>0)return false;
+            // A mill's loft shaft serves its existing grain store. Standalone
+            // querns use the same physical transfer ports as hoppers.
+            if(Lot(pos) is {Phase:BuildPhase.Open} mill && mill.Parcel.Design==VillagePlan.Windmill &&
+               mill.Parcel.Plan.Blocks.GetValueOrDefault(Relative(pos,mill.Front))==RotaryQuern){
+                if(state.Left>0)return Transfer(pos,mill.Store,Flour);
+                return Transfer(mill.Store,pos,Wheat);
+            }
+            return false;
+        }
         if(kind is MechanicalArm or ProgramBlock){
             if(state.Steps.Count==0 || !Powered(pos))return false;
             // An assembly program waits for its next input. Arm links are
@@ -185,6 +217,7 @@ public sealed partial class Valley
             int dt=Math.Min(ms,PulseMs-pulse);
             RecallTrains(dt*.001f);
             playTime+=dt;ms-=dt;pulse+=dt;
+            foreach(var device in devices.Values)if(device.HandTurn)Grind(device,dt);
             if(mills.Count!=0)RunMachines(dt);
             if(pulse!=PulseMs)continue;
             pulse=0;
@@ -229,18 +262,25 @@ public sealed partial class Valley
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         int TrunkFleet=0,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        FreightStop[]? FreightStops=null);
+        FreightStop[]? FreightStops=null,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        ChargedStand[]? ChargedStands=null);
     internal FactorySave? SaveFactory(){
-        if(devices.Count==0 && routes.Count==0 && freightStops.Count==0)return null;
+        if(devices.Count==0 && routes.Count==0 && freightStops.Count==0 && pedestalCharge.Count==0)return null;
         var lines=Routes.ToArray();
         var ids=lines.Select((line,index)=>(line,index)).ToDictionary(p=>p.line,p=>p.index);
-        return new(pulse,devices.Select(p=>new SavedDevice(p.Key,p.Value)).ToArray(),lines.Select(r=>r.Save(ids)).ToArray(),SaveStations(),freightPulses,TrunkFleet,freightStops.Count==0?null:freightStops.Values.ToArray());
+        return new(pulse,devices.Select(p=>new SavedDevice(p.Key,p.Value)).ToArray(),lines.Select(r=>r.Save(ids)).ToArray(),SaveStations(),freightPulses,TrunkFleet,freightStops.Count==0?null:freightStops.Values.ToArray(),
+            pedestalCharge.Count==0?null:pedestalCharge.Select(p=>new ChargedStand(p.Key,p.Value)).ToArray());
     }
     internal void RestoreFactory(FactorySave? save){
         if(save==null)return;
         if(save.Pulse is <0 or >=PulseMs || save.Devices==null || save.Routes==null)throw new InvalidDataException("Invalid factory");
         if(save.FreightPulses is <=0 or >FreightPeriod)throw new InvalidDataException("Invalid freight clock");
         if(save.TrunkFleet is not (0 or 12 or 30))throw new InvalidDataException("Invalid fleet size");
+        foreach(var stand in save.ChargedStands??[])
+            if(stand==null || !(stand.Charge>=MinCharge && stand.Charge<=CrystalCapacity) || !Inside(stand.At) ||
+                Block(stand.At) is not (Pedestal or SoulConverter) || !pedestalCharge.TryAdd(stand.At,stand.Charge))
+                throw new InvalidDataException("Invalid charged pedestal");
         TrunkFleet=save.TrunkFleet;
         freightPulses=save.FreightPulses;
         pulse=save.Pulse;
@@ -255,9 +295,11 @@ public sealed partial class Valley
                s.Steps==null || s.Steps.Count>LinkLimit(kind) ||
                kind==MechanicalArm && s.Steps.Distinct().Count()!=s.Steps.Count ||
                s.Steps.Any(step=>!StepFits(entry.At,kind,step)) || s.Next<0 || s.Next>=Math.Max(1,s.Steps.Count) ||
-               s.Work is <0 or >CycleMs || s.Work>0 && (kind!=PoweredGrinder || s.Left==0) ||
+               s.Work is <0 or >CycleMs || s.HandTurn && (kind!=RotaryQuern || s.Work is <=0 or >HandCycle) ||
+               s.Work>0 && (kind is not (PoweredGrinder or RotaryQuern) || s.Left==0) ||
                s.Left<0 || s.Left==0 && s.Output!=Air || s.Left>0 && !(kind==TripHammer && OrderAt(entry.At)==null &&
                  s.Left<=CraftWork.ManualLimit*WorkshopRecipes.PressYield(s.Output) ||
+                 kind==RotaryQuern && s.Left==1 && s.Output==Flour ||
                  kind==PoweredGrinder && s.Left<=2 && s.Output is >=TinGrit and <=NickelGrit or IronGrit or CopperGrit or GoldGrit or Sand or LooseGravel or Flour))
                 throw new InvalidDataException("Invalid device");
             devices[entry.At]=s;

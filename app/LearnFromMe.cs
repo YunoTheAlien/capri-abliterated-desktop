@@ -97,7 +97,7 @@ namespace DesktopNeon
             child.StartInfo.EnvironmentVariables[ParentVariable] = parent;
             child.Exited += delegate { Ended(child, game, folder, root); };
             DateTime asked = DateTime.UtcNow;
-            lock (gate) { pilot = child; watching = game; watchFolder = folder; stopName = null; }
+            lock (gate) { SkillsExamples.EndPrivateReview(); pilot = child; watching = game; watchFolder = folder; stopName = null; }
             // Her reflexes stand down while she watches, so only the player's moves are on the game.
             SkillsJobs.StopEvery("Watching the player");
             Changed();

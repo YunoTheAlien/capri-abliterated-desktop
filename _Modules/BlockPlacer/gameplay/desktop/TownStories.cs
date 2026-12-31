@@ -89,7 +89,7 @@ public sealed partial class WorkshopWindow
         Walker.Trace(Land,out float reach);
         if(TerrainView.Speaker(Walker,reach,Seat) is not {} neighbour){
             if(!AimAtCompanion(reach))return false;
-            CancelGarden();Partner.WaitHere=!Partner.WaitHere;Changed();OutdoorAim();
+            CancelOutdoorTasks();Partner.WaitHere=!Partner.WaitHere;Changed();OutdoorAim();
             Notice(CompanionName+(Partner.WaitHere?" is waiting here":" is following you"));
             return true;
         }

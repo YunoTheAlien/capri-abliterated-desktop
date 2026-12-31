@@ -117,7 +117,7 @@ public sealed partial class CraftWork
         Pick or IronPick or Shovel or Hoe or Spear or WateringCan or Hatchet or SmithHammer or BuilderHammer or Clippers or FishingRod or SolderIron or DriveBelt or StoneChisel or BreedingBook=>Operation.Bind,
         FlintPickHead or FlintAxeHead or Cobble or Flagstone or HandStone or Gravel or Bone or FishingHook=>Operation.Chip,
         Planks or Stick or Shingle or Axle=>Operation.Split,
-        JoinerBench or Stonecutter or SolderBench or Table or Chest or Oven or Forge or Spot or Pedestal or CopperRoof=>Operation.Join,
+        JoinerBench or Stonecutter or SolderBench or Table or Chest or Oven or Forge or Spot or Pedestal or SoulConverter or CopperRoof=>Operation.Join,
         _ when AnimalFood.Recipes.ContainsKey(item) || item is Flour or Clay or Snow=>Operation.Mix,
         _ when ExplorerState.Recipes[item].Station is Oven or Forge=>Operation.Stoke,
         _=>Operation.Shape

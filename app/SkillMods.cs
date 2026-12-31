@@ -508,7 +508,7 @@ namespace DesktopNeon
                 + "> Save, and I'll use this whenever I play " + title + ".\n\n"
                 + "## What's the goal?\n> e.g. Survive the night, then build a base before the first winter.\n\n\n"
                 + "## Controls\n> e.g. WASD moves, Space jumps, E opens the inventory, hold left click to mine.\n\n\n"
-                + "## Menus and where to click\n> e.g. Play is the big button at the bottom right. My world is called Capri Island.\n\n\n"
+                + "## Menus and where to click\n> e.g. Play is the big button at the bottom right. My world is called Neon Island.\n\n\n"
                 + "## How you like to play\n> Your strategy: what to do first, what to build, what to avoid.\n> e.g. Always bring a bed. Get iron before going for diamonds.\n\n\n"
                 + "## Never do this\n> e.g. Never spend my gems.\n\n";
             return head
@@ -886,6 +886,7 @@ namespace DesktopNeon
             List<string> made = new List<string>();
             try
             {
+                if (!Mods.OwnTemplate("Sandbox", true, true).Contains("Neon Island")) throw new Exception("The game example has the wrong world name.");
                 if (Mods.ReadOwn(Mods.OwnTemplate("Discord", false, true), "Discord") != null || Mods.ReadOwn(Mods.OwnTemplate("Minecraft", true, true), "Minecraft") != null || Mods.ReadOwn(Mods.OwnTemplate("Notes", false, false), "Notes") != null) throw new Exception("A template nobody answered became a skill.");
                 string answered = Mods.OwnTemplate("Discord", false, true).Replace("## Keyboard shortcuts\n> e.g. Ctrl+K jumps to any server or channel. Ctrl+Shift+M mutes my mic.\n", "## Keyboard shortcuts\n> e.g. Ctrl+K jumps to any server or channel. Ctrl+Shift+M mutes my mic.\nCtrl+K finds my channels.\n");
                 ModFile read = Mods.ReadOwn(answered, "Discord");

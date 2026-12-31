@@ -47,12 +47,6 @@ public sealed partial class WorkshopWindow
         return stack;
     }
     int FoodShown=>(int)Math.Ceiling(Walker.Food);
-    static FrameworkElement ResidentCondition(int armour,int hearts,int limit){
-        var rings=new UniformGrid{Rows=1};
-        rings.Children.Add(Ring("Friendship",0,$"{hearts}/{limit}",hearts/(double)limit,"6CCF54",false));
-        rings.Children.Add(Ring("Armour",2,armour.ToString(),Math.Min(1,armour/20d),"4CB5FF",false));
-        return ConditionPanel(rings);
-    }
     FrameworkElement ConditionRings(int[] stats,bool hud=false){
         var rings=new UniformGrid{Rows=1};
         int health=Walker.Health(stats[0]);
@@ -95,7 +89,7 @@ public sealed partial class WorkshopWindow
         var results=new List<(Button Button,string Title)>();
         var search=new TextBox{Width=200,Background=Ink("A5120D09"),Foreground=bright,BorderBrush=rim,
             Padding=new Thickness(7,5,5,5),VerticalContentAlignment=VerticalAlignment.Center,ToolTip="Search screens"};
-        var placeholder=Text("⌕   Search screens",14,muted);placeholder.IsHitTestVisible=false;
+        var placeholder=SearchHint("Search screens");
         var fieldBox=new Grid{Margin=new Thickness(4,3,5,3)};
         fieldBox.Children.Add(search);fieldBox.Children.Add(placeholder);
         if(home){DockPanel.SetDock(fieldBox,Dock.Right);header.Children.Add(fieldBox);}

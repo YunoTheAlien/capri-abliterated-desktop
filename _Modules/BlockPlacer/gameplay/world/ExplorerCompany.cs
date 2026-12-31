@@ -53,7 +53,7 @@ public sealed partial class ExplorerState
     static bool CropView(Valley land,Vector3 eye,Cell target,Vector3 delta)=>
         TraceFrom(land,eye,Vector3.Normalize(delta),out var reach,true)?.Target==target ||
             reach>=delta.Length();
-    Cell? Toward(Valley land,Cell start,Cell target,bool fitting,bool crop){
+    Cell? Toward(Valley land,Cell start,Cell target,bool fitting,bool crop,bool exact){
         int DistanceTo(Cell p)=>Math.Abs(target.X-p.X)+Math.Abs(target.Z-p.Z)+Math.Abs(target.Y-p.Y);
         var queue=new PriorityQueue<(Cell At,Cell First,int Cost),int>();
         var seen=new HashSet<Cell>{start};
@@ -61,7 +61,7 @@ public sealed partial class ExplorerState
         // Replan one step at a time so a new wall, rail or ward takes effect.
         while(seen.Count<256 && queue.TryDequeue(out var row,out _)){
             var (at,first,cost)=row;
-            if(cost>0 && (fitting?WorkView(at):DistanceTo(at)<=2 && at.Y==target.Y))return first;
+            if(cost>0 && (exact?at==target:fitting?WorkView(at):DistanceTo(at)<=2 && at.Y==target.Y))return first;
             if(cost>=32)continue;
             foreach(var d in steps){
                 var q=at+d;
@@ -70,7 +70,7 @@ public sealed partial class ExplorerState
                     else if(land.Block(q+headroom)==Air && Landing(land,q+new Cell(0,-1,0)))q+=new Cell(0,-1,0);
                     else continue;
                 }
-                if(q==target || !seen.Add(q))continue;
+                if((!exact && q==target) || !seen.Add(q))continue;
                 queue.Enqueue((q,cost==0?q:first,cost+1),cost+1+DistanceTo(q));
             }
         }
@@ -115,13 +115,38 @@ public sealed partial class ExplorerState
         }
         WalkToward(land,Cell.At(leader.Feet),seconds,false);
     }
-    void WalkToward(Valley land,Cell target,float seconds,bool fitting,bool crop=false){
+    internal static bool ExampleView(Valley land,Cell spot,Cell target){
+        if(!Landing(land,spot) || land.Animals.Occupied(spot) || land.Animals.Occupied(spot+headroom))return false;
+        var eye=StandAt(spot)+Vector3.UnitY*1.58f;
+        return TraceFrom(land,eye,Vector3.Normalize(target.Centre-eye),out _,false)?.Target==target;
+    }
+
+    internal bool ApproachExample(Valley land,Cell spot,float seconds){
+        if(!Joined || WaitHere || seconds<=0 || !Landing(land,spot))return false;
+        seconds=Math.Min(.1f,seconds);
+        if(Cell.At(Feet)!=spot){
+            WalkToward(land,spot,seconds,false,exact:true);
+            return false;
+        }
+        ResetPath();
+        var delta=StandAt(spot)-Feet;
+        float distance=MathF.Sqrt(delta.X*delta.X+delta.Z*delta.Z);
+        if(distance>.05f){
+            Yaw=MathF.Atan2(delta.X,-delta.Z);
+            Walk(land,seconds,new Vector2(0,Math.Min(1,distance/(4.3f*seconds))));
+            return false;
+        }
+        Walk(land,seconds,Vector2.Zero);
+        return !MovingVertically();
+    }
+
+    void WalkToward(Valley land,Cell target,float seconds,bool fitting,bool crop=false,bool exact=false){
         routeDelay-=seconds;
         if(nextStep is Cell prior && (!Landing(land,prior) || Vector3.DistanceSquared(Feet,StandAt(prior)) is <.0225f or >4f)){
             nextStep=null;routeDelay=0;
         }
         if(nextStep==null && routeDelay<=0 && !MovingVertically()){
-            nextStep=Toward(land,Cell.At(Feet),target,fitting,crop);
+            nextStep=Toward(land,Cell.At(Feet),target,fitting,crop,exact);
             routeDelay=.6f;
         }
         if(nextStep is not Cell goal){

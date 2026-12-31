@@ -1,0 +1,14 @@
+{
+  "type": "goal_detour",
+  "title": "Start detour",
+  "group": "Objectives",
+  "about": "Pause the active parent for a prerequisite. Set label to a detector name or word:ready. Run Check return on a timer. Ends this branch.",
+  "ins": [],
+  "outs": [],
+  "set": [
+    { "key": "parent", "type": "text", "def": "" },
+    { "key": "need", "type": "text", "def": "" },
+    { "key": "label", "type": "text", "def": "" }
+  ],
+  "uses": "goal.detour"
+}

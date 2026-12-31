@@ -45,6 +45,7 @@ public sealed partial class WorkshopWindow : Window
     [STAThread]
     public static void Main()
     {
+        var invitation=TakeCompanionSession();
         var app=new Application();
         var args=Environment.GetCommandLineArgs();
         bool check=Guid.TryParseExact(Environment.GetEnvironmentVariable("DESKTOPNEON_STORE_CHECK"),"N",out var test);
@@ -81,6 +82,7 @@ public sealed partial class WorkshopWindow : Window
         try{
             var storage=Storage(profile);
             var window=new WorkshopWindow(storage,true,yard,practice,stations,mill,belts,cargo,factory,village);
+            if(invitation is {} link)window.AttachCompanion(link);
             var watch=ThreadPool.RegisterWaitForSingleObject(focus,(_,_)=>window.Dispatcher.InvokeAsync(()=>{
                 Window active=window.Shared is {} play?play:window;
                 if(active.WindowState==WindowState.Minimized)active.WindowState=WindowState.Normal;

@@ -130,7 +130,8 @@ sealed partial class LandView
         }
 
         void DragonWing(int body,int s,DragonShape profile,string back,string ocean,string scale,string jade,
-                string sandbar,string amber,string fin,string tip,string root,string rim){
+                string sandbar,string amber,string fin,string tip,string root,string rim,
+                (double D,double R)[]? fingers=null){
             // The elbow reaches behind the shoulder. A thumb hooks forward
             // from the wrist, with the flight fingers opening to the rear.
             var wrist=new Point3D(16*s,38,6);
@@ -171,6 +172,7 @@ sealed partial class LandView
                 : [(-3,54),(11,46),(24,32),(29,15),(28,0)];
             if(profile==DragonShape.Bell)rays=[(-2,41),(9,39),(24,32),(27,18),(23,4)];
             if(profile==DragonShape.Kite)rays=[(-5,65),(10,51),(24,32),(23,20),(25,10),(23,-1)];
+            if(fingers!=null)rays=fingers;
             void Fan(Batch b,int first,int last,bool fold){
                 var m=Matrix3D.Identity;
                 if(fold)m.Rotate(new(new(0,-.6,-.8),-s*CreatureMotion.FoldAngle));

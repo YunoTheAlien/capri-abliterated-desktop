@@ -103,7 +103,7 @@ public sealed partial class WorkshopWindow
     }
     void InstallWorld(Expedition load){
         dialogue.ResetHistory();
-        CancelGarden();
+        CancelOutdoorTasks();
         terrain.Children.Remove(field!.View);
         mapKey=null;journey=load;field=new(Land);terrain.Children.Insert(0,field.View);
         Title=WindowTitle;beacon=null;selectedAnimal=null;lastVitals=null;lastSky=-1;
@@ -134,6 +134,11 @@ public sealed partial class WorkshopWindow
         if(!Land.CrystalZone || p.Y>Valley.LandingPool+35)return ChartLevel.Surface;
         var shelf=Land.DescentShelf(p.X,p.Z);
         return shelf.Roof!=0 && p.Y>=shelf.Bed-8 && p.Y<=shelf.Roof+8?ChartLevel.Descent:ChartLevel.Surface;
+    }
+    internal static int HeightTint(int colour,int y){
+        int brightness=Math.Clamp(y-12,-7,8)*2;
+        int Channel(int shift)=>Math.Clamp(((colour>>shift)&255)+brightness,0,255)<<shift;
+        return Channel(16)|Channel(8)|Channel(0);
     }
     void FillMap(int[] pixel,int side,Cell p,Cell? from=null){
         var layer=ChartAt(p);
@@ -167,8 +172,9 @@ public sealed partial class WorkshopWindow
             var t=Land.Block(a,y,b);
             int colour=t switch{
                 Tile.Water=>0x347EB0,Tile.Sand=>0xD6C086,Tile.Grass=>0x65953C,Tile.Leaves or Tile.Aspen=>0x315928,
-                Tile.Snow=>0xE6ECF0,Tile.Log or Tile.Planks or Tile.Birch=>0x9B6236,Tile.Brick=>0xAB6044,_=>0x847866};
-            pixel[z*side+x]=colour+Math.Clamp(y-12,-7,8)*0x020202;
+                Tile.Snow=>0xE6ECF0,Tile.Lava=>0xE75F21,Tile.BurntLog=>0x413538,Tile.Limestone=>0xBBB7A9,
+                Tile.Stone when Land.ConeAt(a,b)=>0x534956,Tile.Log or Tile.Planks or Tile.Birch=>0x9B6236,Tile.Brick=>0xAB6044,_=>0x847866};
+            pixel[z*side+x]=HeightTint(colour,y);
         }
     }
     FrameworkElement MapImage(int side,int size,Cell focus){
@@ -204,7 +210,7 @@ public sealed partial class WorkshopWindow
         return icon;
     }
     Grid InventoryIcon(Tile item,Animal? pet=null){
-        var box=new Grid{Width=44,Height=43};
+        var box=new Grid{Width=40,Height=40};
         box.Children.Add(pet==null?CarriedArt(item,43):OccupiedIcon(pet,43));return box;
     }
     void HoldCrystal(Animal pet,int? slot=null){
@@ -212,8 +218,7 @@ public sealed partial class WorkshopWindow
         pending=null;Changed();OutdoorStorage();DrawBelt();
     }
     Button HomeSlot(Animal pet){
-        var btn=Pick(InventoryIcon(pet.Soul,pet),()=>HoldCrystal(pet),pet.Out);
-        btn.Padding=new Thickness(1);
+        var btn=InventoryCell(InventoryIcon(pet.Soul,pet),()=>HoldCrystal(pet),pet.Out);
         BindRecall(btn,pet,error=>{Changed();OutdoorStorage();if(error!="")Notice(error);});
         if(!pet.Out)StorageRightClick(btn,()=>HoldCrystal(pet));
         string tip=$"{pet.Name} · {pet.Form.Name} · {ModeName(pet.Mode)}\n"+(pet.Out?"Right-click to recall":"Equip · Right-click ground to place");
@@ -223,7 +228,7 @@ public sealed partial class WorkshopWindow
         DragFrom(btn,new SoulDrag(pet));return btn;
     }
 
-    Cell? storageChest;
+    Cell? storageChest,storageComputer;
     Valley.BeltContact? storageBelt;
     bool catalogue;
     string storageQuery="";
@@ -250,6 +255,8 @@ public sealed partial class WorkshopWindow
         else DrawBelt();
     }
     Action? PackDrop(object value)=>value switch{
+        StoredStack stack=>stack.Take,
+        InstalledUpgrade source=>source.Remove,
         SoulDrag {Slot:>=0} soul=>()=>MenuSlot(soul.Slot,Tile.Air),
         SlotItem {From:SlotOrigin.Bar} bar=>()=>MenuSlot(bar.Index,Tile.Air),
         SlotItem {Carried:false} source=>()=>DropStock(RetrieveStock(source)),
@@ -273,80 +280,90 @@ public sealed partial class WorkshopWindow
         };
     }
 
-    void OutdoorStorage(){
-        if(panel==PanelId.Build){Blueprints();return;}
-        if(storageChest is Cell found && !Land.Nearby(Walker.Eye()).Contains(found))storageChest=null;
-        bool all=Walker.Creative && catalogue;
-        var body=new StackPanel{Width=804};
+    static Button StorageRow(FrameworkElement art,string name,Action open,bool selected=false){
+        var row=TableLine(44,0);
+        At(row,0,art);
+        var title=Compact(name,14,bright,true);
+        title.TextTrimming=TextTrimming.CharacterEllipsis;title.ToolTip=name;
+        title.VerticalAlignment=VerticalAlignment.Center;
+        At(row,1,title);
+        var entry=OptionButton(row,open,selected);
+        entry.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        return entry;
+    }
+    static StackPanel SearchHint(string label){
+        var hint=Line();
+        hint.Children.Add(Sprite("build-directory",8,18));
+        hint.Children.Add(Compact(label,13,muted));
+        hint.Margin=new Thickness(9,0,0,0);hint.IsHitTestVisible=false;
+        return hint;
+    }
+    sealed record StorageRename(Action Cancel);
+    (TextBox,StackPanel) StorageHeader(StackPanel body,string current,string fallback,
+        Func<string?,bool>? renameItem,Action refresh){
         var header=new DockPanel();body.Children.Add(header);
         void Right(FrameworkElement button){DockPanel.SetDock(button,Dock.Right);header.Children.Add(button);}
         Right(CloseScreen());
-        string DefaultTitle(Cell at)=>Valley.Cabinet(Land.Block(at))?ColonyBlocks.Label(Land.Block(at)):"Wooden chest";
-        string ChestTitle(Cell at)=>Land.ChestName(at)??DefaultTitle(at);
-        string packTitle=Walker.InventoryName??"Inventory";
-        if(!all && storageBelt==null){
+        if(renameItem!=null){
             var rename=new ContentControl{VerticalAlignment=VerticalAlignment.Center};
             var pencil=PictureButton(Sprite("common-actions",0,23),"Rename storage",()=>{
-                string current=storageChest is Cell pos?ChestTitle(pos):packTitle;
                 var input=new TextBox{Tag="storage-name",Text=current,MaxLength=24,Width=158,Padding=new Thickness(5),
                     Background=earth,Foreground=bright,CaretBrush=gold,VerticalAlignment=VerticalAlignment.Center};
                 void Confirm(){
                     string? value=input.Text.Trim();
-                    if(value.Length==0 || value==(storageChest is Cell store?DefaultTitle(store):"Inventory"))value=null;
-                    if(!Valley.ValidLabel(value))return;
-                    if(storageChest is Cell at){
-                        if(!Land.Nearby(Walker.Eye()).Contains(at) || !Land.NameChest(at,value))return;
-                    }else Walker.InventoryName=value;
-                    Changed();OutdoorStorage();
+                    if(value.Length==0 || value==fallback)value=null;
+                    if(!Valley.ValidLabel(value) || !renameItem(value))return;
+                    Changed();refresh();
                 }
                 input.PreviewKeyDown+=(_,e)=>{
                     if(e.Key==Key.Enter){e.Handled=true;Confirm();}
-                    if(e.Key==Key.Escape){e.Handled=true;OutdoorStorage();}
+                    if(e.Key==Key.Escape){e.Handled=true;refresh();}
                 };
                 var editRow=Line();editRow.Children.Add(input);
                 editRow.Children.Add(PictureButton(Sprite("common-actions",6,20),"Save storage name",Confirm));
                 var cancel=PictureButton(new System.Windows.Shapes.Path{Data=Studio.undoShape,Width=19,Height=17,
-                    Stretch=Stretch.Uniform,Fill=bright},"Cancel rename",OutdoorStorage);
+                    Stretch=Stretch.Uniform,Fill=bright},"Cancel rename",refresh);
                 editRow.Children.Add(cancel);
-                rename.Content=editRow;input.Focus();input.SelectAll();
+                if(panelFrame!=null)panelFrame.Tag=new StorageRename(refresh);
+                rename.Content=editRow;rename.UpdateLayout();input.Focus();input.SelectAll();
             });
             rename.Content=pencil;Right(rename);
         }
         var search=new TextBox{Text=storageQuery,Width=155,Foreground=bright,Background=earth,CaretBrush=gold,
             Margin=new Thickness(4),VerticalAlignment=VerticalAlignment.Center,Padding=new Thickness(6),ToolTip="Search items"};
         var boxSearch=new Grid();
-        var hint=Line();hint.Children.Add(Sprite("build-directory",8,18));hint.Children.Add(Compact("Search items",13,muted));
-        hint.Margin=new Thickness(9,0,0,0);hint.IsHitTestVisible=false;
+        System.Windows.Automation.AutomationProperties.SetName(search,"Search items");
+        var hint=SearchHint("Search items");
         boxSearch.Children.Add(search);boxSearch.Children.Add(hint);Right(boxSearch);
         header.Children.Add(Heading("STORAGE","Storage"));
-        var columns=TableLine(192,0,169);columns.Height=328;body.Children.Add(columns);
-        var rail=new DockPanel();var pack=new DockPanel();var detail=new StackPanel();
-        At(columns,0,WornPanel(rail));At(columns,1,WornPanel(pack));At(columns,2,WornPanel(ListOf(detail)));
-        void Top(DockPanel col,FrameworkElement child){DockPanel.SetDock(child,Dock.Top);col.Children.Add(child);}
-        void SelectChest(Cell? at,bool creative=false){catalogue=creative;storageChest=at;storageBelt=null;pending=null;OutdoorStorage();}
-        Top(rail,SectionBand("CARRIED"));
-        Button StorageRow(FrameworkElement art,string name,int count,int? total,Action open,bool selected){
-            var row=TableLine(44,0);
-            At(row,0,art);
-            var info=new StackPanel();
-            var title=Compact(name,14,bright,true);title.TextTrimming=TextTrimming.CharacterEllipsis;title.ToolTip=name;info.Children.Add(title);
-            var meter=Line();
-            if(total is int limit){
-                for(int i=0;i<10;i++)
-                    meter.Children.Add(new Border{Width=5,Height=6,Margin=new Thickness(0,0,1,0),
-                        Background=i*limit<count*10?gold:Ink("543416")});
-            }
-            meter.Children.Add(Compact(total==null?$"{count} stacks":$"{count}/{total}",11,muted));
-            info.Children.Add(meter);
-            At(row,1,info);
-            var entry=OptionButton(row,open,selected);
-            entry.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-            return entry;
+        return (search,hint);
+    }
+    void OutdoorStorage(){
+        if(panel==PanelId.Build){Blueprints();return;}
+        if(storageComputer is Cell pc && !Land.NearComputer(Walker.Eye(),pc))storageComputer=null;
+        if(storageChest is Cell found && !Land.Nearby(Walker.Eye()).Contains(found))storageChest=null;
+        bool all=Walker.Creative && catalogue;
+        var body=new StackPanel{Width=828};
+        string DefaultTitle(Cell at)=>Valley.Cabinet(Land.Block(at))?ColonyBlocks.Label(Land.Block(at)):"Wooden chest";
+        string ChestTitle(Cell at)=>Land.ChestName(at)??DefaultTitle(at);
+        string packTitle=Walker.InventoryName??"Inventory";
+        bool Rename(string? value){
+            if(storageChest is Cell at)return Land.Nearby(Walker.Eye()).Contains(at) && Land.NameChest(at,value);
+            Walker.InventoryName=value;
+            return true;
         }
+        var (search,hint)=StorageHeader(body,storageChest is Cell pos?ChestTitle(pos):packTitle,
+            storageChest is Cell store?DefaultTitle(store):"Inventory",
+            !all && storageBelt==null && storageComputer==null?Rename:null,OutdoorStorage);
+        var columns=TableLine(192,0,169);columns.Height=494;body.Children.Add(columns);
+        var rail=new DockPanel();var pack=new DockPanel();var detail=new StackPanel();
+        At(columns,0,WornPanel(rail));At(columns,1,WornPanel(ListOf(pack)));At(columns,2,WornPanel(ListOf(detail)));
+        void Top(DockPanel col,FrameworkElement child){DockPanel.SetDock(child,Dock.Top);col.Children.Add(child);}
+        void SelectChest(Cell? at,bool creative=false){catalogue=creative;storageComputer=null;storageChest=at;storageBelt=null;pending=null;OutdoorStorage();}
+        Top(rail,SectionBand("CARRIED"));
         Appearance();
-        int worn=Explorer.Outfit.Count(part=>!hidden.Contains(part.Id));
-        Top(rail,StorageRow(CoatIcon(settings.Coat,39),"Body",worn,Explorer.Outfit.Count(),()=>OpenPanel(PanelId.Player),false));
-        var carried=StorageRow(LandView.FittingIcon("Pack",1,39),packTitle,Walker.Bag.Count,null,()=>SelectChest(null),storageChest==null && storageBelt==null && !all);
+        Top(rail,StorageRow(CoatIcon(settings.Coat,39),"Body",()=>OpenPanel(PanelId.Player),false));
+        var carried=StorageRow(LandView.FittingIcon("Pack",1,39),packTitle,()=>SelectChest(null),storageChest==null && storageComputer==null && storageBelt==null && !all);
         DropOn(carried,PackDrop);Top(rail,carried);
         Top(rail,SectionBand("NEARBY"));
         if(Walker.Creative){
@@ -354,17 +371,22 @@ public sealed partial class WorkshopWindow
             DockPanel.SetDock(open,Dock.Bottom);rail.Children.Add(open);
         }
         var nearby=new StackPanel();
+        foreach(var at in Land.NearbyComputers(Walker.Eye())){
+            var entry=StorageRow(ItemArt(Tile.ComputerCase,37),"Computer",()=>{
+                catalogue=false;storageChest=null;storageBelt=null;storageComputer=at;pending=null;OutdoorStorage();
+            },storageComputer==at);
+            nearby.Children.Add(entry);
+        }
         if(Land.AimBelt(Walker) is {} target && (target.Port!=null || !Land.Line(target.Belt).Closed)){
             var belt=Land.Line(target.Belt);
-            var beltRow=StorageRow(ItemArt(Tile.DriveBelt,37),belt.Closed?"Closed belt":"Open belt",belt.Count,belt.Capacity,
-                ()=>{catalogue=false;storageChest=null;storageBelt=target;pending=null;OutdoorStorage();},storageBelt==target);
+            var beltRow=StorageRow(ItemArt(Tile.DriveBelt,37),belt.Closed?"Closed belt":"Open belt",
+                ()=>{catalogue=false;storageChest=null;storageComputer=null;storageBelt=target;pending=null;OutdoorStorage();},storageBelt==target);
             if(!Walker.Creative && (!belt.Closed || target.Port==belt.Intake) && belt.At(belt.Input)==null)
                 DropOn(beltRow,value=>value is SlotItem {Carried:true} source?()=>DropStock(Walker.LoadBelt(Land,target,source.Kind)):null);
             nearby.Children.Add(beltRow);
         }
         foreach(var at in Land.Nearby(Walker.Eye())){
-            var stock=Land.Contents(at)!;
-            var entry=StorageRow(ItemArt(Land.Block(at),37),ChestTitle(at),stock.Count,Land.StorageSlots(at),
+            var entry=StorageRow(ItemArt(Land.Block(at),37),ChestTitle(at),
                 ()=>SelectChest(at),storageChest==at);
             ChestDrop(entry,at);
             entry.ToolTip=$"{at.X}, {at.Y}, {at.Z}";entry.IsEnabled=!Walker.Creative;nearby.Children.Add(entry);
@@ -379,6 +401,12 @@ public sealed partial class WorkshopWindow
             Notice(n==0?"No matching stacks or no room":$"Moved {n} stacks");
         }
         var sources=new List<WrapPanel>();
+        if(!all && storageBelt==null){
+            var upgrades=new StackPanel();
+            if(storageComputer is Cell computer)ComputerUpgrades(upgrades,computer);
+            else StorageUpgrades(upgrades,storageChest);
+            Top(pack,upgrades);
+        }
         if(storageBelt is {} connection)BeltStorage(connection,pack,detail);
         if(storageChest is Cell atChest && Land.Contents(atChest) is { } chest){
             var title=SectionBand(ChestTitle(atChest).ToUpperInvariant(),$"{chest.Count} / {Land.StorageSlots(atChest)}");
@@ -388,20 +416,20 @@ public sealed partial class WorkshopWindow
                 var stored=ExplorerState.StoredPart(Land,atChest,kind);
                 var fitting=stored?.Tool;
                 string titleText=fitting is {} stats?ToolName(kind,stats):Label(kind);
-                var cell=new Grid{Width=44,Height=43};
+                var cell=new Grid{Width=40,Height=40};
                 cell.Children.Add(stored?.Finish is {} choice?LandView.PartPreview(kind,choice,40):StockArt(kind,40,fitting));
                 var amount=Compact(chest[kind].ToString(),13,bright,true);
                 amount.VerticalAlignment=VerticalAlignment.Bottom;amount.HorizontalAlignment=HorizontalAlignment.Right;
                 amount.Background=earth;cell.Children.Add(amount);
-                var take=Pick(cell,()=>MoveOne(kind,true,ClickShare(chest.GetValueOrDefault(kind))));
+                var take=InventoryCell(cell,()=>MoveOne(kind,true,ClickShare(chest.GetValueOrDefault(kind))));
                 take.Tag=titleText;take.ToolTip=titleText+"  /  Take"+FittingNote(stored);take.Padding=new Thickness(1);
                 StorageRightClick(take,()=>MoveOne(kind,true,int.MaxValue));
                 DragFrom(take,new SlotItem(kind,SlotOrigin.Chest));
                 System.Windows.Automation.AutomationProperties.SetName(take,titleText+", take");upper.Children.Add(take);
             }
-            if(chest.Count==0)upper.Children.Add(Text("Empty",14,muted));
-            var scroll=ListOf(upper);scroll.Height=113;scroll.Background=Brushes.Transparent;
-            ChestDrop(scroll,atChest);Top(pack,scroll);
+            FillCells(upper,Land.StorageSlots(atChest));
+            upper.Background=Brushes.Transparent;
+            ChestDrop(upper,atChest);Top(pack,upper);
         }
         void MoveOne(Tile kind,bool take,int count){
             if(storageBelt is {} port){
@@ -422,7 +450,7 @@ public sealed partial class WorkshopWindow
                 var n=Compact(Walker.Bag[t].ToString(),13,bright,true);n.VerticalAlignment=VerticalAlignment.Bottom;
                 n.Background=Ink("BF150E0A");n.HorizontalAlignment=HorizontalAlignment.Right;box.Children.Add(n);
             }
-            var button=Pick(box,()=>{
+            var button=InventoryCell(box,()=>{
                 if(storageChest!=null || storageBelt!=null)MoveOne(t,false,ClickShare(Walker.Bag.GetValueOrDefault(t)));
                 else if(pending==t){Walker.Equip(t);pending=null;Changed();OutdoorStorage();}
                 else{pending=t;OutdoorStorage();}
@@ -454,8 +482,8 @@ public sealed partial class WorkshopWindow
             var home=HomeSlot(animal);home.Tag=animal.Name;items.Children.Add(home);
         }
         foreach(var t in available)items.Children.Add(CellButton(t));
-        if(items.Children.Count==0)items.Children.Add(Text("Empty",14,muted));
-        var inventory=ListOf(items);inventory.Background=Brushes.Transparent;
+        if(!all)FillCells(items,RowsOfEight(items.Children.Count));
+        var inventory=items;inventory.Background=Brushes.Transparent;
         DropOn(inventory,PackDrop);sources.Add(items);pack.Children.Add(inventory);
         void Filter(){
             storageQuery=search.Text;hint.Visibility=storageQuery.Length==0?Visibility.Visible:Visibility.Collapsed;
@@ -469,7 +497,6 @@ public sealed partial class WorkshopWindow
             detail.Children.Add(OptionButton("Take all",()=>MoveAll(storageChest,true)));
             detail.Children.Add(OptionButton("Dump all",()=>MoveAll(storageChest,false)));
         }
-        if(!all && storageBelt==null)StorageUpgrades(detail,storageChest);
         detail.Children.Add(SectionBand("SORTING"));
         var order=new UniformGrid{Rows=1};
         void Sort(bool count){byAmount=count;OutdoorStorage();}
@@ -480,10 +507,9 @@ public sealed partial class WorkshopWindow
             var sort=OptionButton("Sort to nearby",()=>MoveAll(null,false));
             sort.ToolTip="Store matching items in nearby chests";sort.IsEnabled=Land.Nearby(Walker.Eye()).Any();detail.Children.Add(sort);
         }
-        if(pending is Tile item){
+        if(storageComputer==null && pending is Tile item){
             detail.Children.Add(SectionBand("SELECTED"));
             bool boundary=Walker.Creative && BoundaryParts.Supports(item);
-            if(!boundary)detail.Children.Add(CarriedArt(item,68));
             var label=Text(CarriedName(item),14,gold,true);label.TextWrapping=TextWrapping.Wrap;detail.Children.Add(label);
             if(boundary)BoundaryOptions(detail,item);
             var fitted=Walker.Creative && item!=Tile.Letterbox?null:Walker.Fitted(item);

@@ -38,7 +38,7 @@ public sealed partial class WorkshopWindow
         if(result.Cause!=Injury.None || result.Healed || lastVitals.Value.breath!=AirShown ||
             lastVitals.Value.food!=FoodShown){Changed();ShowVitals();}
         if(!result.Rescued)return false;
-        CancelGarden();
+        CancelOutdoorTasks();
         down.Clear();sneak=default;EndMining();StopStream();throwing=null;wildEffects.Children.Clear();toolHand.Reset();
         heldArt.Visibility=Visibility.Visible;mapKey=null;DrawBelt();OutdoorAim();
         return true;

@@ -1,0 +1,15 @@
+{
+  "type": "site_label",
+  "title": "Visible control",
+  "group": "Apps and sites",
+  "about": "Use the exact host or process. Choose a control and its result.",
+  "ins": [],
+  "outs": [],
+  "set": [
+    { "key": "destination", "type": "text", "def": "" },
+    { "key": "action", "type": "text", "def": "" },
+    { "key": "control label", "type": "text", "def": "" },
+    { "key": "new label", "type": "text", "def": "" }
+  ],
+  "uses": "site.label"
+}

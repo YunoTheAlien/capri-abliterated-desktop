@@ -68,6 +68,13 @@ namespace DesktopNeon
             return Read(frame, scale, timeoutMs).Words;
         }
 
+        internal static List<ReadWord> Words(Bitmap frame, int scale, int timeoutMs, Action<List<string>> observe)
+        {
+            var result = Read(frame, scale, timeoutMs);
+            if (observe != null) observe(result.Lines);
+            return result.Words;
+        }
+
         internal static List<string> Lines(Bitmap frame, int scale, int timeoutMs)
         {
             return Read(frame, scale, timeoutMs).Lines;

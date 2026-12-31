@@ -409,7 +409,7 @@ public sealed partial class Valley
             }
             Speed=requested;
             float start=Distance;
-            float move=Math.Min(Math.Min(limit,Speed),(float)train.FuelRange);
+            float move=Math.Min(Math.Min(limit,Speed),(float)train.TotalRange);
             Distance=move>=limit-.00001f?(back?0:Range):Distance+(back?-move:move);
             train.Burn(Distance-start);
             if(!Locate())throw new InvalidOperationException("Train passed its protected section");

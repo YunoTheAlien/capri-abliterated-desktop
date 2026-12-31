@@ -9,14 +9,14 @@ namespace DesktopNeon
 {
     internal sealed partial class Mods
     {
-        // The starter pack: her screensaver, pet game, house and intros come from our mods directory. An install fetches
-        // each one it never had (screensaver and intros on, the rest off), or at the next start online. One taken out
+        // The starter pack: House travels with the app. The signed directory still serves it for reinstalls. Fetch
+        // missing starters at the next online start. Only classic Tamagotchi starts off. One taken out
         // stays out: stocked.txt keeps it.
         internal static readonly string[] StarterPack = { "screensaver", "tamagotchi", "neoni", "startup-intros" };
-        internal static readonly string[] StarterPackOff = { "tamagotchi", "neoni" };
+        internal static readonly string[] StarterPackOff = { "tamagotchi" };
 
 #if CHECKS
-        // For a check: read this build as one carrying none of them, as the public build is.
+        // For a check: read this build as one carrying none of them.
         internal static bool IgnoreCarried;
 #endif
 
@@ -68,7 +68,8 @@ namespace DesktopNeon
                 try
                 {
                     ModFile read = ReadHeader(Words(ReadCodeImport(file)));
-                    bool off = Array.IndexOf(StarterPackOff, read.Id) >= 0;
+                    bool off = Array.IndexOf(StarterPackOff, read.Id) >= 0 ||
+                        (read.Id == "neoni" && (Off().Contains(read.Id) || OtherPet(folder)));
                     if (off)
                     {
                         HashSet<string> were = Off();
@@ -235,7 +236,7 @@ namespace DesktopNeon
                         string laidSaid = string.Join(", ", laid.ToArray());
                         if (laidSaid != "screensaver, neoni, startup-intros") wrong.Add("laid " + laidSaid + ", not screensaver, neoni and startup-intros");
                         HashSet<string> off = list.Off();
-                        if (!off.Contains("neoni") || off.Contains("screensaver") || off.Contains("startup-intros")) wrong.Add("off after laying: " + string.Join(", ", new List<string>(off).ToArray()));
+                        if (off.Contains("neoni") || off.Contains("screensaver") || off.Contains("startup-intros")) wrong.Add("off after laying: " + string.Join(", ", new List<string>(off).ToArray()));
                         foreach (string id in new[] { "screensaver", "neoni", "startup-intros" })
                             if (!list.All.Exists(mod => mod.File.Id == id)) wrong.Add(id + " isn't in the list");
                         Dictionary<string, string> stocked = Pairs(Path.Combine(data, "mods", StockedFile));
@@ -263,7 +264,7 @@ namespace DesktopNeon
                 lock (trustedGate) trustedRead = null;
                 try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
-            checks.Add("PASS the starter pack from our mods directory, as a build carrying none: nothing laid offline; then the screensaver, Neoni and Startup Intros laid in without asking (Neoni off, its pictures beside it, one already there kept), one off our signed list left out; the next start wants only that one, and one taken out stays out; Neoni's pictures come in 45 MB parts, and from 25 MB parts too");
+            checks.Add("PASS the starter pack from our mods directory, as a build carrying none: nothing laid offline; then the screensaver, Neoni and Startup Intros laid in without asking (Neoni on, its pictures beside it, one already there kept), one off our signed list left out; the next start wants only that one, and one taken out stays out; Neoni's pictures come in 45 MB parts, and from 25 MB parts too");
         }
 #endif
     }

@@ -10,14 +10,13 @@ sealed partial class LandView
     // Animals move continuously through the cell-centred light field. Mix the
     // colour as well as the strength when two different sources trade places.
     internal Color AnimalLight(Vector3 point){
-        if(!InCave((int)Math.Floor(point.Y)))return Colors.Black;
         var corner=Cell.At(point-new Vector3(.5f));
         var offset=point-corner.Centre;
         double r=0,g=0,b=0;
         for(int z=0;z<=1;z++)for(int y=0;y<=1;y++)for(int x=0;x<=1;x++){
             double weight=(x==1?offset.X:1-offset.X)*(y==1?offset.Y:1-offset.Y)*(z==1?offset.Z:1-offset.Z);
             if(weight<=0)continue;
-            var tint=LightTint(Radiance(corner.X+x,corner.Y+y,corner.Z+z));
+            var tint=LightTint(LocalLight(corner.X+x,corner.Y+y,corner.Z+z));
             r+=tint.R*weight;g+=tint.G*weight;b+=tint.B*weight;
         }
         return Color.FromRgb((byte)Math.Round(r),(byte)Math.Round(g),(byte)Math.Round(b));

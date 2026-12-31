@@ -43,7 +43,28 @@ namespace DesktopNeon
             return new KeyValuePair<string, int>(first.Key, first.Value);
         }
 
-        private int Held(string item) { return Math.Max(inventory.ContainsKey(item) ? inventory[item] : 0, Total(item)); }
+        // A deposit change can guide a slot search until the next stock check. Lifetime
+        // route progress includes materials already spent, even after restarting the pilot.
+        private readonly Dictionary<string, int> recentHarvest = new Dictionary<string, int>();
+        private int Held(string item)
+        {
+            int stock, fresh;
+            inventory.TryGetValue(item, out stock);
+            recentHarvest.TryGetValue(item, out fresh);
+            return Math.Max(stock, fresh);
+        }
+
+        private string AvailableFuel()
+        {
+            return Held("coal") > 0 ? "coal" : Held("wood") > 0 ? "wood" : null;
+        }
+
+        private bool SmeltReady(Screen view, string ore, string fuelNow)
+        {
+            // Once the furnace is loaded, the bag can be empty. OpenFurnace still
+            // checks the machine and the output is checked before transfer.
+            return World(view) && (smeltStage == "collect" || Held(ore) > 0 && fuelNow != null);
+        }
 
         private bool HandSmelt(Screen view, Size size)
         {
@@ -51,9 +72,9 @@ namespace DesktopNeon
             var plates = GoalPlates();
             if (plates == null) { smeltStage = null; return false; }
             string ore = OreFor[plates.Value.Key];
-            string fuelNow = Held("coal") > 0 ? "coal" : Held("wood") > 0 ? "wood" : null;
+            string fuelNow = AvailableFuel();
             // Ore and fuel come first, from the gather route.
-            if (Held(ore) < 1 || fuelNow == null || !World(view) && smeltStage == null) return false;
+            if (!SmeltReady(view, ore, fuelNow)) return false;
             try
             {
                 if (smeltStage == null)
